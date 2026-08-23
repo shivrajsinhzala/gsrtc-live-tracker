@@ -14,6 +14,7 @@
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc, openSheet, closeSheet } from './ui.js';
+import * as stats from './stats.js';
 
 const ASKED_KEY = 'st.permissions.asked';
 
@@ -139,6 +140,7 @@ export async function openPrimer({ want = ['location', 'notifications'] } = {}) 
   });
 
   render();
+  stats.track('onboard:primer-shown');
   openSheet({ title: t('permTitle'), subtitle: t('permSubtitle'), body });
   return states;
 }

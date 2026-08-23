@@ -14,6 +14,7 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc } from './ui.js';
 import { emit } from './events.js';
+import * as stats from './stats.js';
 
 const SEEN_KEY = 'st.tour.seen';
 const SETTLE_MS = 420;            // let a screen change finish before measuring anything
@@ -82,6 +83,7 @@ export function start({ onDone } = {}) {
   steps = buildSteps();
   onFinish = onDone || null;
   document.body.classList.add('tour-open');
+  stats.track('onboard:tour-start');
   ensureLayer();
   show();
 }
@@ -92,6 +94,7 @@ export function end({ completed = false } = {}) {
   markSeen();
   document.body.classList.remove('tour-open');
   $('#tour')?.remove();
+  stats.track(completed ? 'onboard:tour-done' : 'onboard:tour-skip');
   const done = onFinish; onFinish = null;
   done?.(completed);
 }

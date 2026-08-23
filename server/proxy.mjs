@@ -583,6 +583,26 @@ const postRoutes = {
     return { body: { ok: true } };
   },
 
+  /**
+   * Anonymous feature counters from the app.
+   *
+   * A strict allowlist, not free-form strings: the client can only ever increment a counter
+   * that already exists here, so a future bug — or a hostile caller — cannot turn this into a
+   * place to store arbitrary text about somebody. Nothing about the caller is recorded, not
+   * even the salted hash the report limiter uses; there is only a name and a tally.
+   */
+  'POST /api/stat': async (_segments, _query, body) => {
+    const events = Array.isArray(body?.events) ? body.events.slice(0, 24) : [];
+    let counted = 0;
+    for (const raw of events) {
+      const name = String(raw || '');
+      if (!STAT_EVENTS.has(name)) continue;
+      db.metrics.bump('event', name);
+      counted += 1;
+    }
+    return { body: { ok: true, counted } };
+  },
+
   'POST /api/report/undo': async (_segments, _query, body, req) => {
     const plate = plateParam(body?.plate);
     const reporter = db.reporterHash(clientIp(req));
@@ -821,6 +841,57 @@ async function sendBuffer(req, res, status, buffer, headers) {
   res.end(req.method === 'HEAD' ? undefined : buffer);
 }
 
+/**
+ * Every event the app is allowed to count. Adding one is a deliberate edit here, which is the
+ * point: the set of things measured stays small, readable, and obviously free of anything that
+ * describes a person rather than a feature.
+ */
+const STAT_EVENTS = new Set([
+  // which screens get used
+  'screen:home', 'screen:track', 'screen:routes', 'screen:nearby', 'screen:settings',
+  // what people actually do
+  'act:alert-on', 'act:alert-off', 'act:save', 'act:share', 'act:route-view',
+  'act:report-occupancy', 'act:report-status', 'act:report-undo',
+  'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add',
+  // onboarding, which is where people are lost or kept
+  'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',
+  'onboard:primer-shown', 'onboard:install-shown', 'onboard:install-accepted',
+  // how it is being run and configured
+  'app:standalone', 'app:browser', 'app:offline',
+  'set:lang-en', 'set:lang-gu', 'set:theme-dark', 'set:theme-light', 'set:theme-system',
+  'set:text-large', 'set:map-standard', 'set:map-detailed', 'set:map-roads', 'set:map-satellite',
+  // where riders arrive from, which says whether shared links and the install are working
+  'entry:direct', 'entry:deep-link-plate', 'entry:deep-link-route', 'entry:notification',
+  // features whose usage decides whether they earn their maintenance
+  'act:pnr-found', 'act:pnr-missing', 'act:map-fullscreen', 'act:routes-map',
+  'act:filter-service', 'act:sort-change', 'act:swap-stations', 'act:recent-tap',
+  'act:support-tap', 'act:test-notification',
+  // things going wrong where only the client can see them
+  'err:api', 'err:offline-view', 'err:no-data', 'err:location-denied', 'err:push-denied',
+]);
+
+/* ------------------------------------------------------------------ metrics helpers */
+
+const IST_HOUR = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23',
+});
+const istHour = () => IST_HOUR.format(new Date()).padStart(2, '0');
+
+/**
+ * Which kind of device asked, in three buckets.
+ *
+ * Deliberately coarse. A full user-agent string is close to a fingerprint — enough entropy to
+ * single someone out — while "android / ios / desktop" answers the only question worth asking
+ * (where should effort go) and identifies nobody.
+ */
+function platformOf(ua = '') {
+  const s = String(ua);
+  if (/android/i.test(s)) return 'android';
+  if (/iphone|ipad|ipod/i.test(s)) return 'ios';
+  if (/mobile/i.test(s)) return 'other-mobile';
+  return 'desktop';
+}
+
 /* ------------------------------------------------------------------ admin */
 
 const sendHtml = (req, res, status, html, nonce) => sendBuffer(req, res, status, Buffer.from(html), {
@@ -928,6 +999,13 @@ function adminStats() {
       searchesToday: db.metrics.totalFor('route', day),
       topRoutes: db.metrics.top('route', { day, limit: 12 }),
     },
+    usage: {
+      // Sorted by hour rather than by count: the shape of a commuter day only reads in order.
+      byHour: db.metrics.top('hour', { day, limit: 24 }).sort((a, b) => a.key.localeCompare(b.key)),
+      platforms: db.metrics.top('platform', { day, limit: 6 }),
+      events: db.metrics.top('event', { day, limit: 40 }),
+      dailyEvents: db.metrics.daily('event', 14),
+    },
     community: {
       occupancy: db.occupancyToday(day),
       replacements: db.replacementsToday(day),
@@ -1021,12 +1099,27 @@ const server = http.createServer(async (req, res) => {
   // "no tracking" promise true by construction rather than by remembering to be careful.
   try {
     db.metrics.bump('endpoint', segments[1] || 'root');
-    if (segments[1] === 'vehicle' && segments[2]) db.metrics.bump('plate', segments[2]);
+    // Only well-formed keys are counted. The bump happens before the route handler validates
+    // anything, so without this a rejected request still left its junk in the table — the QA
+    // suite's own XSS probe showed up in "most tracked buses" — and anyone could have padded
+    // the table with arbitrary strings simply by asking for them.
+    const plate = decodeURIComponent(segments[2] || '');
+    if (segments[1] === 'vehicle' && /^[A-Z]{2}-?[0-9]{1,2}-?[A-Z]{0,3}-?[0-9]{1,4}$/i.test(plate)) {
+      db.metrics.bump('plate', plate.toUpperCase());
+    }
     if (segments[1] === 'timetable') {
       const from = url.searchParams.get('from');
       const to = url.searchParams.get('to');
-      if (from && to) db.metrics.bump('route', `${from}>${to}`);
+      if (/^\d{1,7}$/.test(from || '') && /^\d{1,7}$/.test(to || '')) {
+        db.metrics.bump('route', `${from}>${to}`);
+      }
     }
+    // When the app is used, in IST — the shape of a commuter day, which is what tells you
+    // whether the morning board or the evening one deserves the next piece of work.
+    db.metrics.bump('hour', istHour());
+    // Which platforms actually turn up. This is the number that decides whether the iOS work
+    // or the Play Store wrapper is worth doing, and guessing it would be guessing badly.
+    db.metrics.bump('platform', platformOf(req.headers['user-agent']));
   } catch { /* metrics are never worth failing a request over */ }
 
   try {

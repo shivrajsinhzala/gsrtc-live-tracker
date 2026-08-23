@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.16.3**.
+Owner: the user. Started 2026-08-23. Current version: **1.17.2**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -101,6 +101,26 @@ already does. Blocked permissions get platform-specific recovery steps rather th
   that is correct behaviour, not a bug.
 - **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
   owner's to generate and back up. See `twa/README.md`.
+
+## Usage counters — anonymous, and structurally so
+`web/js/stats.js` sends **event names from a fixed allowlist** (`STAT_EVENTS` in `proxy.mjs`) and
+nothing else. No identifier, no session, no device string, no location, no plate. The allowlist is
+the safeguard: the client cannot increment a counter that does not already exist server-side, so
+neither a bug nor a hostile caller can turn `/api/stat` into somewhere to store text about a
+person. Names are deduplicated per batch, so the figure is "how many sessions used this", not
+"how many taps".
+
+Metric keys are **validated before being recorded**. The bump happens before the route handler
+validates anything, so without it a rejected request still left junk in the table — the QA
+suite's own XSS probe turned up in "most tracked buses" — and anyone could have padded the table
+by simply asking for bad keys.
+
+Riders can turn it off (Settings → Help improve the app); opting out **discards the queue** as
+well as stopping the sending, because flushing on the way out would send exactly the batch they
+just declined. `web/privacy.html` is the full disclosure and is what the Play Store listing needs.
+Settings keeps a one-line mention and the toggle — the app's own screen used to say "no
+tracking", and quietly making that false is the version of this that could actually hurt the
+owner. **Do not remove the mention or the toggle.**
 
 ## The owner dashboard (/admin)
 `ADMIN_PASSWORD` in `.env`; **unset means the whole surface 404s**, so a deployment that forgets

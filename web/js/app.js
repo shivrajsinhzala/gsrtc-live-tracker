@@ -12,6 +12,7 @@ import * as track from './track.js';
 import * as routes from './routes.js';
 import * as nearby from './nearby.js';
 import * as settings from './settings.js';
+import * as stats from './stats.js';
 import * as trip from './trip.js';
 import * as install from './install.js';
 import * as tour from './tour.js';
@@ -85,6 +86,7 @@ function go(name, { push = true } = {}) {
   document.querySelector('.wrap').scrollTop = 0;
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   SCREENS[name].onShow?.();
+  stats.track(`screen:${name}`);
   if (push) history.pushState({ screen: name }, '', screenUrl(name));
 }
 
@@ -131,6 +133,7 @@ function boot() {
   window.addEventListener('offline', () => $('#offline-bar').classList.add('on'));
   if (!navigator.onLine) $('#offline-bar').classList.add('on');
 
+  stats.init();
   handleDeepLink();
   registerServiceWorker();
   install.init();
@@ -178,6 +181,11 @@ function maybeRunTour() {
 function handleDeepLink() {
   const params = new URLSearchParams(location.search);
   const plate = params.get('plate');
+  // How the app was opened. A shared link that works is the difference between the app growing
+  // and not, and there is no other way to see it.
+  stats.track(location.hash === '#settings' && document.referrer === '' ? 'entry:notification'
+    : plate ? 'entry:deep-link-plate'
+      : params.get('from') ? 'entry:deep-link-route' : 'entry:direct');
   const from = params.get('from'), to = params.get('to');
   const hash = location.hash.slice(1);
 

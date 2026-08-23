@@ -13,6 +13,7 @@ import * as store from './store.js';
 import * as alerts from './alerts.js';
 import * as push from './push.js';
 import * as permissions from './permissions.js';
+import * as stats from './stats.js';
 import * as insight from './insight.js';
 import { emit } from './events.js';
 import {
@@ -878,16 +879,18 @@ function crowdBlock() {
         <span class="occ-value" id="occ-value">${esc(headcountLabel(reported == null ? null : value))}</span>
         ${samples ? `<span class="occ-count">${esc(t('occFrom', { n: samples }))}</span>` : ''}
       </div>
-      <div class="occ-track" aria-hidden="true">
-        <span class="occ-half left"></span>
-        <span class="occ-half right"></span>
-        <span class="occ-fill" id="occ-fill"></span>
-        <span class="occ-zero"></span>
+      <div class="occ-bar">
+        <div class="occ-track" aria-hidden="true">
+          <span class="occ-half left"></span>
+          <span class="occ-half right"></span>
+          <span class="occ-fill" id="occ-fill"></span>
+          <span class="occ-zero"></span>
+        </div>
+        <input class="occ-range" type="range"
+          min="${-SEATS_FREE_MAX}" max="${STANDING_MAX}" step="1" value="${value}"
+          aria-label="${esc(t('occupancyQ'))}" aria-valuetext="${esc(headcountLabel(value))}"
+          data-occ-range>
       </div>
-      <input class="occ-range" type="range"
-        min="${-SEATS_FREE_MAX}" max="${STANDING_MAX}" step="1" value="${value}"
-        aria-label="${esc(t('occupancyQ'))}" aria-valuetext="${esc(headcountLabel(value))}"
-        data-occ-range>
       <div class="occ-ends" aria-hidden="true">
         <span>${esc(t('occSeatsSide'))}</span>
         <span class="occ-mid">${esc(t('occJustFullShort'))}</span>
@@ -1005,6 +1008,7 @@ function askReplacement() {
 
 async function sendReport(kind, extra = {}) {
   if (kind === 'replaced' && !extra.replacement) return askReplacement();
+  const headcountGiven = extra.headcount !== undefined;
   // The slider reports a number; the server still wants a kind it recognises, and derives the
   // authoritative rung from the count itself so the two can never drift apart.
   if (kind === 'headcount') kind = OCCUPANCY_STEPS[levelForCount(extra.headcount) - 1][0];
@@ -1014,6 +1018,7 @@ async function sendReport(kind, extra = {}) {
     });
     crowd = result;
     if (result.counted) offerUndo(result.undoMs);
+    stats.track(headcountGiven ? 'act:report-occupancy' : 'act:report-status');
     toast(result.counted ? t('reportThanks') : t('reportAlready'), result.counted ? 'check' : 'info');
     render(lastRow, fixes[fixes.length - 1] || null);
   } catch {
@@ -1051,6 +1056,7 @@ function clearUndo() {
 
 async function undoReport() {
   clearUndo();
+  stats.track('act:report-undo');
   try {
     const result = await api.reportUndo({ plate });
     crowd = result;
@@ -1212,6 +1218,7 @@ async function armAlert({ lat, lng, label, radiusKm = 1 }) {
   // Always keep the local watcher too: it costs nothing and covers the window where the app
   // is open but the push service is slow.
   alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm });
+  stats.track('act:alert-on');
 
   toast(outcome === 'push' ? t('alertSetFor', { stop: label }) : push.explain(outcome),
     outcome === 'push' ? 'bell' : 'info');

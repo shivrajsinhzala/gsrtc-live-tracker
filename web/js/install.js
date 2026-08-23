@@ -15,6 +15,7 @@
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc, isSheetOpen } from './ui.js';
+import * as stats from './stats.js';
 
 const DISMISS_KEY = 'st.install.dismissed';
 const DISMISS_DAYS = 21;
@@ -95,7 +96,7 @@ export async function promptNow() {
     // Chrome allows one use per event. Dropping it is correct; the browser fires a fresh one
     // if the user declines and stays eligible.
     deferredPrompt = null;
-    if (outcome === 'accepted') hide();
+    if (outcome === 'accepted') { stats.track('onboard:install-accepted'); hide(); }
     return outcome;
   }
   show(true);   // no live prompt: show whatever this platform's route actually is
@@ -124,6 +125,7 @@ export function show(force = false) {
   }
 
   shown = true;
+  stats.track('onboard:install-shown');
 
   const host = $('#install-banner');
   host.innerHTML = card(actionFor(installState()));

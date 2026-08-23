@@ -566,7 +566,10 @@ select.input {
 
 /* Padding helpers so screens stop carrying inline styles for the same three cases. */
 .pad-3 { padding: var(--space-3); }
-.pad-tight { padding-top: 0; padding-bottom: var(--space-2); }
+/* A note tucked between two bordered rows of the track card. It used to zero its top padding
+   entirely, which left it flush against the metrics row above with the two touching — the row
+   has a border and no bottom padding of its own, so there was nothing else to separate them. */
+.pad-tight { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 /* A chip row inside a card or sheet should respect that container, not bleed past it. */
 .chips.no-bleed { margin-inline: 0; padding-inline: 0; }
 
@@ -720,8 +723,18 @@ body.tour-open { overflow: hidden; }
 }
 .occ-count { margin-left: auto; font-size: calc(11.5px * var(--step)); color: var(--ink-3); }
 
+/* The bar owns both the track and the input, and is exactly the track's height. The slider was
+   previously centred with `top: 50%` against the whole `.occ` block — which includes the
+   headline number above it — so the thumb floated well above the line it is supposed to ride. */
+.occ-bar { position: relative; height: 12px; }
+/* Inset by half the thumb so positions inside the track line up with the thumb itself. A range
+   thumb's centre travels from thumbWidth/2 to width - thumbWidth/2, never 0% to 100%, so a zero
+   marker placed at a raw percentage of the full width sits beside the thumb rather than under
+   it — which is how "full" ended up left of the dot. The input keeps the full width; the track
+   is inset to match where the thumb can actually go. */
 .occ-track {
-  position: relative; height: 12px; border-radius: 6px; overflow: hidden;
+  position: absolute; left: 13px; right: 13px; top: 0;
+  height: 12px; border-radius: 6px; overflow: hidden;
   background: var(--surface-2);
 }
 /* The two directions are tinted before anyone touches anything, so which way means what is
@@ -769,6 +782,7 @@ body.tour-open { overflow: hidden; }
 .occ-ends {
   display: flex; justify-content: space-between; margin-top: 10px;
   font-size: calc(10.5px * var(--step)); color: var(--ink-3);
+  margin-left: 13px; margin-right: 13px;   /* same inset, so "full" sits under the zero mark */
 }
 /* Aligned to the real zero (40 of the 70 units), not to the middle of the row — the scale is
    asymmetric, so a label centred by geometry points at the wrong place on the track. */

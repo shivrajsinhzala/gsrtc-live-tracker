@@ -5,12 +5,13 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.16.3';
+const VERSION = 'v1.17.2';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
   './',
   'index.html',
+  'privacy.html',
   'styles.css',
   'manifest.webmanifest',
   'vendor/leaflet.js',
@@ -32,6 +33,7 @@ const SHELL_FILES = [
   'js/routemap.js',
   'js/routes.js',
   'js/settings.js',
+  'js/stats.js',
   'js/store.js',
   'js/tour.js',
   'js/track.js',

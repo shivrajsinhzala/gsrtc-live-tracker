@@ -12,6 +12,7 @@ import * as permissions from './permissions.js';
 import * as tour from './tour.js';
 import * as helpline from './helpline.js';
 import * as push from './push.js';
+import * as stats from './stats.js';
 import { MAP_STYLES, styleId } from './map.js';
 
 let version = '';
@@ -207,6 +208,18 @@ function render() {
         <span class="lbl">${esc(t('dataAndPrivacy'))}
           <span class="hint">${esc(t('privacyB'))}</span></span>
       </div>
+      <div class="list-row top wraps">
+        <span class="row-glyph">${icon('gauge')}</span>
+        <span class="lbl">${esc(t('statsTitle'))}
+          <span class="hint">${esc(t('statsB'))}</span></span>
+        ${seg('stats', [['on', t('on')], ['off', t('off')]], s.stats === false ? 'off' : 'on')}
+      </div>
+      <a class="list-row" href="privacy.html" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('shield')}</span>
+        <span class="lbl">${esc(t('privacyPolicy'))}
+          <span class="hint">${esc(t('privacyPolicyHint'))}</span></span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
       <button class="list-row" data-act="clear">
         <span class="row-glyph danger">${icon('trash')}</span>
         <span class="lbl danger">${esc(t('clearData'))}
@@ -250,6 +263,11 @@ function onClick(e) {
       emit('lang-changed', value);
     } else if (set === 'refresh') {
       store.settings.set({ refresh: +value });
+    } else if (set === 'stats') {
+      // Turning it off must also drop whatever is already queued — flushing on the way out
+      // would send exactly the batch the rider just said no to.
+      store.settings.set({ stats: value === 'on' });
+      if (value === 'on') stats.track('screen:settings'); else stats.discard();
     } else {
       store.settings.set({ [set]: value });
       emit('appearance-changed');

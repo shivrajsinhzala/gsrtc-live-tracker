@@ -127,6 +127,7 @@ export const api = {
   pushCancel: (payload) => post('/api/push/cancel', payload),
   pushTest: (payload) => post('/api/push/test', payload),
   reportUndo: (payload) => post('/api/report/undo', payload),
+  stat: (payload) => post('/api/stat', payload),
 
   /** Tell the server what this bus is actually like right now. */
   report: (payload) => post('/api/report', payload),

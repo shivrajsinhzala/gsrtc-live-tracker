@@ -148,7 +148,15 @@ const en = {
   cleared: 'Saved data cleared',
   aboutData: 'Where this data comes from',
   aboutDataB: 'Positions come from the GSRTC vehicle-tracking backend operated by Infinium/Amnex. ST Tracker is an independent app and is not affiliated with or endorsed by GSRTC. Data is provided as-is and can be delayed or unavailable.',
-  privacyB: 'Your location never leaves your device except to ask the operator for nearby stations. Saved buses and commutes are stored only in this browser. No accounts, no ads, no tracking.',
+  privacyB: 'Your location never leaves your device except to ask the operator for nearby stations. '
+    + 'Saved buses and commutes are stored only in this browser. No accounts, no ads, and nothing '
+    + 'that identifies you.',
+  on: 'On', off: 'Off',
+  statsTitle: 'Help improve the app',
+  statsHint: 'Anonymous counts only — never your identity',
+  statsB: 'Anonymous counts of which features get used, so the app can be improved. Nothing that '
+    + 'identifies you.',
+  privacyPolicy: 'Privacy policy', privacyPolicyHint: 'What is collected, and what is not',
   install: 'Install app', installed: 'Installed',
   // permissions
   // walkthrough
@@ -397,7 +405,13 @@ const gu = {
   cleared: 'સાચવેલો ડેટા ભૂંસાયો',
   aboutData: 'આ ડેટા ક્યાંથી આવે છે',
   aboutDataB: 'બસનું લોકેશન ઇન્ફિનિયમ/એમ્નેક્સ દ્વારા સંચાલિત GSRTC વાહન-ટ્રેકિંગ સિસ્ટમમાંથી આવે છે. એસટી ટ્રેકર એક સ્વતંત્ર એપ છે અને GSRTC સાથે જોડાયેલી નથી. ડેટા જેમ છે તેમ આપવામાં આવે છે અને મોડો કે અનુપલબ્ધ હોઈ શકે છે.',
-  privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી. સાચવેલી બસ અને મુસાફરી ફક્ત આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, ટ્રેકિંગ નહીં.',
+  privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી. સાચવેલી બસ અને મુસાફરી '
+    + 'ફક્ત આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, અને તમારી ઓળખ થાય તેવું કંઈ નહીં.',
+  on: 'ચાલુ', off: 'બંધ',
+  statsTitle: 'એપ સુધારવામાં મદદ કરો',
+  statsHint: 'ફક્ત અનામી ગણતરી — તમારી ઓળખ ક્યારેય નહીં',
+  statsB: 'કઈ સુવિધા વપરાય છે તેની અનામી ગણતરી, જેથી એપ સુધારી શકાય. તમારી ઓળખ થાય તેવું કંઈ નહીં.',
+  privacyPolicy: 'ગોપનીયતા નીતિ', privacyPolicyHint: 'શું એકત્ર થાય છે અને શું નહીં',
   install: 'એપ ઇન્સ્ટોલ કરો', installed: 'ઇન્સ્ટોલ થયેલ',
   tourWelcomeTitle: 'એસટી ટ્રેકરમાં આપનું સ્વાગત છે',
   tourWelcomeBody: 'બધું ક્યાં છે તેની ઝડપી ઓળખ. એક મિનિટથી ઓછું, અને તમે ગમે ત્યારે છોડી શકો છો.',

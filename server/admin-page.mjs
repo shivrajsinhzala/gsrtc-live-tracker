@@ -58,6 +58,13 @@ const SHELL_CSS = `
   }
   .spark { display: flex; align-items: flex-end; gap: 3px; height: 44px; margin-top: 4px; }
   .spark i { flex: 1; background: var(--brand); border-radius: 2px; opacity: .85; min-height: 2px; }
+  .hours { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
+  .hours i { flex: 1; background: #33477010; border-radius: 2px; background: #2f4470; min-height: 2px; }
+  .hours i.peak { background: var(--brand); }
+  .hours-axis {
+    display: flex; justify-content: space-between; margin-top: 5px;
+    font-size: 10.5px; color: var(--ink-2);
+  }
 `;
 
 const LOGIN_CSS = `
@@ -148,6 +155,25 @@ function spark(rows) {
     + esc(r.day + ': ' + r.n) + '"></i>').join('') + '</div>';
 }
 
+/** A 24-hour profile. Bars stay in clock order, with the busiest hour called out. */
+function hours(rows) {
+  if (!rows || !rows.length) return '<div class="empty">Nothing yet today.</div>';
+  const byHour = Object.fromEntries(rows.map((r) => [r.key, r.n]));
+  const max = Math.max(...rows.map((r) => r.n), 1);
+  const peak = rows.reduce((a, b) => (b.n > a.n ? b : a));
+  let out = '<div class="hours">';
+  for (let h = 0; h < 24; h += 1) {
+    const key = String(h).padStart(2, '0');
+    const n = byHour[key] || 0;
+    out += '<i style="height:' + Math.max(2, Math.round((n / max) * 46)) + 'px" title="'
+      + esc(key + ':00 — ' + n) + '"' + (n === max && n > 0 ? ' class="peak"' : '') + '></i>';
+  }
+  out += '</div><div class="hours-axis"><span>00</span><span>06</span><span>12</span>'
+    + '<span>18</span><span>23</span></div>'
+    + '<div class="muted">busiest ' + esc(peak.key) + ':00</div>';
+  return out;
+}
+
 async function load() {
   const res = await fetch('/admin/stats');
   if (res.status === 401) return location.replace('/admin');
@@ -189,6 +215,19 @@ async function load() {
     + kv('Upstream errors', d.tracker.errors)
     + '<div class="kv"><span>Backing off</span><span class="pill '
     + (d.tracker.backingOff ? 'bad">yes' : 'good">no') + '</span></div>'));
+
+  // Grouped by prefix so the dashboard reads as sections rather than forty raw counter names.
+  const events = d.usage && d.usage.events || [];
+  const group = (prefix, strip) => events
+    .filter((e) => e.key.indexOf(prefix) === 0)
+    .map((e) => ({ key: e.key.slice(strip).replace(/-/g, ' '), n: e.n }));
+
+  cards.push(card('When the app is used (IST)', hours((d.usage && d.usage.byHour) || [])));
+  cards.push(card('Devices', bars((d.usage && d.usage.platforms) || [])));
+  cards.push(card('Screens opened', bars(group('screen:', 7))));
+  cards.push(card('What people do', bars(group('act:', 4))));
+  cards.push(card('Onboarding', bars(group('onboard:', 9))));
+  cards.push(card('Settings people choose', bars(group('set:', 4))));
 
   cards.push(card('Server', kv('Memory', d.server.memoryMb + ' MB')
     + kv('Cached entries', d.server.cacheEntries)
