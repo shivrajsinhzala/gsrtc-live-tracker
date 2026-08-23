@@ -1,0 +1,525 @@
+/**
+ * ST Tracker server — serves the PWA and proxies the GSRTC tracking API.
+ *
+ * The upstream credentials stay here so the browser never holds them, and this is also where
+ * the app gets the things a public deployment needs: caching, rate limiting, timeouts,
+ * compression, security headers and a health check.
+ *
+ * Run:  node server/proxy.mjs
+ * Env:  PORT, BIND, ALLOWED_ORIGINS, RATE_LIMIT_RPM, LOG_LEVEL, TRUST_PROXY
+ *       (upstream credentials: see server/upstream.mjs)
+ */
+
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+import { gsrtc, ymd, UpstreamError, config as upstreamConfig } from './upstream.mjs';
+import * as tracker from './tracker.mjs';
+
+const gzip = promisify(zlib.gzip);
+const brotli = promisify(zlib.brotliCompress);
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_DIR = path.join(ROOT, 'web');
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+const PORT = Number(process.env.PORT || 8787);
+const BIND = process.env.BIND || '0.0.0.0';
+const RATE_LIMIT_RPM = Number(process.env.RATE_LIMIT_RPM || 120);
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+const STARTED = Date.now();
+
+/* ------------------------------------------------------------------ logging */
+const LEVELS = { error: 0, warn: 1, info: 2, debug: 3 };
+function log(level, message, extra = {}) {
+  if (LEVELS[level] > LEVELS[LOG_LEVEL]) return;
+  const line = { t: new Date().toISOString(), level, msg: message, ...extra };
+  (level === 'error' ? console.error : console.log)(JSON.stringify(line));
+}
+
+/* ------------------------------------------------------------------ cache */
+class TtlCache {
+  constructor(max = 400) { this.max = max; this.map = new Map(); }
+  get(key) {
+    const hit = this.map.get(key);
+    if (!hit) return undefined;
+    if (Date.now() > hit.expires) { this.map.delete(key); return undefined; }
+    this.map.delete(key); this.map.set(key, hit);       // refresh LRU order
+    return hit.value;
+  }
+  set(key, value, ttlMs) {
+    this.map.set(key, { value, expires: Date.now() + ttlMs });
+    if (this.map.size > this.max) this.map.delete(this.map.keys().next().value);
+  }
+}
+const cache = new TtlCache();
+const pending = new Map();
+
+/** Runs `fn` at most once per key while in flight, and caches the result for `ttlMs`. */
+async function cached(key, ttlMs, fn) {
+  const hit = cache.get(key);
+  if (hit !== undefined) return { data: hit, hit: true };
+  if (pending.has(key)) return { data: await pending.get(key), hit: true };
+  const promise = fn().then((data) => { cache.set(key, data, ttlMs); return data; })
+    .finally(() => pending.delete(key));
+  pending.set(key, promise);
+  return { data: await promise, hit: false };
+}
+
+/* ------------------------------------------------------------------ rate limit */
+const buckets = new Map();
+setInterval(() => {
+  const cutoff = Date.now() - 120000;
+  for (const [ip, b] of buckets) if (b.at < cutoff) buckets.delete(ip);
+}, 60000).unref();
+
+function rateLimited(ip) {
+  if (!RATE_LIMIT_RPM) return false;
+  const now = Date.now();
+  const b = buckets.get(ip) || { tokens: RATE_LIMIT_RPM, at: now };
+  const refill = ((now - b.at) / 60000) * RATE_LIMIT_RPM;
+  b.tokens = Math.min(RATE_LIMIT_RPM, b.tokens + refill);
+  b.at = now;
+  if (b.tokens < 1) { buckets.set(ip, b); return true; }
+  b.tokens -= 1;
+  buckets.set(ip, b);
+  return false;
+}
+
+const clientIp = (req) => (TRUST_PROXY && req.headers['x-forwarded-for']
+  ? String(req.headers['x-forwarded-for']).split(',')[0].trim()
+  : req.socket.remoteAddress) || 'unknown';
+
+/* ------------------------------------------------------------------ validation */
+class BadRequest extends Error {
+  constructor(message) { super(message); this.status = 400; }
+}
+
+const PLATE_RE = /^[A-Z0-9][A-Z0-9-]{3,19}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function plateParam(value) {
+  const plate = decodeURIComponent(value || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!PLATE_RE.test(plate)) throw new BadRequest('invalid vehicle number');
+  return plate;
+}
+function dateParam(value, fallback = ymd()) {
+  if (!value) return fallback;
+  if (!DATE_RE.test(value) || Number.isNaN(Date.parse(value))) throw new BadRequest('invalid date');
+  return value;
+}
+function intParam(value, { min, max, fallback }) {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) throw new BadRequest('invalid number');
+  return n;
+}
+function idParam(value, name) {
+  const v = String(value ?? '').trim();
+  if (!/^\d{1,12}$/.test(v)) throw new BadRequest(`invalid ${name}`);
+  return v;
+}
+function coordParam(value, name, limit) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || Math.abs(n) > limit) throw new BadRequest(`invalid ${name}`);
+  return n;
+}
+function textParam(value, name, max = 60) {
+  const v = decodeURIComponent(value ?? '').trim();
+  if (!v || v.length > max) throw new BadRequest(`invalid ${name}`);
+  return v;
+}
+
+/* ------------------------------------------------------------------ fleet cache */
+const FLEET_TTL = 6 * 3600 * 1000;
+const normPlate = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+async function fleet(date) {
+  const { data } = await cached(`fleet:${date}`, FLEET_TTL, async () => {
+    const rows = await gsrtc.vehicleMaster(date);
+    return Array.isArray(rows) ? rows : [];
+  });
+  return data;
+}
+
+/* ------------------------------------------------------------------ API routes */
+const TTL = {
+  vehicle: 8000,        // live position — short, but enough to absorb a burst of clients
+  trip: 15000,
+  timetable: 90000,
+  stations: 12 * 3600 * 1000,
+  nearby: 5 * 60 * 1000,
+  serviceTypes: 12 * 3600 * 1000,
+};
+
+const routes = {
+  'GET /api/health': async () => ({
+    body: {
+      status: 'ok',
+      version: PKG.version,
+      uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
+      upstream: new URL(upstreamConfig.host).host,
+      cacheEntries: cache.map.size,
+      tracker: tracker.stats(),
+    },
+    ttl: 0,
+  }),
+
+  /**
+   * Live status for one plate, plus everything the tracker has already observed about it.
+   * `track` is what lets a client show speed and movement on the very first render instead
+   * of waiting out two of its own polls.
+   */
+  'GET /api/vehicle': async (segments, query) => {
+    const plate = plateParam(segments[0]);
+    const date = dateParam(query.get('date'));
+    const focused = query.get('focus') === '1';
+    const today = date === ymd();
+
+    // Only today's buses are worth tracking continuously; a past date never changes.
+    if (today) tracker.watch(plate, { focused });
+
+    const tracked = today ? tracker.get(plate) : null;
+    if (tracked?.row && Date.now() - tracked.updatedAt < TTL.vehicle) {
+      return { body: { vehicle: tracked.row, track: trackPayload(tracked) }, ttl: 5 };
+    }
+
+    const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle, () => gsrtc.vehicleStatus(plate, date));
+    const row = Array.isArray(data) ? data[0] || null : null;
+    return { body: { vehicle: row, track: tracked ? trackPayload(tracked) : null }, ttl: 5 };
+  },
+
+  /**
+   * Every bus running between two stations, positioned — the data behind the route map.
+   * Registers each one with the tracker, so the second call is served from memory and the
+   * map animates properly instead of jumping.
+   */
+  'GET /api/live': async (_segments, query) => {
+    const from = idParam(query.get('from'), 'from');
+    const to = idParam(query.get('to'), 'to');
+    const date = dateParam(query.get('date'));
+    const limit = intParam(query.get('limit'), { min: 1, max: 40, fallback: 25 });
+
+    const { data } = await cached(`tt:${from}:${to}:${date}:0:1:80`, TTL.timetable,
+      () => gsrtc.timetable({ from, to, date, type: '0', page: 1, pageSize: 80 }));
+
+    const services = (Array.isArray(data) ? data : [])
+      .filter((row) => /run|progress|depart|track/i.test(String(row.BusRunningStatus || '')))
+      .filter((row) => row.BusNo)
+      .slice(0, limit);
+
+    tracker.watch(services.map((row) => row.BusNo));
+
+    // Anything the tracker has not reached yet is fetched once, within a small budget, so a
+    // cold map still shows buses rather than an empty rectangle.
+    const missing = services.filter((row) => !tracker.get(row.BusNo)).slice(0, 6);
+    await Promise.allSettled(missing.map(async (row) => {
+      const key = `veh:${String(row.BusNo).toUpperCase()}:${date}`;
+      await cached(key, TTL.vehicle, () => gsrtc.vehicleStatus(row.BusNo, date));
+    }));
+
+    const buses = services.map((row) => {
+      const tracked = tracker.get(row.BusNo);
+      const fallback = !tracked ? (cache.get(`veh:${String(row.BusNo).toUpperCase()}:${date}`) || [])[0] : null;
+      const lat = parseFloat(tracked?.lat ?? fallback?.Latitude);
+      const lng = parseFloat(tracked?.lng ?? fallback?.Longitude);
+      if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return null;
+      return {
+        plate: row.BusNo,
+        tripId: row.TripId,
+        route: row.RouteName,
+        routeGu: row.RouteNameGuj,
+        serviceType: row.ServiceType || row.BusServiceType,
+        arrivalTime: row.ArrivalTime,
+        startTime: row.ArrivalTimeAtBoarding,
+        nextStop: (tracked?.row || fallback)?.NextLocation || '',
+        lat,
+        lng,
+        speedKmh: tracked?.speedKmh ?? null,
+        movement: tracked?.movement ?? 'unknown',
+        updatedAt: tracked?.updatedAt ?? Date.now(),
+      };
+    }).filter(Boolean);
+
+    return { body: { buses, running: services.length, tracker: tracker.stats() }, ttl: 5 };
+  },
+
+  'GET /api/stations': async (segments) => {
+    const name = textParam(segments[0], 'station name');
+    const { data } = await cached(`sta:${name.toLowerCase()}`, TTL.stations, () => gsrtc.stations(name));
+    return { body: data, ttl: 3600 };
+  },
+
+  'GET /api/plates': async (_segments, query) => {
+    const q = normPlate(query.get('q'));
+    if (q.length < 2) return { body: [], ttl: 60 };
+    const rows = await fleet(ymd());
+    const out = [];
+    for (const row of rows) {
+      if (normPlate(row.VehicleRegisteredNo).includes(q)) {
+        out.push({ plate: row.VehicleRegisteredNo, depot: row.DepotName, division: row.DivisionName });
+        if (out.length >= 12) break;
+      }
+    }
+    return { body: out, ttl: 300 };
+  },
+
+  'GET /api/fleet': async (_segments, query) => {
+    const date = dateParam(query.get('date'));
+    return { body: await fleet(date), ttl: 3600 };
+  },
+
+  'GET /api/servicetypes': async () => {
+    const { data } = await cached('svc', TTL.serviceTypes, () => gsrtc.serviceTypes());
+    return { body: data, ttl: 3600 };
+  },
+
+  'GET /api/nearby': async (_segments, query) => {
+    const lat = coordParam(query.get('lat'), 'lat', 90);
+    const lng = coordParam(query.get('lng'), 'lng', 180);
+    const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}`;
+    const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng));
+    return { body: data, ttl: 120 };
+  },
+
+  'GET /api/timetable': async (_segments, query) => {
+    const from = idParam(query.get('from'), 'from');
+    const to = idParam(query.get('to'), 'to');
+    const date = dateParam(query.get('date'));
+    const type = String(intParam(query.get('type'), { min: 0, max: 999, fallback: 0 }));
+    const page = intParam(query.get('page'), { min: 1, max: 100, fallback: 1 });
+    const pageSize = intParam(query.get('pageSize'), { min: 1, max: 300, fallback: 80 });
+    const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
+    const { data } = await cached(key, TTL.timetable, () =>
+      gsrtc.timetable({ from, to, date, type, page, pageSize }));
+    return { body: data, ttl: 60 };
+  },
+
+  'GET /api/trip': async (_segments, query) => {
+    const tripId = idParam(query.get('tripId'), 'tripId');
+    const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
+    const start = String(query.get('start') || '').slice(0, 40);
+    const key = `trip:${tripId}:${status}:${start}`;
+    const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }));
+    return { body: data, ttl: 10 };
+  },
+};
+
+/** Trims a tracker snapshot down to what a client needs to seed its own history. */
+function trackPayload(snap) {
+  return {
+    fixes: snap.fixes,
+    speedKmh: snap.speedKmh,
+    speedConfidence: snap.speedConfidence,
+    movement: snap.movement,
+    stillForMs: snap.stillForMs,
+    updatedAt: snap.updatedAt,
+    samples: snap.samples,
+  };
+}
+
+/* ------------------------------------------------------------------ static */
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json|javascript)|image\/svg)/;
+// Filenames are not content-hashed, so JS/CSS/HTML must revalidate on every load —
+// otherwise a deploy can leave a browser running last hour's script against this hour's markup.
+// The ETag makes that revalidation a cheap 304. Images and fonts are immutable enough to cache.
+const REVALIDATE = /\.(html|js|mjs|css|webmanifest|json|map)$/;
+
+async function serveStatic(req, res, pathname) {
+  const rel = pathname === '/' ? '/index.html' : pathname;
+  const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
+  if (!file.startsWith(WEB_DIR + path.sep) && file !== path.join(WEB_DIR, 'index.html')) {
+    return send(req, res, 403, { error: 'forbidden' });
+  }
+
+  let stat;
+  try {
+    stat = await fsp.stat(file);
+    if (!stat.isFile()) throw new Error('not a file');
+  } catch {
+    // Unknown path inside the app: hand back the shell so client routing still works.
+    if (!path.extname(file)) return serveStatic(req, res, '/index.html');
+    return send(req, res, 404, { error: 'not found' });
+  }
+
+  const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, { etag });
+    return res.end();
+  }
+
+  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const cacheControl = REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800';
+
+  const body = await fsp.readFile(file);
+  return sendBuffer(req, res, 200, body, { 'content-type': type, etag, 'cache-control': cacheControl });
+}
+
+/* ------------------------------------------------------------------ responses */
+function baseHeaders(req) {
+  const headers = {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'x-frame-options': 'DENY',
+    'permissions-policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()',
+    'content-security-policy': [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      "object-src 'none'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com",
+      "connect-src 'self'",
+      "font-src 'self'",
+      "manifest-src 'self'",
+    ].join('; '),
+  };
+  const origin = req.headers.origin;
+  if (origin && (ALLOWED_ORIGINS.includes('*') || ALLOWED_ORIGINS.includes(origin))) {
+    headers['access-control-allow-origin'] = origin;
+    headers.vary = 'Origin, Accept-Encoding';
+  } else {
+    headers.vary = 'Accept-Encoding';
+  }
+  return headers;
+}
+
+async function sendBuffer(req, res, status, buffer, headers) {
+  const merged = { ...baseHeaders(req), ...headers };
+  const type = merged['content-type'] || '';
+  const accept = String(req.headers['accept-encoding'] || '');
+
+  if (buffer.length > 1024 && COMPRESSIBLE.test(type)) {
+    try {
+      if (/\bbr\b/.test(accept)) {
+        buffer = await brotli(buffer); merged['content-encoding'] = 'br';
+      } else if (/\bgzip\b/.test(accept)) {
+        buffer = await gzip(buffer); merged['content-encoding'] = 'gzip';
+      }
+    } catch { /* fall through uncompressed */ }
+  }
+
+  merged['content-length'] = buffer.length;
+  res.writeHead(status, merged);
+  res.end(req.method === 'HEAD' ? undefined : buffer);
+}
+
+function send(req, res, status, body, extra = {}) {
+  return sendBuffer(req, res, status, Buffer.from(JSON.stringify(body)),
+    { 'content-type': 'application/json; charset=utf-8', ...extra });
+}
+
+/* ------------------------------------------------------------------ server */
+const server = http.createServer(async (req, res) => {
+  const started = process.hrtime.bigint();
+  const requestId = crypto.randomUUID().slice(0, 8);
+  res.setHeader('x-request-id', requestId);
+
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    return send(req, res, 400, { error: 'bad request' });
+  }
+
+  const finish = (status) => log(status >= 500 ? 'error' : 'info', 'request', {
+    id: requestId, method: req.method, path: url.pathname, status,
+    ms: Number(process.hrtime.bigint() - started) / 1e6,
+  });
+  res.on('finish', () => finish(res.statusCode));
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      ...baseHeaders(req),
+      'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+      'access-control-allow-headers': 'accept, content-type',
+      'access-control-max-age': '86400',
+    });
+    return res.end();
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return send(req, res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD, OPTIONS' });
+  }
+
+  if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
+
+  if (rateLimited(clientIp(req))) {
+    return send(req, res, 429, { error: 'too many requests' }, { 'retry-after': '30' });
+  }
+
+  const segments = url.pathname.split('/').filter(Boolean);      // ['api', kind, ...rest]
+  const key = `GET /api/${segments[1] || ''}`;
+  const handler = routes[key];
+  if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
+
+  try {
+    const { body, ttl } = await handler(segments.slice(2), url.searchParams);
+    return send(req, res, 200, body, {
+      'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
+    });
+  } catch (e) {
+    if (e instanceof BadRequest) return send(req, res, 400, { error: e.message });
+    if (e instanceof UpstreamError) {
+      log('warn', 'upstream failure', { id: requestId, path: url.pathname, detail: e.detail, message: e.message });
+      return send(req, res, e.status, { error: e.message, detail: e.detail || undefined });
+    }
+    log('error', 'unhandled', { id: requestId, path: url.pathname, message: e?.message, stack: e?.stack });
+    return send(req, res, 500, { error: 'internal error' });
+  }
+});
+
+server.headersTimeout = 20000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 65000;
+
+server.listen(PORT, BIND, () => {
+  log('info', 'listening', {
+    url: `http://localhost:${PORT}/`,
+    upstream: new URL(upstreamConfig.host).host,
+    rateLimitRpm: RATE_LIMIT_RPM,
+    version: PKG.version,
+  });
+});
+
+/* ------------------------------------------------------------------ lifecycle */
+process.on('unhandledRejection', (e) => log('error', 'unhandledRejection', { message: String(e) }));
+process.on('uncaughtException', (e) => log('error', 'uncaughtException', { message: e?.message, stack: e?.stack }));
+
+let shuttingDown = false;
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    if (shuttingDown) process.exit(1);
+    shuttingDown = true;
+    log('info', 'shutting down', { signal });
+    tracker.shutdown();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 8000).unref();
+  });
+}

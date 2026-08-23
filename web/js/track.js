@@ -1,0 +1,555 @@
+/* Track screen: one bus, live on the map.
+ *
+ * The raw feed gives a dot. What a commuter standing at a stop wants is the answer to
+ * "how long until it gets to me, and is it late" — so when we know the trip, this screen
+ * polls the route alongside the position and derives that (see insight.js). It also paces
+ * its own polling: faster when the bus is closing on your stop, slower when it is parked.
+ */
+
+import { api, ApiError } from './api.js';
+import { icon, iconFilled } from './icons.js';
+import { t, localName } from './i18n.js';
+import * as store from './store.js';
+import * as alerts from './alerts.js';
+import * as insight from './insight.js';
+import { emit } from './events.js';
+import {
+  $, esc, clean, distance, num, since, haversineKm, locate,
+  toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
+} from './ui.js';
+import { createMap, busIcon, meIcon, glideTo, tooltip, fit, brandColour } from './map.js';
+
+const TRAIL_MAX = 60;
+const TRIP_REFRESH_MS = 30000;
+
+let map, marker, meMarker, trailLine;
+let plate = '';
+let trip = null;              // { tripId, status, start, route } when we came from a timetable
+let timer = null;
+let fixes = [];               // {lat,lng,at} — drives movement, speed and the trail
+let myPos = null;
+let controller = null;
+let wakeLock = null;
+
+// Derived-route state, only populated when we know which trip this is.
+let stops = [];
+let targetIndex = -1;         // the stop the rider is waiting at
+let tripFetchedAt = 0;
+let lastRow = null;
+
+/* ------------------------------------------------------------------ setup */
+export function init() {
+  map = createMap('map', { zoom: 7 });
+  // Once the rider pans the map themselves, stop yanking it back on every poll.
+  map.on('dragstart', () => { map._stUserMoved = true; });
+
+  autocomplete($('#plate'), $('#plate-ac'), {
+    fetcher: (q) => api.plates(q),
+    render: (r) => `<span class="glyph">${icon('bus', 'i i-sm')}</span>
+      <span class="grow"><span class="t1">${esc(r.plate)}</span>
+      <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`,
+    onPick: (r) => start(r.plate),
+  });
+
+  $('#track-go').addEventListener('click', () => start($('#plate').value));
+  $('#plate').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && $('#plate-ac').getAttribute('aria-expanded') !== 'true') start($('#plate').value);
+  });
+
+  $('#map-fabs').innerHTML = `
+    <button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
+      aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>
+    <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
+      aria-label="${esc(t('fromYou'))}">${icon('navigation')}</button>`;
+  $('#map-fabs').addEventListener('click', onStatusClick);
+  $('#track-status').addEventListener('click', onStatusClick);
+  $('#track-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-plate]');
+    if (chip) start(chip.dataset.plate);
+  });
+
+  // Automatic: stop burning requests on a tab nobody is looking at, pick straight back up
+  // when they return, and recover by itself when the connection comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopPolling(); releaseWakeLock(); }
+    else if (plate) { poll(); requestWakeLock(); }
+  });
+  window.addEventListener('online', () => { if (plate) poll(); });
+
+  renderChips();
+  renderIdle();
+}
+
+export function onShow() {
+  setTimeout(() => map?.invalidateSize(), 60);
+  renderChips();
+  if (plate && !timer && !document.hidden) poll();
+  if (plate) requestWakeLock();
+}
+
+export function onHide() { stopPolling(); releaseWakeLock(); }
+
+/** Entry point used by every other screen. */
+export function start(nextPlate, context = null) {
+  const next = normalise(nextPlate);
+  if (!next) return;
+  if (next !== plate) {
+    fixes = [];
+    trailLine?.remove(); trailLine = null;
+    stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null;
+  }
+  plate = next;
+  if (context?.trip) trip = context.trip;
+  $('#plate').value = next;
+  $('#plate').dataset.val = next;
+  store.recents.pushPlate(next);
+  renderChips();
+  emit('nav', 'track');
+  requestWakeLock();
+  poll();
+}
+
+const normalise = (v) => (v || '').toString().trim().toUpperCase().replace(/\s+/g, '');
+
+/* ------------------------------------------------------------------ screen wake lock */
+/** Holding the phone at a stop watching the bus approach should not need thumb taps. */
+async function requestWakeLock() {
+  if (wakeLock || !('wakeLock' in navigator) || document.hidden) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch { wakeLock = null; }
+}
+function releaseWakeLock() {
+  try { wakeLock?.release(); } catch { /* already gone */ }
+  wakeLock = null;
+}
+
+/* ------------------------------------------------------------------ polling */
+function stopPolling() {
+  clearTimeout(timer);
+  timer = null;
+  controller?.abort();
+  controller = null;
+}
+
+/** Automatic pacing: the interval follows what the bus is doing, not a fixed clock. */
+function schedule() {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  const base = Math.max(10, store.settings.get().refresh);
+  const eta = currentEta();
+  const seconds = insight.pollInterval(base, {
+    movement: insight.movementFrom(fixes).state,
+    etaMinutes: eta?.minutes ?? null,
+    freshness: insight.freshness(fixes[fixes.length - 1]?.at),
+  });
+  timer = setTimeout(poll, seconds * 1000);
+}
+
+async function poll() {
+  if (!plate) return;
+  const mine = plate;
+  controller?.abort();
+  controller = new AbortController();
+  try {
+    const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
+    if (mine !== plate) return;
+    if (track?.fixes?.length) adoptServerFixes(track.fixes);
+    handleRow(vehicle);
+    if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
+  } catch (e) {
+    if (e instanceof ApiError && e.kind === 'abort') return;
+    if (mine !== plate) return;
+    renderOfflineOrError(e);
+  } finally {
+    if (mine === plate) schedule();
+  }
+}
+
+/** The stop list is what turns a dot into an ETA, so it is refreshed alongside the position. */
+async function refreshTrip(forPlate) {
+  tripFetchedAt = Date.now();
+  try {
+    const rows = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start });
+    if (forPlate !== plate || !rows.length) return;
+    stops = insight.normaliseStops(rows);
+    render(lastRow, fixes[fixes.length - 1] || null);
+  } catch {
+    // A trip that has finished stops answering; the position alone still works.
+    stops = [];
+  }
+}
+
+/**
+ * The server has been watching this bus continuously, so its history is longer and older
+ * than anything this page could have gathered. Take it as the baseline and keep only our
+ * own fixes that are newer, rather than waiting two polls to know the speed.
+ */
+function adoptServerFixes(serverFixes) {
+  const newest = serverFixes[serverFixes.length - 1]?.at ?? 0;
+  const ours = fixes.filter((f) => f.at > newest);
+  fixes = [...serverFixes, ...ours].slice(-TRAIL_MAX);
+}
+
+function handleRow(row) {
+  if (!row) return render(null, null);
+
+  const lat = parseFloat(row.Latitude), lng = parseFloat(row.Longitude);
+  const hasFix = isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0);
+  let pos = null;
+  if (hasFix) {
+    pos = { lat, lng };
+    const prev = fixes[fixes.length - 1];
+    if (!prev || haversineKm(prev, pos) > 0.002) fixes.push({ ...pos, at: Date.now() });
+    if (fixes.length > TRAIL_MAX) fixes.shift();
+    store.lastSeen.put(plate, { lat, lng, row });
+    alerts.check(plate, pos);
+    drawBus(pos);
+  }
+  render(row, pos);
+}
+
+/* ------------------------------------------------------------------ derived */
+/**
+ * Everything route-derived comes from one fix so the three numbers on screen agree with
+ * each other. The operator's own "next stop" anchors it; our geometry only refines it.
+ */
+function routeFix() {
+  if (!stops.length) return null;
+  const located = insight.locateOnRoute(
+    stops, fixes[fixes.length - 1] || null, clean(lastRow?.NextLocation),
+  );
+  if (located.km == null || located.confidence === 'low') return null;
+  return located;
+}
+
+function currentDelay(located = routeFix()) {
+  if (!located) return null;
+  return insight.delayMinutes(stops, located.km, located.confidence);
+}
+
+/** ETA to the rider's chosen stop, or to the next stop on the line if they have not picked one. */
+function currentEta() {
+  const located = routeFix();
+  if (!located) return null;
+  const index = targetIndex >= 0 ? targetIndex
+    : located.nextIndex >= 0 ? located.nextIndex
+      : insight.nextStopIndex(stops, located.km);
+  if (index < 0 || !stops[index]) return null;
+  const eta = insight.etaToStop(stops, index, {
+    busKm: located.km,
+    delay: currentDelay(located),
+    speedKmh: insight.speedFrom(fixes).kmh,
+  });
+  return eta ? { ...eta, stop: stops[index], chosen: targetIndex >= 0 } : null;
+}
+
+/** Station names carry a parenthesised city that adds nothing inside a narrow metric cell. */
+const shorten = (name, max = 26) => {
+  const trimmed = name.replace(/\s*\([^)]*\)\s*$/, '').trim() || name;
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed;
+};
+
+const formatMinutes = (m) => (m <= 0 ? t('arrivingNow')
+  : m < 60 ? t('minutesShort', { n: m })
+    : t('hoursShort', { h: Math.floor(m / 60), m: m % 60 }));
+
+/* ------------------------------------------------------------------ map */
+function drawBus(pos) {
+  if (!marker) {
+    marker = L.marker([pos.lat, pos.lng], { icon: busIcon(), zIndexOffset: 500 }).addTo(map);
+    tooltip(marker, plate);
+    map.setView([pos.lat, pos.lng], 14);
+  } else {
+    marker.setTooltipContent(esc(plate));
+    glideTo(marker, L.latLng(pos.lat, pos.lng));
+  }
+  if (fixes.length > 1) {
+    const line = fixes.map((f) => [f.lat, f.lng]);
+    if (trailLine) trailLine.setLatLngs(line);
+    else trailLine = L.polyline(line, { color: brandColour(), weight: 4, opacity: .45, lineJoin: 'round' }).addTo(map);
+  }
+  if (!map._stUserMoved) map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
+}
+
+function recentre() {
+  const last = fixes[fixes.length - 1];
+  if (!last) return;
+  map._stUserMoved = false;
+  map.flyTo([last.lat, last.lng], Math.max(map.getZoom(), 15), { duration: .6 });
+}
+
+async function showMe() {
+  try {
+    myPos = await locate();
+    if (!meMarker) meMarker = L.marker([myPos.lat, myPos.lng], { icon: meIcon(), zIndexOffset: 400 }).addTo(map);
+    else meMarker.setLatLng([myPos.lat, myPos.lng]);
+    const last = fixes[fixes.length - 1];
+    if (last) fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
+    render(lastRow, fixes[fixes.length - 1] || null);
+  } catch {
+    toast(t('locDenied'), 'alert');
+  }
+}
+
+/* ------------------------------------------------------------------ render */
+function renderIdle() {
+  $('#track-status').innerHTML = emptyState({
+    glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB'),
+  });
+}
+
+function renderChips() {
+  const saved = store.buses.list().slice(0, 4);
+  const recent = store.recents.plates().filter((r) => !saved.some((s) => s.plate === r.plate)).slice(0, 5);
+  const items = [
+    ...saved.map((b) => ({ plate: b.plate, saved: true })),
+    ...recent.map((r) => ({ plate: r.plate, saved: false })),
+  ];
+  $('#track-chips').innerHTML = items.map((i) =>
+    `<button class="chip${i.plate === plate ? ' on' : ''}" data-plate="${esc(i.plate)}">${
+      i.saved ? iconFilled('star', 'i i-sm') : icon('clock', 'i i-sm')}<span class="num">${esc(i.plate)}</span></button>`).join('');
+}
+
+/** The three headline numbers, chosen by what we can actually answer right now. */
+function metrics(row) {
+  const eta = currentEta();
+  const delay = currentDelay();
+  const move = insight.movementFrom(fixes);
+  const speed = insight.speedFrom(fixes);
+  const distToMe = myPos && fixes.length ? haversineKm(fixes[fixes.length - 1], myPos) : null;
+
+  const out = [];
+
+  if (eta) {
+    out.push({
+      k: eta.chosen ? t('toYourStop') : t('nextStop'),
+      v: `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? '<span class="unit"> ~</span>' : ''}`,
+      sub: eta.stop?.name ? shorten(localName(clean(eta.stop.name), clean(eta.stop.nameGu)), 22) : '',
+      tone: eta.minutes <= 10 ? 'live' : '',
+    });
+  } else if (clean(row?.NextLocation)) {
+    out.push({ k: t('nextStop'), v: esc(shorten(clean(row.NextLocation))), small: true });
+  } else {
+    out.push({
+      k: t('movement'),
+      v: move.state === 'moving' ? t('moving')
+        : move.state === 'stopped' ? t('stopped') : t('measuring'),
+      muted: move.state === 'unknown',
+    });
+  }
+
+  if (delay != null) {
+    out.push({
+      k: t('delayLabel'),
+      v: Math.abs(delay) <= 3 ? t('onTime')
+        : delay > 0 ? t('lateBy', { n: delay }) : t('earlyBy', { n: Math.abs(delay) }),
+      tone: Math.abs(delay) <= 3 ? 'live' : delay > 10 ? 'warn' : '',
+      small: true,
+    });
+  } else if (move.state === 'stopped' && move.stillForMs > 120000) {
+    out.push({
+      k: t('movement'),
+      v: t('stoppedFor', { n: Math.round(move.stillForMs / 60000) }),
+      small: true, tone: 'warn',
+    });
+  } else {
+    out.push({
+      k: t('speed'),
+      v: speed.kmh != null && speed.kmh >= 8
+        ? `${num(speed.kmh)}<span class="unit"> ${esc(t('kmh'))}</span>`
+        : t('measuring'),
+      muted: speed.kmh == null,
+      small: speed.kmh == null,
+    });
+  }
+
+  out.push({
+    k: t('fromYou'),
+    v: distToMe != null ? distance(distToMe) : t('measuring'),
+    muted: distToMe == null,
+    small: distToMe == null,
+  });
+
+  return out;
+}
+
+function render(row, pos) {
+  lastRow = row;
+  const el = $('#track-status');
+
+  if (!row) {
+    el.innerHTML = head('idle') + emptyState({
+      glyph: 'alert', title: t('noDataToday'), body: t('noDataTodayB'),
+    });
+    renderChips();
+    return;
+  }
+
+  const fresh = insight.freshness(fixes[fixes.length - 1]?.at);
+  const saved = store.buses.has(plate);
+  const alerted = !!alerts.get(plate);
+  const eta = currentEta();
+
+  const rows = [
+    [t('status'), clean(row.Status)],
+    [t('route'), clean(row.RouteName)],
+    [t('nextStop'), clean(row.NextLocation)],
+    [t('eta'), clean(row.ETA)],
+    [t('lastStation'), clean(row.LastBusStation)],
+    [t('departed'), clean(row.DepartureDateTime)],
+  ].filter(([, v]) => v);
+
+  el.innerHTML = head(fresh)
+    + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
+    + `<div class="metrics">${metrics(row).map((m) => `
+        <div class="metric">
+          <div class="m-v${m.small ? ' sm' : ''}${m.tone ? ` ${m.tone}` : ''}${m.muted ? ' muted' : ''}">${m.v}</div>
+          <div class="m-k">${esc(m.k)}</div>
+          ${m.sub ? `<div class="m-s">${esc(m.sub)}</div>` : ''}
+        </div>`).join('')}</div>`
+    + (eta ? `<div class="pad-3 pad-tight">${note('info', '', t('etaHint'))}</div>` : '')
+    + (rows.length
+      ? rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')
+      : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
+    + `<div class="actions">
+        ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
+          esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</button>` : ''}
+        <button class="btn ghost${alerted ? ' on' : ''}" data-act="alert">${icon('bell', 'i i-sm')}${
+          esc(alerted ? t('alertOn') : t('notifyMe'))}</button>
+        <button class="btn ghost" data-act="save">${
+          (saved ? iconFilled : icon)('star', 'i i-sm')}${esc(saved ? t('savedBus') : t('saveBus'))}</button>
+        <button class="btn ghost" data-act="share">${icon('share', 'i i-sm')}${esc(t('shareLive'))}</button>
+       </div>`;
+  renderChips();
+}
+
+function head(state) {
+  const last = fixes[fixes.length - 1];
+  const badges = {
+    live: ['live', `<span class="dot"></span>${esc(t('live'))}`],
+    stale: ['warn', esc(t('noFix'))],
+    dead: ['warn', esc(t('noFix'))],
+    none: ['warn', esc(t('noFix'))],
+    offline: ['warn', esc(t('offlineData'))],
+    idle: ['', esc(t('checking'))],
+  };
+  const [cls, label] = badges[state] || badges.idle;
+  return `<div class="status-head">
+      <div class="grow" style="min-width:0">
+        <div class="plate num">${esc(plate)}</div>
+        <div class="when">${last ? `${esc(t('updated'))} ${esc(since(last.at))}` : '&nbsp;'}</div>
+      </div>
+      <span class="badge ${cls}">${label}</span>
+    </div>`;
+}
+
+function note(glyph, title, body) {
+  return `<div class="note">${icon(glyph, 'i i-sm')}<div>${
+    title ? `<strong>${esc(title)}</strong><br>` : ''}${esc(body)}</div></div>`;
+}
+
+function renderOfflineOrError(err) {
+  const cached = store.lastSeen.get(plate);
+  if (cached?.row) {
+    lastRow = cached.row;
+    $('#track-status').innerHTML = head('offline')
+      + `<div class="pad-3">${note('wifiOff', t('offline'), `${t('updated')} ${since(cached.at)}`)}</div>`
+      + [[t('route'), clean(cached.row.RouteName)], [t('nextStop'), clean(cached.row.NextLocation)]]
+        .filter(([, v]) => v)
+        .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('');
+    return;
+  }
+  $('#track-status').innerHTML = errorState(err, 'retry');
+}
+
+/* ------------------------------------------------------------------ actions */
+function onStatusClick(e) {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  switch (btn.dataset.act) {
+    case 'retry': poll(); break;
+    case 'recentre': recentre(); break;
+    case 'me': showMe(); break;
+    case 'save': {
+      const added = store.buses.toggle({ plate });
+      toast(added ? t('savedBus') : t('remove'), added ? 'star' : 'trash');
+      render(lastRow, fixes[fixes.length - 1] || null);
+      break;
+    }
+    case 'share': share(); break;
+    case 'alert': alerts.get(plate) ? clearAlert() : openAlertSheet(); break;
+    case 'route': emit('open-trip', { plate, trip }); break;
+    default: break;
+  }
+}
+
+async function share() {
+  const url = `${location.origin}${location.pathname}?plate=${encodeURIComponent(plate)}`;
+  const data = { title: `${t('appName')} · ${plate}`, text: `${plate} — ${t('tagline')}`, url };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else { await navigator.clipboard.writeText(url); toast(t('copyLink'), 'copy'); }
+  } catch { /* user dismissed the share sheet */ }
+}
+
+function clearAlert() {
+  alerts.clear(plate);
+  toast(t('alertCleared'), 'bellOff');
+  render(lastRow, fixes[fixes.length - 1] || null);
+}
+
+async function openAlertSheet() {
+  const perm = await alerts.requestPermission();
+  const body = document.createElement('div');
+  body.className = 'pad-3 flow';
+  const radii = [1, 2, 5];
+  body.innerHTML = `
+    <div class="note">${icon('info', 'i i-sm')}<div>${esc(t('alertsWhileOpen'))}</div></div>
+    ${perm === 'denied' ? `<div class="note warn">${
+      icon('bellOff', 'i i-sm')}<div>${esc(t('alertNeedsPermission'))}</div></div>` : ''}
+    ${trip ? `<div class="note">${
+      icon('signpost', 'i i-sm')}<div>${esc(t('pickStopFirst'))}</div></div>` : ''}
+    <div class="sec-title">${esc(t('notifyMe'))}</div>
+    <div class="chips no-bleed" role="group">
+      ${radii.map((r, i) => `<button class="chip${i === 1 ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
+    </div>
+    <button class="btn block" data-go="me">
+      ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}</button>`;
+
+  let radius = 2;
+  body.addEventListener('click', async (e) => {
+    const chip = e.target.closest('[data-r]');
+    if (chip) {
+      radius = +chip.dataset.r;
+      body.querySelectorAll('[data-r]').forEach((c) => c.classList.toggle('on', c === chip));
+      return;
+    }
+    if (e.target.closest('[data-go="me"]')) {
+      try {
+        myPos = await locate();
+        alerts.set({ plate, kind: 'me', lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), radiusKm: radius });
+        closeSheet();
+        toast(t('alertSetFor', { stop: t('fromYou') }), 'bell');
+        render(lastRow, fixes[fixes.length - 1] || null);
+      } catch { toast(t('locDenied'), 'alert'); }
+    }
+  });
+
+  openSheet({ title: t('notifyMe'), subtitle: plate, body });
+}
+
+/**
+ * The trip sheet calls this when the rider picks the stop they are waiting at. That one tap
+ * both registers the alert and re-points every ETA on this screen at their stop.
+ */
+export function setStopAlert({ lat, lng, label, radiusKm = 1, index = -1 }) {
+  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm });
+  if (index >= 0) targetIndex = index;
+  render(lastRow, fixes[fixes.length - 1] || null);
+}
+
+export function currentPlate() { return plate; }
+export function currentTrip() { return trip; }
+export function targetStopIndex() { return targetIndex; }

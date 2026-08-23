@@ -1,0 +1,146 @@
+# CLAUDE.md — ST Tracker project context
+
+Handoff for continuing this project in a fresh session. Read this, then `README.md` for the feature
+set and `docs/API_RESEARCH.md` for the full API details.
+
+## What this project is
+**ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
+Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
+stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
+Owner: the user. Started 2026-08-23. Current version: **1.3.2**.
+
+## ⚠️ Honesty / ethics (important — do not paper over this)
+The backend credentials and AES key here were **extracted from the third-party ST Bus Tracker app**
+(`com.rninfosoft.stbustracker`). This is **NOT an official or open API**. Bus positions are
+public-interest data, but the *access method* is reverse-engineered credential reuse, and it breaks
+the moment the operator rotates keys or adds attestation. The official GSRTC app
+(`com.infiniumsolutionzgsrtc.myapplication`) already gates its newer host behind **Google Play
+Integrity**, which a third party cannot obtain.
+
+This caveat is stated plainly in the README, in `docs/API_RESEARCH.md`, in `server/upstream.mjs`, and
+in the app's own Settings screen ("Where this data comes from"). **Keep it visible.** Do not craft
+anything to hide or route around it. Every credential is env-overridable so official access is a
+config change, not a rewrite.
+
+## The upstream API (verified working)
+Host: `https://gujaratrajyamargvahanvyavaharcorporationmobileapi.infinium.management`
+All POST, `application/x-www-form-urlencoded`. Every request sends:
+- body: `APIUserName=AaMNex1201`, `APIPassword=AaMNexg@3248!!#` (+ method params)
+- header `Authorization`: per-minute AES-192-ECB token — key `1tyu89rtuqeoptyklltyussq`,
+  plaintext `deviceId&(stampMMyyyyddHHmm*6)&deviceId&amnexiinfi9849&Infi#65899`, Base64
+- header `AmnexAuth`: any non-empty JWT (presence checked, value not validated)
+
+Response is `<string>…JSON…</string>` (ASMX envelope) — unwrap, then `JSON.parse`.
+
+Methods in use (shapes in `docs/API_RESEARCH.md`):
+- `TrackingService.asmx/GetVehicleCurrentStatus_V1` {VehicleNo, ScheduleDate} → live Lat/Long + status
+- `TrackingService.asmx/VehicleMaster_V1` {Date} → ~8,554 plates {Division,Depot,VehicleRegisteredNo}
+- `TransistService.asmx/GetStationList_V1` {StationName} → station autocomplete (en + gu)
+- `TransistService.asmx/Page_GetSourceDestinationWiseBusList_V1` → timetable rows w/ BusNo + TripId
+- `TransistService.asmx/GetBusServiceTypeList` → service classes
+- `TransistService.asmx/GetNearByDepotList_V1` {Lattitude, Longitude} → nearby stations
+- `TransistService.asmx/GetBusTrackerDetails_V1` {TripId, TripStatus, TripStartTime} → route + stops + live
+
+**Two gotchas, both cost real debugging time:**
+1. `GetBusTrackerDetails_V1` is on **TransistService**, not TrackingService (earlier versions of these
+   docs and of `src/api/gsrtc.ts` had it wrong — fixed 2026-08-23). Its `TripStartTime` must be the
+   timetable row's `ArrivalTimeAtBoarding` **verbatim** (`M/d/yyyy h:mm:ss tt`), and it only answers
+   for a trip that is actually running.
+2. Several TransistService methods return HTTP 500 unless `IMEINo=0` and empty `column1..3` are sent.
+   `server/upstream.mjs` adds these as `FILLER`.
+
+Not available on this older host (404): `GetBusScheduleForRoute_V1`, `GetRoutePoints_V1`,
+`GetETATime_V1`, `Page_GetDepotWiseBusList`. `?WSDL` is 401-gated, so the surface is empirical.
+
+## Architecture
+```
+Browser (PWA) ─► server/proxy.mjs ─► server/upstream.mjs ─► GSRTC backend
+React Native  ─► src/api/gsrtc.ts  ─────────────────────►  (same, shared TS core)
+```
+- **`server/upstream.mjs`** — the ONLY server file that knows the backend. Auth token, endpoint list,
+  retry, ASMX unwrapping. Swap this (or the env vars) to change data source.
+- **`server/proxy.mjs`** — HTTP server: static files, API routes, TTL cache + in-flight de-dup,
+  token-bucket rate limit, param validation, gzip/brotli, CSP + security headers, `/api/health`,
+  structured JSON logs, graceful shutdown.
+- **`server/tracker.mjs`** — background polling so clients get speed on their first request instead
+  of after two of their own polls. **Demand-driven and capped**: a plate is watched only while
+  someone is looking at it, dropped 5 min after the last interest, ceiling `TRACKER_MAX_PLATES` (80).
+  At the defaults that is ~3 req/s worst case. This is a third party's API we reuse without an
+  agreement — **never make this fleet-wide**, and treat the env limits as a budget. Consecutive
+  failures trigger a global backoff. `/api/health` exposes `tracker.pollsPerSecond`.
+- **`src/api/gsrtc.ts`** — the same data layer for RN/Node (crypto-js for AES).
+- **`web/`** — no build step. `index.html`, `styles.css` (token-driven design system), and ES modules
+  in `web/js/`: `app.js` (shell, router, theme, deep links, SW) plus `home` `track` `routes` `nearby`
+  `settings` `trip` `routemap` screens over shared `api` `store` `i18n` `icons` `ui` `map` `alerts`
+  `events`.
+- **`web/js/insight.js`** — the derived intelligence: smoothed speed, moving/stopped, where the bus is
+  on its line, delay against the schedule, ETA to a stop, and how fast to poll. Pure functions, no DOM,
+  covered by `npm test`. **Every result carries a `confidence`, and callers must honour it** — the
+  screen shows nothing rather than a number the data cannot support. Two rules learned the hard way:
+  the operator's own `NextLocation` outranks our geometry, and a delay over two hours is our misreading,
+  not a late bus.
+- Leaflet is vendored in `web/vendor/` — no CDN. Map tiles are the only external request.
+
+## Conventions that matter
+- **No emoji anywhere in the UI.** Icons come from `web/js/icons.js` (inline SVG, stroke-based).
+- **Escape everything from upstream** before `innerHTML` — use `esc()` from `ui.js`. Upstream strings
+  are untrusted and also use the literal `"N/A"` for empty, which `clean()` normalises away.
+- **All user-visible strings go through `t()`** in `i18n.js`, with a Gujarati translation. Station and
+  route names use `localName(en, gu)` so the data's own Gujarati fields surface in Gujarati mode.
+- **All z-indexes come from the named `--z-*` scale** in `styles.css`; never invent a number.
+  Leaflet positions its own map container, so a map declared after a field will paint over that
+  field's dropdown unless both sit on the scale. A field with an open list gets `.open` from
+  `autocomplete()` so it clears its sibling fields.
+- **Spacing belongs to the container, not the component.** `.flow > * + *` owns the gap between
+  stacked blocks and `.sec-title` opens a wider one; components must not set their own outer margin,
+  and screens must not carry inline `style="margin-…"`. Everything derives from `--space-1..4`.
+  Two competing mechanisms is exactly how the same list ended up with three different gaps.
+- `insight.js` must stay **DOM-free** — the server imports it for the shared speed/movement maths.
+- **Nothing leaves the device.** Commutes, saved buses, recents and alerts live in `localStorage`
+  (`store.js`, `alerts.js`). No analytics, no accounts.
+- Service worker: live `/api/` responses are **never** cached; app code is network-first with
+  `cache: 'no-cache'` (filenames are not content-hashed, so a stale script could outlive its markup);
+  images and vendor files are cache-first. Cross-origin tiles are deliberately not cached — opaque
+  responses are charged against the storage quota at a padded size.
+
+## Run it
+```bash
+npm install
+npm start                       # http://localhost:8787
+npm test                        # the ETA / delay / confidence logic
+npm run smoke                   # every API route + static shell, against a running server
+npm run check                   # syntax + types + tests
+npm run verify GJ-18-ZT-1028    # live check of the TS data layer
+npm run icons                   # regenerate PNG icon set from web/icons/icon.svg (macOS)
+```
+
+## Releasing (no bundler — three manual version stamps)
+1. `web/sw.js` → bump `VERSION` (discards the old shell cache).
+2. `web/index.html` → bump `?v=` on `styles.css` and `js/app.js`.
+3. `package.json` → bump `version`; `/api/health` reports it and Settings shows it.
+Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not be precached.
+
+## Automatic behaviour (deliberate — do not "simplify" these away)
+- Polling paces itself (`insight.pollInterval`): quicker near your stop, slower for a parked bus,
+  paused on a hidden tab, resumed on focus and on `online`.
+- Home refreshes itself every 60s while visible, and again whenever the tab regains focus.
+- Home shows the **return** direction after 14:00, labelled Morning/Return, with a one-tap flip that
+  overrides for the session without rewriting the saved commute.
+- The Routes list scrolls itself to the next catchable departure (today + default sort only).
+- A screen wake lock is held while actively tracking.
+- The server tracks watched plates continuously (see `server/tracker.mjs`), and the client seeds its
+  own history from `track.fixes` in the `/api/vehicle` response via `adoptServerFixes`.
+- The Routes map refreshes every 15s while open and tears itself down when the screen is left.
+
+## Status
+Working and verified live: home/morning board with live countdowns and time-aware direction,
+track-by-plate with ETA-to-your-stop, delay, movement, smoothed speed, distance-to-you and trail,
+whole-route stop timeline with a pickable "your stop", arrival alerts, 2-station timetable with
+filters, sorting and countdowns, station and plate autocomplete, nearby stations, offline last-known
+position, en/gu, themes, PWA install, icon set.
+
+Also working: live route map (all running buses between two stations on one map, tap for a popup),
+server-side continuous tracking.
+
+Not done yet: React Native (Expo) shell over `src/api`, a store for community confirmations and
+on-time history, browse-the-fleet-by-depot UI, server-pushed alerts (needs push infrastructure).

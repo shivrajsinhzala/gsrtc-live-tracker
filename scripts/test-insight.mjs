@@ -1,0 +1,180 @@
+/**
+ * Tests for the derived-intelligence layer.
+ *
+ * These are the numbers the app puts in front of someone deciding whether to run for a bus,
+ * so the cases that matter most are the ones where it should refuse to answer.
+ *
+ *   node --test scripts/test-insight.mjs
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  speedFrom, movementFrom, parseStopTime, normaliseStops,
+  locateOnRoute, delayMinutes, etaToStop, nextStopIndex, freshness, pollInterval,
+} from '../web/js/insight.js';
+
+/* A straight west-bound line, roughly Ahmedabad -> Rajkot, one degree of longitude apart. */
+const rows = [
+  { LocationName: 'Ahmedabad', LocationLat: '23.03', LocationLong: '72.58', Distance: '0', ETA: '8:00 AM' },
+  { LocationName: 'Limbdi', LocationLat: '22.57', LocationLong: '71.81', Distance: '100', ETA: '10:00 AM' },
+  { LocationName: 'Rajkot', LocationLat: '22.30', LocationLong: '70.80', Distance: '200', ETA: '12:00 PM' },
+];
+
+const minutesToClock = (minutes) => {
+  const h24 = Math.floor(minutes / 60) % 24;
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(minutes % 60).padStart(2, '0')} ${suffix}`;
+};
+
+/** A stop list whose schedule is anchored to the clock right now, so "late" is meaningful. */
+function stopsRelativeToNow(offsets) {
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return normaliseStops(rows.map((row, i) => ({
+    ...row,
+    ETA: minutesToClock(((nowMinutes + offsets[i]) % 1440 + 1440) % 1440),
+  })));
+}
+
+test('parseStopTime reads both shapes the API returns', () => {
+  assert.equal(parseStopTime('6:33PM'), 18 * 60 + 33);
+  assert.equal(parseStopTime(' 6:33:41 PM'), 18 * 60 + 33);
+  assert.equal(parseStopTime('12:05 AM'), 5);
+  assert.equal(parseStopTime('rubbish'), null);
+});
+
+test('normaliseStops unwraps a schedule that crosses midnight', () => {
+  const overnight = normaliseStops([
+    { LocationName: 'A', Distance: '0', ETA: '10:00 PM' },
+    { LocationName: 'B', Distance: '50', ETA: '11:30 PM' },
+    { LocationName: 'C', Distance: '120', ETA: '1:15 AM' },
+  ]);
+  assert.ok(overnight[2].scheduled > overnight[1].scheduled,
+    'times after midnight must keep increasing, not wrap back to the morning');
+  assert.equal(overnight[2].scheduled, 25 * 60 + 15);
+});
+
+test('speedFrom ignores a single wild fix', () => {
+  const base = Date.now();
+  const fixes = [
+    { lat: 23.03, lng: 72.580, at: base },
+    { lat: 23.03, lng: 72.570, at: base + 60000 },     // ~1 km/min -> about 60 km/h
+    { lat: 0, lng: 0, at: base + 120000 },             // nonsense fix
+    { lat: 23.03, lng: 72.560, at: base + 180000 },
+    { lat: 23.03, lng: 72.550, at: base + 240000 },
+  ];
+  const { kmh } = speedFrom(fixes);
+  assert.ok(kmh !== null && kmh < 110, `median speed should stay plausible, got ${kmh}`);
+});
+
+test('speedFrom has no opinion without two fixes', () => {
+  assert.equal(speedFrom([]).kmh, null);
+  assert.equal(speedFrom([{ lat: 1, lng: 1, at: Date.now() }]).confidence, 'none');
+});
+
+test('movementFrom calls a parked bus stopped, with how long', () => {
+  const base = Date.now() - 10 * 60000;
+  const fixes = Array.from({ length: 5 }, (_, i) => ({ lat: 23.03, lng: 72.58, at: base + i * 120000 }));
+  const move = movementFrom(fixes);
+  assert.equal(move.state, 'stopped');
+  assert.ok(move.stillForMs > 60000);
+});
+
+test('locateOnRoute trusts the operator name over its own geometry', () => {
+  const stops = normaliseStops(rows);
+  // A position nowhere near the line, but the operator says the next stop is Rajkot.
+  const located = locateOnRoute(stops, { lat: 21.0, lng: 70.0 }, 'Rajkot');
+  assert.equal(located.nextIndex, 2);
+  assert.ok(located.km >= 100 && located.km <= 200, `km should sit in the last leg, got ${located.km}`);
+  assert.equal(located.confidence, 'fair', 'a position that disagrees with the anchor is not "good"');
+});
+
+test('locateOnRoute agrees with a position that is on the line', () => {
+  const stops = normaliseStops(rows);
+  const located = locateOnRoute(stops, { lat: 22.44, lng: 71.30 }, 'Rajkot');
+  assert.equal(located.confidence, 'good');
+  assert.ok(located.km > 100 && located.km < 200);
+});
+
+test('locateOnRoute reports low confidence when far off route with no anchor', () => {
+  const stops = normaliseStops(rows);
+  const located = locateOnRoute(stops, { lat: 26.0, lng: 75.0 }, '');
+  assert.equal(located.confidence, 'low');
+});
+
+test('delayMinutes stays silent on a low-confidence position', () => {
+  const stops = stopsRelativeToNow([-120, 0, 120]);
+  assert.equal(delayMinutes(stops, 100, 'low'), null);
+  assert.equal(delayMinutes(stops, 100, 'none'), null);
+});
+
+test('delayMinutes refuses an absurd figure rather than printing it', () => {
+  // Schedule says this point was due ten hours ago: far more likely our reading is wrong.
+  const stops = stopsRelativeToNow([-600, -580, -560]);
+  assert.equal(delayMinutes(stops, 100, 'good'), null);
+});
+
+test('delayMinutes measures a believable delay', () => {
+  const stops = stopsRelativeToNow([-30, 30, 90]);   // due at the midpoint in 30 min
+  const delay = delayMinutes(stops, 100, 'good');
+  assert.ok(delay !== null, 'a half-hour gap is well within the believable range');
+  assert.ok(Math.abs(delay + 30) <= 2, `expected about 30 minutes early, got ${delay}`);
+});
+
+test('etaToStop prefers the schedule shifted by the measured delay', () => {
+  const stops = stopsRelativeToNow([-60, 30, 120]);
+  const eta = etaToStop(stops, 1, { busKm: 50, delay: 0, speedKmh: 40 });
+  assert.equal(eta.basis, 'schedule');
+  assert.ok(Math.abs(eta.minutes - 30) <= 2, `expected about 30 minutes, got ${eta.minutes}`);
+});
+
+test('etaToStop will not invent an ETA from an untrusted schedule', () => {
+  const stops = normaliseStops(rows);
+  // delay null means "the schedule could not be trusted"; with no measured speed there is
+  // nothing honest left to say.
+  assert.equal(etaToStop(stops, 2, { busKm: 100, delay: null, speedKmh: null }), null);
+  assert.equal(etaToStop(stops, 2, { busKm: 100, delay: null, speedKmh: 2 }), null,
+    'a crawling speed is jitter, not a basis for an estimate');
+});
+
+test('etaToStop falls back to measured speed when there is no schedule', () => {
+  const stops = normaliseStops(rows.map(({ ETA, ...rest }) => rest));
+  const eta = etaToStop(stops, 2, { busKm: 150, delay: null, speedKmh: 50 });
+  assert.equal(eta.basis, 'speed');
+  assert.equal(eta.confidence, 'fair');
+  assert.ok(Math.abs(eta.minutes - 60) <= 1, `50 km at 50 km/h is an hour, got ${eta.minutes}`);
+});
+
+test('etaToStop reports a stop already passed', () => {
+  const stops = normaliseStops(rows);
+  const eta = etaToStop(stops, 0, { busKm: 120, delay: 0, speedKmh: 40 });
+  assert.equal(eta.passed, true);
+  assert.equal(eta.minutes, 0);
+});
+
+test('nextStopIndex finds the first stop ahead', () => {
+  const stops = normaliseStops(rows);
+  assert.equal(nextStopIndex(stops, 50), 1);
+  assert.equal(nextStopIndex(stops, 150), 2);
+  assert.equal(nextStopIndex(stops, 250), -1);
+  assert.equal(nextStopIndex(stops, null), -1);
+});
+
+test('freshness grades the age of a fix', () => {
+  assert.equal(freshness(null), 'none');
+  assert.equal(freshness(Date.now()), 'live');
+  assert.equal(freshness(Date.now() - 5 * 60000), 'stale');
+  assert.equal(freshness(Date.now() - 30 * 60000), 'dead');
+});
+
+test('pollInterval speeds up near your stop and eases off a parked bus', () => {
+  assert.equal(pollInterval(20, { movement: 'moving' }), 20);
+  assert.equal(pollInterval(20, { movement: 'stopped' }), 40);
+  assert.equal(pollInterval(20, { movement: 'moving', etaMinutes: 4 }), 10);
+  assert.ok(pollInterval(20, { freshness: 'dead' }) >= 60);
+  assert.ok(pollInterval(600, {}) <= 180, 'never drifts past the ceiling');
+  assert.ok(pollInterval(1, {}) >= 8, 'never hammers the operator');
+});

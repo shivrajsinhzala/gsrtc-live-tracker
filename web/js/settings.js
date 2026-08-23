@@ -1,0 +1,124 @@
+/* Settings, plus the part every transit app should have and most do not:
+   a plain statement of where the data comes from and what stays on your device. */
+
+import { api } from './api.js';
+import { icon } from './icons.js';
+import { t, setLang, getLang } from './i18n.js';
+import * as store from './store.js';
+import { emit } from './events.js';
+import { $, esc, toast } from './ui.js';
+
+let installPrompt = null;
+let version = '';
+
+export function init() {
+  $('#settings-body').addEventListener('click', onClick);
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    render();
+  });
+  window.addEventListener('appinstalled', () => { installPrompt = null; render(); });
+
+  api.health().then((h) => { version = h?.version || ''; render(); }).catch(() => {});
+  render();
+}
+
+export function onShow() { render(); }
+
+function seg(name, options, current) {
+  return `<div class="seg" role="group">${options.map(([value, label]) =>
+    `<button class="${value === current ? 'on' : ''}" data-set="${name}" data-value="${esc(value)}">${
+      esc(label)}</button>`).join('')}</div>`;
+}
+
+function render() {
+  const s = store.settings.get();
+  const standalone = matchMedia('(display-mode: standalone)').matches;
+
+  $('#settings-body').innerHTML = `
+    <div class="sec-title">${esc(t('settings'))}</div>
+    <div class="list">
+      <div class="list-row">
+        <span class="row-glyph">${icon('globe')}</span>
+        <span class="lbl">${esc(t('language'))}</span>
+        ${seg('lang', [['en', 'English'], ['gu', 'ગુજરાતી']], getLang())}
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon(s.theme === 'dark' ? 'moon' : s.theme === 'light' ? 'sun' : 'monitor')}</span>
+        <span class="lbl">${esc(t('theme'))}</span>
+        ${seg('theme', [['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]], s.theme)}
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('type')}</span>
+        <span class="lbl">${esc(t('textSize'))}</span>
+        ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')]], s.text)}
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('refresh')}</span>
+        <span class="lbl">${esc(t('refreshRate'))}</span>
+        ${seg('refresh', [['10', t('seconds', { n: 10 })], ['20', t('seconds', { n: 20 })], ['60', t('seconds', { n: 60 })]], String(s.refresh))}
+      </div>
+    </div>
+
+    ${installPrompt && !standalone ? `
+    <div class="sec-title">${esc(t('install'))}</div>
+    <button class="btn block" data-act="install">${icon('download', 'i i-sm')}${esc(t('install'))}</button>` : ''}
+
+    <div class="sec-title">${esc(t('dataAndPrivacy'))}</div>
+    <div class="list">
+      <div class="list-row top">
+        <span class="row-glyph">${icon('info')}</span>
+        <span class="lbl">${esc(t('aboutData'))}
+          <span class="hint">${esc(t('aboutDataB'))}</span></span>
+      </div>
+      <div class="list-row top">
+        <span class="row-glyph">${icon('shield')}</span>
+        <span class="lbl">${esc(t('dataAndPrivacy'))}
+          <span class="hint">${esc(t('privacyB'))}</span></span>
+      </div>
+      <button class="list-row" data-act="clear">
+        <span class="row-glyph danger">${icon('trash')}</span>
+        <span class="lbl danger">${esc(t('clearData'))}
+          <span class="hint">${esc(t('clearDataHint'))}</span></span>
+      </button>
+    </div>
+
+    <div class="app-version">
+      ${esc(t('appName'))}${version ? ` · ${esc(t('version'))} ${esc(version)}` : ''}
+    </div>`;
+}
+
+function onClick(e) {
+  const setter = e.target.closest('[data-set]');
+  if (setter) {
+    const { set, value } = setter.dataset;
+    if (set === 'lang') {
+      setLang(value);
+      localStorage.setItem('st.lang', value);
+      store.settings.set({ lang: value });
+      emit('lang-changed', value);
+    } else if (set === 'refresh') {
+      store.settings.set({ refresh: +value });
+    } else {
+      store.settings.set({ [set]: value });
+      emit('appearance-changed');
+    }
+    render();
+    return;
+  }
+
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'install' && installPrompt) {
+    installPrompt.prompt();
+    installPrompt.userChoice.finally(() => { installPrompt = null; render(); });
+  }
+  if (act === 'clear') {
+    store.clearAll();
+    localStorage.removeItem('st.alerts.v1');
+    toast(t('cleared'), 'check');
+    emit('data-cleared');
+    render();
+  }
+}

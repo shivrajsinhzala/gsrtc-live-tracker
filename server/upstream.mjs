@@ -1,0 +1,161 @@
+/**
+ * The one module that talks to the GSRTC tracking backend.
+ *
+ * ⚠️ The credentials this needs were reverse-engineered from the third-party "ST Bus Tracker"
+ *    app. This is NOT an official or open API and it can stop working the moment the operator
+ *    rotates keys. They are read from the environment and deliberately kept out of source, so
+ *    nothing secret ends up in git history and a future official credential set is a config
+ *    change rather than a code change. See docs/API_RESEARCH.md and the README.
+ */
+
+import crypto from 'node:crypto';
+
+// Credentials live in .env (gitignored), never in source. See .env.example.
+try { process.loadEnvFile(); } catch { /* no .env file — rely on the real environment */ }
+
+const env = process.env;
+
+const required = ['GSRTC_HOST', 'GSRTC_API_USER', 'GSRTC_API_PASS', 'GSRTC_AES_KEY', 'GSRTC_AUTH_SECRET'];
+const missing = required.filter((key) => !env[key]);
+if (missing.length) {
+  console.error(
+    `\nMissing upstream configuration: ${missing.join(', ')}\n`
+    + 'Copy .env.example to .env and fill it in, or set these in the environment.\n'
+    + 'See docs/API_RESEARCH.md for what each value is.\n',
+  );
+  process.exit(1);
+}
+
+export const config = {
+  host: env.GSRTC_HOST,
+  username: env.GSRTC_API_USER,
+  password: env.GSRTC_API_PASS,
+  aesKey: env.GSRTC_AES_KEY,
+  authSecret: env.GSRTC_AUTH_SECRET,
+  deviceId: env.GSRTC_DEVICE_ID || '0123456789abcdef',
+  // Presence is checked upstream but the value is not validated.
+  amnexAuth: env.GSRTC_AMNEX_AUTH || 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20ifQ.sig',
+  timeoutMs: Number(env.UPSTREAM_TIMEOUT_MS || 15000),
+  retries: Number(env.UPSTREAM_RETRIES || 1),
+};
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const stamp = (d) =>
+  pad2(d.getMonth() + 1) + d.getFullYear() + pad2(d.getDate()) + pad2(d.getHours()) + pad2(d.getMinutes());
+
+export const ymd = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/** Per-minute AES-192-ECB token, exactly as the reference app builds it. */
+export function authToken(now = new Date()) {
+  const value = String(BigInt(stamp(now)) * 6n);
+  const plain = `${config.deviceId}&${value}&${config.deviceId}${config.authSecret}`;
+  const cipher = crypto.createCipheriv('aes-192-ecb', Buffer.from(config.aesKey, 'utf8'), null);
+  return Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]).toString('base64');
+}
+
+export class UpstreamError extends Error {
+  constructor(message, status = 502, detail = '') {
+    super(message);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+/** Strips the ASMX <string>…</string> envelope and parses the JSON inside it. */
+function unwrap(text, method) {
+  const inner = text
+    .replace(/^[\s\S]*?<string[^>]*>/, '')
+    .replace(/<\/string>[\s\S]*$/, '')
+    .trim();
+  const payload = inner || text.trim();
+  if (!payload) return [];
+  try {
+    return JSON.parse(payload);
+  } catch {
+    // The service answers HTML for a bad method or an ASP.NET runtime error.
+    const snippet = payload.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    throw new UpstreamError(`${method}: unexpected response from the operator`, 502, snippet);
+  }
+}
+
+async function attempt(service, method, params) {
+  const body = new URLSearchParams({
+    APIUserName: config.username,
+    APIPassword: config.password,
+    ...params,
+  }).toString();
+
+  const res = await fetch(`${config.host}/${service}/${method}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      'cache-control': 'no-cache',
+      accept: '*/*',
+      Authorization: authToken(),
+      AmnexAuth: config.amnexAuth,
+    },
+    body,
+    signal: AbortSignal.timeout(config.timeoutMs),
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    throw new UpstreamError(`${method}: operator returned HTTP ${res.status}`, 502, snippet);
+  }
+  return unwrap(text, method);
+}
+
+/** POST to the backend with one retry for transient network/5xx failures. */
+export async function call(service, method, params = {}) {
+  let lastError;
+  for (let i = 0; i <= config.retries; i += 1) {
+    try {
+      return await attempt(service, method, params);
+    } catch (e) {
+      lastError = e instanceof UpstreamError ? e
+        : new UpstreamError(e.name === 'TimeoutError' || e.name === 'AbortError'
+          ? `${method}: operator timed out` : `${method}: ${e.message}`, 504);
+      if (i < config.retries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+    }
+  }
+  throw lastError;
+}
+
+/* ------------------------------------------------------------------ methods */
+const TRACKING = 'TrackingService.asmx';
+const TRANSIST = 'TransistService.asmx';
+// Several TransistService methods answer HTTP 500 unless these filler params are present.
+const FILLER = { IMEINo: '0', column1: '', column2: '', column3: '' };
+
+export const gsrtc = {
+  vehicleStatus: (vehicleNo, date) =>
+    call(TRACKING, 'GetVehicleCurrentStatus_V1', { VehicleNo: vehicleNo, ScheduleDate: date || ymd() }),
+
+  vehicleMaster: (date) => call(TRACKING, 'VehicleMaster_V1', { Date: date || ymd() }),
+
+  stations: (name) => call(TRANSIST, 'GetStationList_V1', { StationName: name }),
+
+  serviceTypes: () => call(TRANSIST, 'GetBusServiceTypeList', { ...FILLER }),
+
+  nearbyStations: (lat, lng) =>
+    call(TRANSIST, 'GetNearByDepotList_V1', { Lattitude: String(lat), Longitude: String(lng), ...FILLER }),
+
+  timetable: ({ from, to, date, type = '0', journeyTime = '00:00', page = '1', pageSize = '80' }) =>
+    call(TRANSIST, 'Page_GetSourceDestinationWiseBusList_V1', {
+      FromLocId: String(from), ToLocId: String(to), BusServiceTypeId: String(type),
+      ScheduleDate: date || ymd(), JourneyTime: journeyTime,
+      PageSize: String(pageSize), PageNumber: String(page),
+    }),
+
+  /**
+   * Stop-by-stop route plus the live position. Lives on TransistService (not TrackingService),
+   * and TripStartTime must be the timetable row's ArrivalTimeAtBoarding verbatim
+   * ("M/d/yyyy h:mm:ss tt") or the service throws a DateTime parse error.
+   * Only answers for a trip that is actually running.
+   */
+  tripDetails: ({ tripId, status = '1', start }) =>
+    call(TRANSIST, 'GetBusTrackerDetails_V1', {
+      TripId: String(tripId), TripStatus: String(status), TripStartTime: start || '',
+    }),
+};

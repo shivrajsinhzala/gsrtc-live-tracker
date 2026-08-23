@@ -1,0 +1,132 @@
+/* Everything the app remembers lives here — in this browser only, never on a server.
+   One namespaced key, one schema version, so a future format change can migrate cleanly. */
+
+const KEY = 'st.tracker.v1';
+const MAX_RECENT_PLATES = 8;
+const MAX_RECENT_ROUTES = 8;
+
+const DEFAULTS = {
+  v: 1,
+  settings: {
+    lang: null,              // null => detect from the browser
+    theme: 'system',         // system | light | dark
+    text: 'normal',          // normal | large
+    refresh: 20,             // seconds between live polls
+  },
+  commutes: [],              // { id, fromId, fromName, fromGu, toId, toName, toGu }
+  buses: [],                 // { plate, depot, division, label }
+  recentPlates: [],          // { plate, at }
+  recentRoutes: [],          // { fromId, fromName, toId, toName, at }
+  lastSeen: {},              // plate -> { lat, lng, status, at }  (offline fallback)
+};
+
+function read() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return structuredClone(DEFAULTS);
+    const parsed = JSON.parse(raw);
+    return { ...structuredClone(DEFAULTS), ...parsed, settings: { ...DEFAULTS.settings, ...(parsed.settings || {}) } };
+  } catch {
+    return structuredClone(DEFAULTS);
+  }
+}
+
+let state = read();
+const listeners = new Set();
+
+function commit() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* quota or private mode — the app still works, it just forgets */
+  }
+  listeners.forEach((fn) => fn(state));
+}
+
+export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+export const settings = {
+  get: () => state.settings,
+  set(patch) { state.settings = { ...state.settings, ...patch }; commit(); },
+};
+
+/* ------------------------------------------------------------ saved buses */
+export const buses = {
+  list: () => state.buses,
+  has: (plate) => state.buses.some((b) => b.plate === plate),
+  toggle(bus) {
+    const i = state.buses.findIndex((b) => b.plate === bus.plate);
+    if (i >= 0) state.buses.splice(i, 1);
+    else state.buses.unshift({ plate: bus.plate, depot: bus.depot || '', division: bus.division || '', label: bus.label || '' });
+    commit();
+    return i < 0;
+  },
+  remove(plate) {
+    state.buses = state.buses.filter((b) => b.plate !== plate);
+    commit();
+  },
+};
+
+/* ------------------------------------------------------------ commutes */
+export const commutes = {
+  list: () => state.commutes,
+  has: (fromId, toId) => state.commutes.some((c) => c.fromId === fromId && c.toId === toId),
+  add(c) {
+    if (commutes.has(c.fromId, c.toId)) return false;
+    state.commutes.unshift({ id: `${c.fromId}-${c.toId}`, ...c });
+    commit();
+    return true;
+  },
+  remove(id) {
+    state.commutes = state.commutes.filter((c) => c.id !== id);
+    commit();
+  },
+  reverse(id) {
+    const c = state.commutes.find((x) => x.id === id);
+    if (!c) return;
+    Object.assign(c, {
+      id: `${c.toId}-${c.fromId}`,
+      fromId: c.toId, fromName: c.toName, fromGu: c.toGu,
+      toId: c.fromId, toName: c.fromName, toGu: c.fromGu,
+    });
+    commit();
+  },
+};
+
+/* ------------------------------------------------------------ recents */
+export const recents = {
+  plates: () => state.recentPlates,
+  routes: () => state.recentRoutes,
+  pushPlate(plate) {
+    if (!plate) return;
+    state.recentPlates = [{ plate, at: Date.now() },
+      ...state.recentPlates.filter((r) => r.plate !== plate)].slice(0, MAX_RECENT_PLATES);
+    commit();
+  },
+  pushRoute(r) {
+    if (!r?.fromId || !r?.toId) return;
+    state.recentRoutes = [{ ...r, at: Date.now() },
+      ...state.recentRoutes.filter((x) => !(x.fromId === r.fromId && x.toId === r.toId))].slice(0, MAX_RECENT_ROUTES);
+    commit();
+  },
+};
+
+/* ------------------------------------------------------------ offline fallback */
+export const lastSeen = {
+  get: (plate) => state.lastSeen[plate] || null,
+  put(plate, data) {
+    state.lastSeen[plate] = { ...data, at: Date.now() };
+    // keep the map small; only the last dozen buses matter offline
+    const keys = Object.keys(state.lastSeen);
+    if (keys.length > 12) {
+      keys.sort((a, b) => state.lastSeen[a].at - state.lastSeen[b].at)
+        .slice(0, keys.length - 12).forEach((k) => delete state.lastSeen[k]);
+    }
+    commit();
+  },
+};
+
+export function clearAll() {
+  state = structuredClone(DEFAULTS);
+  commit();
+}

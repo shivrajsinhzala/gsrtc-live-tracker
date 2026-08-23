@@ -1,0 +1,336 @@
+/* Routes screen: every bus between two stations on a date, with the filters a commuter
+   reaches for first — running now, service class, and how to order the list. */
+
+import { api } from './api.js';
+import { icon } from './icons.js';
+import { t, localName, getLang } from './i18n.js';
+import * as store from './store.js';
+import { emit } from './events.js';
+import * as routemap from './routemap.js';
+import {
+  $, esc, clean, distance, duration, timeToMinutes, untilDeparture, ymd,
+  toast, autocomplete, emptyState, errorState, skeletons,
+} from './ui.js';
+
+const PAGE_SIZE = 80;
+
+let serviceTypes = [];
+let filter = { type: '0', runningOnly: false, sort: 'time' };
+let results = [];
+let totalPages = 1;
+let page = 1;
+let lastQuery = null;
+let busy = false;
+let view = 'list';   // 'list' | 'map'
+
+export function init() {
+  stationField('#from', '#from-ac');
+  stationField('#to', '#to-ac');
+
+  $('#date').value = ymd();
+  $('#date').min = ymd(new Date(Date.now() - 86400000));
+
+  $('#route-swap').addEventListener('click', swap);
+  $('#find').addEventListener('click', () => search({ reset: true }));
+  $('#routes-filters').addEventListener('click', onFilterClick);
+  $('#routes-results').addEventListener('click', onResultClick);
+  // Leaflet renders popups outside the results container, so catch their taps at the screen.
+  $('#s-routes').addEventListener('click', (e) => {
+    if (view === 'map' && e.target.closest('[data-track-plate]')) routemap.handleClick(e);
+  });
+
+  loadServiceTypes();
+  renderFilters();
+  renderIdle();
+}
+
+export function onShow() {
+  if (view === 'map') return routemap.onShow();
+  renderIdle(true);
+}
+
+export function onHide() { routemap.onHide(); }
+
+function stationField(inputSel, popSel) {
+  const input = $(inputSel);
+  autocomplete(input, $(popSel), {
+    fetcher: (q) => api.stations(q),
+    render: (s) => `<span class="glyph">${icon('signpost', 'i i-sm')}</span>
+      <span class="grow"><span class="t1">${esc(s.StationName)}</span>
+      <span class="t2">${esc([clean(s.StationNameGuj), clean(s.CityName)].filter(Boolean).join(' · '))}</span></span>`,
+    onPick: (s) => {
+      input.value = localName(s.StationName, s.StationNameGuj);
+      input.dataset.val = s.StationId;
+      input.dataset.en = s.StationName;
+      input.dataset.gu = s.StationNameGuj || '';
+      if ($('#from').dataset.val && $('#to').dataset.val) search({ reset: true });
+    },
+  });
+}
+
+function swap() {
+  const a = $('#from'), b = $('#to');
+  for (const key of ['value']) { const tmp = a[key]; a[key] = b[key]; b[key] = tmp; }
+  for (const key of ['val', 'en', 'gu']) {
+    const tmp = a.dataset[key] || ''; a.dataset[key] = b.dataset[key] || ''; b.dataset[key] = tmp;
+  }
+  if (a.dataset.val && b.dataset.val) search({ reset: true });
+}
+
+/** Fills the two fields from outside (home commutes, nearby stations). */
+export function setStations({ fromId, fromName, fromGu, toId, toName, toGu }, autoSearch = true) {
+  if (fromId) {
+    $('#from').value = localName(fromName, fromGu);
+    Object.assign($('#from').dataset, { val: fromId, en: fromName || '', gu: fromGu || '' });
+  }
+  if (toId) {
+    $('#to').value = localName(toName, toGu);
+    Object.assign($('#to').dataset, { val: toId, en: toName || '', gu: toGu || '' });
+  }
+  emit('nav', 'routes');
+  if (autoSearch && $('#from').dataset.val && $('#to').dataset.val) search({ reset: true });
+  else $('#to').focus();
+}
+
+async function loadServiceTypes() {
+  try {
+    serviceTypes = (await api.serviceTypes()).filter((s) => clean(s.ServiceTypeName));
+    renderFilters();
+  } catch { /* filters simply stay minimal */ }
+}
+
+/* ------------------------------------------------------------------ search */
+async function search({ reset = false } = {}) {
+  const from = $('#from').dataset.val, to = $('#to').dataset.val;
+  if (!from || !to) return toast(t('pickBoth'), 'alert');
+  if (busy) return;
+
+  if (reset) { page = 1; results = []; }
+  busy = true;
+  const container = $('#routes-results');
+  if (reset) container.innerHTML = skeletons(4);
+
+  lastQuery = { from, to, date: $('#date').value || ymd(), type: filter.type };
+  try {
+    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE });
+    totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
+    results = page === 1 ? rows : results.concat(rows);
+    store.recents.pushRoute({
+      fromId: from, fromName: $('#from').dataset.en || $('#from').value,
+      toId: to, toName: $('#to').dataset.en || $('#to').value,
+    });
+    if (view === 'map') routemap.open({ from, to, date: lastQuery.date });
+    else renderResults();
+  } catch (e) {
+    if (view !== 'map') container.innerHTML = errorState(e, 'search');
+  } finally {
+    busy = false;
+  }
+}
+
+/* ------------------------------------------------------------------ render */
+function renderIdle(keep = false) {
+  if (results.length && keep) return;
+  if (results.length) return;
+  const recent = store.recents.routes().slice(0, 4);
+  $('#routes-results').innerHTML = recent.length
+    ? `<div class="sec-title">${esc(t('recent'))}</div>` + recent.map((r) =>
+      `<button class="tile" data-recent='${esc(JSON.stringify(r))}'>
+        <span class="glyph">${icon('route', 'i i-sm')}</span>
+        <span class="body"><span class="t1">${esc(r.fromName)} → ${esc(r.toName)}</span>
+        <span class="t2">${esc(t('nextDepartures'))}</span></span>
+        <span class="end">${icon('right', 'i i-sm')}</span>
+      </button>`).join('')
+    : emptyState({ glyph: 'route', title: t('navRoutes'), body: t('noCommutesB') });
+}
+
+function renderFilters() {
+  const sorts = [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']];
+  const types = [{ ServiceTypeID: '0', ServiceTypeName: t('all') }, ...serviceTypes.filter((s) => s.ServiceTypeID !== '0')];
+  $('#routes-filters').innerHTML = `
+    <button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
+      ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
+    <button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
+      ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>
+    ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
+      ${esc(t(label))}</button>`).join('')}
+    ${types.slice(0, 10).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"
+      data-type="${esc(s.ServiceTypeID)}">${esc(getLang() === 'gu' && clean(s.ServiceTypeNameGuj)
+        ? s.ServiceTypeNameGuj : s.ServiceTypeName)}</button>`).join('')}`;
+}
+
+const isRunning = (row) => /run|progress|depart|track/i.test(clean(row.BusRunningStatus));
+const isPremium = (row) => /volvo|sleeper|luxur|a\/?c|deluxe|intercity|super/i.test(
+  clean(row.ServiceType) || clean(row.BusServiceType));
+
+function visibleRows() {
+  let rows = results.slice();
+  if (filter.runningOnly) rows = rows.filter(isRunning);
+  const by = {
+    time: (a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime),
+    running: (a, b) => (isRunning(b) - isRunning(a)) || (timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime)),
+    fast: (a, b) => (parseDur(a.SchDuration) - parseDur(b.SchDuration)) || (timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime)),
+  };
+  return rows.sort(by[filter.sort] || by.time);
+}
+
+const parseDur = (s) => {
+  const p = clean(s).split(':').map(Number);
+  return p.length >= 2 && !p.some(Number.isNaN) ? p[0] * 60 + p[1] : 1e9;
+};
+
+function renderResults() {
+  const rows = visibleRows();
+  const container = $('#routes-results');
+  if (!rows.length) {
+    container.innerHTML = emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') });
+    return;
+  }
+
+  const fromName = $('#from').value, toName = $('#to').value;
+  const saved = store.commutes.has($('#from').dataset.val, $('#to').dataset.val);
+
+  container.innerHTML = `
+    <div class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
+      ${saved
+        ? `<span class="state">${icon('check', 'i i-sm')}${esc(t('commuteSaved'))}</span>`
+        : `<button class="act" data-act="save-commute">${icon('plus', 'i i-sm')}${esc(t('saveThisCommute'))}</button>`}
+    </div>
+    ${rows.map(rowHtml).join('')}
+    ${page < totalPages ? `<button class="btn ghost block" data-act="more">
+      ${icon('down', 'i i-sm')}${esc(t('nextDepartures'))}</button>` : ''}`;
+
+  container.dataset.from = fromName;
+  container.dataset.to = toName;
+  scrollToNextDeparture(rows, container);
+}
+
+/**
+ * Automatic: a full-day timetable opened at noon should not start at midnight. Bring the
+ * first service that has not gone yet to the top of the view — but only for today, and only
+ * when there is actually something above it to skip.
+ */
+function scrollToNextDeparture(rows, container) {
+  if (lastQuery?.date !== ymd() || filter.sort !== 'time') return;
+  const index = rows.findIndex((row) => {
+    const when = untilDeparture(row.ArrivalTime);
+    return when && when.minutes >= -10;
+  });
+  if (index <= 0) return;
+  const target = container.querySelector(`[data-i="${index}"]`);
+  if (!target) return;
+  requestAnimationFrame(() => {
+    const top = target.getBoundingClientRect().top + window.scrollY - 96;
+    window.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+}
+
+/**
+ * One service. Three fixed lines, nothing wraps: plate + status, the facts, the route.
+ * The right column answers "should I run for it" — the clock time plus how long that is
+ * from right now, which is the number people actually act on.
+ */
+function rowHtml(row, i) {
+  const running = isRunning(row);
+  const service = clean(row.ServiceType) || clean(row.BusServiceType);
+  const km = parseFloat(row.SchDistance || row.Distance);
+  const facts = [
+    duration(row.SchDuration),
+    isFinite(km) ? distance(km) : '',
+    row.Capacity ? `${row.Capacity} ${t('seats')}` : '',
+  ].filter(Boolean).join(' · ');
+  const when = untilDeparture(row.ArrivalTime);
+
+  // The plate owns line one. Status is a dot beside it and a word on the meta line —
+  // a full badge up there squeezes the one thing the rider is looking for.
+  return `<button class="tile" data-i="${i}">
+    <span class="glyph${running ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
+    <span class="body">
+      <span class="line1">
+        <span class="t1 num">${esc(clean(row.BusNo) || '—')}</span>
+        ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+      </span>
+      <span class="meta">
+        ${running ? `<span class="meta-live">${esc(t('running'))}</span> · ` : ''}
+        ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span> · ` : ''}
+        ${esc(facts)}</span>
+      <span class="t2">${esc(localName(clean(row.RouteName), clean(row.RouteNameGuj)))}</span>
+    </span>
+    <span class="end">
+      <span>
+        <span class="big num">${esc(clean(row.ArrivalTime) || '—')}</span>
+        ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : ''}
+      </span>
+      ${icon('right', 'i i-sm')}
+    </span>
+  </button>`;
+}
+
+/* ------------------------------------------------------------------ events */
+function onFilterClick(e) {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  if (chip.dataset.view) return setView(chip.dataset.view);
+  if (chip.hasAttribute('data-running')) filter.runningOnly = !filter.runningOnly;
+  else if (chip.dataset.sort) filter.sort = chip.dataset.sort;
+  else if (chip.dataset.type != null) {
+    filter.type = chip.dataset.type;
+    renderFilters();
+    if (lastQuery) return search({ reset: true });
+  }
+  renderFilters();
+  if (results.length) renderResults();
+}
+
+/** Switches between the timetable and the live map of the same query. */
+function setView(next) {
+  if (view === next) return;
+  view = next;
+  renderFilters();
+  if (view === 'map') {
+    if (!lastQuery) { view = 'list'; renderFilters(); return toast(t('pickBoth'), 'alert'); }
+    routemap.open({ from: lastQuery.from, to: lastQuery.to, date: lastQuery.date });
+  } else {
+    routemap.close();
+    if (results.length) renderResults(); else renderIdle();
+  }
+}
+
+function onResultClick(e) {
+  if (view === 'map' && routemap.handleClick(e)) return;
+
+  const recent = e.target.closest('[data-recent]');
+  if (recent) {
+    const r = JSON.parse(recent.dataset.recent);
+    return setStations({ fromId: r.fromId, fromName: r.fromName, toId: r.toId, toName: r.toName });
+  }
+
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'search') return search({ reset: true });
+  if (act === 'more') { page += 1; return search(); }
+  if (act === 'save-commute') {
+    const added = store.commutes.add({
+      fromId: $('#from').dataset.val, fromName: $('#from').dataset.en || $('#from').value, fromGu: $('#from').dataset.gu,
+      toId: $('#to').dataset.val, toName: $('#to').dataset.en || $('#to').value, toGu: $('#to').dataset.gu,
+    });
+    toast(added ? t('commuteSaved') : t('commuteSaved'), 'check');
+    renderResults();
+    return;
+  }
+
+  const tile = e.target.closest('[data-i]');
+  if (!tile) return;
+  const row = visibleRows()[+tile.dataset.i];
+  if (!row) return;
+  const plate = clean(row.BusNo);
+  if (!plate) return toast(t('noDataToday'), 'alert');
+  emit('track', plate, {
+    trip: {
+      tripId: clean(row.TripId),
+      status: isRunning(row) ? 1 : 0,
+      start: clean(row.ArrivalTimeAtBoarding),
+      route: localName(clean(row.RouteName), clean(row.RouteNameGuj)),
+      from: clean(row.FromStationName), to: clean(row.ToStationName),
+    },
+  });
+}

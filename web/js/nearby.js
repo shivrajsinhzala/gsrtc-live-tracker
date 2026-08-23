@@ -1,0 +1,134 @@
+/* Nearby screen: which ST stations are around you, how far, and one tap to see what
+   leaves from there. */
+
+import { api } from './api.js';
+import { icon } from './icons.js';
+import { t, localName } from './i18n.js';
+import { emit } from './events.js';
+import {
+  $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons,
+} from './ui.js';
+import { createMap, meIcon, stopIcon, fit } from './map.js';
+
+let map = null;
+let stations = [];
+let me = null;
+
+export function init() {
+  $('#nearby-body').addEventListener('click', onClick);
+  $('#nearby-body').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tile[role="button"]')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+  $('#locate').addEventListener('click', run);
+  renderIdle();
+}
+
+export function onShow() {
+  setTimeout(() => map?.invalidateSize(), 60);
+  if (!stations.length && navigator.permissions) {
+    navigator.permissions.query({ name: 'geolocation' })
+      .then((p) => { if (p.state === 'granted') run(); })
+      .catch(() => {});
+  }
+}
+
+function renderIdle() {
+  $('#nearby-title').textContent = t('nearbyT');
+  $('#nearby-body').innerHTML = emptyState({
+    glyph: 'compass', title: t('nearbyT'), body: t('nearbyEmptyB'),
+  });
+}
+
+async function run() {
+  const body = $('#nearby-body');
+  body.innerHTML = `<div class="note">${icon('crosshair', 'i i-sm')}<div>${esc(t('locating'))}</div></div>
+    ${skeletons(4)}`;
+  try {
+    me = await locate();
+  } catch {
+    body.innerHTML = emptyState({ glyph: 'alert', title: t('locDenied'), body: t('locDeniedB') });
+    return;
+  }
+  try {
+    stations = (await api.nearby(me.lat.toFixed(5), me.lng.toFixed(5)))
+      .filter((s) => clean(s.StationName))
+      .sort((a, b) => parseFloat(a.Distance) - parseFloat(b.Distance))
+      .slice(0, 30);
+    render();
+  } catch (e) {
+    body.innerHTML = errorState(e, 'locate');
+  }
+}
+
+function render() {
+  if (!stations.length) {
+    $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') });
+    return;
+  }
+  // The screen already has a heading; repeating it here just pushed the list down.
+  $('#nearby-title').textContent = t('stationsFound', { n: stations.length });
+  $('#nearby-body').innerHTML = `
+    <div id="nearby-map" class="map map-inline"></div>
+    ${stations.map((s, i) => {
+      const km = parseFloat(s.Distance);
+      const name = localName(clean(s.StationName), clean(s.StationNameGuj));
+      return `<div class="tile" data-act="depart" data-i="${i}" role="button" tabindex="0"
+          aria-label="${esc(`${name} — ${t('departuresFrom')}`)}">
+        <span class="glyph">${icon('signpost', 'i i-sm')}</span>
+        <span class="body">
+          <span class="t1">${esc(name)}</span>
+          <span class="t2">${esc(isFinite(km) ? `${distance(km)} ${t('awayFromYou')}` : '')}</span>
+        </span>
+        <span class="end">
+          <button class="iconbtn bordered" data-act="maps" data-i="${i}"
+            title="${esc(t('openInMaps'))}" aria-label="${esc(`${t('openInMaps')} — ${name}`)}"
+            >${icon('navigation', 'i i-sm')}</button>
+          ${icon('right', 'i i-sm')}
+        </span>
+      </div>`;
+    }).join('')}`;
+  drawMap();
+}
+
+function drawMap() {
+  map?.remove();
+  map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
+  L.marker([me.lat, me.lng], { icon: meIcon(), zIndexOffset: 500 }).addTo(map);
+  const pts = [[me.lat, me.lng]];
+  stations.slice(0, 15).forEach((s) => {
+    const lat = parseFloat(s.Center_Lat), lng = parseFloat(s.Center_Lon);
+    if (!isFinite(lat) || !isFinite(lng)) return;
+    pts.push([lat, lng]);
+    L.marker([lat, lng], { icon: stopIcon(false) })
+      .bindTooltip(esc(localName(clean(s.StationName), clean(s.StationNameGuj))), { direction: 'top' })
+      .addTo(map);
+  });
+  setTimeout(() => { map.invalidateSize(); fit(map, pts, 34); }, 80);
+}
+
+function onClick(e) {
+  const btn = e.target.closest('[data-act]');
+  const act = btn?.dataset.act;
+  if (act === 'locate' || act === 'retry') return run();
+
+  if (act === 'maps') {
+    const s = stations[+btn.dataset.i];
+    const lat = parseFloat(s.Center_Lat), lng = parseFloat(s.Center_Lon);
+    if (!isFinite(lat) || !isFinite(lng)) return toast(t('errGeneric'), 'alert');
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank', 'noopener');
+    return;
+  }
+
+  const holder = btn || e.target.closest('[data-i]');
+  if (!holder) return;
+  const s = stations[+holder.dataset.i];
+  if (!s) return;
+  emit('set-stations', {
+    fromId: s.StationId,
+    fromName: clean(s.StationName),
+    fromGu: clean(s.StationNameGuj),
+  }, false);
+}
