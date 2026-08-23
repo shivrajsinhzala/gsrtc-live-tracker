@@ -108,6 +108,39 @@ function migrate() {
   // table without these columns. ALTER is additive and safe to re-run behind the pragma check;
   // recreating the table would throw away every report already collected.
   db.exec(`
+    /* Per-device analytics.
+       The device column holds a random identifier the app generates and stores locally. It is
+       not derived from anything about the person or the hardware, is resettable from Settings,
+       and is the only thread linking one visit to another. There is deliberately no location
+       column: a feature trail keyed to a device is pseudonymous, but a movement trail is not --
+       home and work re-identify someone with no name attached anywhere. */
+    CREATE TABLE IF NOT EXISTS sessions (
+      id          TEXT PRIMARY KEY,
+      device      TEXT NOT NULL,
+      started_at  INTEGER NOT NULL,
+      last_at     INTEGER NOT NULL,
+      day         TEXT NOT NULL,
+      platform    TEXT NOT NULL DEFAULT '',
+      standalone  INTEGER NOT NULL DEFAULT 0,
+      lang        TEXT NOT NULL DEFAULT '',
+      entry       TEXT NOT NULL DEFAULT '',
+      events      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS sessions_day ON sessions (day);
+    CREATE INDEX IF NOT EXISTS sessions_device ON sessions (device, day);
+
+    CREATE TABLE IF NOT EXISTS events (
+      id       INTEGER PRIMARY KEY,
+      session  TEXT NOT NULL,
+      device   TEXT NOT NULL,
+      name     TEXT NOT NULL,
+      detail   TEXT NOT NULL DEFAULT '',
+      at       INTEGER NOT NULL,
+      day      TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS events_session ON events (session, at);
+    CREATE INDEX IF NOT EXISTS events_day ON events (day, name);
+
     CREATE TABLE IF NOT EXISTS metrics (
       day   TEXT NOT NULL,
       kind  TEXT NOT NULL,
@@ -531,6 +564,138 @@ export function replacementsToday(day = today()) {
                WHERE service_day = ? AND kind = 'replaced' AND detail <> ''
                GROUP BY plate, detail ORDER BY n DESC LIMIT 40`).all(day);
 }
+
+/**
+ * Per-device analytics: sessions, the events inside them, and what that adds up to.
+ *
+ * Everything here hangs off a random device id the app generates and can reset. There are no
+ * accounts to attach it to, so it is pseudonymous rather than anonymous — which is a real
+ * difference, and the reason the privacy policy says so in those words rather than calling it
+ * anonymous and hoping nobody checks.
+ */
+export const analytics = {
+  /** Opens or refreshes a session. Called on every batch, so a long visit stays one session. */
+  touch({ session, device, platform = '', standalone = false, lang = '', entry = '' }) {
+    const now = Date.now();
+    stmt(`INSERT INTO sessions (id, device, started_at, last_at, day, platform, standalone, lang, entry)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET last_at = excluded.last_at`)
+      .run(session, device, now, now, today(), platform, standalone ? 1 : 0, lang, entry);
+  },
+
+  record(session, device, name, detail = '') {
+    const now = Date.now();
+    stmt('INSERT INTO events (session, device, name, detail, at, day) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(session, device, name, String(detail).slice(0, 80), now, today());
+    stmt('UPDATE sessions SET events = events + 1, last_at = ? WHERE id = ?').run(now, session);
+  },
+
+  /** Headline counts for a day: people, visits, and how long they stayed. */
+  overview(day = today()) {
+    const s = stmt(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT device) AS devices,
+                           COALESCE(SUM(events), 0) AS events,
+                           COALESCE(AVG(last_at - started_at), 0) AS avgMs
+                    FROM sessions WHERE day = ?`).get(day);
+    // A visit with one event never went anywhere: the ratio of those is the bounce rate.
+    const bounced = stmt('SELECT COUNT(*) AS n FROM sessions WHERE day = ? AND events <= 1')
+      .get(day).n;
+    return {
+      sessions: s.sessions,
+      devices: s.devices,
+      events: s.events,
+      avgSessionSec: Math.round(s.avgMs / 1000),
+      bouncedPct: s.sessions ? Math.round((bounced / s.sessions) * 100) : 0,
+    };
+  },
+
+  /**
+   * Returning devices, which is the only measure that says whether the app is actually useful.
+   * A device counts as returning when it was seen on an earlier day, not merely earlier today.
+   */
+  retention(day = today()) {
+    const seen = stmt('SELECT DISTINCT device FROM sessions WHERE day = ?').all(day)
+      .map((r) => r.device);
+    if (!seen.length) return { total: 0, returning: 0, new: 0, returningPct: 0 };
+    const placeholders = seen.map(() => '?').join(',');
+    const returning = stmt(`SELECT COUNT(DISTINCT device) AS n FROM sessions
+                            WHERE day < ? AND device IN (${placeholders})`)
+      .get(day, ...seen).n;
+    return {
+      total: seen.length,
+      returning,
+      new: seen.length - returning,
+      returningPct: Math.round((returning / seen.length) * 100),
+    };
+  },
+
+  /** Distinct devices per day, oldest first — the growth curve. */
+  daily(days = 21) {
+    return stmt(`SELECT day, COUNT(DISTINCT device) AS devices, COUNT(*) AS sessions
+                 FROM sessions GROUP BY day ORDER BY day DESC LIMIT ?`).all(days).reverse();
+  },
+
+  eventCounts(day = today(), limit = 50) {
+    return stmt(`SELECT name AS key, COUNT(*) AS n, COUNT(DISTINCT device) AS devices
+                 FROM events WHERE day = ? GROUP BY name ORDER BY n DESC LIMIT ?`)
+      .all(day, limit);
+  },
+
+  /**
+   * How many devices reached each step of a funnel, in order.
+   *
+   * Counted per device rather than per event: the question a funnel answers is "how many people
+   * got this far", and someone who taps install twice is still one person who did not install.
+   */
+  funnel(steps, day = today()) {
+    return steps.map(([label, name]) => ({
+      label,
+      devices: stmt('SELECT COUNT(DISTINCT device) AS n FROM events WHERE day = ? AND name = ?')
+        .get(day, name).n,
+    }));
+  },
+
+  /** The most recent sessions, each with the path taken through the app. */
+  recentSessions(limit = 12) {
+    const rows = stmt(`SELECT id, device, started_at, last_at, platform, standalone, lang, entry, events
+                       FROM sessions ORDER BY last_at DESC LIMIT ?`).all(limit);
+    return rows.map((r) => ({
+      ...r,
+      // Truncated: enough to tell two visits apart in the list, too little to be a handle on
+      // anyone. The full id stays in the database where the reset button can clear it.
+      device: r.device.slice(0, 6),
+      durationSec: Math.round((r.last_at - r.started_at) / 1000),
+      // Also by id: within a batch the timestamps are identical, so ordering by them would
+      // shuffle the path into whatever order SQLite happened to return.
+      path: stmt('SELECT name, detail, at FROM events WHERE session = ? ORDER BY id LIMIT 40')
+        .all(r.id),
+    }));
+  },
+
+  /** Which screen people go to first, and which they leave from. */
+  firstScreens(day = today()) {
+    // Ordered by row id, not by timestamp. A batch arrives in one insert loop, so several
+    // events routinely share a millisecond — and every one of them then ties for MIN(at),
+    // making a single visit count as having started on three different screens.
+    return stmt(`SELECT name AS key, COUNT(*) AS n FROM events e
+                 WHERE day = ? AND name LIKE 'screen:%'
+                   AND id = (SELECT MIN(id) FROM events
+                             WHERE session = e.session AND name LIKE 'screen:%')
+                 GROUP BY name ORDER BY n DESC`).all(day);
+  },
+
+  /** Everything a device ever sent. Powers the "forget this device" button. */
+  forget(device) {
+    const events = stmt('DELETE FROM events WHERE device = ?').run(device).changes;
+    const sessions = stmt('DELETE FROM sessions WHERE device = ?').run(device).changes;
+    return { events, sessions };
+  },
+
+  sweep(keepDays = 90) {
+    const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
+    stmt('DELETE FROM events WHERE day < ?').run(cutoff);
+    stmt('DELETE FROM sessions WHERE day < ?').run(cutoff);
+  },
+};
 
 export function stats() {
   try {

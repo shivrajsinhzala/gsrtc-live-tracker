@@ -133,7 +133,6 @@ function boot() {
   window.addEventListener('offline', () => $('#offline-bar').classList.add('on'));
   if (!navigator.onLine) $('#offline-bar').classList.add('on');
 
-  stats.init();
   handleDeepLink();
   registerServiceWorker();
   install.init();
@@ -181,9 +180,9 @@ function maybeRunTour() {
 function handleDeepLink() {
   const params = new URLSearchParams(location.search);
   const plate = params.get('plate');
-  // How the app was opened. A shared link that works is the difference between the app growing
-  // and not, and there is no other way to see it.
-  stats.track(location.hash === '#settings' && document.referrer === '' ? 'entry:notification'
+  // How the app was opened, decided before anything is recorded so it can label the session.
+  // A shared link that works is the difference between the app growing and not.
+  stats.init(location.hash === '#settings' && document.referrer === '' ? 'entry:notification'
     : plate ? 'entry:deep-link-plate'
       : params.get('from') ? 'entry:deep-link-route' : 'entry:direct');
   const from = params.get('from'), to = params.get('to');

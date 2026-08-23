@@ -591,16 +591,46 @@ const postRoutes = {
    * place to store arbitrary text about somebody. Nothing about the caller is recorded, not
    * even the salted hash the report limiter uses; there is only a name and a tally.
    */
-  'POST /api/stat': async (_segments, _query, body) => {
-    const events = Array.isArray(body?.events) ? body.events.slice(0, 24) : [];
+  'POST /api/stat': async (_segments, _query, body, req) => {
+    // Ids are opaque to the server: it stores what the app generated and never derives one from
+    // the request, so a device that clears its id is genuinely a new device rather than one the
+    // server can re-link by address or fingerprint.
+    const session = idish(body?.session);
+    const device = idish(body?.device);
+    if (!session || !device) throw new BadRequest('session and device are required');
+
+    db.analytics.touch({
+      session,
+      device,
+      platform: platformOf(req.headers['user-agent']),
+      standalone: body?.standalone === true,
+      lang: String(body?.lang || '').slice(0, 5),
+      entry: STAT_EVENTS.has(String(body?.entry)) ? String(body.entry) : '',
+    });
+
+    const events = Array.isArray(body?.events) ? body.events.slice(0, 60) : [];
     let counted = 0;
     for (const raw of events) {
-      const name = String(raw || '');
+      const name = String(raw?.name ?? raw ?? '');
       if (!STAT_EVENTS.has(name)) continue;
       db.metrics.bump('event', name);
+      db.analytics.record(session, device, name, raw?.detail ?? '');
       counted += 1;
     }
     return { body: { ok: true, counted } };
+  },
+
+  /**
+   * Erases everything ever recorded for a device.
+   *
+   * The app cannot prove which device it is — the id is the only claim — but that is the same
+   * id that produced the data in the first place, so anyone able to ask is the device whose
+   * data it is. Deletes rather than flags: a policy that promises erasure has to erase.
+   */
+  'POST /api/stat/forget': async (_segments, _query, body) => {
+    const device = idish(body?.device);
+    if (!device) throw new BadRequest('device is required');
+    return { body: { ok: true, ...db.analytics.forget(device) } };
   },
 
   'POST /api/report/undo': async (_segments, _query, body, req) => {
@@ -877,6 +907,9 @@ const IST_HOUR = new Intl.DateTimeFormat('en-GB', {
 });
 const istHour = () => IST_HOUR.format(new Date()).padStart(2, '0');
 
+/** A client-generated id: opaque, bounded, and never interpreted. */
+const idish = (v) => (/^[A-Za-z0-9_-]{8,64}$/.test(String(v || '')) ? String(v) : '');
+
 /**
  * Which kind of device asked, in three buckets.
  *
@@ -998,6 +1031,29 @@ function adminStats() {
     routes: {
       searchesToday: db.metrics.totalFor('route', day),
       topRoutes: db.metrics.top('route', { day, limit: 12 }),
+    },
+    people: {
+      ...db.analytics.overview(day),
+      retention: db.analytics.retention(day),
+      daily: db.analytics.daily(21),
+      firstScreens: db.analytics.firstScreens(day),
+      recent: db.analytics.recentSessions(10),
+      eventCounts: db.analytics.eventCounts(day, 50),
+      funnels: {
+        onboarding: db.analytics.funnel([
+          ['Opened the app', 'app:browser'],
+          ['Saw the walkthrough', 'onboard:tour-start'],
+          ['Finished it', 'onboard:tour-done'],
+          ['Saw the permission ask', 'onboard:primer-shown'],
+          ['Installed', 'onboard:install-accepted'],
+        ], day),
+        alerts: db.analytics.funnel([
+          ['Opened Track', 'screen:track'],
+          ['Viewed a route', 'act:route-view'],
+          ['Chose a stop', 'act:set-stop'],
+          ['Set an alert', 'act:alert-on'],
+        ], day),
+      },
     },
     usage: {
       // Sorted by hour rather than by count: the shape of a commuter day only reads in order.
@@ -1165,6 +1221,31 @@ try {
 } catch (e) {
   log('error', 'database unavailable — push, history and reports are disabled', { message: e.message });
 }
+
+/**
+ * Housekeeping.
+ *
+ * Nothing was calling the sweeps, so every table this app has ever written was growing without
+ * limit — reports and fired alerts included, long before analytics existed. On a 1 GB instance
+ * that is a slow leak with a hard floor. Runs shortly after boot so a fresh deploy tidies up,
+ * then every six hours.
+ *
+ * Retention is deliberate rather than incidental: the privacy policy tells riders their
+ * analytics are deleted after 90 days, and this is the code that has to make that true.
+ */
+function housekeeping() {
+  try {
+    db.reports.sweep();
+    db.alerts.sweep();
+    db.analytics.sweep(90);
+    db.metrics.sweep(180);
+    log('info', 'housekeeping done', db.stats());
+  } catch (e) {
+    log('warn', 'housekeeping failed', { message: e.message });
+  }
+}
+setTimeout(housekeeping, 60000).unref();
+setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
 const restored = tracker.restore();
 

@@ -61,6 +61,26 @@ const SHELL_CSS = `
   .hours { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
   .hours i { flex: 1; background: #33477010; border-radius: 2px; background: #2f4470; min-height: 2px; }
   .hours i.peak { background: var(--brand); }
+  .card.wide { margin-top: 14px; }
+  .step { margin-bottom: 11px; }
+  .step-top { display: flex; justify-content: space-between; font-size: 13.5px; }
+  .step-top b { font-variant-numeric: tabular-nums; }
+  .step-bar { height: 7px; border-radius: 4px; background: #1e2a40; margin-top: 4px; overflow: hidden; }
+  .step-bar i { display: block; height: 100%; background: var(--brand); border-radius: 4px; }
+  .step-drop { font-size: 11px; color: var(--bad); margin-top: 3px; }
+  .jrn { padding: 11px 0; border-top: 1px solid #1e2a40; }
+  .jrn:first-of-type { border-top: 0; }
+  .jrn-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+  .tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+    background: #1c2841; padding: 2px 7px; border-radius: 6px; color: var(--ink-2);
+  }
+  .hops { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .hop {
+    font-size: 12px; background: #16233a; border: 1px solid var(--line);
+    padding: 2px 8px; border-radius: 999px; color: var(--ink-2); white-space: nowrap;
+  }
+  .arr { color: var(--ink-2); opacity: .5; }
   .hours-axis {
     display: flex; justify-content: space-between; margin-top: 5px;
     font-size: 10.5px; color: var(--ink-2);
@@ -122,11 +142,14 @@ export function adminPage(nonce) {
     <button id="out">Sign out</button>
   </header>
   <div class="grid" id="grid"></div>
+  <div class="card wide" id="journeys"></div>
   <div class="note">
-    Every figure here is an aggregate — counts of buses looked up, routes searched and reports
-    filed. The app stores nothing per person and sends nothing off the device, so there is no
-    user list to show and none was built. This is for understanding how the app is used, not who
-    is using it.
+    Visits are grouped by a random ID the app generates on each install — enough to see that
+    someone came back and which path they took, never who they are. There are no accounts, no
+    names, and no location: where a person physically is over time identifies them even without
+    a name, so it is not collected at all. Riders can erase everything recorded for their install
+    from Settings, and can switch the recording off entirely. Bus popularity is counted as a
+    plain daily total with no ID attached. All of this is stated in the privacy policy.
   </div>
 </div>
 <script nonce="${nonce}">
@@ -174,6 +197,57 @@ function hours(rows) {
   return out;
 }
 
+/** A funnel: how many devices reached each step, and what fell away between them. */
+function funnel(steps) {
+  if (!steps || !steps.length) return '<div class="empty">Nothing yet today.</div>';
+  const top = steps[0].devices || 1;
+  return steps.map((s, i) => {
+    const pct = Math.round((s.devices / top) * 100);
+    const prev = i ? steps[i - 1].devices : s.devices;
+    const drop = prev && i ? prev - s.devices : 0;
+    return '<div class="step"><div class="step-top"><span>' + esc(s.label) + '</span>'
+      + '<b>' + s.devices + '</b></div>'
+      + '<div class="step-bar"><i style="width:' + pct + '%"></i></div>'
+      + (drop > 0 ? '<div class="step-drop">-' + drop + ' here</div>' : '')
+      + '</div>';
+  }).join('');
+}
+
+/** Distinct devices per day — the only growth curve that means anything. */
+function growth(rows) {
+  if (!rows || !rows.length) return '<div class="empty">Nothing yet.</div>';
+  const max = Math.max(...rows.map((r) => r.devices), 1);
+  return '<div class="spark">' + rows.map((r) =>
+    '<i style="height:' + Math.max(2, Math.round((r.devices / max) * 44)) + 'px" title="'
+    + esc(r.day + ': ' + r.devices + ' devices, ' + r.sessions + ' visits') + '"></i>').join('')
+    + '</div><div class="muted">' + esc(rows[0].day) + ' to ' + esc(rows[rows.length - 1].day)
+    + '</div>';
+}
+
+const SHORT = {
+  'screen:': '', 'act:': '', 'onboard:': '', 'set:': '', 'app:': '', 'entry:': '', 'err:': '',
+};
+const pretty = (name) => {
+  for (const p of Object.keys(SHORT)) if (name.indexOf(p) === 0) return name.slice(p.length).replace(/-/g, ' ');
+  return name;
+};
+
+/** One visit, as the path actually taken through the app. */
+function journeys(rows) {
+  if (!rows || !rows.length) return '<div class="empty">No visits recorded yet.</div>';
+  return rows.map((s) => {
+    const when = new Date(s.last_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const path = (s.path || []).map((e) =>
+      '<span class="hop">' + esc(pretty(e.name)) + (e.detail ? ' ' + esc(e.detail) : '') + '</span>')
+      .join('<span class="arr">&rsaquo;</span>');
+    return '<div class="jrn"><div class="jrn-head">'
+      + '<span class="tag">' + esc(s.device) + '</span>'
+      + '<span class="muted">' + esc(when) + ' · ' + s.durationSec + 's · '
+      + esc(s.platform || '?') + (s.standalone ? ' · installed' : '') + '</span></div>'
+      + '<div class="hops">' + (path || '<span class="muted">no steps</span>') + '</div></div>';
+  }).join('');
+}
+
 async function load() {
   const res = await fetch('/admin/stats');
   if (res.status === 401) return location.replace('/admin');
@@ -218,16 +292,37 @@ async function load() {
 
   // Grouped by prefix so the dashboard reads as sections rather than forty raw counter names.
   const events = d.usage && d.usage.events || [];
-  const group = (prefix, strip) => events
+  // Length taken from the prefix itself. Passing it separately meant 'onboard:' was trimmed by
+  // nine characters instead of eight, and the card cheerfully listed "our done".
+  const group = (prefix) => events
     .filter((e) => e.key.indexOf(prefix) === 0)
-    .map((e) => ({ key: e.key.slice(strip).replace(/-/g, ' '), n: e.n }));
+    .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
+
+  const p = d.people || {};
+  const ret = p.retention || {};
+
+  cards.push(card('People today',
+    '<div class="big">' + (p.devices || 0) + '</div>'
+    + '<div class="muted">' + (p.sessions || 0) + ' visits · '
+    + (p.avgSessionSec || 0) + 's average · ' + (p.bouncedPct || 0) + '% left straight away</div>'));
+
+  cards.push(card('Coming back',
+    '<div class="big">' + (ret.returningPct || 0) + '%</div>'
+    + '<div class="muted">' + (ret.returning || 0) + ' of ' + (ret.total || 0)
+    + ' had used it before</div>'));
+
+  cards.push(card('Devices per day', growth(p.daily)));
+  cards.push(card('Onboarding funnel', funnel(p.funnels && p.funnels.onboarding)));
+  cards.push(card('Getting to an alert', funnel(p.funnels && p.funnels.alerts)));
+  cards.push(card('Where people start', bars((p.firstScreens || []).map(
+    (r) => ({ key: pretty(r.key), n: r.n })))));
 
   cards.push(card('When the app is used (IST)', hours((d.usage && d.usage.byHour) || [])));
   cards.push(card('Devices', bars((d.usage && d.usage.platforms) || [])));
-  cards.push(card('Screens opened', bars(group('screen:', 7))));
-  cards.push(card('What people do', bars(group('act:', 4))));
-  cards.push(card('Onboarding', bars(group('onboard:', 9))));
-  cards.push(card('Settings people choose', bars(group('set:', 4))));
+  cards.push(card('Screens opened', bars(group('screen:'))));
+  cards.push(card('What people do', bars(group('act:'))));
+  cards.push(card('Onboarding', bars(group('onboard:'))));
+  cards.push(card('Settings people choose', bars(group('set:'))));
 
   cards.push(card('Server', kv('Memory', d.server.memoryMb + ' MB')
     + kv('Cached entries', d.server.cacheEntries)
@@ -236,6 +331,8 @@ async function load() {
     + kv('Arrivals observed', d.community.arrivals)));
 
   document.getElementById('grid').innerHTML = cards.join('');
+  document.getElementById('journeys').innerHTML =
+    '<h2>Recent visits</h2>' + journeys(p.recent);
 }
 
 document.getElementById('out').addEventListener('click', async () => {

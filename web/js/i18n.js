@@ -148,14 +148,17 @@ const en = {
   cleared: 'Saved data cleared',
   aboutData: 'Where this data comes from',
   aboutDataB: 'Positions come from the GSRTC vehicle-tracking backend operated by Infinium/Amnex. ST Tracker is an independent app and is not affiliated with or endorsed by GSRTC. Data is provided as-is and can be delayed or unavailable.',
-  privacyB: 'Your location never leaves your device except to ask the operator for nearby stations. '
-    + 'Saved buses and commutes are stored only in this browser. No accounts, no ads, and nothing '
-    + 'that identifies you.',
+  privacyB: 'Your location never leaves your device except to ask the operator for nearby stations, '
+    + 'and is never stored. Saved buses and commutes stay in this browser. No accounts, no ads, '
+    + 'nothing sold. How you use the app is recorded against a random ID you can reset.',
   on: 'On', off: 'Off',
   statsTitle: 'Help improve the app',
   statsHint: 'Anonymous counts only — never your identity',
-  statsB: 'Anonymous counts of which features get used, so the app can be improved. Nothing that '
-    + 'identifies you.',
+  statsB: 'Records which features you use, linked to a random ID for this install, so the app can '
+    + 'be improved. No name, no account, no location. Read the policy for the full detail.',
+  forgetDevice: 'Reset my analytics ID',
+  forgetDeviceHint: 'Deletes everything recorded for this install and starts fresh',
+  forgetDone: 'Deleted. This install now looks brand new.',
   privacyPolicy: 'Privacy policy', privacyPolicyHint: 'What is collected, and what is not',
   install: 'Install app', installed: 'Installed',
   // permissions
@@ -405,12 +408,17 @@ const gu = {
   cleared: 'સાચવેલો ડેટા ભૂંસાયો',
   aboutData: 'આ ડેટા ક્યાંથી આવે છે',
   aboutDataB: 'બસનું લોકેશન ઇન્ફિનિયમ/એમ્નેક્સ દ્વારા સંચાલિત GSRTC વાહન-ટ્રેકિંગ સિસ્ટમમાંથી આવે છે. એસટી ટ્રેકર એક સ્વતંત્ર એપ છે અને GSRTC સાથે જોડાયેલી નથી. ડેટા જેમ છે તેમ આપવામાં આવે છે અને મોડો કે અનુપલબ્ધ હોઈ શકે છે.',
-  privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી. સાચવેલી બસ અને મુસાફરી '
-    + 'ફક્ત આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, અને તમારી ઓળખ થાય તેવું કંઈ નહીં.',
+  privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી, અને ક્યારેય સાચવાતું નથી. '
+    + 'સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, કશું વેચાતું નહીં. '
+    + 'તમે એપ કેવી રીતે વાપરો છો તે એક રેન્ડમ ID સાથે નોંધાય છે, જે તમે રીસેટ કરી શકો છો.',
   on: 'ચાલુ', off: 'બંધ',
   statsTitle: 'એપ સુધારવામાં મદદ કરો',
   statsHint: 'ફક્ત અનામી ગણતરી — તમારી ઓળખ ક્યારેય નહીં',
-  statsB: 'કઈ સુવિધા વપરાય છે તેની અનામી ગણતરી, જેથી એપ સુધારી શકાય. તમારી ઓળખ થાય તેવું કંઈ નહીં.',
+  statsB: 'તમે કઈ સુવિધા વાપરો છો તે નોંધે છે, આ ઇન્સ્ટોલ માટેની રેન્ડમ ID સાથે જોડીને, જેથી એપ સુધારી '
+    + 'શકાય. નામ નહીં, એકાઉન્ટ નહીં, લોકેશન નહીં. પૂરી વિગત નીતિમાં વાંચો.',
+  forgetDevice: 'મારી એનાલિટિક્સ ID રીસેટ કરો',
+  forgetDeviceHint: 'આ ઇન્સ્ટોલ માટે નોંધાયેલું બધું ભૂંસે છે અને નવેસરથી શરૂ કરે છે',
+  forgetDone: 'ભૂંસાઈ ગયું. હવે આ ઇન્સ્ટોલ સાવ નવો દેખાય છે.',
   privacyPolicy: 'ગોપનીયતા નીતિ', privacyPolicyHint: 'શું એકત્ર થાય છે અને શું નહીં',
   install: 'એપ ઇન્સ્ટોલ કરો', installed: 'ઇન્સ્ટોલ થયેલ',
   tourWelcomeTitle: 'એસટી ટ્રેકરમાં આપનું સ્વાગત છે',

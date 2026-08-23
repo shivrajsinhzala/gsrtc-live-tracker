@@ -1,45 +1,67 @@
 /**
- * Anonymous feature counters.
+ * Product analytics: sessions, and the path taken through each one.
  *
- * This is the one thing in the app that sends anything about *use* rather than about a bus, so
- * it is worth being precise about what it is and is not.
+ * This is **pseudonymous, not anonymous**, and the difference is worth stating plainly because
+ * the privacy policy states it too. Each install gets a random device id, which links one visit
+ * to the next — so "how many people came back this week" and "where do people give up" become
+ * answerable. It is not derived from anything about the person or the hardware, there is no
+ * account to attach it to, and it can be reset from Settings, after which the server deletes
+ * everything it ever carried.
  *
- * It sends event **names** from a fixed list the server also holds — "someone opened Routes",
- * "someone armed an alert" — and nothing else. No identifier, no session, no device string, no
- * location, no plate, no route, no timestamp beyond the day the server counts it on. Two people
- * doing the same thing are indistinguishable, and so are the same person doing it twice.
+ * What is deliberately never sent: your location, the buses you personally looked at, and any
+ * free text. Event names come from a fixed list the server also holds, so the client cannot
+ * record anything the server has not already agreed to store.
  *
- * It exists because the alternative is guessing. Whether the Gujarati translation is worth
- * maintaining, whether anyone finishes the walkthrough, whether iOS users are numerous enough
- * to justify the install work — these decide what gets built next, and every one of them is
- * unanswerable from the code.
- *
- * Riders can turn it off in Settings, and turning it off stops the sending rather than merely
- * asking the server to ignore it.
+ * Riders can switch the whole thing off, which stops the sending rather than asking the server
+ * to disregard it.
  */
 
 import { api } from './api.js';
 import * as store from './store.js';
 
-const MAX_QUEUE = 24;
-const FLUSH_AFTER_MS = 15000;
+const DEVICE_KEY = 'st.analytics.device';
+const MAX_QUEUE = 40;
+const FLUSH_AFTER_MS = 12000;
 
 let queue = [];
 let timer = null;
+let session = '';
+let entry = '';
 
 const enabled = () => store.settings.get().stats !== false;
 
+const randomId = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+/** The device id, created on first use. Readable so Settings can show and reset it. */
+export function deviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) { id = randomId(); localStorage.setItem(DEVICE_KEY, id); }
+    return id;
+  } catch {
+    return 'nostorage';   // private mode: every visit looks like a new device, which is correct
+  }
+}
+
 /**
- * Records one event.
- *
- * Names are deduplicated within a batch: the interesting figure is "how many people use the
- * routes screen", and someone flicking between tabs twenty times should not read as twenty
- * people. Counting sessions rather than taps is also the weaker signal, which is the right way
- * for the error to fall.
+ * Forgets this device everywhere: tells the server to delete its history, then takes a new id
+ * so nothing after this point joins up with anything before it.
  */
-export function track(name) {
+export async function forget() {
+  const device = deviceId();
+  try { await api.statForget({ device }); } catch { /* the local reset still stands */ }
+  try { localStorage.removeItem(DEVICE_KEY); } catch { /* private mode */ }
+  queue = [];
+  session = randomId();
+  return device;
+}
+
+export function track(name, detail = '') {
   if (!enabled() || !name) return;
-  if (!queue.includes(name)) queue.push(name);
+  queue.push(detail ? { name, detail } : { name });
   if (queue.length >= MAX_QUEUE) return flush();
   if (!timer) timer = setTimeout(flush, FLUSH_AFTER_MS);
 }
@@ -58,32 +80,42 @@ export function flush() {
 
   const events = queue;
   queue = [];
+  const s = store.settings.get();
+  const payload = JSON.stringify({
+    session,
+    device: deviceId(),
+    lang: s.lang === 'gu' ? 'gu' : 'en',
+    standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+    entry,
+    events,
+  });
 
-  // sendBeacon survives the page being closed, which is exactly when the last few events of a
-  // session are recorded. It also cannot be waited on, which is fine — nothing depends on the
-  // answer, and a lost batch costs a tally rather than anything a rider would notice.
-  const payload = JSON.stringify({ events });
-  if (navigator.sendBeacon?.(`${api.base}/api/stat`, new Blob([payload], { type: 'application/json' }))) {
-    return;
-  }
-  api.stat({ events }).catch(() => { /* counters are never worth a retry storm */ });
+  // sendBeacon survives the page closing, which is exactly when a session's last events happen.
+  // It cannot be awaited, which is fine: nothing depends on the answer, and a lost batch costs
+  // a tally rather than anything a rider would notice.
+  if (navigator.sendBeacon?.(`${api.base}/api/stat`,
+    new Blob([payload], { type: 'application/json' }))) return;
+  api.stat(JSON.parse(payload)).catch(() => { /* never worth a retry storm */ });
 }
 
-/** Records the things that are true at startup rather than in response to a tap. */
-export function init() {
+/** Records what is true at startup rather than in response to a tap. */
+export function init(entryKind = 'entry:direct') {
+  session = randomId();
+  entry = entryKind;
+
   const s = store.settings.get();
   const standalone = matchMedia('(display-mode: standalone)').matches
     || navigator.standalone === true;
 
   track(standalone ? 'app:standalone' : 'app:browser');
+  track(entryKind);
   track(`set:lang-${s.lang === 'gu' ? 'gu' : 'en'}`);
   track(`set:theme-${s.theme || 'system'}`);
   if (s.text === 'large') track('set:text-large');
   track(`set:map-${s.mapStyle || 'standard'}`);
   if (!navigator.onLine) track('app:offline');
 
-  // The end of a visit is the only moment the whole batch is known, and on a phone it usually
-  // arrives as the tab being hidden rather than as a proper unload.
+  // On a phone a visit ends by being hidden far more often than by a proper unload.
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   window.addEventListener('pagehide', flush);
 }
