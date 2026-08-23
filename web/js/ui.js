@@ -95,8 +95,18 @@ export const ymd = (d = new Date()) =>
 // Defined in insight.js so that module has no DOM dependency and the server can reuse it.
 export { haversineKm } from './insight.js';
 
-/** Wraps geolocation in a promise with a sane timeout. */
-export function locate({ timeout = 10000, highAccuracy = true } = {}) {
+/**
+ * Wraps geolocation in a promise with a sane timeout.
+ *
+ * `prime` routes a first-time request through the explanation sheet rather than firing the
+ * native prompt cold; pass false where a prompt would be unwelcome (background refreshes).
+ */
+export async function locate({ timeout = 10000, highAccuracy = true, prime = true } = {}) {
+  if (prime && navigator.geolocation) {
+    const { ensure } = await import('./permissions.js');
+    const state = await ensure('location');
+    if (state === 'denied' || state === 'unsupported') throw new Error(state);
+  }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('unsupported'));
     navigator.geolocation.getCurrentPosition(

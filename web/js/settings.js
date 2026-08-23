@@ -8,6 +8,7 @@ import * as store from './store.js';
 import { emit } from './events.js';
 import { $, esc, toast } from './ui.js';
 import * as install from './install.js';
+import * as permissions from './permissions.js';
 import * as helpline from './helpline.js';
 
 let version = '';
@@ -65,6 +66,15 @@ function render() {
       leave-the-app arrow look like the same kind of row, and implied GSRTC provides this
       directory when it does not.
     -->
+    <div class="list">
+      <button class="list-row" data-act="permissions">
+        <span class="row-glyph">${icon('shield')}</span>
+        <span class="lbl">${esc(t('permManage'))}
+          <span class="hint">${esc(t('permManageHint'))}</span></span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>
+    </div>
+
     <div class="sec-title">${esc(t('depotDirectory'))}</div>
     <div class="list">
       <button class="list-row" data-act="helpline">
@@ -202,6 +212,7 @@ function onClick(e) {
 
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'helpline') helpline.open();
+  if (act === 'permissions') permissions.openPrimer();
   if (act === 'install') install.promptNow().finally(render);
   if (act === 'clear') {
     store.clearAll();

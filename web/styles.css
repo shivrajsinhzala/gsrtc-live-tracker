@@ -545,6 +545,38 @@ select.input {
 /* A chip row inside a card or sheet should respect that container, not bleed past it. */
 .chips.no-bleed { margin-inline: 0; padding-inline: 0; }
 
+/* ---------------------------------------------------------------- permission primer */
+.perm-sheet { padding: var(--space-3); }
+.perm-intro {
+  margin: 0 0 var(--space-3); color: var(--ink-2);
+  font-size: calc(13.5px * var(--step)); line-height: 1.5;
+}
+.perm-card {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: var(--space-3); margin-bottom: var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface);
+}
+.perm-card.on { border-color: color-mix(in srgb, var(--live) 40%, var(--line)); }
+.perm-glyph {
+  width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand-soft-ink);
+}
+.perm-card.on .perm-glyph { background: var(--live-soft); color: var(--live); }
+.perm-body { flex: 1; min-width: 0; }
+.perm-title { display: block; font-weight: 650; font-size: calc(15px * var(--step)); }
+.perm-why {
+  display: block; color: var(--ink-2); font-size: calc(13px * var(--step));
+  line-height: 1.45; margin-top: 3px;
+}
+.perm-body .btn { margin-top: var(--space-2); }
+.perm-ok {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: var(--space-2);
+  color: var(--live); font-weight: 650; font-size: calc(13.5px * var(--step));
+}
+.perm-muted { display: block; margin-top: var(--space-2); color: var(--ink-3); font-size: calc(13px * var(--step)); }
+/* Recovery instructions: the only useful thing to show once a permission is blocked. */
+.perm-fix { margin-top: var(--space-2); line-height: 1.5; }
+
 /* ---------------------------------------------------------------- depot directory */
 .depot-row {
   padding: var(--space-3); border-bottom: 1px solid var(--line-2);

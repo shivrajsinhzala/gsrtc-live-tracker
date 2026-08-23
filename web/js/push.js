@@ -12,6 +12,7 @@
 
 import { api } from './api.js';
 import { t } from './i18n.js';
+import * as permissions from './permissions.js';
 
 let cachedKey = null;
 
@@ -70,10 +71,10 @@ export async function subscribe({ plate, label, lat, lng, radiusKm = 1 }) {
   const key = await serverKey();
   if (!key) return 'server-disabled';
 
-  const permission = Notification.permission === 'granted'
-    ? 'granted'
-    : await Notification.requestPermission().catch(() => 'denied');
-  if (permission !== 'granted') return 'denied';
+  // Never fires the native prompt cold — permissions.ensure explains itself first, because a
+  // reflexive Deny cannot be undone from inside the app.
+  const permission = await permissions.ensure('notifications');
+  if (permission !== 'granted') return permission === 'needs-install' ? 'install-first' : 'denied';
 
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();

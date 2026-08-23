@@ -63,10 +63,14 @@ function dismissedRecently() {
 export function init() {
   if (isInstalled()) return;
 
-  window.addEventListener('appinstalled', () => {
+  window.addEventListener('appinstalled', async () => {
     deferredPrompt = null;
     hide();
     localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    // The moment after installing is when the app has most earned the right to ask, and on
+    // iOS it is the first moment notifications are even available.
+    const permissions = await import('./permissions.js');
+    if (permissions.shouldOfferPrimer()) setTimeout(() => permissions.openPrimer(), 1200);
   });
 
   // iOS never fires the event, so its banner is scheduled unconditionally.
