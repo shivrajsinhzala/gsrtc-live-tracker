@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.9.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.10.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -67,9 +67,15 @@ or `getCurrentPosition` directly** — go through `permissions.ensure(name)`; `u
 already does. Blocked permissions get platform-specific recovery steps rather than more asking.
 
 ## Unfinished — do not describe these as done
-- **Push delivery is unverified end-to-end.** The server loop is proven (alert → poll →
-  geofence → send → marked fired) but no real notification has landed on a real device; the
-  test browser has notifications denied. Needs a phone on the live site.
+- **Push is verified up to the push service; only the final hop to a handset is not.**
+  `scripts/test-push.mjs` stands up a TLS push service, subscribes with real P-256 keys, drives
+  the alert path, and **decrypts the payload with the subscriber's private key** — so the VAPID
+  header, RFC 8291 encryption, dedupe and 410-cleanup are all proven, and the bytes we send are
+  known to be readable by a browser. What is still untested is FCM/APNs actually waking a
+  locked phone, which needs a handset on the live site. Two things learned building it:
+  `web-push` always speaks TLS regardless of the endpoint's scheme (an `http://` endpoint fails
+  with a misleading "wrong version number" SSL error), and a failed send now logs its status and
+  push-service host — before, a push that never arrived was invisible from both ends.
 - **Road geometry improves the map only, not the ETA maths yet.** `insight.locateOnRoute` still
   projects onto stop-to-stop straight lines and carries an 8 km off-route tolerance because of
   it. Feeding the road line into `progressKm` would let that tolerance shrink a lot.
@@ -173,6 +179,10 @@ React Native  ─► src/api/gsrtc.ts  ─────────────�
   Leaflet positions its own map container, so a map declared after a field will paint over that
   field's dropdown unless both sit on the scale. A field with an open list gets `.open` from
   `autocomplete()` so it clears its sibling fields.
+- **`[hidden]` is forced to `display: none !important`** in `styles.css`. The attribute only
+  carries UA-stylesheet strength, so any explicit `display` — `.row { display: flex }` was the
+  one that bit — silently overrides it and the element stays on screen while every script
+  correctly believes it is hidden. Do not remove that rule.
 - **Spacing belongs to the container, not the component.** `.flow > * + *` owns the gap between
   stacked blocks and `.sec-title` opens a wider one; components must not set their own outer margin,
   and screens must not carry inline `style="margin-…"`. Everything derives from `--space-1..4`.

@@ -124,6 +124,11 @@
 
 /* ---------------------------------------------------------------- base */
 * { box-sizing: border-box; }
+
+/* The `hidden` attribute only sets `display: none` at UA-stylesheet strength, so any explicit
+   display — `.row { display: flex }`, for one — silently overrides it and the element stays on
+   screen with no sign anything is wrong. Make the attribute mean what it says. */
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 
 body {

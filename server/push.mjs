@@ -63,10 +63,21 @@ async function send(sub, payload) {
     if (e.statusCode === 404 || e.statusCode === 410) {
       subscriptions.remove(sub.endpoint);
       counters.expired += 1;
-    } else {
-      subscriptions.markFailure(sub.sub_id);
-      counters.failed += 1;
+      return false;
     }
+    subscriptions.markFailure(sub.sub_id);
+    counters.failed += 1;
+
+    // Say why. A push that fails is invisible from both ends — the rider is simply not told
+    // their bus is coming — so the only place the reason can ever surface is here. The endpoint
+    // host identifies the push service (FCM, Apple, Mozilla) without logging the token, which
+    // is the secret half of the URL.
+    let host = 'unknown';
+    try { host = new URL(sub.endpoint).host; } catch { /* malformed endpoint */ }
+    console.error(JSON.stringify({
+      at: new Date().toISOString(), level: 'error', msg: 'push send failed',
+      host, status: e.statusCode ?? null, error: e.body || e.message || String(e),
+    }));
     return false;
   }
 }
