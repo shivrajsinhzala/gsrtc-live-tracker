@@ -61,11 +61,12 @@ function render() {
         <span class="lbl">${esc(t('refreshRate'))}</span>
         ${seg('refresh', [['10', t('seconds', { n: 10 })], ['20', t('seconds', { n: 20 })], ['60', t('seconds', { n: 60 })]], String(s.refresh))}
       </div>
-      <div class="list-row">
+      <div class="list-row wraps">
         <span class="row-glyph">${icon('layers')}</span>
         <span class="lbl">${esc(t('mapStyle'))}</span>
         ${seg('mapStyle', [
-    ['standard', t('mapStandard')], ['detailed', t('mapDetailed')], ['satellite', t('mapSatellite')],
+    ['standard', t('mapStandard')], ['detailed', t('mapDetailed')],
+    ['roads', t('mapRoads')], ['satellite', t('mapSatellite')],
   ], styleId())}
       </div>
     </div>

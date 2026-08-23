@@ -945,6 +945,18 @@ body.tour-open { overflow: hidden; }
 .av-by a:hover { color: var(--brand-2); text-decoration: underline; }
 .av-by svg { opacity: .7; }
 .list-row.top { align-items: flex-start; }
+/* A settings row whose control is too wide to sit beside its label drops the control onto its
+   own full-width line instead of crushing the label. Four map styles do not fit next to
+   "Map style" on a 375px phone; three did, which is exactly the kind of thing that breaks
+   silently when an option is added. Wrapping is driven by the control's own min-content width,
+   so wider screens keep the single-line layout. */
+.list-row.wraps { flex-wrap: wrap; }
+/* A width, not `flex: 1 1 auto` — an auto-basis control shrinks below its content and overflows
+   the row rather than wrapping, which is the failure this rule exists to prevent. */
+@media (max-width: 520px) {
+  .list-row.wraps .seg { flex: 1 0 100%; margin-top: var(--space-2); }
+  .list-row.wraps .seg button { flex: 1; text-align: center; }
+}
 .row-glyph { color: var(--ink-3); display: grid; place-items: center; flex: none; }
 .row-glyph.danger, .lbl.danger { color: var(--danger); }
 .trip-title { margin-left: var(--space-3) !important; margin-top: var(--space-3) !important; }

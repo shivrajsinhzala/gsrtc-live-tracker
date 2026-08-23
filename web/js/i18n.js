@@ -157,7 +157,7 @@ const en = {
   supportNote: 'Entirely optional. Nothing in the app is locked behind it.',
   builtBy: 'Built by',
   mapStyle: 'Map style',
-  mapStandard: 'Standard', mapDetailed: 'Detailed', mapSatellite: 'Satellite',
+  mapStandard: 'Standard', mapDetailed: 'Detailed', mapRoads: 'Roads', mapSatellite: 'Satellite',
   mapGoogle: 'Google Maps',
   mapGoogleUnavailable: 'Google Maps needs an API key on the server. Until one is set, the free '
     + 'styles above are used — they cost nothing and work offline-first.',
@@ -377,7 +377,7 @@ const gu = {
   supportNote: 'સંપૂર્ણપણે વૈકલ્પિક. એપમાં કશું જ આના પાછળ બંધ નથી.',
   builtBy: 'બનાવનાર',
   mapStyle: 'નકશાની શૈલી',
-  mapStandard: 'સામાન્ય', mapDetailed: 'વિગતવાર', mapSatellite: 'સેટેલાઇટ',
+  mapStandard: 'સામાન્ય', mapDetailed: 'વિગતવાર', mapRoads: 'રસ્તા', mapSatellite: 'સેટેલાઇટ',
   mapGoogle: 'ગૂગલ મેપ્સ',
   mapGoogleUnavailable: 'ગૂગલ મેપ્સ માટે સર્વર પર API કી જરૂરી છે. તે સેટ ન થાય ત્યાં સુધી ઉપરની '
     + 'મફત શૈલીઓ વપરાય છે — તે મફત છે અને ઓફલાઇન પણ સારી ચાલે છે.',

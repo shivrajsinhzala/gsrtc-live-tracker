@@ -40,6 +40,14 @@ export const MAP_STYLES = {
     attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
   },
+  roads: {
+    // The only style here that writes road names out — "SH-7", "NH-947" along the carriageway,
+    // rather than just colouring the road by class. On a highway between two villages that is
+    // often the only thing on screen that says where the bus actually is.
+    light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri',
+    maxZoom: 19,
+  },
   satellite: {
     light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Imagery &copy; Esri',
