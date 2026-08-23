@@ -19,7 +19,7 @@ import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, busIcon, meIcon, glideTo, tooltip, fit, brandColour } from './map.js';
+import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour } from './map.js';
 
 const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
@@ -38,6 +38,8 @@ let stops = [];
 let targetIndex = -1;         // the stop the rider is waiting at
 let tripFetchedAt = 0;
 let roadIndex = null;        // the real road, once the router has supplied it
+let routeLayer = null;       // the line and its stops, held together so they clear as one
+let routeDrawnFor = null;    // 'plate:nextStopIndex' — redraw only when the bracket changes
 let lastRow = null;
 let crowd = null;            // { total, kinds } — what other riders report about this bus
 
@@ -265,6 +267,8 @@ export function start(nextPlate, context = null) {
     // Dropping the marker makes the first fix a clean jump; keeping it would glide the previous
     // bus's marker across the state to the new position, which reads as one bus teleporting.
     marker?.remove(); marker = null;
+    if (routeLayer && map) map.removeLayer(routeLayer);
+    routeLayer = null; routeDrawnFor = null;
     // And re-arm auto-follow. `_stUserMoved` latches on the first drag so that panning around
     // one bus is not fought by the next poll — but it was never cleared when the bus changed,
     // so a single drag left every later bus stranded off-screen until the recentre button was
@@ -364,6 +368,7 @@ async function refreshTrip(forPlate) {
     if (forPlate !== plate || !rows.length) return;
     stops = insight.normaliseStops(rows);
     render(lastRow, fixes[fixes.length - 1] || null);
+    drawRoute();
     loadRoad(forPlate);
   } catch {
     // A trip that has finished stops answering; the position alone still works.
@@ -397,6 +402,7 @@ async function loadRoad(forPlate) {
     if (forPlate !== plate || !line) return;
     roadIndex = insight.buildRoadIndex(line);
     render(lastRow, fixes[fixes.length - 1] || null);
+    drawRoute();   // swap the chord for the road now that we have it
   } catch { /* straight lines still work, just less precisely */ }
 }
 
@@ -413,7 +419,7 @@ function handleRow(row) {
     if (fixes.length > TRAIL_MAX) fixes.shift();
     store.lastSeen.put(plate, { lat, lng, row });
     alerts.check(plate, pos);
-    drawBus(pos);
+    drawBus(pos, row);
   }
   render(row, pos);
 }
@@ -464,13 +470,97 @@ const formatMinutes = (m) => (m <= 0 ? t('arrivingNow')
     : t('hoursShort', { h: Math.floor(m / 60), m: m % 60 }));
 
 /* ------------------------------------------------------------------ map */
-function drawBus(pos) {
+
+/**
+ * The route on the map, and the two place names that answer "where is it".
+ *
+ * Raster tiles carry almost no village names at tracking zoom in rural Gujarat, so the bus can
+ * sit on an empty beige field with nothing around it to read. No basemap fixes that — the
+ * labels are not in the tiles to begin with. But the stops of the bus's own route are exactly
+ * the names a rider wants, and the app already has them with coordinates.
+ *
+ * Only the stop behind and the stop ahead get a standing label. Labelling all thirty would bury
+ * the map in text, and almost none of it would be near the bus.
+ */
+function drawRoute() {
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+  if (!map || !stops.length) return;
+
+  const group = L.layerGroup();
+  const placed = stops.filter((s) => s.lat != null && s.lng != null);
+
+  const loc = located();
+  const nextIdx = loc ? insight.nextStopIndex(stops, loc.km) : -1;
+  // Past the last stop, the bus is arriving: the stop behind it is the final one.
+  const prevIdx = nextIdx > 0 ? nextIdx - 1 : (nextIdx === -1 && loc ? stops.length - 1 : -1);
+
+  // Prefer the real road; the stop-to-stop chord is a poor drawing of a bus route but is
+  // better than no line at all when the router has not answered yet.
+  const line = roadIndex?.points?.length > 1
+    ? roadIndex.points
+    : placed.map((s) => [s.lat, s.lng]);
+  if (line.length > 1) {
+    L.polyline(line, { color: mutedColour(), weight: 5, opacity: .45, lineJoin: 'round' })
+      .addTo(group);
+  }
+
+  placed.forEach((s) => {
+    const done = nextIdx >= 0 && s.index < nextIdx;
+    const marker = L.marker([s.lat, s.lng], { icon: stopIcon(done) });
+    const name = localName(clean(s.name), clean(s.nameGu));
+    if (!name) return;
+
+    if (s.index === prevIdx || s.index === nextIdx) {
+      const ahead = s.index === nextIdx;
+      marker.bindTooltip(esc(shorten(name, 18)), {
+        permanent: true,
+        direction: ahead ? 'right' : 'left',
+        className: 'map-tip stop-tip',
+        offset: [ahead ? 9 : -9, 0],
+      });
+    } else {
+      // The rest stay quiet until tapped, so the map keeps its shape.
+      marker.bindTooltip(esc(name), { direction: 'top', className: 'map-tip' });
+    }
+    marker.addTo(group);
+  });
+
+  group.addTo(map);
+  routeLayer = group;
+  routeDrawnFor = `${plate}:${nextIdx}`;
+}
+
+/** Redraws only when the bus has actually moved between stops — not on every poll. */
+function maybeDrawRoute() {
+  if (!map || !stops.length) return;
+  const loc = located();
+  const key = `${plate}:${loc ? insight.nextStopIndex(stops, loc.km) : -1}`;
+  if (key !== routeDrawnFor) drawRoute();
+}
+
+/**
+ * What the bus's own map label says.
+ *
+ * The plate alone tells a rider nothing about *where* the dot is, and the tiles rarely name the
+ * village it is passing. The operator's own NextLocation does, and it is present on every
+ * tracked bus — including a plate typed straight into the box, which never loads a stop list
+ * and so gets no stop pins. This is the one label that is always available.
+ */
+function busLabel(row) {
+  const next = clean(row?.NextLocation);
+  return next ? `${plate} → ${shorten(next, 16)}` : plate;
+}
+
+// `row` is passed in rather than read from `lastRow`: handleRow draws before it calls render,
+// and render is what assigns lastRow — so reading it here would always label the bus with the
+// previous poll's next stop, and leave the very first draw with no name at all.
+function drawBus(pos, row) {
   if (!marker) {
     marker = L.marker([pos.lat, pos.lng], { icon: busIcon(), zIndexOffset: 500 }).addTo(map);
-    tooltip(marker, plate);
+    tooltip(marker, busLabel(row));
     map.setView([pos.lat, pos.lng], 14);
   } else {
-    marker.setTooltipContent(esc(plate));
+    marker.setTooltipContent(esc(busLabel(row)));
     glideTo(marker, L.latLng(pos.lat, pos.lng));
   }
   if (fixes.length > 1) {
@@ -479,6 +569,7 @@ function drawBus(pos) {
     else trailLine = L.polyline(line, { color: brandColour(), weight: 4, opacity: .45, lineJoin: 'round' }).addTo(map);
   }
   if (!map._stUserMoved) map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
+  maybeDrawRoute();
 }
 
 function recentre() {

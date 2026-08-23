@@ -474,6 +474,16 @@ select.input {
   font-size: calc(11.5px * var(--step)); padding: 3px 7px;
 }
 .map-tip::before { display: none; }
+/* The two stop names that bracket the bus. Quieter than the bus's own label — they are context,
+   not the subject — and non-interactive so they never eat a tap meant for the map. */
+.map-tip.stop-tip {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--ink-2); font-weight: 600;
+  font-size: calc(10.5px * var(--step));
+  padding: 2px 7px; box-shadow: none;
+  border: 1px solid var(--line);
+  pointer-events: none;
+}
 
 .bus-popup .leaflet-popup-content-wrapper {
   background: var(--surface); color: var(--ink);

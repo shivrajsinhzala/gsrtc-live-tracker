@@ -238,6 +238,15 @@ Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not 
   overrides for the session without rewriting the saved commute.
 - The Routes list scrolls itself to the next catchable departure (today + default sort only).
 - A screen wake lock is held while actively tracking.
+- The map basemap is a rider setting (`mapStyle`): standard / detailed / satellite, all keyless
+  raster sources. Tile layers are built in exactly one function (`map.paint`), so a style
+  applies to all four map screens by construction. **Never add Google's tile URLs to
+  `MAP_STYLES`** — their terms only permit that data through Google's own APIs, so real Google
+  support means a second rendering engine, not a URL. `tile.openstreetmap.org` is likewise
+  barred by OSM's own tile policy for a distributed app.
+- The bus's map label names where it is going (`plate → NextLocation`), because raster tiles
+  carry almost no village names at tracking zoom in rural Gujarat. When a stop list is loaded
+  the route is drawn too, with standing labels on just the stop behind and the stop ahead.
 - "From you" fills itself in: `track.ensureMyLocation()` seeds from the stored fix and refreshes
   when permission is already granted. It **never prompts** (only acts on `granted`, or on a
   stored fix, which is the sole signal Safari gives) and **never moves the map** — recentring
