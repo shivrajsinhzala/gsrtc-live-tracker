@@ -205,6 +205,23 @@ function render() {
       </button>
     </div>
 
+    <!--
+      Last on the screen on purpose: everything the app actually does comes first, and the ask
+      comes after. rel="noopener noreferrer" because this is the one link in Settings that
+      leaves for a site we do not control.
+    -->
+    <a class="support-card" href="https://buymeacoffee.com/shivrajsinh.sh"
+      target="_blank" rel="noopener noreferrer">
+      <span class="sc-glyph">${icon('coffee')}</span>
+      <span class="sc-body">
+        <span class="sc-title">${esc(t('supportTitle'))}</span>
+        <span class="sc-text">${esc(t('supportBody'))}</span>
+        <span class="sc-cta">${icon('coffee', 'i i-sm')}${esc(t('supportCta'))}${
+          icon('external', 'i i-sm')}</span>
+        <span class="sc-note">${esc(t('supportNote'))}</span>
+      </span>
+    </a>
+
     <div class="app-version">
       ${esc(t('appName'))}${version ? ` · ${esc(t('version'))} ${esc(version)}` : ''}
     </div>`;

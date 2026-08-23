@@ -886,6 +886,40 @@ body.tour-open { overflow: hidden; }
 .offline-bar.on { transform: none; }
 
 /* ---------------------------------------------------------------- settings */
+/* Support card.
+   Featured, but it must not shout: it sits below everything the app actually does, uses the
+   brand tint rather than a solid brand fill, and states plainly that nothing is locked behind
+   it. A donation ask that looks like an advert would undermine the ad-free claim above it. */
+.support-card {
+  display: flex; gap: var(--space-2); align-items: flex-start;
+  padding: var(--space-3);
+  background: var(--brand-soft);
+  /* Plain border first: a browser without color-mix drops the whole declaration, and a card
+     with no edge at all reads as broken rather than as understated. */
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--brand) 18%, transparent);
+  border-radius: var(--r-lg);
+  color: inherit; text-decoration: none;
+  transition: transform .15s, box-shadow .15s;
+}
+.support-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-3); }
+.support-card:active { transform: none; }
+.sc-glyph {
+  flex: none; width: 40px; height: 40px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--brand); color: var(--brand-ink);
+}
+.sc-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sc-title { font-weight: 700; font-size: calc(15px * var(--step)); color: var(--brand-soft-ink); }
+.sc-text { color: var(--ink-2); font-size: calc(13px * var(--step)); line-height: 1.5; }
+.sc-cta {
+  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
+  margin-top: 2px; padding: 9px 14px; border-radius: var(--r-sm);
+  background: var(--brand); color: var(--brand-ink);
+  font-weight: 650; font-size: calc(13.5px * var(--step));
+}
+.sc-note { color: var(--ink-3); font-size: calc(11.5px * var(--step)); }
+
 .app-version { text-align: center; color: var(--ink-3); font-size: calc(12px * var(--step)); padding: var(--space-2) 0; }
 .list-row.top { align-items: flex-start; }
 .row-glyph { color: var(--ink-3); display: grid; place-items: center; flex: none; }

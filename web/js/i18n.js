@@ -150,6 +150,11 @@ const en = {
   permNeedsInstall: 'Add ST Tracker to your home screen first — iOS only allows notifications for installed apps.',
   permWatchForPrompt: 'Tap Allow in the box that just appeared',
   permManage: 'App permissions', permManageHint: 'Location and notifications',
+  supportTitle: 'Support ST Tracker',
+  supportBody: 'ST Tracker is free, has no ads, and no accounts. It is built and paid for by one person, '
+    + 'and the server it runs on costs money every month. If it has saved you a wait, you can chip in.',
+  supportCta: 'Buy me a coffee',
+  supportNote: 'Entirely optional. Nothing in the app is locked behind it.',
   pushTest: 'Send a test notification',
   pushTestHint: 'Check alerts reach this phone before you rely on one',
   pushTestSending: 'Sending…',
@@ -359,6 +364,11 @@ const gu = {
   permNeedsInstall: 'પહેલાં એસટી ટ્રેકર હોમ સ્ક્રીન પર ઉમેરો — iOS ફક્ત ઇન્સ્ટોલ કરેલી એપને નોટિફિકેશન આપે છે.',
   permWatchForPrompt: 'હમણાં દેખાયેલા બોક્સમાં Allow દબાવો',
   permManage: 'એપ પરવાનગીઓ', permManageHint: 'લોકેશન અને નોટિફિકેશન',
+  supportTitle: 'ST Tracker ને સપોર્ટ કરો',
+  supportBody: 'ST Tracker મફત છે, તેમાં જાહેરાત નથી અને એકાઉન્ટ પણ નથી. તે એક વ્યક્તિ બનાવે છે અને '
+    + 'ચલાવે છે, અને તેનું સર્વર દર મહિને ખર્ચ માગે છે. જો તેનાથી તમારી રાહ જોવાનું ઓછું થયું હોય, તો તમે મદદ કરી શકો છો.',
+  supportCta: 'મને કોફી પીવડાવો',
+  supportNote: 'સંપૂર્ણપણે વૈકલ્પિક. એપમાં કશું જ આના પાછળ બંધ નથી.',
   pushTest: 'ટેસ્ટ નોટિફિકેશન મોકલો',
   pushTestHint: 'આધાર રાખતા પહેલાં ચકાસો કે એલર્ટ આ ફોન સુધી પહોંચે છે',
   pushTestSending: 'મોકલી રહ્યા છીએ…',
