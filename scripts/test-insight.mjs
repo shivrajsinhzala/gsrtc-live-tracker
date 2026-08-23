@@ -230,3 +230,85 @@ test('no emoji in any user-facing code', async () => {
   }
   assert.deepEqual(offenders, [], `use icon() from icons.js instead:\n${offenders.join('\n')}`);
 });
+
+/* ------------------------------------------------------------------ road geometry */
+import { buildRoadIndex, snapToRoad, placeStopsOnRoad, haversineKm } from '../web/js/insight.js';
+
+/** A road that detours north between two stops, as real roads do. */
+const detourRoad = [
+  [23.03, 72.58], [23.20, 72.30], [23.25, 72.00], [23.20, 71.60],
+  [22.90, 71.90], [22.57, 71.81], [22.40, 71.30], [22.30, 70.80],
+];
+
+test('buildRoadIndex accumulates distance along the line', () => {
+  const index = buildRoadIndex(detourRoad);
+  assert.ok(index.totalKm > 0);
+  assert.equal(index.cumKm[0], 0);
+  for (let i = 1; i < index.cumKm.length; i += 1) {
+    assert.ok(index.cumKm[i] >= index.cumKm[i - 1], 'cumulative distance never goes backwards');
+  }
+  assert.equal(buildRoadIndex([[1, 1]]), null, 'a single point is not a road');
+  assert.equal(buildRoadIndex(null), null);
+});
+
+test('snapToRoad finds the nearest point and how far off it we are', () => {
+  const index = buildRoadIndex(detourRoad);
+  const onIt = snapToRoad(index, { lat: 23.25, lng: 72.00 });
+  assert.ok(onIt.offRouteKm < 1, `a point on the road is on the road, got ${onIt.offRouteKm}`);
+
+  const wayOff = snapToRoad(index, { lat: 26.0, lng: 75.0 });
+  assert.ok(wayOff.offRouteKm > 100, 'a point in another state is not on this road');
+});
+
+test('the detour is why straight lines needed such a wide tolerance', () => {
+  const index = buildRoadIndex(detourRoad);
+  // A bus at the top of the northern detour, genuinely on the road.
+  const bus = { lat: 23.25, lng: 72.0 };
+  const onRoad = snapToRoad(index, bus);
+
+  // The same bus measured against the chord between the two stops either side of the detour.
+  const a = { lat: 23.03, lng: 72.58 }, b = { lat: 22.57, lng: 71.81 };
+  const dx = b.lng - a.lng, dy = b.lat - a.lat;
+  const f = Math.min(1, Math.max(0, ((bus.lng - a.lng) * dx + (bus.lat - a.lat) * dy) / (dx * dx + dy * dy)));
+  const foot = { lat: a.lat + f * dy, lng: a.lng + f * dx };
+  const chordOff = haversineKm(bus, foot);
+
+  assert.ok(onRoad.offRouteKm < 1, 'on the road, it reads as on the road');
+  assert.ok(chordOff > 20, `against a straight line the same bus looks ${chordOff.toFixed(0)} km off course`);
+});
+
+test('placeStopsOnRoad rejects geometry that belongs to another route', () => {
+  const index = buildRoadIndex(detourRoad);
+  const good = placeStopsOnRoad(index, [
+    { name: 'A', km: 0, lat: 23.03, lng: 72.58 },
+    { name: 'B', km: 100, lat: 22.57, lng: 71.81 },
+    { name: 'C', km: 200, lat: 22.30, lng: 70.80 },
+  ]);
+  assert.ok(good, 'stops that sit on the road are placed');
+  for (let i = 1; i < good.length; i += 1) {
+    assert.ok(good[i].roadKm >= good[i - 1].roadKm, 'road distance increases along the route');
+  }
+
+  const elsewhere = placeStopsOnRoad(index, [
+    { name: 'A', km: 0, lat: 23.03, lng: 72.58 },
+    { name: 'X', km: 100, lat: 19.07, lng: 72.87 },   // Mumbai: not on this road
+  ]);
+  assert.equal(elsewhere, null, 'a stop far off the line invalidates the whole index');
+});
+
+test('locateOnRoute trusts a road fit more than a straight-line one', () => {
+  const stops = normaliseStops([
+    { LocationName: 'A', LocationLat: '23.03', LocationLong: '72.58', Distance: '0', ETA: '8:00 AM' },
+    { LocationName: 'B', LocationLat: '22.57', LocationLong: '71.81', Distance: '100', ETA: '10:00 AM' },
+    { LocationName: 'C', LocationLat: '22.30', LocationLong: '70.80', Distance: '200', ETA: '12:00 PM' },
+  ]);
+  const index = buildRoadIndex(detourRoad);
+  const bus = { lat: 23.25, lng: 72.0 };   // on the detour, no operator anchor
+
+  const withoutRoad = locateOnRoute(stops, bus, '');
+  const withRoad = locateOnRoute(stops, bus, '', index);
+
+  assert.equal(withRoad.viaRoad, true);
+  assert.equal(withRoad.confidence, 'good', 'a tight fit on the real road is trustworthy');
+  assert.ok(withoutRoad.confidence !== 'good', 'the same fix against chords cannot be');
+});

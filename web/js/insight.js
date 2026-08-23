@@ -29,9 +29,15 @@ export function haversineKm(a, b, c, d) {
 
 const MIN_USABLE_KMH = 8;      // below this, the "speed" is GPS jitter or a tea stop
 const MAX_PLAUSIBLE_KMH = 110; // an ST bus doing more than this is a bad fix, not a fast bus
-// Stops are sparse, so a real road wanders well away from the straight line between two of
-// them — but not this far. Beyond it, the position is not on this route.
+// Against straight lines between sparse stops, a bus on a perfectly normal road can sit this
+// far from the chord joining two of them. Wide, but it has to be.
 const MAX_OFF_ROUTE_KM = 8;
+// Against the real road, it does not: a bus is on the road or it is not. Anything past this
+// is a bad fix or the wrong route entirely.
+const MAX_OFF_ROAD_KM = 1.5;
+// A stop should sit essentially on the road; further than this and the geometry is not for
+// this route, so the whole road index is rejected rather than trusted selectively.
+const MAX_STOP_OFF_ROAD_KM = 2.5;
 
 /* ------------------------------------------------------------------ speed */
 
@@ -129,6 +135,75 @@ export function normaliseStops(rows) {
   return stops;
 }
 
+/* ------------------------------------------------------------------ road geometry */
+
+/**
+ * Prepares a road polyline for repeated queries: cumulative distance at every vertex.
+ *
+ * Built once per route, then reused for every stop and every position fix. Without it each
+ * lookup would re-walk six thousand points.
+ */
+export function buildRoadIndex(line) {
+  if (!Array.isArray(line) || line.length < 2) return null;
+  const points = line.filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+  if (points.length < 2) return null;
+
+  const cumKm = new Array(points.length);
+  cumKm[0] = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    cumKm[i] = cumKm[i - 1] + haversineKm(
+      { lat: points[i - 1][0], lng: points[i - 1][1] },
+      { lat: points[i][0], lng: points[i][1] },
+    );
+  }
+  return { points, cumKm, totalKm: cumKm[cumKm.length - 1] };
+}
+
+/**
+ * Where a point sits on the road: distance along it, and how far off it the point is.
+ *
+ * This is what makes the estimates honest. Projecting onto straight lines between sparse
+ * stops meant a bus following a perfectly normal road could look eight kilometres off course,
+ * so the tolerance had to be set that wide — wide enough to accept genuinely wrong positions
+ * too. Against the real road, "off route" means off route.
+ */
+export function snapToRoad(index, point) {
+  if (!index || !point) return null;
+  const { points, cumKm } = index;
+
+  let best = { km: 0, offRouteKm: Infinity, vertex: 0 };
+  for (let i = 1; i < points.length; i += 1) {
+    const a = { lat: points[i - 1][0], lng: points[i - 1][1] };
+    const b = { lat: points[i][0], lng: points[i][1] };
+    const { fraction, offRouteKm } = projectOntoSegment(point, a, b);
+    if (offRouteKm < best.offRouteKm) {
+      const segmentKm = cumKm[i] - cumKm[i - 1];
+      best = { km: cumKm[i - 1] + fraction * segmentKm, offRouteKm, vertex: i };
+    }
+  }
+  return best;
+}
+
+/**
+ * Positions the route's stops along the road, so distances between them are road distances
+ * rather than straight lines. Returns null if the stops do not follow the road in order —
+ * which means the geometry belongs to a different route and must not be trusted.
+ */
+export function placeStopsOnRoad(index, stops) {
+  if (!index) return null;
+  const placed = [];
+  let previousKm = -1;
+  for (const stop of stops) {
+    if (stop.lat == null || stop.lng == null) return null;
+    const snapped = snapToRoad(index, { lat: stop.lat, lng: stop.lng });
+    if (!snapped || snapped.offRouteKm > MAX_STOP_OFF_ROAD_KM) return null;
+    if (snapped.km < previousKm - 1) return null;   // stops out of order along the line
+    previousKm = snapped.km;
+    placed.push({ ...stop, roadKm: snapped.km });
+  }
+  return placed;
+}
+
 /** Where a point falls on the segment a→b: how far along (0–1) and how far off it (km). */
 function projectOntoSegment(point, a, b) {
   const dx = b.lng - a.lng, dy = b.lat - a.lat;
@@ -152,7 +227,7 @@ function projectOntoSegment(point, a, b) {
  * kilometres from the straight line between two stops), the result says so — and everything
  * downstream declines to show a number rather than inventing one.
  */
-export function locateOnRoute(stops, busPos, nextLocationName) {
+export function locateOnRoute(stops, busPos, nextLocationName, roadIndex = null) {
   const usable = stops.filter((s) => s.km != null);
   if (!usable.length) return { km: null, nextIndex: -1, confidence: 'none' };
 
@@ -161,8 +236,29 @@ export function locateOnRoute(stops, busPos, nextLocationName) {
     ? stops.findIndex((s) => (s.name || '').trim().toLowerCase() === named)
     : -1;
 
+  // With the real road, the fit is against the road itself and the tolerance can be tight.
+  const onRoad = roadIndex ? snapToRoad(roadIndex, busPos) : null;
   let fit = null;
-  if (busPos) {
+  if (onRoad) {
+    const placed = placeStopsOnRoad(roadIndex, stops);
+    if (placed) {
+      // Translate road distance back onto the operator's own km scale, so every number
+      // downstream — schedule interpolation, remaining distance — stays in one unit.
+      let segment = 0;
+      while (segment < placed.length - 2 && placed[segment + 1].roadKm <= onRoad.km) segment += 1;
+      const a = placed[segment], b = placed[segment + 1];
+      const span = b.roadKm - a.roadKm;
+      const fraction = span > 0 ? Math.min(1, Math.max(0, (onRoad.km - a.roadKm) / span)) : 0;
+      fit = {
+        km: a.km + fraction * (b.km - a.km),
+        offRouteKm: onRoad.offRouteKm,
+        segment,
+        viaRoad: true,
+      };
+    }
+  }
+
+  if (!fit && busPos) {
     for (let i = 0; i < stops.length - 1; i += 1) {
       const a = stops[i], b = stops[i + 1];
       if (a.lat == null || b.lat == null || a.km == null || b.km == null) continue;
@@ -173,13 +269,16 @@ export function locateOnRoute(stops, busPos, nextLocationName) {
     }
   }
 
+  // The tolerance depends on what we measured against.
+  const tolerance = fit?.viaRoad ? MAX_OFF_ROAD_KM : MAX_OFF_ROUTE_KM;
+
   // The operator named the next stop: the bus is somewhere in the leg before it.
   if (anchorIndex > 0) {
     const from = stops[anchorIndex - 1].km;
     const to = stops[anchorIndex].km;
     // Agreement needs both: the fit lands in the right leg *and* the position is actually
     // near the line. A point a hundred kilometres away still projects somewhere.
-    const agrees = fit && fit.offRouteKm <= MAX_OFF_ROUTE_KM && fit.km >= from - 5 && fit.km <= to + 5;
+    const agrees = fit && fit.offRouteKm <= tolerance && fit.km >= from - 5 && fit.km <= to + 5;
     return {
       km: agrees ? Math.min(Math.max(fit.km, from), to) : from,
       nextIndex: anchorIndex,
@@ -193,7 +292,9 @@ export function locateOnRoute(stops, busPos, nextLocationName) {
   return {
     km: fit.km,
     nextIndex: Math.min(fit.segment + 1, stops.length - 1),
-    confidence: fit.offRouteKm <= MAX_OFF_ROUTE_KM ? 'fair' : 'low',
+    // A tight fit against the real road is worth more than a loose one against a chord.
+    confidence: fit.offRouteKm > tolerance ? 'low' : (fit.viaRoad ? 'good' : 'fair'),
+    viaRoad: Boolean(fit.viaRoad),
   };
 }
 

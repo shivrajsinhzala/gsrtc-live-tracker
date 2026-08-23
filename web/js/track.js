@@ -36,6 +36,7 @@ let wakeLock = null;
 let stops = [];
 let targetIndex = -1;         // the stop the rider is waiting at
 let tripFetchedAt = 0;
+let roadIndex = null;        // the real road, once the router has supplied it
 let lastRow = null;
 let crowd = null;            // { total, kinds } — what other riders report about this bus
 
@@ -245,6 +246,7 @@ export function start(nextPlate, context = null) {
     fixes = [];
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+    roadIndex = null;
   }
   plate = next;
   if (context?.trip) trip = context.trip;
@@ -335,6 +337,7 @@ async function refreshTrip(forPlate) {
     if (forPlate !== plate || !rows.length) return;
     stops = insight.normaliseStops(rows);
     render(lastRow, fixes[fixes.length - 1] || null);
+    loadRoad(forPlate);
   } catch {
     // A trip that has finished stops answering; the position alone still works.
     stops = [];
@@ -350,6 +353,24 @@ function adoptServerFixes(serverFixes) {
   const newest = serverFixes[serverFixes.length - 1]?.at ?? 0;
   const ours = fixes.filter((f) => f.at > newest);
   fixes = [...serverFixes, ...ours].slice(-TRAIL_MAX);
+}
+
+/**
+ * Fetches the route's road line once, and keeps it.
+ *
+ * With it, "how far off the route is this bus" is measured against the actual road instead of
+ * the chord between two sparse stops — where a bus on a perfectly ordinary detour can read as
+ * fifty kilometres off course. That is why the straight-line tolerance had to be eight
+ * kilometres, and why it can now be one and a half.
+ */
+async function loadRoad(forPlate) {
+  if (roadIndex || !trip?.tripId) return;
+  try {
+    const line = await api.geometry({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start });
+    if (forPlate !== plate || !line) return;
+    roadIndex = insight.buildRoadIndex(line);
+    render(lastRow, fixes[fixes.length - 1] || null);
+  } catch { /* straight lines still work, just less precisely */ }
 }
 
 function handleRow(row) {
@@ -378,7 +399,7 @@ function handleRow(row) {
 function routeFix() {
   if (!stops.length) return null;
   const located = insight.locateOnRoute(
-    stops, fixes[fixes.length - 1] || null, clean(lastRow?.NextLocation),
+    stops, fixes[fixes.length - 1] || null, clean(lastRow?.NextLocation), roadIndex,
   );
   if (located.km == null || located.confidence === 'low') return null;
   return located;
