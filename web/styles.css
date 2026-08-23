@@ -163,6 +163,7 @@ button { cursor: pointer; }
 
 svg.i { width: 20px; height: 20px; display: block; flex: none; }
 svg.i-sm { width: 16px; height: 16px; }
+svg.i-xs { width: 12px; height: 12px; }
 svg.i-lg { width: 24px; height: 24px; }
 
 /* ---------------------------------------------------------------- header */
@@ -920,7 +921,19 @@ body.tour-open { overflow: hidden; }
 }
 .sc-note { color: var(--ink-3); font-size: calc(11.5px * var(--step)); }
 
-.app-version { text-align: center; color: var(--ink-3); font-size: calc(12px * var(--step)); padding: var(--space-2) 0; }
+.app-version {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  text-align: center; color: var(--ink-3);
+  font-size: calc(12px * var(--step)); padding: var(--space-2) 0;
+}
+/* A byline, not a call to action: it stays at footer weight and only picks up the brand colour
+   on the name itself, so it reads as authorship rather than as another thing to tap. */
+.av-by a {
+  color: var(--ink-2); text-decoration: none; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.av-by a:hover { color: var(--brand-2); text-decoration: underline; }
+.av-by svg { opacity: .7; }
 .list-row.top { align-items: flex-start; }
 .row-glyph { color: var(--ink-3); display: grid; place-items: center; flex: none; }
 .row-glyph.danger, .lbl.danger { color: var(--danger); }

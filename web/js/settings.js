@@ -223,7 +223,10 @@ function render() {
     </a>
 
     <div class="app-version">
-      ${esc(t('appName'))}${version ? ` · ${esc(t('version'))} ${esc(version)}` : ''}
+      <span>${esc(t('appName'))}${version ? ` · ${esc(t('version'))} ${esc(version)}` : ''}</span>
+      <span class="av-by">${esc(t('builtBy'))}
+        <a href="https://shivrajsinh.in" target="_blank" rel="noopener noreferrer"
+          >shivrajsinh.in${icon('external', 'i i-xs')}</a></span>
     </div>`;
 }
 
