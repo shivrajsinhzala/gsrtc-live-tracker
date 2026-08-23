@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.4.3**.
+Owner: the user. Started 2026-08-23. Current version: **1.6.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -31,6 +31,34 @@ Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 3. `pm2 startup` only *prints* the privileged command; it must be eval'd or the app dies on reboot.
 4. Oracle's Ubuntu image ends its iptables INPUT chain in REJECT, so rules must be inserted at
    position 1, not appended.
+
+## Persistent state (added v1.6.0)
+- **`server/db.mjs`** — SQLite via `node:sqlite` (no dependency), at `.data/st-tracker.db`, WAL
+  mode. Tables: `subscriptions`, `alerts`, `arrivals`, `reports`. No accounts, no identifiers;
+  reports keep only a salted truncated IP hash for rate limiting. Set `IP_HASH_SALT` in `.env`
+  or the salt is random per boot and rate limits reset on restart.
+- **`server/push.mjs`** — Web Push. `web-push` is the server's only dependency: VAPID and RFC
+  8291 payload encryption fail *silently* when hand-rolled (push service returns 201, browser
+  cannot decrypt), so it is not a place to be clever. VAPID keys live in `.env`; unset disables
+  push and the client falls back to the in-page watcher.
+- Alerts are evaluated inside `tracker.poll()`, so subscribers cost the operator **no extra
+  upstream requests**. `tick()` re-adds plates with pending alerts to the watch list every 20s,
+  or an alert could never fire with every app closed. An alert is marked fired *before* the
+  send is awaited so a slow push cannot double-fire it.
+- The server accepts **POST** on `/api/` only: JSON, 8 KB cap, rejected on static paths.
+
+## Unfinished — do not describe these as done
+- **On-time history**: storage (`arrivals`) and the read endpoint (`/api/reputation`) exist, but
+  *nothing records arrivals yet*. Needs a decision first: have the client POST its computed
+  delay (cheap, but client-trusted) or have the server fetch trip details for tracked plates
+  (authoritative, but adds upstream load against the tracker budget).
+- **Road geometry**: not started. Stop-to-stop straight lines are why ETAs need the confidence
+  guard. Self-hosting OSRM is out on 1 GB RAM; the realistic path is a routing API called once
+  per route and cached hard.
+- **TWA / Play Store**: not started.
+- **Push delivery is unverified end-to-end.** The server loop is proven (alert → poll →
+  geofence → send → marked fired) but no real notification has landed on a real device; the
+  test browser has notifications denied.
 
 ## Secrets
 Credentials live in `.env` (gitignored) and are read via `process.loadEnvFile()`, resolved from the
