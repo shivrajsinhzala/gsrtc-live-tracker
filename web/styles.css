@@ -615,7 +615,13 @@ select.input {
 .stop .info { flex: 1; min-width: 0; padding: 8px 0 12px; display: flex; gap: 10px; align-items: baseline; }
 .stop .nm { font-weight: 620; font-size: calc(14px * var(--step)); flex: 1; min-width: 0; }
 .stop .nm .gu { display: block; font-weight: 500; font-size: calc(12px * var(--step)); color: var(--ink-3); }
-.stop .tm { font-size: calc(12.5px * var(--step)); color: var(--ink-2); font-weight: 620; flex: none; }
+.stop .tm { font-size: calc(12.5px * var(--step)); color: var(--ink-2); font-weight: 620; flex: none;
+  text-align: right; }
+/* What we have observed, as against what the timetable claims. */
+.stop .tm-typical {
+  display: block; font-size: calc(10.5px * var(--step)); font-weight: 500;
+  color: var(--ink-3); margin-top: 1px; white-space: nowrap;
+}
 .stop.done .nm { color: var(--ink-3); font-weight: 550; }
 .stop.mine .node { border-color: var(--accent-bg); background: var(--accent-bg); box-shadow: 0 0 0 4px var(--accent-soft); }
 .stop.mine .nm { color: var(--accent); font-weight: 700; }

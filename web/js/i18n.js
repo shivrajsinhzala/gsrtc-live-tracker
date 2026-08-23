@@ -95,6 +95,7 @@ const en = {
   // on-time history
   usuallyLate: 'Usually {n} min late here', usuallyOnTime: 'Usually on time here',
   basedOn: 'based on {n} trips',
+  typicallyAt: 'usually {time}',
 
   // nearby
   nearbyT: 'Stations near you',
@@ -263,6 +264,7 @@ const gu = {
   reportedBy: '{n} મુસાફરે જણાવ્યું', reportedByPlural: '{n} મુસાફરોએ જણાવ્યું',
   usuallyLate: 'અહીં સામાન્ય રીતે {n} મિનિટ મોડી', usuallyOnTime: 'અહીં સામાન્ય રીતે સમયસર',
   basedOn: '{n} ટ્રિપના આધારે',
+  typicallyAt: 'સામાન્ય રીતે {time}',
 
   nearbyT: 'તમારી નજીકના સ્ટેશન',
   useLocation: 'મારું લોકેશન વાપરો',

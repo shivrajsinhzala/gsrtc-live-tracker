@@ -24,6 +24,7 @@ import { pnrDetails, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } f
 import * as tracker from './tracker.mjs';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
+import * as geometry from './geometry.mjs';
 
 const gzip = promisify(zlib.gzip);
 const brotli = promisify(zlib.brotliCompress);
@@ -279,6 +280,7 @@ const routes = {
       tracker: tracker.stats(),
       push: push.stats(),
       data: db.stats(),
+      geometry: geometry.stats(),
     },
     ttl: 0,
   }),
@@ -293,6 +295,7 @@ const routes = {
       tracker: tracker.stats(),
       push: push.stats(),
       data: db.stats(),
+      geometry: geometry.stats(),
     },
     ttl: 0,
   }),
@@ -338,8 +341,34 @@ const routes = {
     return { body: db.reports.recentFor(plate), ttl: 20 };
   },
 
+  /**
+   * The road line through a trip's stops, so the map can draw the route the bus actually
+   * takes. Answers `{ line: null }` rather than failing when geometry is unavailable — the
+   * client falls back to straight lines.
+   */
+  'GET /api/geometry': async (_segments, query) => {
+    const tripId = idParam(query.get('tripId'), 'tripId');
+    const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
+    const start = String(query.get('start') || '').slice(0, 40);
+
+    const { data } = await cached(`trip:${tripId}:${status}:${start}`, TTL.trip,
+      () => gsrtc.tripDetails({ tripId, status, start }));
+
+    const points = (Array.isArray(data) ? data : [])
+      .map((row) => [parseFloat(row.LocationLat), parseFloat(row.LocationLong)]);
+    const line = await geometry.forStops(points);
+    // Road shape does not change; let the browser keep it for a day.
+    return { body: { line }, ttl: line ? 86400 : 60 };
+  },
+
+  /** When this service typically reaches a stop, from what we have actually observed. */
   'GET /api/reputation': async (_segments, query) => {
     const route = textParam(query.get('route'), 'route', 120);
+    // Without a stop, answer for the whole route in one call — a trip has twenty stops and
+    // twenty round trips to render a timeline would be absurd.
+    if (!query.get('stop')) {
+      return { body: { route, stops: db.arrivals.reputationForRoute(route) }, ttl: 600 };
+    }
     const stop = textParam(query.get('stop'), 'stop', 80);
     return { body: db.arrivals.reputation(route, stop) || { samples: 0 }, ttl: 600 };
   },
@@ -456,8 +485,15 @@ const routes = {
     const tripId = idParam(query.get('tripId'), 'tripId');
     const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
     const start = String(query.get('start') || '').slice(0, 40);
+    const plate = query.get('plate') ? plateParam(query.get('plate')) : '';
+    // The trip rows name every stop but never the route they belong to, so the caller has to
+    // supply it — without one, observations from unrelated services collapse together and the
+    // history becomes meaningless.
+    const route = String(query.get('route') || '').trim().slice(0, 120);
     const key = `trip:${tripId}:${status}:${start}`;
     const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }));
+    // Free history: this response already says when the bus reached each stop it has passed.
+    if (plate && route) recordArrivals(plate, route, data);
     return { body: data, ttl: 10 };
   },
 
@@ -554,6 +590,36 @@ const postRoutes = {
     return { body: { ok: true, counted: true, ...db.reports.recentFor(plate) } };
   },
 };
+
+/** "4:59PM" / " 4:59:14 PM" -> minutes past midnight, or null. */
+function clockToMinutes(value) {
+  const m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP])M/i.exec(String(value || '').trim());
+  if (!m) return null;
+  let hour = Number(m[1]) % 12;
+  if (/p/i.test(m[3])) hour += 12;
+  return hour * 60 + Number(m[2]);
+}
+
+/**
+ * Banks the arrival times a trip response already contains.
+ *
+ * A stop the bus has passed carries a real `ArrivedTime`; one it has not is blank. Over enough
+ * days this builds the picture the operator does not publish — when a service *typically*
+ * reaches a stop, as opposed to when the timetable claims it will. Costs nothing: this data
+ * arrived because a rider opened the route view.
+ */
+function recordArrivals(plate, route, rows) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const day = ymd();
+  for (const row of rows) {
+    const arrivedMin = clockToMinutes(row.ArrivedTime);
+    const stopName = String(row.LocationName || '').trim();
+    if (arrivedMin === null || !stopName) continue;
+    try {
+      db.arrivals.record({ plate, route, stopName, serviceDay: day, arrivedMin });
+    } catch { /* history is a bonus; never fail the request for it */ }
+  }
+}
 
 /** Trims a tracker snapshot down to what a client needs to seed its own history. */
 function trackPayload(snap) {

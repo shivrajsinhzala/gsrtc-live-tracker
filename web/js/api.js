@@ -134,6 +134,16 @@ export const api = {
   reputation: (route, stop) =>
     get(`/api/reputation?route=${q(route)}&stop=${q(stop)}`, { timeout: 8000 }),
 
+  /** The road line through a trip's stops; `null` when unavailable — draw straight lines then. */
+  geometry: async ({ tripId, status = 1, start }, opts) => {
+    const body = await get(`/api/geometry?tripId=${q(tripId)}&status=${q(status)}`
+      + `&start=${q(start || '')}`, { timeout: 25000, ...opts });
+    return body?.line || null;
+  },
+
+  /** Typical arrival times for every stop on a route we have enough data for. */
+  routeReputation: (route) => get(`/api/reputation?route=${q(route)}`, { timeout: 8000 }),
+
   /** Plate autocomplete over the cached fleet master. */
   plates: async (query, opts) => arr(await get(`/api/plates?q=${q(query)}`, opts)),
 
@@ -151,9 +161,11 @@ export const api = {
   serviceTypes: async (opts) => arr(await get('/api/servicetypes', opts)),
 
   /** Stop-by-stop route with the live position — running trips only. */
-  trip: async ({ tripId, status = 1, start }, opts) =>
-    arr(await get(`/api/trip?tripId=${q(tripId)}&status=${q(status)}&start=${q(start || '')}`,
-      { timeout: 15000, ...opts })),
+  /** Stop-by-stop route with the live position. `plate` lets the server bank arrival times. */
+  trip: async ({ tripId, status = 1, start, plate, route }, opts) =>
+    arr(await get(`/api/trip?tripId=${q(tripId)}&status=${q(status)}&start=${q(start || '')}`
+      + (plate ? `&plate=${q(plate)}` : '') + (route ? `&route=${q(route)}` : ''),
+    { timeout: 15000, ...opts })),
 
   /** PNR lookup -> returns array of details (VehicleNo, TripCode, etc.). */
   pnr: async (pnrNo, opts) => arr(await get(`/api/pnr/${q(pnrNo)}`, { timeout: 15000, ...opts })),

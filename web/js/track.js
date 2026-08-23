@@ -331,7 +331,7 @@ async function refreshCrowd(forPlate) {
 async function refreshTrip(forPlate) {
   tripFetchedAt = Date.now();
   try {
-    const rows = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start });
+    const rows = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start, plate, route: trip.route });
     if (forPlate !== plate || !rows.length) return;
     stops = insight.normaliseStops(rows);
     render(lastRow, fixes[fixes.length - 1] || null);

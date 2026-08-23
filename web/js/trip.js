@@ -11,6 +11,8 @@ import { createMap, destroyMap, busIcon, stopIcon, tooltip, fit, brandColour, mu
 let sheetMap = null;
 let refreshTimer = null;
 let ctx = null;
+let reputation = {};   // stop name -> observed typical arrival
+let roadLine = null;   // real road geometry, when the router could supply it
 
 export async function open({ plate, trip, myStopIndex = -1 }, onSetAlert) {
   ctx = { plate, trip, onSetAlert, myStopIndex };
@@ -25,6 +27,8 @@ export async function open({ plate, trip, myStopIndex = -1 }, onSetAlert) {
 }
 
 function teardown() {
+  reputation = {};
+  roadLine = null;
   clearTimeout(refreshTimer);
   refreshTimer = null;
   destroyMap(sheetMap);
@@ -42,7 +46,14 @@ async function load() {
     return;
   }
   try {
-    const stops = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start });
+    // Fetch what we have learned about this route alongside the live trip; it is cheap, local,
+    // and simply absent on a route nobody has tracked yet.
+    if (trip.route && !Object.keys(reputation).length) {
+      api.routeReputation(trip.route)
+        .then((r) => { reputation = r?.stops || {}; })
+        .catch(() => { reputation = {}; });
+    }
+    const stops = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start, plate: ctx.plate, route: trip.route });
     if (!ctx) return;
     if (!stops.length) {
       body.innerHTML = `<div class="pad-3">${emptyState({
@@ -52,6 +63,18 @@ async function load() {
     render(stops);
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(load, 30000);
+
+    // Road geometry arrives after the first paint: the map is useful immediately with straight
+    // lines, and simply gets more accurate a moment later.
+    if (!roadLine) {
+      api.geometry({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start })
+        .then((line) => {
+          if (!ctx || !line) return;
+          roadLine = line;
+          render(stops);
+        })
+        .catch(() => { /* straight lines remain perfectly usable */ });
+    }
   } catch (e) {
     if (!ctx) return;
     body.innerHTML = `<div class="pad-3">${
@@ -110,9 +133,20 @@ function stopHtml(s, i, coveredIndex) {
       <div class="nm">${esc(name)}
         ${mine ? `<span class="mine-tag">${icon('bell', 'i i-sm')}${esc(t('yourStop'))}</span>` : ''}
         ${isFinite(km) && km > 0 ? `<span class="gu num">${esc(distance(km))}</span>` : ''}</div>
-      <div class="tm num">${esc((time || '').trim())}</div>
+      <div class="tm num">${esc((time || '').trim())}${typicalFor(clean(s.LocationName))}</div>
     </div>
   </div>`;
+}
+
+/** "usually 4:52 PM" — from arrivals we have actually observed, never from the timetable. */
+function typicalFor(stopName) {
+  const rep = reputation[stopName];
+  if (!rep || rep.samples < 5) return '';
+  const hour24 = Math.floor(rep.typicalArrivalMin / 60) % 24;
+  const suffix = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const clock = `${hour12}:${String(rep.typicalArrivalMin % 60).padStart(2, '0')} ${suffix}`;
+  return `<span class="tm-typical">${esc(t('typicallyAt', { time: clock }))}</span>`;
 }
 
 function drawMap(stops, bus, coveredIndex) {
@@ -127,7 +161,17 @@ function drawMap(stops, bus, coveredIndex) {
       .bindTooltip(esc(localName(clean(s.LocationName), clean(s.LocationNameGuj))), { direction: 'top' })
       .addTo(sheetMap);
   });
-  if (pts.length > 1) {
+  if (roadLine && roadLine.length > 1) {
+    // The real road. Split it at the point nearest the last covered stop so the travelled
+    // portion still reads as done.
+    const splitAt = pts[coveredIndex] ? nearestIndex(roadLine, pts[coveredIndex]) : 0;
+    if (splitAt > 0) {
+      L.polyline(roadLine.slice(0, splitAt + 1),
+        { color: mutedColour(), weight: 5, opacity: .55 }).addTo(sheetMap);
+    }
+    L.polyline(roadLine.slice(splitAt),
+      { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(sheetMap);
+  } else if (pts.length > 1) {
     L.polyline(pts.slice(0, Math.max(1, coveredIndex + 1)),
       { color: mutedColour(), weight: 4, opacity: .6 }).addTo(sheetMap);
     L.polyline(pts.slice(Math.max(0, coveredIndex)),
@@ -138,6 +182,17 @@ function drawMap(stops, bus, coveredIndex) {
     pts.push([bus.lat, bus.lng]);
   }
   setTimeout(() => { sheetMap?.invalidateSize(); fit(sheetMap, pts, 30); }, 80);
+}
+
+/** Index of the point on a line closest to a target — used to split travelled from remaining. */
+function nearestIndex(line, [lat, lng]) {
+  let best = 0;
+  let bestDistance = Infinity;
+  for (let i = 0; i < line.length; i += 1) {
+    const d = (line[i][0] - lat) ** 2 + (line[i][1] - lng) ** 2;
+    if (d < bestDistance) { bestDistance = d; best = i; }
+  }
+  return best;
 }
 
 function onClick(e) {

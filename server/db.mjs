@@ -70,14 +70,22 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS alerts_pending ON alerts (plate) WHERE fired_at IS NULL;
 
-    /* One row per stop a bus was actually observed reaching, against what the timetable said. */
+    /*
+     * One row per stop a bus was actually observed reaching, as clock minutes past midnight.
+     *
+     * Not a delay: the operator rewrites a stop's ETA to the actual time once the bus passes
+     * it, so its feed contains no fixed schedule to measure against. What it does contain is
+     * the truth about when the bus really got there. Enough of those and the *typical* arrival
+     * at a stop emerges from the data itself — which is a better answer than the timetable
+     * anyway, and one the operator cannot give you.
+     */
     CREATE TABLE IF NOT EXISTS arrivals (
       id            INTEGER PRIMARY KEY,
       plate         TEXT NOT NULL,
       route         TEXT NOT NULL DEFAULT '',
       stop_name     TEXT NOT NULL,
       service_day   TEXT NOT NULL,
-      delay_min     INTEGER NOT NULL,
+      arrived_min   INTEGER NOT NULL,
       observed_at   INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS arrivals_lookup ON arrivals (route, stop_name);
@@ -165,34 +173,70 @@ export const alerts = {
 
 /* ------------------------------------------------------------------ on-time history */
 export const arrivals = {
-  /** Ignores a repeat for the same bus, day and stop — the tracker sees each one many times. */
-  record({ plate, route, stopName, serviceDay, delayMin }) {
+  /** Ignores a repeat for the same bus, day and stop — a trip is fetched many times a day. */
+  record({ plate, route, stopName, serviceDay, arrivedMin }) {
+    if (!Number.isFinite(arrivedMin)) return false;
     try {
-      stmt(`INSERT INTO arrivals (plate, route, stop_name, service_day, delay_min, observed_at)
+      stmt(`INSERT INTO arrivals (plate, route, stop_name, service_day, arrived_min, observed_at)
             VALUES (?, ?, ?, ?, ?, ?)`)
-        .run(plate, route || '', stopName, serviceDay, Math.round(delayMin), Date.now());
+        .run(plate, route || '', stopName, serviceDay, Math.round(arrivedMin), Date.now());
       return true;
     } catch {
-      return false;   // unique index hit: already recorded today
+      return false;   // unique index hit: already recorded for this bus today
     }
   },
+
   /**
-   * How this service usually runs at this stop. Returns null below a sample size worth
-   * quoting — "usually 12 minutes late" off one observation is a guess wearing a fact's coat.
+   * When this service *typically* reaches this stop, from observation.
+   *
+   * Reports the median rather than the mean: one bus stuck behind an accident for two hours
+   * should not move the number people plan around. Returns null below a sample size worth
+   * quoting — "usually twelve minutes late" from a single sighting is a guess wearing a
+   * fact's coat.
    */
-  reputation(route, stopName, { minSamples = 4 } = {}) {
-    const row = stmt(`SELECT COUNT(*) AS samples,
-                             AVG(delay_min) AS avg_delay,
-                             SUM(CASE WHEN delay_min <= 5 THEN 1 ELSE 0 END) AS on_time
-                      FROM arrivals
-                      WHERE route = ? AND stop_name = ? AND observed_at > ?`)
-      .get(route, stopName, Date.now() - 60 * 86400000);
-    if (!row || row.samples < minSamples) return null;
+  reputation(route, stopName, { minSamples = 5, days = 60 } = {}) {
+    const rows = stmt(`SELECT arrived_min FROM arrivals
+                       WHERE route = ? AND stop_name = ? AND observed_at > ?
+                       ORDER BY arrived_min`)
+      .all(route, stopName, Date.now() - days * 86400000);
+    if (rows.length < minSamples) return null;
+
+    const values = rows.map((r) => r.arrived_min);
+    const at = (q) => values[Math.min(values.length - 1, Math.floor(q * values.length))];
+    const median = at(0.5);
     return {
-      samples: row.samples,
-      averageDelayMin: Math.round(row.avg_delay),
-      onTimeRate: row.on_time / row.samples,
+      samples: values.length,
+      typicalArrivalMin: median,
+      earliestMin: values[0],
+      latestMin: values[values.length - 1],
+      // How tightly the service clusters. A wide spread means the timetable is a suggestion.
+      spreadMin: at(0.9) - at(0.1),
     };
+  },
+  /** Every stop on a route we have enough observations for, in one query. */
+  reputationForRoute(route, { minSamples = 5, days = 60 } = {}) {
+    const rows = stmt(`SELECT stop_name, arrived_min FROM arrivals
+                       WHERE route = ? AND observed_at > ?
+                       ORDER BY stop_name, arrived_min`)
+      .all(route, Date.now() - days * 86400000);
+
+    const byStop = new Map();
+    for (const row of rows) {
+      if (!byStop.has(row.stop_name)) byStop.set(row.stop_name, []);
+      byStop.get(row.stop_name).push(row.arrived_min);
+    }
+
+    const out = {};
+    for (const [stop, values] of byStop) {
+      if (values.length < minSamples) continue;
+      const at = (q) => values[Math.min(values.length - 1, Math.floor(q * values.length))];
+      out[stop] = {
+        samples: values.length,
+        typicalArrivalMin: at(0.5),
+        spreadMin: at(0.9) - at(0.1),
+      };
+    }
+    return out;
   },
   count: () => stmt('SELECT COUNT(*) AS n FROM arrivals').get().n,
 };
