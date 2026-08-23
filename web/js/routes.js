@@ -163,13 +163,25 @@ const isRunning = (row) => /run|progress|depart|track/i.test(clean(row.BusRunnin
 const isPremium = (row) => /volvo|sleeper|luxur|a\/?c|deluxe|intercity|super/i.test(
   clean(row.ServiceType) || clean(row.BusServiceType));
 
+/**
+ * For today, "sort by departure" has to mean *how soon*, not what the clock reads. Sorting on
+ * the raw time puts the 12:30 AM service at the top of a list opened at two in the afternoon,
+ * when it is really the last bus of the night — ten hours away, above buses leaving in minutes.
+ * For any other date there is no "soon", so clock order is the right answer.
+ */
+function departureRank(row) {
+  if (lastQuery?.date !== ymd()) return timeToMinutes(row.ArrivalTime);
+  const when = untilDeparture(row.ArrivalTime);
+  return when ? when.minutes : Number.MAX_SAFE_INTEGER;
+}
+
 function visibleRows() {
   let rows = results.slice();
   if (filter.runningOnly) rows = rows.filter(isRunning);
   const by = {
-    time: (a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime),
-    running: (a, b) => (isRunning(b) - isRunning(a)) || (timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime)),
-    fast: (a, b) => (parseDur(a.SchDuration) - parseDur(b.SchDuration)) || (timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime)),
+    time: (a, b) => departureRank(a) - departureRank(b),
+    running: (a, b) => (isRunning(b) - isRunning(a)) || (departureRank(a) - departureRank(b)),
+    fast: (a, b) => (parseDur(a.SchDuration) - parseDur(b.SchDuration)) || (departureRank(a) - departureRank(b)),
   };
   return rows.sort(by[filter.sort] || by.time);
 }
