@@ -47,6 +47,32 @@ Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
   send is awaited so a slow push cannot double-fire it.
 - The server accepts **POST** on `/api/` only: JSON, 8 KB cap, rejected on static paths.
 
+## Push — verified end to end (2026-08-23)
+A notification was delivered to a real handset from the live server: `push.sent` incremented
+with `failed: 0, expired: 0`, and the owner confirmed it arrived. Server → FCM → service worker
+→ visible notification is proven, so **do not re-describe this as untested.** What is still
+unconfirmed is specifically **iOS**, where web push only exists once the PWA is added to the
+home screen.
+
+`scripts/test-push.mjs` keeps the rest honest in CI without a phone: a TLS push service, a
+subscription with real P-256 keys, the actual alert path, and the payload **decrypted with the
+subscriber's private key**. That decryption is the point — encrypted push fails *silently* when
+it is wrong (the service returns 201, the browser simply cannot read the message), so a broken
+implementation is indistinguishable from a working one at the server. The decryption is written
+from RFC 8291 rather than reusing the sender's code; a bug shared by both halves would cancel
+out and prove nothing.
+
+Two traps worth keeping: `web-push` **always speaks TLS** regardless of the endpoint's scheme,
+so an `http://` test endpoint fails with a misleading "wrong version number" SSL error. And a
+failed send used to be invisible from both ends — the rider is simply never told their bus is
+coming — so failures now log status and push-service host, without the token half of the URL.
+
+Settings carries a **Send a test notification** row (`POST /api/push/test`). It is a real round
+trip rather than a local `showNotification`, which would prove only that the tab is awake. It
+is shown only where a notification could actually arrive, needs the subscription's own keys so
+it cannot target someone else's device, and is capped at one per endpoint per minute so our
+VAPID identity cannot be used as a relay.
+
 ## Capacity — measured, not guessed (2026-08-23)
 The instance is `VM.Standard.E2.1.Micro`: **1 OCPU / 1 GB, a fixed shape that cannot be
 resized.** Always Free grants two of them. The resizable free option is a *different* shape
@@ -67,15 +93,6 @@ or `getCurrentPosition` directly** — go through `permissions.ensure(name)`; `u
 already does. Blocked permissions get platform-specific recovery steps rather than more asking.
 
 ## Unfinished — do not describe these as done
-- **Push is verified up to the push service; only the final hop to a handset is not.**
-  `scripts/test-push.mjs` stands up a TLS push service, subscribes with real P-256 keys, drives
-  the alert path, and **decrypts the payload with the subscriber's private key** — so the VAPID
-  header, RFC 8291 encryption, dedupe and 410-cleanup are all proven, and the bytes we send are
-  known to be readable by a browser. What is still untested is FCM/APNs actually waking a
-  locked phone, which needs a handset on the live site. Two things learned building it:
-  `web-push` always speaks TLS regardless of the endpoint's scheme (an `http://` endpoint fails
-  with a misleading "wrong version number" SSL error), and a failed send now logs its status and
-  push-service host — before, a push that never arrived was invisible from both ends.
 - **Road geometry improves the map only, not the ETA maths yet.** `insight.locateOnRoute` still
   projects onto stop-to-stop straight lines and carries an 8 km off-route tolerance because of
   it. Feeding the road line into `progressKm` would let that tolerance shrink a lot.
@@ -242,11 +259,14 @@ filters, sorting and countdowns, station and plate autocomplete, nearby stations
 position, en/gu, themes, PWA install, icon set.
 
 Also working: live route map, server-side continuous tracking with restart-safe state, install
-prompt for Android + iOS, stale-while-revalidate on slow-changing endpoints.
+prompt for Android + iOS, stale-while-revalidate on slow-changing endpoints, and server-pushed
+arrival alerts — delivered to a real handset and confirmed (Android; iOS still needs a
+home-screen install to be checked).
 
 Measured (150 concurrent riders, 60s, one laptop): 0 errors, p50 14ms, p95 808ms, upstream
 amplification **0.106x**. `RATE_LIMIT_RPM` defaults to 600 on purpose — Indian carriers put many
 subscribers behind one NAT address, so a per-person limit would lock out a rush-hour crowd.
 
-Not done yet: React Native (Expo) shell over `src/api`, a store for community confirmations and
-on-time history, browse-the-fleet-by-depot UI, server-pushed alerts (needs push infrastructure).
+Not done yet: React Native (Expo) shell over `src/api`, browse-the-fleet-by-depot UI. Community
+confirmations and on-time history are built and storing, but stay silent until enough
+observations accumulate — see the caveat above.
