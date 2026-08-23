@@ -545,6 +545,53 @@ select.input {
 /* A chip row inside a card or sheet should respect that container, not bleed past it. */
 .chips.no-bleed { margin-inline: 0; padding-inline: 0; }
 
+/* A quiet way in to a rare action, without spending a whole row on it. */
+.pnr-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: var(--tap); padding: 0 var(--space-2);
+  background: none; border: 0; color: var(--ink-2);
+  font-size: calc(13.5px * var(--step)); font-weight: 600; text-align: left;
+}
+.pnr-toggle:hover { color: var(--ink); }
+.pnr-toggle .chev { margin-left: auto; transition: transform .2s; }
+.pnr-toggle.open .chev { transform: rotate(180deg); }
+.pnr-toggle.open { color: var(--brand); }
+
+/* ---------------------------------------------------------------- walkthrough */
+#tour { position: fixed; inset: 0; z-index: calc(var(--z-toast) + 10); }
+.tour-scrim { position: absolute; inset: 0; background: rgba(6, 10, 18, .62); }
+/* With a target highlighted, the ring's shadow does the dimming — two overlapping scrims
+   would double the darkness. */
+#tour:has(.tour-ring:not([hidden])) .tour-scrim { background: transparent; }
+/* The spotlight is a ring plus an enormous shadow, which dims everything except the target
+   without needing to clip or clone the element being explained. */
+.tour-ring {
+  position: fixed; border-radius: var(--r);
+  box-shadow: 0 0 0 9999px rgba(6, 10, 18, .62), 0 0 0 3px var(--brand);
+  transition: top .3s, left .3s, width .3s, height .3s;
+  pointer-events: none;
+}
+.tour-card {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  width: min(var(--maxw), calc(100vw - var(--gut) * 2));
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-3);
+  padding: var(--space-3);
+}
+.tour-card.at-top { bottom: auto; top: calc(env(safe-area-inset-top) + 70px); }
+.tour-card h2 { margin: 0 0 6px; font-size: calc(17px * var(--step)); letter-spacing: -.2px; }
+.tour-card p { margin: 0; color: var(--ink-2); font-size: calc(14px * var(--step)); line-height: 1.5; }
+.tour-progress { display: flex; gap: 5px; margin-bottom: var(--space-2); }
+.tour-progress span {
+  height: 3px; flex: 1; border-radius: 2px; background: var(--surface-3);
+  transition: background .25s;
+}
+.tour-progress span.on { background: var(--brand); }
+.tour-actions { display: flex; align-items: center; gap: 8px; margin-top: var(--space-3); }
+/* The tour owns interaction while it is up; the app underneath must not be tappable. */
+body.tour-open { overflow: hidden; }
+
 /* ---------------------------------------------------------------- permission primer */
 .perm-sheet { padding: var(--space-3); }
 .perm-intro {

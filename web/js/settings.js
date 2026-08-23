@@ -9,6 +9,7 @@ import { emit } from './events.js';
 import { $, esc, toast } from './ui.js';
 import * as install from './install.js';
 import * as permissions from './permissions.js';
+import * as tour from './tour.js';
 import * as helpline from './helpline.js';
 
 let version = '';
@@ -66,7 +67,25 @@ function render() {
       leave-the-app arrow look like the same kind of row, and implied GSRTC provides this
       directory when it does not.
     -->
+    ${installable === 'installed' ? '' : `
+    <div class="sec-title">${esc(t('install'))}</div>
+    ${installable === 'available'
+      // Only offer a button when there is a real prompt behind it. Otherwise say where the
+      // option actually lives on this platform, rather than opening a panel that cannot help.
+      ? `<button class="btn block" data-act="install">${
+        icon('download', 'i i-sm')}${esc(t('install'))}</button>`
+      : `<div class="note">${icon('info', 'i i-sm')}<div>${esc(
+        installable === 'ios' ? `${t('iosStep1')} ${t('iosStep2')}`
+          : installable === 'ios-wrong-browser' ? t('iosOpenInSafari')
+            : t('installMenuHint'))}</div></div>`}`}
+
     <div class="list">
+      <button class="list-row" data-act="tour">
+        <span class="row-glyph">${icon('info')}</span>
+        <span class="lbl">${esc(t('tourReplay'))}
+          <span class="hint">${esc(t('tourReplayHint'))}</span></span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>
       <button class="list-row" data-act="permissions">
         <span class="row-glyph">${icon('shield')}</span>
         <span class="lbl">${esc(t('permManage'))}
@@ -155,17 +174,6 @@ function render() {
       </a>
     </div>
 
-    ${installable === 'installed' ? '' : `
-    <div class="sec-title">${esc(t('install'))}</div>
-    ${installable === 'available'
-      // Only offer a button when there is a real prompt behind it. Otherwise say where the
-      // option actually lives on this platform, rather than opening a panel that cannot help.
-      ? `<button class="btn block" data-act="install">${
-        icon('download', 'i i-sm')}${esc(t('install'))}</button>`
-      : `<div class="note">${icon('info', 'i i-sm')}<div>${esc(
-        installable === 'ios' ? `${t('iosStep1')} ${t('iosStep2')}`
-          : installable === 'ios-wrong-browser' ? t('iosOpenInSafari')
-            : t('installMenuHint'))}</div></div>`}`}
 
     <div class="sec-title">${esc(t('dataAndPrivacy'))}</div>
     <div class="list">
@@ -213,6 +221,7 @@ function onClick(e) {
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'helpline') helpline.open();
   if (act === 'permissions') permissions.openPrimer();
+  if (act === 'tour') tour.start();
   if (act === 'install') install.promptNow().finally(render);
   if (act === 'clear') {
     store.clearAll();

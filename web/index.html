@@ -18,7 +18,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.9.0" />
+<link rel="stylesheet" href="styles.css?v=1.10.0" />
 </head>
 <body>
 
@@ -71,7 +71,22 @@
       </div>
       <button class="btn" id="track-go">Track</button>
     </div>
-    <div class="row" id="pnr-row">
+    <!--
+      Most riders track by plate; a PNR lookup is for the minority who booked online. It had a
+      permanent search row of its own, which spent the most valuable space on the screen on the
+      rarest action. Collapsed behind one line that says what it is for.
+    -->
+    <button class="pnr-toggle" id="pnr-toggle" aria-expanded="false" aria-controls="pnr-row">
+      <svg class="i i-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
+        <path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/>
+      </svg>
+      <span id="pnr-toggle-label">Booked online? Look up by PNR</span>
+      <svg class="i i-sm chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 9 6.5 6.5L18.5 9"/></svg>
+    </button>
+    <div class="row" id="pnr-row" hidden>
       <div class="field grow">
         <span class="lead">
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -81,7 +96,7 @@
           </svg>
         </span>
         <input id="pnr" class="input plate" type="text" autocomplete="off"
-          autocapitalize="characters" spellcheck="false" placeholder="Or track by PNR (e.g. G12006883)" aria-label="PNR number" />
+          autocapitalize="characters" spellcheck="false" placeholder="e.g. G12006883" aria-label="PNR number" />
       </div>
       <button class="btn ghost" id="pnr-go">Lookup</button>
     </div>
@@ -201,6 +216,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
-<script type="module" src="js/app.js?v=1.9.0"></script>
+<script type="module" src="js/app.js?v=1.10.0"></script>
 </body>
 </html>

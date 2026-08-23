@@ -59,6 +59,17 @@ export function init() {
     if (e.key === 'Enter' && $('#plate-ac').getAttribute('aria-expanded') !== 'true') start($('#plate').value);
   });
 
+  $('#pnr-toggle')?.addEventListener('click', () => {
+    const row = $('#pnr-row');
+    const toggle = $('#pnr-toggle');
+    const opening = row.hasAttribute('hidden');
+    row.toggleAttribute('hidden', !opening);
+    toggle.setAttribute('aria-expanded', String(opening));
+    toggle.classList.toggle('open', opening);
+    if (opening) $('#pnr')?.focus();
+    else { $('#pnr-card').style.display = 'none'; }
+  });
+
   $('#pnr-go')?.addEventListener('click', () => lookupPnr($('#pnr').value));
   $('#pnr')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') lookupPnr($('#pnr').value);

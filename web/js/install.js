@@ -18,7 +18,7 @@ import { $, esc } from './ui.js';
 
 const DISMISS_KEY = 'st.install.dismissed';
 const DISMISS_DAYS = 21;
-const SHOW_AFTER_MS = 25000;   // give them time to actually use the thing first
+const SHOW_AFTER_MS = 12000;   // long enough not to ambush, short enough to still be there
 
 let deferredPrompt = null;
 let shown = false;
@@ -63,6 +63,12 @@ function dismissedRecently() {
 export function init() {
   if (isInstalled()) return;
 
+  // Schedule regardless of platform. This used to wait for beforeinstallprompt, which Chrome
+  // withholds on its own engagement heuristics and may never fire — so Android and desktop
+  // users simply never saw the banner. `actionFor(installState())` already adapts: a real
+  // Install button if the prompt has arrived by then, the browser-menu route if it has not.
+  scheduleBanner();
+
   window.addEventListener('appinstalled', async () => {
     deferredPrompt = null;
     hide();
@@ -73,8 +79,6 @@ export function init() {
     if (permissions.shouldOfferPrimer()) setTimeout(() => permissions.openPrimer(), 1200);
   });
 
-  // iOS never fires the event, so its banner is scheduled unconditionally.
-  if (isIOS) scheduleBanner();
 }
 
 function scheduleBanner() {

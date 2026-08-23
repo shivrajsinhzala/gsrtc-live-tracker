@@ -14,6 +14,7 @@ import * as nearby from './nearby.js';
 import * as settings from './settings.js';
 import * as trip from './trip.js';
 import * as install from './install.js';
+import * as tour from './tour.js';
 
 const SCREENS = { home, track, routes, nearby, settings };
 const TABS = ['home', 'track', 'routes', 'nearby'];
@@ -131,6 +132,25 @@ function boot() {
   handleDeepLink();
   registerServiceWorker();
   install.init();
+  maybeRunTour();
+}
+
+/**
+ * First run only, and never when arriving via a deep link — someone who followed a link to a
+ * specific bus wants that bus, not an introduction.
+ */
+function maybeRunTour() {
+  if (tour.hasSeen()) return;
+  const params = new URLSearchParams(location.search);
+  if (params.get('plate') || params.get('from')) { return; }
+
+  setTimeout(() => tour.start({
+    onDone: async () => {
+      // The tour has just explained why the app would want these, which is the moment to ask.
+      const permissions = await import('./permissions.js');
+      if (permissions.shouldOfferPrimer()) setTimeout(() => permissions.openPrimer(), 500);
+    },
+  }), 900);
 }
 
 function handleDeepLink() {
