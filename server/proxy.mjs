@@ -788,6 +788,19 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  // Digital Asset Links: proves to Android that this site and the TWA app are the same
+  // party, which is what removes the browser chrome. Served from env so the fingerprint is
+  // never committed, and 404s honestly until a signing key exists.
+  if (url.pathname === '/.well-known/assetlinks.json') {
+    const fingerprint = (process.env.TWA_FINGERPRINT || '').trim();
+    const pkg = process.env.TWA_PACKAGE || 'in.shivrajsinh.sttracker';
+    if (!fingerprint) return send(req, res, 404, { error: 'no TWA app is linked to this site' });
+    return send(req, res, 200, [{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: [fingerprint] },
+    }], { 'cache-control': 'public, max-age=3600' });
+  }
+
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
 
   if (rateLimited(clientIp(req))) {
