@@ -60,13 +60,33 @@ function settings(): GsrtcConfig {
   return config;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-const stamp = (d: Date) =>
-  pad2(d.getMonth() + 1) + d.getFullYear() + pad2(d.getDate()) + pad2(d.getHours()) + pad2(d.getMinutes());
+/**
+ * India time, explicitly — never the host's local zone.
+ *
+ * The upstream checks the Authorization token against a minute-precision timestamp on its own
+ * IST clock, so a device or server in any other zone mints a token that is simply rejected with
+ * HTTP 401. `ScheduleDate` breaks the same way between midnight and 05:30 IST. A phone that has
+ * travelled, or a server outside India, must still work.
+ */
+const IST = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 
-/** yyyy-MM-dd for date params. */
+function istParts(d: Date): Record<string, string> {
+  return Object.fromEntries(IST.formatToParts(d).map((p) => [p.type, p.value]));
+}
+
+const stamp = (d: Date): string => {
+  const p = istParts(d);
+  return `${p.month}${p.year}${p.day}${p.hour}${p.minute}`;
+};
+
+/** yyyy-MM-dd (India time) for date params. */
 export function ymd(d: Date = new Date()): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const p = istParts(d);
+  return `${p.year}-${p.month}-${p.day}`;
 }
 
 /** Per-request Authorization token, exactly as the app builds it. deviceId is any 16-hex string. */

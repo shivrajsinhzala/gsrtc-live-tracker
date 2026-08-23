@@ -6,7 +6,7 @@
 #   chmod +x deploy.sh
 #   ./deploy.sh
 #
-# Prerequisites: Ubuntu 22.04, project files in ~/st-tracker/
+# Prerequisites: Ubuntu 22.04+, project files in ~/st-tracker/
 
 set -euo pipefail
 
@@ -133,8 +133,13 @@ echo "→ Nginx configured ✓"
 
 # ── 7. Open firewall ports ──────────────────────────────────
 echo "→ Opening firewall ports 80 and 443..."
-sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null || true
-sudo iptables -I INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || true
+# Oracle's Ubuntu image ships an INPUT chain that ends in a REJECT, so these have to be
+# inserted at the top (-I INPUT 1) rather than appended, or they never match.
+for PORT in 80 443; do
+  if ! sudo iptables -C INPUT -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null; then
+    sudo iptables -I INPUT 1 -p tcp --dport "$PORT" -j ACCEPT
+  fi
+done
 
 # Persist iptables rules
 if command -v netfilter-persistent &>/dev/null; then
@@ -160,7 +165,7 @@ echo ""
 echo "1. ADD DNS RECORD IN CLOUDFLARE:"
 echo "   Type: A"
 echo "   Name: tracker"
-echo "   Content: 130.210.37.0"
+echo "   Content: 130.210.21.111"
 echo "   Proxy: OFF (grey cloud / DNS only)"
 echo ""
 echo "2. OPEN PORTS IN ORACLE CLOUD CONSOLE:"

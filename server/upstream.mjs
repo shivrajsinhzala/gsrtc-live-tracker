@@ -45,11 +45,35 @@ export const config = {
   retries: Number(env.UPSTREAM_RETRIES || 1),
 };
 
-const pad2 = (n) => String(n).padStart(2, '0');
-const stamp = (d) =>
-  pad2(d.getMonth() + 1) + d.getFullYear() + pad2(d.getDate()) + pad2(d.getHours()) + pad2(d.getMinutes());
+/**
+ * Everything time-related here is computed in **India time, explicitly** — never in the host's
+ * local zone.
+ *
+ * The upstream validates the Authorization token against a minute-precision timestamp on its
+ * own clock, and it runs on IST. A server in UTC therefore mints tokens five and a half hours
+ * out and gets a flat HTTP 401, which is exactly what happened the first time this was deployed
+ * (it worked on a laptop in India and failed on the box). `ScheduleDate` has the same problem
+ * from the other direction: between midnight and 05:30 IST, a UTC host would ask for yesterday.
+ */
+const IST = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 
-export const ymd = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+function istParts(d) {
+  return Object.fromEntries(IST.formatToParts(d).map((p) => [p.type, p.value]));
+}
+
+const stamp = (d) => {
+  const p = istParts(d);
+  return `${p.month}${p.year}${p.day}${p.hour}${p.minute}`;
+};
+
+export const ymd = (d = new Date()) => {
+  const p = istParts(d);
+  return `${p.year}-${p.month}-${p.day}`;
+};
 
 /** Per-minute AES-192-ECB token, exactly as the reference app builds it. */
 export function authToken(now = new Date()) {
@@ -165,3 +189,6 @@ export const gsrtc = {
       TripId: String(tripId), TripStatus: String(status), TripStartTime: start || '',
     }),
 };
+
+/** Exposed for tests: the IST-anchored timestamp the Authorization token is built from. */
+export const _internals = { stamp, istParts };

@@ -178,3 +178,19 @@ test('pollInterval speeds up near your stop and eases off a parked bus', () => {
   assert.ok(pollInterval(600, {}) <= 180, 'never drifts past the ceiling');
   assert.ok(pollInterval(1, {}) >= 8, 'never hammers the operator');
 });
+
+/* ------------------------------------------------------------------ upstream time */
+/**
+ * The upstream validates its auth token against a minute-precision IST clock, so these must
+ * produce the same answer regardless of the host's timezone. A deploy to a UTC server failed
+ * with a bare HTTP 401 for exactly this reason.
+ */
+test('upstream timestamps are IST regardless of host timezone', async () => {
+  const { ymd, _internals } = await import('../server/upstream.mjs');
+  // 2026-08-22T20:30:00Z is 2026-08-23 02:00 IST — a different calendar day.
+  const crossesMidnight = new Date('2026-08-22T20:30:00Z');
+  assert.equal(ymd(crossesMidnight), '2026-08-23',
+    'a UTC host must still ask the operator for the Indian date');
+  assert.equal(_internals.stamp(crossesMidnight), '082026230200',
+    'MMyyyyddHHmm on the India clock');
+});
