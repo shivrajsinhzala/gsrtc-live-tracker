@@ -194,3 +194,12 @@ test('upstream timestamps are IST regardless of host timezone', async () => {
   assert.equal(_internals.stamp(crossesMidnight), '082026230200',
     'MMyyyyddHHmm on the India clock');
 });
+
+test('a departure board ranks catchable buses above departed ones', () => {
+  // Mirrors departureRank() in routes.js: signed minutes for anything still catchable,
+  // pushed past the upcoming block for anything already gone.
+  const rank = (m) => (m >= -10 ? m : 100000 - m);
+  const order = [-590, -125, -50, -5, 7, 26, 855].sort((a, b) => rank(a) - rank(b));
+  assert.deepEqual(order, [-5, 7, 26, 855, -50, -125, -590],
+    'catchable first in time order, then most-recently-departed');
+});

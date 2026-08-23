@@ -67,46 +67,61 @@
 
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Gujarati",
           "Helvetica Neue", Arial, sans-serif;
-  --step: 1;
+
+  /* Every size in this file is calc(Npx * var(--step)), so this one number is the whole type
+     scale. The original default of 1 put body text at 15px, which is too small to read at a
+     bus stop in daylight — and left form inputs under 16px, which makes iOS zoom the page
+     every time one is focused. */
+  --step: 1.07;
 }
 
+/**
+ * Dark mode is a neutral charcoal, not a navy.
+ *
+ * The first version tinted every surface, every line and even the body text toward the brand
+ * blue (~215deg across the board), which read as "the whole app is blue" rather than "the app
+ * is dark". Blue now appears only where it means something: the action colour and the map.
+ * The greys carry the faintest cool lean — pure neutral grey looks dead on an OLED screen —
+ * but nowhere near enough to register as a colour.
+ */
 [data-theme="dark"] {
-  --bg: #080e1b;
-  --bg-grad: radial-gradient(1200px 420px at 50% -180px, #14213c 0%, transparent 70%);
-  --surface: #111a2c;
-  --surface-2: #18233a;
-  --surface-3: #22304c;
-  --ink: #e9eef8;
-  --ink-2: #a7b3c9;
-  --ink-3: #78859f;
-  --line: #24304a;
-  --line-2: #1a2438;
+  --bg: #0e1013;
+  --bg-grad: radial-gradient(1200px 420px at 50% -200px, #191c21 0%, transparent 70%);
+  --surface: #17191d;
+  --surface-2: #1e2126;
+  --surface-3: #2a2e34;
+  --ink: #edeef0;
+  --ink-2: #a8abb2;
+  --ink-3: #7a7e86;
+  --line: #2b2f36;
+  --line-2: #212429;
 
-  --brand: #7ba4ff;
+  --brand: #7ea6f0;
   --brand-2: #9dbcff;
-  --brand-ink: #06122a;
-  --brand-soft: #17233d;
-  --brand-soft-ink: #b9cfff;
+  --brand-ink: #10131a;
+  --brand-soft: #1e2530;
+  --brand-soft-ink: #b3caf5;
 
   --accent: #f0a44b;
   --accent-bg: #e8912f;
-  --accent-soft: #2c2113;
+  --accent-soft: #2b2015;
 
   --live: #3ddda4;
   --live-dot: #12b76a;
-  --live-soft: #102c22;
+  --live-soft: #14241d;
 
   --warn: #f2b25c;
-  --warn-soft: #2e2210;
+  --warn-soft: #2a2214;
   --danger: #ff8f85;
-  --danger-soft: #2e1614;
+  --danger-soft: #2b1a18;
 
   --shadow-1: 0 1px 2px rgba(0, 0, 0, .5);
   --shadow-2: 0 1px 3px rgba(0, 0, 0, .5), 0 8px 24px -8px rgba(0, 0, 0, .6);
   --shadow-3: 0 12px 40px -12px rgba(0, 0, 0, .8);
 }
 
-[data-text="large"] { --step: 1.14; }
+[data-text="large"] { --step: 1.2; }
+[data-text="largest"] { --step: 1.34; }
 
 /* ---------------------------------------------------------------- base */
 * { box-sizing: border-box; }
@@ -233,7 +248,9 @@ svg.i-lg { width: 24px; height: 24px; }
   padding: 12px 14px 12px 42px;
   border: 1px solid var(--line); border-radius: var(--r);
   background: var(--surface); color: var(--ink);
-  font-size: calc(15.5px * var(--step));
+  /* Never below 16px: iOS Safari zooms the whole page when a smaller input takes focus,
+     and the rider then has to pinch back out to see the map. */
+  font-size: max(16px, calc(15.5px * var(--step)));
   box-shadow: var(--shadow-1);
   transition: border-color .15s, box-shadow .15s;
 }

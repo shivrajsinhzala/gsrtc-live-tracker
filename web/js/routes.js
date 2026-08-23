@@ -172,7 +172,11 @@ const isPremium = (row) => /volvo|sleeper|luxur|a\/?c|deluxe|intercity|super/i.t
 function departureRank(row) {
   if (lastQuery?.date !== ymd()) return timeToMinutes(row.ArrivalTime);
   const when = untilDeparture(row.ArrivalTime);
-  return when ? when.minutes : Number.MAX_SAFE_INTEGER;
+  if (!when) return Number.MAX_SAFE_INTEGER;
+  // Sorting the signed minutes directly puts the *most* past bus on top — at 2pm the 4:45am
+  // service (-590) sorted above one that left ten minutes ago. Anything already gone belongs
+  // below everything you can still catch, most recently departed first.
+  return when.minutes >= -10 ? when.minutes : 100000 - when.minutes;
 }
 
 function visibleRows() {

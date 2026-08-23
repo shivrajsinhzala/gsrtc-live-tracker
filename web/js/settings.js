@@ -49,7 +49,8 @@ function render() {
       <div class="list-row">
         <span class="row-glyph">${icon('type')}</span>
         <span class="lbl">${esc(t('textSize'))}</span>
-        ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')]], s.text)}
+        ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')],
+          ['largest', t('textLargest')]], s.text)}
       </div>
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>

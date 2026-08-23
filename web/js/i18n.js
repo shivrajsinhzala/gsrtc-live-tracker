@@ -100,7 +100,7 @@ const en = {
 
   // settings
   language: 'Language', theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
-  textSize: 'Text size', textNormal: 'Normal', textLarge: 'Large',
+  textSize: 'Text size', textNormal: 'Normal', textLarge: 'Large', textLargest: 'Largest',
   refreshRate: 'Live refresh', seconds: '{n}s',
   dataAndPrivacy: 'Data & privacy',
   clearData: 'Clear saved data', clearDataHint: 'Removes commutes, saved buses and recents from this device',
@@ -218,7 +218,7 @@ const gu = {
   stationsFound: 'તમારી નજીક {n} સ્ટેશન',
 
   language: 'ભાષા', theme: 'થીમ', themeSystem: 'સિસ્ટમ', themeLight: 'લાઇટ', themeDark: 'ડાર્ક',
-  textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું',
+  textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું', textLargest: 'સૌથી મોટું',
   refreshRate: 'લાઇવ રિફ્રેશ', seconds: '{n} સેકન્ડ',
   dataAndPrivacy: 'ડેટા અને ગોપનીયતા',
   clearData: 'સાચવેલો ડેટા ભૂંસો', clearDataHint: 'આ ડિવાઇસમાંથી મુસાફરી, સાચવેલી બસ અને તાજેતરના દૂર કરે છે',
