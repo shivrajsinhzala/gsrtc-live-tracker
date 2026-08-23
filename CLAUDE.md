@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.11.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.11.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -221,6 +221,12 @@ Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not 
   overrides for the session without rewriting the saved commute.
 - The Routes list scrolls itself to the next catchable departure (today + default sort only).
 - A screen wake lock is held while actively tracking.
+- "From you" fills itself in: `track.ensureMyLocation()` seeds from the stored fix and refreshes
+  when permission is already granted. It **never prompts** (only acts on `granted`, or on a
+  stored fix, which is the sole signal Safari gives) and **never moves the map** — recentring
+  belongs to the locate button and would otherwise fight the follow on the bus.
+- Choosing a different bus drops the old marker and re-arms auto-follow. `_stUserMoved` latches
+  on the first drag; leaving it set across a plate change stranded every later bus off-screen.
 - The server tracks watched plates continuously (see `server/tracker.mjs`), and the client seeds its
   own history from `track.fixes` in the `/api/vehicle` response via `adoptServerFixes`.
 - The Routes map refreshes every 15s while open and tears itself down when the screen is left.

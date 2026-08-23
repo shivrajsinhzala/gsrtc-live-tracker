@@ -12,6 +12,7 @@ import { t, localName } from './i18n.js';
 import * as store from './store.js';
 import * as alerts from './alerts.js';
 import * as push from './push.js';
+import * as permissions from './permissions.js';
 import * as insight from './insight.js';
 import { emit } from './events.js';
 import {
@@ -245,6 +246,7 @@ export function onShow() {
   renderChips();
   if (plate && !timer && !document.hidden) poll();
   if (plate) requestWakeLock();
+  ensureMyLocation();
 }
 
 export function onHide() { stopPolling(); releaseWakeLock(); }
@@ -277,6 +279,7 @@ export function start(nextPlate, context = null) {
   renderChips();
   emit('nav', 'track');
   requestWakeLock();
+  ensureMyLocation();
   poll();
 }
 
@@ -336,6 +339,9 @@ async function poll() {
     renderOfflineOrError(e);
   } finally {
     if (mine === plate) schedule();
+    // Riders walk to the stop while they watch, so "from you" has to keep up. The staleness
+    // guard inside makes this a no-op on most polls.
+    if (mine === plate) ensureMyLocation();
   }
 }
 
@@ -484,15 +490,55 @@ function recentre() {
 
 async function showMe() {
   try {
-    myPos = await locate();
+    myPos = { ...await locate(), at: Date.now() };
     store.location.set(myPos);
-    if (!meMarker) meMarker = L.marker([myPos.lat, myPos.lng], { icon: meIcon(), zIndexOffset: 400 }).addTo(map);
-    else meMarker.setLatLng([myPos.lat, myPos.lng]);
+    drawMe();
     const last = fixes[fixes.length - 1];
     if (last) fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
     render(lastRow, fixes[fixes.length - 1] || null);
   } catch {
     toast(t('locDenied'), 'alert');
+  }
+}
+
+function drawMe() {
+  if (!myPos || !map) return;
+  if (!meMarker) meMarker = L.marker([myPos.lat, myPos.lng], { icon: meIcon(), zIndexOffset: 400 }).addTo(map);
+  else meMarker.setLatLng([myPos.lat, myPos.lng]);
+}
+
+const MY_LOCATION_MAX_AGE_MS = 2 * 60 * 1000;
+
+/**
+ * Fills in "from you" without waiting to be asked.
+ *
+ * `myPos` used to be set only by the locate button, so the headline distance sat on "measuring"
+ * indefinitely even when location permission had already been granted — the app had everything
+ * it needed and was simply waiting for a tap that says nothing it did not already know.
+ *
+ * Two rules hold it in place. It never prompts: it acts only when permission is already
+ * granted, or when a stored fix proves it was granted before, which is the only signal Safari
+ * gives (it cannot report the state without asking). And it never moves the map — recentring
+ * belongs to the locate button, and doing it on every poll would fight the follow on the bus.
+ */
+async function ensureMyLocation() {
+  const cached = store.location.get();
+  // Show the last known distance straight away rather than "measuring" while a fix arrives.
+  if (!myPos && cached) { myPos = cached; drawMe(); }
+
+  if (myPos?.at && Date.now() - myPos.at < MY_LOCATION_MAX_AGE_MS) return;
+
+  const state = await permissions.locationState();
+  if (state !== 'granted' && !cached) return;
+
+  try {
+    const pos = await locate({ prime: false, highAccuracy: false });
+    myPos = { ...pos, at: Date.now() };
+    store.location.set(myPos);
+    drawMe();
+    render(lastRow, fixes[fixes.length - 1] || null);
+  } catch {
+    // Permission revoked, or no fix available. The cached distance stays; the button still works.
   }
 }
 
