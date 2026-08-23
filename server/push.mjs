@@ -142,7 +142,11 @@ export async function sendTest(sub) {
     title: 'ST Tracker alerts are working',
     body: 'This is what an arrival alert will look like. Close the app — they still arrive.',
     plate: '',
-    url: '/?screen=settings',
+    // A hash route, not `?screen=`: the app's deep-link handler understands `plate`, `from`/`to`
+    // and the hash, and nothing else — `?screen=settings` quietly landed on the home screen.
+    // The hash also survives being clicked while the app is already open, since a fragment
+    // navigation fires popstate, which the router listens for.
+    url: '/#settings',
     test: true,
   });
   return { ok, reason: ok ? '' : 'send-failed' };

@@ -201,7 +201,8 @@ test('an arrival alert reaches the push service, and the browser could read it',
   assert.match(payload.title, /GJ-18-ZT-1028/, 'the notification names the bus');
   assert.match(payload.body, /Tankara/, 'and the stop being waited at');
   assert.equal(payload.plate, 'GJ-18-ZT-1028');
-  assert.match(payload.url, /plate=GJ-18-ZT-1028/, 'tapping it opens that bus');
+  assert.match(payload.url, /^\/\?plate=GJ-18-ZT-1028$/,
+    'tapping it opens that bus — and via `plate`, the one deep link the client routes');
 
   // --- it must never fire twice for the same alert
   const again = await push.evaluate('GJ-18-ZT-1028', { lat: 22.6551, lng: 70.9461 });
@@ -252,4 +253,10 @@ test('the test notification is a real round trip, and says so plainly', async (t
   assert.match(payload.title, /working/i, 'the notification states the outcome by itself');
   assert.equal(payload.test, true, 'and is marked so nothing mistakes it for a real arrival');
   assert.ok(!payload.plate, 'no bus is approaching — it must not claim one is');
+
+  // Tapping a notification has to arrive somewhere. The client routes `plate`, `from`/`to` and
+  // the hash, and silently falls back to the home screen for anything else — which is exactly
+  // how `?screen=settings` went unnoticed.
+  assert.match(payload.url, /^\/(#\w+|\?(plate|from)=)/,
+    'the tap target must be a route the app actually handles');
 });
