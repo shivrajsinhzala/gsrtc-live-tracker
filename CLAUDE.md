@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.7.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.9.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -57,6 +57,14 @@ because x86 cannot be converted to ARM in place.
 0.4% CPU, load 0.05. The p95 tail in the load test is the *operator's* API on cache misses,
 not this server — more RAM or cores would not move it by a millisecond. Only self-hosting a
 routing engine would justify A1, and `server/geometry.mjs` removes that need by caching.
+
+## Permissions — never ask cold
+`web/js/permissions.js` owns every location and notification request. A browser prompt is a
+one-shot: a single Deny kills the API for the origin forever and `requestPermission()` then
+returns "denied" without showing anything. So the app explains itself first in its own UI, and
+only fires the native prompt after a yes there. **Do not call `Notification.requestPermission`
+or `getCurrentPosition` directly** — go through `permissions.ensure(name)`; `ui.locate()`
+already does. Blocked permissions get platform-specific recovery steps rather than more asking.
 
 ## Unfinished — do not describe these as done
 - **Push delivery is unverified end-to-end.** The server loop is proven (alert → poll →
