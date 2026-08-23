@@ -203,6 +203,13 @@ svg.i-lg { width: 24px; height: 24px; }
  * opens a wider one. Nothing inside should set its own outer margin.
  */
 .flow > * + * { margin-top: var(--space-2); }
+/* A paragraph's own browser margin competes with the container's rhythm and produces a
+   different gap above and below it than between any other pair — the container owns spacing
+   here, so the component gives it up. */
+.flow > p { margin: 0; }
+/* A form's submit sits further from its input than two paragraphs sit from each other; at the
+   same 10px it reads as attached to the field rather than as the next step. */
+.flow > .btn.block { margin-top: var(--space-3); }
 .flow > .sec-title { margin-top: var(--space-4); }
 .flow > .sec-title:first-child { margin-top: 0; }
 .flow > .map, .flow > .map-wrap { margin-top: var(--space-3); }
@@ -611,6 +618,9 @@ body.tour-open { overflow: hidden; }
 
 /* ---------------------------------------------------------------- permission primer */
 .perm-sheet { padding: var(--space-3); }
+/* `.sheet-body` deliberately carries no padding — a map or a full-bleed list has to reach the
+   edges. Anything text-shaped opts in to gutters instead of running into the screen edge. */
+.sheet-pad { padding: var(--space-3); }
 .perm-intro {
   margin: 0 0 var(--space-3); color: var(--ink-2);
   font-size: calc(13.5px * var(--step)); line-height: 1.5;
@@ -688,6 +698,70 @@ body.tour-open { overflow: hidden; }
   font-size: calc(12.5px * var(--step)); color: var(--ink-2);
 }
 
+/* Occupancy gauge.
+   Five labelled cards wrapped every label on a 360px screen and turned an ordered scale into a
+   wall of words — the ordering, which is the entire point, stopped being visible. Bars that
+   climb left to right carry the ordering with no text at all, so the labels collapse into one
+   caption line and nothing wraps. Filled left-to-right like signal strength: a metaphor nobody
+   needs taught. */
+.occ { margin-top: 2px; }
+.occ-gauge {
+  display: flex; gap: 5px; align-items: flex-end;
+  height: 64px; padding: 0 2px;
+}
+.occ-cell {
+  flex: 1; min-width: 0; height: 100%;
+  display: flex; align-items: flex-end;
+  background: none; border: 0; padding: 0;
+  cursor: pointer;
+  /* The button is full height so the tap target clears 44px even though the bar is shorter. */
+}
+.occ-fill {
+  width: 100%; border-radius: 6px;
+  /* --i is the rung, so each bar is visibly taller than the one before it. */
+  height: calc(34% + var(--i) * 16.5%);
+  background: var(--surface-3);
+  transition: background .22s ease, transform .12s ease;
+}
+.occ-cell:active .occ-fill { transform: scaleY(.94); transform-origin: bottom; }
+.occ-cell.on .occ-fill { background: var(--brand); }
+/* Once the settled answer is crowded or worse the whole gauge turns, which is the one moment
+   the colour is telling the truth rather than guessing ahead of the riders. */
+.occ.hot .occ-cell.on .occ-fill { background: var(--danger); }
+
+.occ-caption {
+  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+  margin-top: var(--space-2);
+  font-size: calc(13px * var(--step));
+}
+.occ-caption strong { color: var(--ink); font-weight: 700; }
+.occ-caption span { color: var(--ink-3); }
+.occ.hot .occ-caption strong { color: var(--danger); }
+.occ-ask { color: var(--ink-3); }
+.occ-count { margin-left: auto; font-size: calc(11.5px * var(--step)); }
+
+/* Undo. Shown with its countdown running rather than vanishing on a hidden schedule — an
+   option that disappears by itself reads as a glitch, one that visibly runs out reads as a rule. */
+.undo-report {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: var(--space-2);
+  background: none; border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 12px; cursor: pointer;
+  color: var(--ink-2); font-weight: 650; font-size: calc(12px * var(--step));
+}
+.undo-report:active { transform: scale(.97); }
+
+.crowd-head.sub { margin-top: var(--space-3); }
+.crowd-note { margin-top: var(--space-2); }
+.cn-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.cn-lead { font-size: calc(12.5px * var(--step)); }
+.cn-plate {
+  font-weight: 800; font-size: calc(16px * var(--step)); letter-spacing: .3px;
+  line-height: 1.15;
+}
+.cn-body .btn { margin-top: 4px; }
+.cn-count { font-size: calc(11.5px * var(--step)); opacity: .8; }
+
 /* ---------------------------------------------------------------- autocomplete */
 .ac {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: var(--z-dropdown);
@@ -695,6 +769,14 @@ body.tour-open { overflow: hidden; }
   box-shadow: var(--shadow-3); max-height: 290px; overflow: auto; padding: 4px;
 }
 .ac:empty { display: none; }
+/* Inside a sheet sized to its own content there is nothing below the field for an overlay to
+   hang into, so an absolutely-positioned list is clipped by the sheet's scroll box and the
+   matches are simply unreachable. In here the results join the layout instead, and the sheet
+   grows to hold them until it hits its max-height and scrolls. */
+.sheet.compact .ac {
+  position: static; margin-top: 6px;
+  box-shadow: none; max-height: 232px;
+}
 .ac-item {
   display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
   padding: 10px; border: 0; background: transparent; border-radius: var(--r-sm);
@@ -776,7 +858,11 @@ body.tour-open { overflow: hidden; }
   transition: transform .26s cubic-bezier(.32, .72, 0, 1), visibility .26s;
 }
 .sheet.on { transform: none; visibility: visible; }
+/* Sized to its content. `height` is dropped rather than overridden to auto so the max-height
+   cap still applies and a compact sheet that grows unexpectedly still scrolls. */
+.sheet.compact { height: auto; max-height: 86vh; }
 @media (min-width: 700px) {
+  .sheet.compact { height: auto; }
   .sheet { left: 50%; right: auto; width: min(680px, 94vw); height: min(620px, 84vh);
     transform: translate(-50%, calc(100% + 32px));
     border-radius: 22px; bottom: 20px; border: 1px solid var(--line); }

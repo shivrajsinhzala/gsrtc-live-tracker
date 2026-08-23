@@ -13,7 +13,7 @@
     "verify": "tsx scripts/verify.ts",
     "icons": "bash scripts/build-icons.sh",
     "check": "node --check server/proxy.mjs && node --check server/upstream.mjs && tsc --noEmit && npm test",
-    "test": "node --test scripts/test-insight.mjs scripts/test-push.mjs",
+    "test": "node --test scripts/test-insight.mjs scripts/test-push.mjs scripts/test-reports.mjs",
     "smoke": "node scripts/smoke.mjs",
     "loadtest": "node scripts/loadtest.mjs",
     "deploy": "bash scripts/redeploy.sh"

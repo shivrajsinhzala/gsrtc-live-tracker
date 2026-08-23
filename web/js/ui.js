@@ -130,9 +130,17 @@ export function toast(message, iconName = null) {
 /* ------------------------------------------------------------------ sheet */
 let sheetCloser = null;
 
-export function openSheet({ title, subtitle, body, onClose }) {
+/**
+ * `compact` sizes the sheet to its content instead of the standing 640px.
+ *
+ * That fixed height is right for a route timeline or a depot list, which fill it. For a
+ * three-element form it leaves most of the screen as empty panel below the last control, which
+ * reads as something failing to load rather than as a short form.
+ */
+export function openSheet({ title, subtitle, body, onClose, compact = false }) {
   const backdrop = $('#sheet-backdrop');
   const sheet = $('#sheet');
+  sheet.classList.toggle('compact', compact);
   $('#sheet-title').innerHTML = `${esc(title)}${subtitle ? `<span class="s">${esc(subtitle)}</span>` : ''}`;
   const bodyEl = $('#sheet-body');
   bodyEl.innerHTML = '';

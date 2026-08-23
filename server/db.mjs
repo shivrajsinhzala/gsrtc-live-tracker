@@ -103,6 +103,27 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS reports_recent ON reports (plate, created_at);
   `);
+
+  // `reports` shipped before occupancy and replacements existed, so live databases have the
+  // table without these columns. ALTER is additive and safe to re-run behind the pragma check;
+  // recreating the table would throw away every report already collected.
+  addColumn('reports', 'level', 'INTEGER');
+  addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
+
+  // Reports collected under the old four-kind scheme. Without this they keep level = NULL and
+  // are read as *status* reports, so a bus someone called full would quietly count as neither
+  // full nor anything else. 'full' and 'seats' map onto the new scale; 'no_show' is the same
+  // claim 'cancelled' now makes; 'departed' kept its name and needs nothing.
+  db.exec(`UPDATE reports SET level = ${OCCUPANCY.full}  WHERE kind = 'full'  AND level IS NULL`);
+  db.exec(`UPDATE reports SET level = ${OCCUPANCY.seats} WHERE kind = 'seats' AND level IS NULL`);
+  db.exec("UPDATE reports SET kind = 'cancelled' WHERE kind = 'no_show'");
+}
+
+function addColumn(table, name, decl) {
+  const present = db.prepare(
+    'SELECT COUNT(*) AS n FROM pragma_table_info(?) WHERE name = ?',
+  ).get(table, name).n;
+  if (!present) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
 }
 
 const stmt = (sql) => open().prepare(sql);
@@ -242,28 +263,115 @@ export const arrivals = {
 };
 
 /* ------------------------------------------------------------------ crowd reports */
-export const REPORT_KINDS = ['full', 'seats', 'no_show', 'departed'];
+/**
+ * How full the bus is, as one ordered axis.
+ *
+ * Riders cannot count seats from the door, so the scale is what someone can actually judge in
+ * the two seconds before boarding — and each rung names the thing they would have counted
+ * anyway ("a few standing", "ten or more standing"). Being ordered is what makes the reports
+ * combinable: five people tapping different rungs produce a median, where five unrelated
+ * labels would only produce an argument.
+ */
+export const OCCUPANCY = {
+  empty: 1,        // plenty of seats
+  seats: 2,        // a few seats left
+  standing: 3,     // no seats, a few standing
+  crowded: 4,      // ten or more standing
+  full: 5,         // cannot board
+};
+
+/**
+ * What happened to the service itself, which is a different question from how full it is —
+ * a cancelled bus has no occupancy, and a replaced one moves the answer to another plate.
+ * Kept on its own axis so neither can drown out the other in a single count.
+ */
+export const STATUS_KINDS = ['cancelled', 'replaced', 'departed'];
+
+/** How long a rider may take a report back. The client counts down against the same number. */
+export const UNDO_MS = 30000;
+
+export const REPORT_KINDS = [...Object.keys(OCCUPANCY), ...STATUS_KINDS];
+
+/** Reverses OCCUPANCY so a stored level can be named again. */
+export const occupancyName = (level) =>
+  Object.keys(OCCUPANCY).find((k) => OCCUPANCY[k] === level) || null;
 
 export const reports = {
-  add({ plate, kind, route, serviceDay, reporter }) {
-    stmt(`INSERT INTO reports (plate, kind, route, service_day, created_at, reporter)
-          VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(plate, kind, route || '', serviceDay, Date.now(), reporter);
+  add({ plate, kind, level = null, detail = '', route, serviceDay, reporter }) {
+    stmt(`INSERT INTO reports (plate, kind, level, detail, route, service_day, created_at, reporter)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(plate, kind, level, detail || '', route || '', serviceDay, Date.now(), reporter);
   },
-  /** One reporter, one report per bus per hour — enough to stop a stuck thumb or a bored user. */
-  recentlyReported(plate, reporter, withinMs = 3600000) {
+
+  /**
+   * One report per axis per bus per hour, per reporter.
+   *
+   * Per *axis*, not per bus: someone who says the bus is packed and then watches it get
+   * replaced has two true things to tell us, and the old single limit silently swallowed the
+   * second. Within an axis the limit still holds, which is what stops a stuck thumb.
+   */
+  recentlyReported(plate, reporter, { occupancy = false, withinMs = 3600000 } = {}) {
     return stmt(`SELECT COUNT(*) AS n FROM reports
-                 WHERE plate = ? AND reporter = ? AND created_at > ?`)
+                 WHERE plate = ? AND reporter = ? AND created_at > ?
+                   AND level IS ${occupancy ? 'NOT NULL' : 'NULL'}`)
       .get(plate, reporter, Date.now() - withinMs).n > 0;
   },
-  /** What people are saying about this bus right now. */
+
+  /**
+   * What people are saying about this bus right now, on both axes.
+   *
+   * Occupancy is a median, for the same reason arrival times are: one person who boards at the
+   * one packed moment should not permanently mark an empty bus as full. Status kinds are
+   * counted, because "four people say it never came" is the whole signal.
+   */
   recentFor(plate, withinMs = 90 * 60 * 1000) {
-    const rows = stmt(`SELECT kind, COUNT(*) AS n, MAX(created_at) AS latest
-                       FROM reports WHERE plate = ? AND created_at > ?
-                       GROUP BY kind ORDER BY n DESC`)
-      .all(plate, Date.now() - withinMs);
-    const total = rows.reduce((sum, r) => sum + r.n, 0);
-    return { total, kinds: rows };
+    const since = Date.now() - withinMs;
+
+    const levels = stmt(`SELECT level FROM reports
+                         WHERE plate = ? AND created_at > ? AND level IS NOT NULL
+                         ORDER BY level`).all(plate, since).map((r) => r.level);
+
+    const status = stmt(`SELECT kind, COUNT(*) AS n, MAX(created_at) AS latest
+                         FROM reports WHERE plate = ? AND created_at > ? AND level IS NULL
+                         GROUP BY kind ORDER BY n DESC`).all(plate, since);
+
+    // Which bus people say took over. Only the most-named one; a single disagreement should
+    // not present two answers as equally true.
+    const replacement = stmt(`SELECT detail AS plate, COUNT(*) AS n
+                              FROM reports
+                              WHERE plate = ? AND created_at > ? AND kind = 'replaced' AND detail <> ''
+                              GROUP BY detail ORDER BY n DESC LIMIT 1`).get(plate, since) || null;
+
+    const occupancy = levels.length
+      ? { level: levels[Math.floor(levels.length / 2)], samples: levels.length }
+      : null;
+
+    return {
+      total: levels.length + status.reduce((sum, r) => sum + r.n, 0),
+      occupancy,
+      status,
+      replacement,
+    };
+  },
+  /**
+   * Takes back the caller's most recent report for a bus, briefly.
+   *
+   * A five-rung scale invites a mis-tap, and being unable to correct one is worse than the
+   * mistake: the rider either leaves a wrong answer standing for everyone or spams a second
+   * report to drown it out. The window is short on purpose — once other riders have seen the
+   * answer and acted on it, quietly withdrawing it is its own kind of wrong.
+   *
+   * Deleting the row also clears the per-hour limit, which is what makes a correction possible
+   * rather than merely a deletion.
+   */
+  undo(plate, reporter, withinMs = UNDO_MS) {
+    const row = stmt(`SELECT id FROM reports
+                      WHERE plate = ? AND reporter = ? AND created_at > ?
+                      ORDER BY created_at DESC LIMIT 1`)
+      .get(plate, reporter, Date.now() - withinMs);
+    if (!row) return false;
+    stmt('DELETE FROM reports WHERE id = ?').run(row.id);
+    return true;
   },
   sweep() {
     stmt('DELETE FROM reports WHERE created_at < ?').run(Date.now() - 30 * 86400000);

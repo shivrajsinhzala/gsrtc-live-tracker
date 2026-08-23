@@ -576,6 +576,15 @@ const postRoutes = {
     return { body: { ok: true } };
   },
 
+  'POST /api/report/undo': async (_segments, _query, body, req) => {
+    const plate = plateParam(body?.plate);
+    const reporter = db.reporterHash(clientIp(req));
+    // Nothing to authenticate beyond the reporter hash: it is the same identity the per-hour
+    // limit already uses, so a rider can only ever withdraw their own report.
+    const undone = db.reports.undo(plate, reporter);
+    return { body: { ok: true, undone, ...db.reports.recentFor(plate) } };
+  },
+
   'POST /api/push/test': async (_segments, _query, body) => {
     if (!push.enabled) throw new BadRequest('push is not configured on this server');
     const endpoint = endpointParam(body?.subscription?.endpoint);
@@ -602,16 +611,29 @@ const postRoutes = {
     const kind = String(body?.kind || '');
     if (!db.REPORT_KINDS.includes(kind)) throw new BadRequest('unknown report kind');
 
+    const level = db.OCCUPANCY[kind] ?? null;
+
+    // A replacement is only useful if it names the bus that actually turned up, and plateParam
+    // rejects anything that is not a plate — so a mistyped one is refused rather than stored
+    // and shown to the next rider as fact.
+    let detail = '';
+    if (kind === 'replaced') {
+      detail = plateParam(body?.replacement);
+      if (detail === plate) throw new BadRequest('a bus cannot replace itself');
+    }
+
     const reporter = db.reporterHash(clientIp(req));
-    if (db.reports.recentlyReported(plate, reporter)) {
+    if (db.reports.recentlyReported(plate, reporter, { occupancy: level !== null })) {
       // Not an error — the report simply does not count twice.
       return { body: { ok: true, counted: false, ...db.reports.recentFor(plate) } };
     }
     db.reports.add({
-      plate, kind, route: String(body?.route || '').slice(0, 120),
+      plate, kind, level, detail, route: String(body?.route || '').slice(0, 120),
       serviceDay: ymd(), reporter,
     });
-    return { body: { ok: true, counted: true, ...db.reports.recentFor(plate) } };
+    return {
+      body: { ok: true, counted: true, undoMs: db.UNDO_MS, ...db.reports.recentFor(plate) },
+    };
   },
 };
 

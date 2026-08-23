@@ -41,7 +41,9 @@ let roadIndex = null;        // the real road, once the router has supplied it
 let routeLayer = null;       // the line and its stops, held together so they clear as one
 let routeDrawnFor = null;    // 'plate:nextStopIndex' — redraw only when the bracket changes
 let lastRow = null;
-let crowd = null;            // { total, kinds } — what other riders report about this bus
+let crowd = null;            // { total, occupancy, status, replacement } — what riders say
+let undoUntil = 0;           // epoch ms until which the last report can be taken back
+let undoTimer = null;
 
 /* ------------------------------------------------------------------ setup */
 export function init() {
@@ -261,6 +263,7 @@ export function start(nextPlate, context = null) {
     fixes = [];
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+    clearUndo();
     roadIndex = null;
 
     // A different bus is somewhere else entirely, so the map has to let go of the old one.
@@ -771,42 +774,195 @@ function render(row, pos) {
  * the bus never turned up — a dead GPS looks exactly like a bus that is merely late. Riders
  * standing at the stop know both.
  */
+const OCCUPANCY_STEPS = [
+  ['empty', 'occEmpty', 'occEmptyHint'],
+  ['seats', 'occSeats', 'occSeatsHint'],
+  ['standing', 'occStanding', 'occStandingHint'],
+  ['crowded', 'occCrowded', 'occCrowdedHint'],
+  ['full', 'occFull', 'occFullHint'],
+];
+
+const STATUS_STEPS = [
+  ['cancelled', 'reportCancelled', 'alert'],
+  ['replaced', 'reportReplaced', 'swap'],
+  ['departed', 'reportDeparted', 'arrowRight'],
+];
+
+/** The occupancy rung the crowd has settled on, as an index into OCCUPANCY_STEPS. */
+function occupancyIndex() {
+  const level = crowd?.occupancy?.level;
+  return level ? level - 1 : -1;
+}
+
+const peopleSaying = (n) => (n === 1 ? t('reportedBy', { n }) : t('reportedByPlural', { n }));
+
 function crowdBlock() {
-  const kinds = [
-    ['full', 'reportFull', 'users'],
-    ['seats', 'reportSeats', 'check'],
-    ['no_show', 'reportNoShow', 'alert'],
-    ['departed', 'reportDeparted', 'arrowRight'],
-  ];
-  const said = crowd?.total
-    ? `<div class="crowd-said">${esc(
-      crowd.total === 1 ? t('reportedBy', { n: 1 }) : t('reportedByPlural', { n: crowd.total }))}
-        ${crowd.kinds.map((k) => `<span class="tag">${esc(t(labelFor(k.kind)))} ${k.n}</span>`).join('')}</div>`
+  const chosen = occupancyIndex();
+  const samples = crowd?.occupancy?.samples || 0;
+
+  // A fill gauge, not five labelled cards.
+  //
+  // Five columns of text on a 360px screen wrap every label and turn an ordered scale into a
+  // wall of words — the ordering, which is the whole point, stops being visible at all. Bars
+  // that climb left to right carry the ordering with no text, so the labels collapse to one
+  // caption line underneath: no wrapping, and the answer is legible at a glance.
+  const step = OCCUPANCY_STEPS[chosen] || null;
+  const caption = step
+    ? `<strong>${esc(t(step[1]))}</strong><span>${esc(t(step[2]))}</span>`
+    : `<span class="occ-ask">${esc(t('occTapToSay'))}</span>`;
+
+  const scale = `
+    <div class="occ${chosen >= 3 ? ' hot' : ''}">
+      <div class="occ-gauge" role="group" aria-label="${esc(t('occupancyQ'))}">
+        ${OCCUPANCY_STEPS.map(([kind, label], i) => `
+          <button class="occ-cell${i <= chosen ? ' on' : ''}" data-report="${kind}"
+            style="--i:${i}" aria-pressed="${i === chosen}"
+            aria-label="${esc(t(label))}"><span class="occ-fill"></span></button>`).join('')}
+      </div>
+      <div class="occ-caption">
+        ${caption}
+        ${samples ? `<span class="occ-count">${esc(t('occFrom', { n: samples }))}</span>` : ''}
+      </div>
+    </div>`;
+
+  const byKind = Object.fromEntries((crowd?.status || []).map((r) => [r.kind, r.n]));
+  const replacement = crowd?.replacement;
+
+  // A replacement is the only report that sends a rider somewhere else, so it gets a way to go.
+  // The replacement is the only report that sends a rider somewhere else, so it is built as a
+  // handover rather than a sentence: the plate is the thing they need, on its own line, with a
+  // real button under it. Run together on one line the plate got lost mid-sentence and the
+  // action read as a stray link.
+  const notices = [
+    replacement ? `<div class="note warn crowd-note">
+        ${icon('swap', 'i i-sm')}
+        <div class="cn-body">
+          <span class="cn-lead">${esc(t('replacedByLead'))}</span>
+          <span class="cn-plate num">${esc(replacement.plate)}</span>
+          <button class="btn sm" data-track-plate="${esc(replacement.plate)}">${
+  esc(t('replacedTrack'))}${icon('right', 'i i-sm')}</button>
+        </div>
+      </div>` : '',
+    byKind.cancelled ? `<div class="note warn crowd-note">${icon('alert', 'i i-sm')}
+        <div class="cn-body"><span>${esc(t('cancelledSaid'))}</span>
+        <span class="cn-count">${esc(peopleSaying(byKind.cancelled))}</span></div></div>` : '',
+    byKind.departed ? `<div class="note crowd-note">${icon('arrowRight', 'i i-sm')}
+        <div class="cn-body"><span>${esc(t('departedSaid'))}</span>
+        <span class="cn-count">${esc(peopleSaying(byKind.departed))}</span></div></div>` : '',
+  ].join('');
+
+  const secondsLeft = Math.ceil((undoUntil - Date.now()) / 1000);
+  const undo = secondsLeft > 0
+    ? `<button class="undo-report" id="undo-report" data-undo>${
+      esc(t('undoWindow', { s: secondsLeft }))}</button>`
     : '';
 
   return `<div class="crowd">
-    <div class="crowd-head">${esc(t('reportTitle'))}</div>
+    <div class="crowd-head">${esc(t('occupancyQ'))}</div>
+    ${scale}
+    ${undo}
+    ${notices}
+    <div class="crowd-head sub">${esc(t('statusQ'))}</div>
     <div class="chips no-bleed">
-      ${kinds.map(([kind, label, glyph]) =>
+      ${STATUS_STEPS.map(([kind, label, glyph]) =>
     `<button class="chip" data-report="${kind}">${icon(glyph, 'i i-sm')}${esc(t(label))}</button>`).join('')}
     </div>
-    ${said}
   </div>`;
 }
 
-const labelFor = (kind) => ({
-  full: 'reportFull', seats: 'reportSeats', no_show: 'reportNoShow', departed: 'reportDeparted',
-}[kind] || kind);
+/**
+ * Asks which bus actually turned up.
+ *
+ * A replacement is the one report that is useless without a second piece of information — "a
+ * different bus came" tells the next rider nothing they can act on, while a plate sends them
+ * to the bus that is actually running.
+ */
+function askReplacement() {
+  const body = document.createElement('div');
+  body.className = 'flow sheet-pad';
+  body.innerHTML = `
+    <p>${esc(t('replacedBody'))}</p>
+    <div class="field">
+      <div class="row tight">
+        <input id="repl-plate" class="input plate" type="text" autocomplete="off"
+          inputmode="latin" placeholder="E.G. GJ-18-ZT-1028" aria-label="${esc(t('replacedTitle'))}">
+      </div>
+      <div id="repl-ac" class="ac" role="listbox" aria-expanded="false"></div>
+    </div>
+    <button class="btn block" data-repl-save>${icon('check', 'i i-sm')}${esc(t('replacedSave'))}</button>`;
 
-async function sendReport(kind) {
+  openSheet({ title: t('replacedTitle'), body, compact: true });
+  const input = $('#repl-plate');
+  autocomplete(input, $('#repl-ac'), {
+    fetcher: (q) => api.plates(q),
+    render: (r) => `<span class="num">${esc(r.plate)}</span>`,
+    onPick: (r) => { input.value = r.plate; },
+  });
+  setTimeout(() => input.focus(), 120);
+
+  body.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-repl-save]')) return;
+    const replacement = normalise(input.value);
+    if (!replacement) return;
+    if (replacement === plate) return toast(t('errSamePlate'), 'alert');
+    closeSheet();
+    sendReport('replaced', { replacement });
+  });
+}
+
+async function sendReport(kind, extra = {}) {
+  if (kind === 'replaced' && !extra.replacement) return askReplacement();
   try {
-    const result = await api.report({ plate, kind, route: clean(lastRow?.RouteName) });
-    crowd = { total: result.total, kinds: result.kinds };
+    const result = await api.report({
+      plate, kind, route: clean(lastRow?.RouteName), ...extra,
+    });
+    crowd = result;
+    if (result.counted) offerUndo(result.undoMs);
     toast(result.counted ? t('reportThanks') : t('reportAlready'), result.counted ? 'check' : 'info');
     render(lastRow, fixes[fixes.length - 1] || null);
   } catch {
     toast(t('errNetwork'), 'wifiOff');
   }
+}
+
+/**
+ * Keeps the undo offer on screen while it is still real.
+ *
+ * The countdown is shown rather than left implicit: an Undo that vanishes on its own schedule
+ * reads as a glitch, while one that visibly runs out reads as a rule. It ticks once a second
+ * and touches only its own element, so it never re-renders the card underneath it.
+ */
+function offerUndo(windowMs = 30000) {
+  clearUndo();
+  undoUntil = Date.now() + windowMs;
+  undoTimer = setInterval(() => {
+    const left = Math.ceil((undoUntil - Date.now()) / 1000);
+    const el = $('#undo-report');
+    if (left > 0 && el) {
+      el.textContent = t('undoWindow', { s: left });
+      return;
+    }
+    clearUndo();
+    render(lastRow, fixes[fixes.length - 1] || null);
+  }, 1000);
+}
+
+function clearUndo() {
+  clearInterval(undoTimer);
+  undoTimer = null;
+  undoUntil = 0;
+}
+
+async function undoReport() {
+  clearUndo();
+  try {
+    const result = await api.reportUndo({ plate });
+    crowd = result;
+    toast(result.undone ? t('undoDone') : t('reportAlready'), 'info');
+  } catch {
+    toast(t('errNetwork'), 'wifiOff');
+  }
+  render(lastRow, fixes[fixes.length - 1] || null);
 }
 
 function head(state) {
@@ -850,8 +1006,14 @@ function renderOfflineOrError(err) {
 
 /* ------------------------------------------------------------------ actions */
 function onStatusClick(e) {
+  if (e.target.closest('[data-undo]')) return undoReport();
+
   const reportBtn = e.target.closest('[data-report]');
   if (reportBtn) return sendReport(reportBtn.dataset.report);
+
+  // A reported replacement is only useful if the rider can follow it in one tap.
+  const followBtn = e.target.closest('[data-track-plate]');
+  if (followBtn) return start(followBtn.dataset.trackPlate);
 
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
