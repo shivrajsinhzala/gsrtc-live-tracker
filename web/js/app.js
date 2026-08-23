@@ -101,6 +101,8 @@ window.addEventListener('popstate', (e) => {
 });
 
 /* ------------------------------------------------------------------ boot */
+const START_AT = performance.now();
+
 function boot() {
   applyLanguage();
   applyAppearance();
@@ -132,7 +134,27 @@ function boot() {
   handleDeepLink();
   registerServiceWorker();
   install.init();
+  dismissSplash();
   maybeRunTour();
+}
+
+/**
+ * Takes the boot splash down once the first screen is actually rendered.
+ *
+ * A minimum on screen, not just a fade: a splash that flashes for 80ms on a warm load reads as
+ * a glitch rather than as a brand, and the app is not ready to be *looked* at any sooner than
+ * it is ready to be used. The CSS carries its own fallback timer, so this failing to run costs
+ * a few hundred milliseconds rather than leaving the app behind a permanent logo.
+ */
+function dismissSplash() {
+  const splash = document.getElementById('splash');
+  if (!splash) return;
+  const MIN_MS = 550;
+  const wait = Math.max(0, MIN_MS - (performance.now() - START_AT));
+  setTimeout(() => {
+    splash.classList.add('done');
+    setTimeout(() => splash.remove(), 400);
+  }, wait);
 }
 
 /**

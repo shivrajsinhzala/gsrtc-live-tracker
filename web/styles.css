@@ -461,6 +461,7 @@ select.input {
   border-color: var(--line) !important;
 }
 .bus-pin {
+  position: relative;   /* the live ring in the motion section anchors to this */
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
   background: var(--brand); color: var(--brand-ink);
   box-shadow: 0 3px 10px rgba(0, 0, 0, .35), 0 0 0 3px color-mix(in srgb, var(--brand) 26%, transparent);
@@ -1067,6 +1068,76 @@ body.tour-open { overflow: hidden; }
 }
 .seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 
+/* ---------------------------------------------------------------- motion
+   One shared vocabulary rather than per-component flourishes: things arrive by rising a few
+   pixels, things being touched give slightly under the finger, and nothing moves for longer
+   than it takes to read. Everything here collapses under the reduced-motion rule below, which
+   is why each effect is expressed as a transition or a named animation rather than as a
+   hand-driven timer. */
+
+/* Results arrive as a sequence rather than a slab.
+   Applied to `.tile` itself rather than to a wrapper class, so home, routes and nearby all get
+   it without three screens having to remember to opt in. The effect is opacity-only and short:
+   these lists re-render on their own refresh, and a list that visibly slid back into place
+   every sixty seconds would read as a redraw rather than as polish. Past eight rows the delay
+   stops climbing — later rows would be waiting on an animation instead of being read. */
+.tile {
+  animation: fade-in .22s ease both;
+  animation-delay: calc(var(--d, 8) * 26ms);
+}
+.tile:nth-child(1) { --d: 0; }
+.tile:nth-child(2) { --d: 1; }
+.tile:nth-child(3) { --d: 2; }
+.tile:nth-child(4) { --d: 3; }
+.tile:nth-child(5) { --d: 4; }
+.tile:nth-child(6) { --d: 5; }
+.tile:nth-child(7) { --d: 6; }
+.tile:nth-child(8) { --d: 7; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Press feedback. Buttons that give under the thumb feel answered; ones that do not feel
+   ignored on a slow connection, which is exactly when reassurance matters most. */
+.btn, .chip, .tile, .list-row, .iconbtn, .occ-cell, .ac-item, .seg button {
+  transition: transform .12s ease, background-color .18s ease,
+              border-color .18s ease, box-shadow .18s ease;
+}
+.btn:active, .chip:active, .iconbtn:active, .seg button:active { transform: scale(.965); }
+/* Full-width rows scale from their leading edge; scaling a wide row from its centre reads as
+   the whole card shifting rather than as a press. */
+.tile:active, .list-row:active, .ac-item:active { transform: scale(.99); transform-origin: left center; }
+
+/* The tracked numbers change on their own schedule, so a changed value announces itself
+   instead of silently swapping while the rider is looking elsewhere. */
+.metric-changed { animation: metric-pop .5s cubic-bezier(.2, .8, .2, 1); }
+@keyframes metric-pop {
+  0% { transform: translateY(-3px); opacity: .55; }
+  60% { transform: translateY(0); opacity: 1; }
+}
+
+/* Cards and sheets settle rather than snap. */
+.card { animation: rise .28s cubic-bezier(.2, .8, .2, 1) both; }
+.screen.on { animation: rise .24s cubic-bezier(.2, .8, .2, 1) both; }
+
+/* The bus pin on the map, so a live vehicle reads as alive even while it is stopped. */
+.bus-pin::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%;
+  border: 2px solid var(--brand); opacity: .5;
+  animation: ping 2.4s cubic-bezier(0, 0, .2, 1) infinite;
+}
+@keyframes ping {
+  0% { transform: scale(.75); opacity: .5; }
+  70%, 100% { transform: scale(1.5); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+  /* A decorative pulse has nothing to say once it cannot move; leaving it as a static ring
+     would just draw a permanent circle around the bus. */
+  .bus-pin::after { display: none; }
+  .btn:active, .chip:active, .tile:active, .list-row:active,
+  .iconbtn:active, .seg button:active, .ac-item:active { transform: none; }
 }

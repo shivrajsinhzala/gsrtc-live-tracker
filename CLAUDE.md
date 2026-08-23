@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.14.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.15.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -238,6 +238,19 @@ Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not 
   overrides for the session without rewriting the saved commute.
 - The Routes list scrolls itself to the next catchable departure (today + default sort only).
 - A screen wake lock is held while actively tracking.
+- Crowd reports run on **two axes**: occupancy (an ordered 1-5 scale, reported as a median) and
+  service status (cancelled / replaced / departed, counted). They are separate because a
+  cancelled bus has no occupancy and a replaced one moves the answer to another plate. The
+  per-hour reporter limit is **per axis** — one person can truthfully report both. A report can
+  be withdrawn for `db.UNDO_MS`. Old `full`/`seats`/`no_show` rows are migrated in place; see
+  `scripts/test-reports.mjs`, which runs the migration against a genuine legacy schema.
+- The boot splash lives in `index.html` with its CSS **inlined**, because it has to paint on the
+  first frame — a splash that waits for styles.css has missed its own moment. It carries a CSS
+  fallback timer as well as `app.dismissSplash()`, so a script that never runs leaves a usable
+  app rather than a permanent logo, and it holds a short minimum so a warm load does not flash.
+- Motion is one shared vocabulary near the end of `styles.css` (things rise in, pressed things
+  give slightly), all of it collapsing under the `prefers-reduced-motion` block — which also
+  has to stop infinite animations, not just shorten them.
 - The map basemap is a rider setting (`mapStyle`): standard / detailed / satellite, all keyless
   raster sources. Tile layers are built in exactly one function (`map.paint`), so a style
   applies to all four map screens by construction. **Never add Google's tile URLs to
