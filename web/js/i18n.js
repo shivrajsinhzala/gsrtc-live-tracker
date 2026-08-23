@@ -154,7 +154,7 @@ const en = {
   pickupPoints: 'Pickup points sequence',
   feedback: 'GSRTC passenger feedback',
   search: 'Search',
-  searchDepot: 'Search depot or division',
+  searchDepot: 'Search depot, division, or pincode',
 
   // system
   updateReady: 'A new version is ready — reload to update',
@@ -312,7 +312,7 @@ const gu = {
   pickupPoints: 'પિકઅપ પોઇન્ટ્સ લિસ્ટ',
   feedback: 'મુસાફર પ્રતિસાદ',
   search: 'શોધો',
-  searchDepot: 'ડેપો કે ડિવિઝન શોધો',
+  searchDepot: 'ડેપો, ડિવિઝન કે પિનકોડ શોધો',
 
   // system
   updateReady: 'નવી આવૃત્તિ તૈયાર છે — અપડેટ કરવા રીલોડ કરો',
