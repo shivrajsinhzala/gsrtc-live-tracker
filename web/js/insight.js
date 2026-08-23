@@ -10,10 +10,19 @@
 
 /** Great-circle distance in km. Lives here, not in ui.js, so this module stays DOM-free
     and the server can share exactly the same speed and movement maths. */
-export function haversineKm(a, b) {
+export function haversineKm(a, b, c, d) {
+  let lat1, lng1, lat2, lng2;
+  if (typeof a === 'number' && typeof b === 'number' && typeof c === 'number' && typeof d === 'number') {
+    lat1 = a; lng1 = b; lat2 = c; lng2 = d;
+  } else {
+    lat1 = a?.lat ?? a?.latitude ?? 0;
+    lng1 = a?.lng ?? a?.lon ?? a?.longitude ?? 0;
+    lat2 = b?.lat ?? b?.latitude ?? 0;
+    lng2 = b?.lng ?? b?.lon ?? b?.longitude ?? 0;
+  }
   const R = 6371, rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
-  const la1 = a.lat * rad, la2 = b.lat * rad;
+  const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  const la1 = lat1 * rad, la2 = lat2 * rad;
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 }

@@ -970,7 +970,7 @@ export async function open() {
   const getListWithDistance = () => {
     return DEPOTS.map((d) => {
       const dist = (userCoords && typeof d.lat === 'number' && typeof d.lng === 'number')
-        ? haversineKm(userCoords.lat, userCoords.lng, d.lat, d.lng)
+        ? haversineKm(userCoords, d)
         : null;
       return { ...d, distKm: dist };
     });
@@ -1001,7 +1001,7 @@ export async function open() {
 
     let html = '';
     for (const d of filtered) {
-      const hasDistance = typeof d.distKm === 'number' && Number.isFinite(d.distKm) && d.distKm >= 0.05;
+      const hasDistance = typeof d.distKm === 'number' && Number.isFinite(d.distKm) && d.distKm >= 0;
       const distFormatted = hasDistance ? distance(d.distKm) : '';
       
       const phoneButtons = d.phones.map((ph) => {
