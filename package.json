@@ -15,7 +15,8 @@
     "check": "node --check server/proxy.mjs && node --check server/upstream.mjs && tsc --noEmit && npm test",
     "test": "node --test scripts/test-insight.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "loadtest": "node scripts/loadtest.mjs"
+    "loadtest": "node scripts/loadtest.mjs",
+    "deploy": "bash scripts/redeploy.sh"
   },
   "dependencies": {
     "crypto-js": "^4.2.0"

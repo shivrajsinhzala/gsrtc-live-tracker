@@ -4,7 +4,7 @@ A live tracker for **Gujarat ST (GSRTC) buses**, built for the people who take t
 Track any bus by its number plate, see the whole route stop by stop, search timetables between two
 stations, and find the stops around you — in English or Gujarati, with no ads and no account.
 
-> Status: **v1.4.0**, verified live against the GSRTC tracking backend.
+> **Live at [tracker.shivrajsinh.in](https://tracker.shivrajsinh.in)** — v1.4.3.
 
 ```bash
 npm install
@@ -108,6 +108,27 @@ All `GET`, all JSON, all served by the proxy so the browser never holds upstream
 Every parameter is validated; responses are cached server-side with per-route TTLs (8s for a live
 position, 12h for station lookups) and de-duplicated so a hundred clients tracking one bus produce
 one upstream call.
+
+## Deploying
+
+Live on an Oracle Cloud Always Free instance (Ubuntu 24.04, Mumbai) behind nginx, with a
+Let's Encrypt certificate that renews itself via `certbot.timer`. pm2 runs the app and
+resurrects it on reboot.
+
+```bash
+git push                      # the server pulls from the repo, not from your machine
+npm run deploy                # pull, restart, wait for /api/health to answer
+BASE=https://tracker.shivrajsinh.in npm run smoke
+```
+
+`scripts/deploy.sh` is the first-time bootstrap (packages, firewall, nginx, pm2, certbot);
+`scripts/redeploy.sh` is the everyday one. Secrets never travel with the code — `.env` lives
+only on the server, and the box pulls from the private repo with its own read-only deploy key.
+
+**Timezone matters.** The upstream validates its auth token against a minute-precision clock in
+IST, so every timestamp is computed in `Asia/Kolkata` explicitly rather than in the host's local
+zone. Without that, a UTC server gets a flat HTTP 401 — which is exactly what happened on the
+first deploy.
 
 ## Continuous tracking
 
