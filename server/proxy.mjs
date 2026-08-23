@@ -31,7 +31,16 @@ const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
 const PORT = Number(process.env.PORT || 8787);
 const BIND = process.env.BIND || '0.0.0.0';
-const RATE_LIMIT_RPM = Number(process.env.RATE_LIMIT_RPM || 120);
+/**
+ * Per-IP request ceiling. Set high on purpose: this exists to stop a runaway script, not to
+ * ration real people. Indian mobile networks put large numbers of subscribers behind carrier
+ * grade NAT, so one public IP can be a whole neighbourhood — a limit tuned for a single user
+ * would lock out a rush-hour crowd sharing a Jio or Airtel exit. Cached responses cost this
+ * server about 4ms and never reach the operator (see scripts/loadtest.mjs), so serving them
+ * generously is cheap; the upstream is protected by the cache and the tracker's own budget,
+ * not by this number.
+ */
+const RATE_LIMIT_RPM = Number(process.env.RATE_LIMIT_RPM || 600);
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
@@ -49,11 +58,17 @@ function log(level, message, extra = {}) {
 /* ------------------------------------------------------------------ cache */
 class TtlCache {
   constructor(max = 400) { this.max = max; this.map = new Map(); }
-  get(key) {
+  /** Returns { value, fresh } — a caller may still want an expired entry. */
+  peek(key) {
     const hit = this.map.get(key);
     if (!hit) return undefined;
-    if (Date.now() > hit.expires) { this.map.delete(key); return undefined; }
     this.map.delete(key); this.map.set(key, hit);       // refresh LRU order
+    return { value: hit.value, fresh: Date.now() <= hit.expires, expires: hit.expires };
+  }
+  get(key) {
+    const hit = this.peek(key);
+    if (!hit) return undefined;
+    if (!hit.fresh) { this.map.delete(key); return undefined; }
     return hit.value;
   }
   set(key, value, ttlMs) {
@@ -64,10 +79,31 @@ class TtlCache {
 const cache = new TtlCache();
 const pending = new Map();
 
-/** Runs `fn` at most once per key while in flight, and caches the result for `ttlMs`. */
-async function cached(key, ttlMs, fn) {
-  const hit = cache.get(key);
-  if (hit !== undefined) return { data: hit, hit: true };
+/**
+ * Runs `fn` at most once per key while in flight, and caches the result for `ttlMs`.
+ *
+ * `staleMs` opts into stale-while-revalidate: past the TTL but within the stale window the
+ * cached copy is returned straight away and a refresh runs in the background. That is the
+ * right trade for a timetable — a rider gets a ninety-second-old departure list instantly
+ * instead of waiting three seconds for the operator to answer, and the list barely changes
+ * within a day anyway. Never use it for live positions, where stale is the whole problem.
+ */
+async function cached(key, ttlMs, fn, { staleMs = 0 } = {}) {
+  const entry = cache.peek(key);
+
+  if (entry?.fresh) return { data: entry.value, hit: true };
+
+  if (entry && staleMs && Date.now() - entry.expires < staleMs) {
+    if (!pending.has(key)) {
+      const refresh = fn()
+        .then((data) => { cache.set(key, data, ttlMs); return data; })
+        .catch(() => entry.value)          // keep serving the old copy if the refresh fails
+        .finally(() => pending.delete(key));
+      pending.set(key, refresh);
+    }
+    return { data: entry.value, hit: true, stale: true };
+  }
+
   if (pending.has(key)) return { data: await pending.get(key), hit: true };
   const promise = fn().then((data) => { cache.set(key, data, ttlMs); return data; })
     .finally(() => pending.delete(key));
@@ -161,6 +197,15 @@ const TTL = {
   serviceTypes: 12 * 3600 * 1000,
 };
 
+// How long past the TTL a cached copy may still be served while it refreshes behind the
+// scenes. Only for data whose staleness a rider would never notice.
+const STALE = {
+  timetable: 10 * 60 * 1000,
+  nearby: 30 * 60 * 1000,
+  stations: 24 * 3600 * 1000,
+  serviceTypes: 24 * 3600 * 1000,
+};
+
 const routes = {
   'GET /api/health': async () => ({
     body: {
@@ -210,7 +255,8 @@ const routes = {
     const limit = intParam(query.get('limit'), { min: 1, max: 40, fallback: 25 });
 
     const { data } = await cached(`tt:${from}:${to}:${date}:0:1:80`, TTL.timetable,
-      () => gsrtc.timetable({ from, to, date, type: '0', page: 1, pageSize: 80 }));
+      () => gsrtc.timetable({ from, to, date, type: '0', page: 1, pageSize: 80 }),
+      { staleMs: STALE.timetable });
 
     const services = (Array.isArray(data) ? data : [])
       .filter((row) => /run|progress|depart|track/i.test(String(row.BusRunningStatus || '')))
@@ -255,7 +301,8 @@ const routes = {
 
   'GET /api/stations': async (segments) => {
     const name = textParam(segments[0], 'station name');
-    const { data } = await cached(`sta:${name.toLowerCase()}`, TTL.stations, () => gsrtc.stations(name));
+    const { data } = await cached(`sta:${name.toLowerCase()}`, TTL.stations,
+      () => gsrtc.stations(name), { staleMs: STALE.stations });
     return { body: data, ttl: 3600 };
   },
 
@@ -279,7 +326,8 @@ const routes = {
   },
 
   'GET /api/servicetypes': async () => {
-    const { data } = await cached('svc', TTL.serviceTypes, () => gsrtc.serviceTypes());
+    const { data } = await cached('svc', TTL.serviceTypes, () => gsrtc.serviceTypes(),
+      { staleMs: STALE.serviceTypes });
     return { body: data, ttl: 3600 };
   },
 
@@ -287,7 +335,8 @@ const routes = {
     const lat = coordParam(query.get('lat'), 'lat', 90);
     const lng = coordParam(query.get('lng'), 'lng', 180);
     const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}`;
-    const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng));
+    const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
+      { staleMs: STALE.nearby });
     return { body: data, ttl: 120 };
   },
 
@@ -299,8 +348,9 @@ const routes = {
     const page = intParam(query.get('page'), { min: 1, max: 100, fallback: 1 });
     const pageSize = intParam(query.get('pageSize'), { min: 1, max: 300, fallback: 80 });
     const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
-    const { data } = await cached(key, TTL.timetable, () =>
-      gsrtc.timetable({ from, to, date, type, page, pageSize }));
+    const { data } = await cached(key, TTL.timetable,
+      () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
+      { staleMs: STALE.timetable });
     return { body: data, ttl: 60 };
   },
 
@@ -499,8 +549,11 @@ server.headersTimeout = 20000;
 server.requestTimeout = 30000;
 server.keepAliveTimeout = 65000;
 
+const restored = tracker.restore();
+
 server.listen(PORT, BIND, () => {
   log('info', 'listening', {
+    trackerRestored: restored,
     url: `http://localhost:${PORT}/`,
     upstream: new URL(upstreamConfig.host).host,
     rateLimitRpm: RATE_LIMIT_RPM,
@@ -518,8 +571,13 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     if (shuttingDown) process.exit(1);
     shuttingDown = true;
     log('info', 'shutting down', { signal });
-    tracker.shutdown();
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 8000).unref();
+    server.close(async () => {
+      await tracker.shutdown();   // flush the history so a deploy restarts warm
+      process.exit(0);
+    });
+    setTimeout(async () => {
+      await tracker.shutdown().catch(() => {});
+      process.exit(0);
+    }, 8000).unref();
   });
 }

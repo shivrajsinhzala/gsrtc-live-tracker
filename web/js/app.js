@@ -13,6 +13,7 @@ import * as routes from './routes.js';
 import * as nearby from './nearby.js';
 import * as settings from './settings.js';
 import * as trip from './trip.js';
+import * as install from './install.js';
 
 const SCREENS = { home, track, routes, nearby, settings };
 const TABS = ['home', 'track', 'routes', 'nearby'];
@@ -126,6 +127,7 @@ function boot() {
 
   handleDeepLink();
   registerServiceWorker();
+  install.init();
 }
 
 function handleDeepLink() {

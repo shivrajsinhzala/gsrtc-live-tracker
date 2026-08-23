@@ -7,7 +7,17 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.3.2**.
+Owner: the user. Started 2026-08-23. Current version: **1.4.0**.
+Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**). Deploy target: `tracker.shivrajsinh.in`
+(Oracle Cloud + nginx + certbot, see `deploy.sh`).
+
+## Secrets
+Credentials live in `.env` (gitignored) and are read via `process.loadEnvFile()`, resolved from the
+**project root, not cwd** — pm2/systemd set the working directory somewhere else. `.env.example` is
+the committed template. Nothing secret is in source. Quote any value containing `#` in `.env` or it
+is silently truncated and surfaces as a confusing upstream 401.
+The docs (`CLAUDE.md`, `docs/API_RESEARCH.md`) still spell the credentials out — that is why the
+GitHub repo is **private**. Do not make it public without scrubbing those two files first.
 
 ## ⚠️ Honesty / ethics (important — do not paper over this)
 The backend credentials and AES key here were **extracted from the third-party ST Bus Tracker app**
@@ -68,6 +78,10 @@ React Native  ─► src/api/gsrtc.ts  ─────────────�
   At the defaults that is ~3 req/s worst case. This is a third party's API we reuse without an
   agreement — **never make this fleet-wide**, and treat the env limits as a budget. Consecutive
   failures trigger a global backoff. `/api/health` exposes `tracker.pollsPerSecond`.
+  State is snapshotted to `.data/tracker.json` (atomic write) every 30s and on shutdown, and
+  restored on boot minus anything older than 10 min — so a deploy restarts warm.
+- **Run exactly one instance.** Cache and tracker are in-process; two copies would double upstream
+  load for nothing.
 - **`src/api/gsrtc.ts`** — the same data layer for RN/Node (crypto-js for AES).
 - **`web/`** — no build step. `index.html`, `styles.css` (token-driven design system), and ES modules
   in `web/js/`: `app.js` (shell, router, theme, deep links, SW) plus `home` `track` `routes` `nearby`
@@ -110,6 +124,7 @@ npm start                       # http://localhost:8787
 npm test                        # the ETA / delay / confidence logic
 npm run smoke                   # every API route + static shell, against a running server
 npm run check                   # syntax + types + tests
+npm run loadtest                # concurrent riders; reports upstream amplification
 npm run verify GJ-18-ZT-1028    # live check of the TS data layer
 npm run icons                   # regenerate PNG icon set from web/icons/icon.svg (macOS)
 ```
@@ -131,6 +146,9 @@ Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not 
 - The server tracks watched plates continuously (see `server/tracker.mjs`), and the client seeds its
   own history from `track.fixes` in the `/api/vehicle` response via `adoptServerFixes`.
 - The Routes map refreshes every 15s while open and tears itself down when the screen is left.
+- `web/js/install.js` owns Add-to-Home-Screen: holds `beforeinstallprompt` on Android, shows the
+  Share-button instructions on iOS Safari, tells other iOS browsers to open in Safari. Asks once
+  after 25s of use, remembers a dismissal for 21 days.
 
 ## Status
 Working and verified live: home/morning board with live countdowns and time-aware direction,
@@ -139,8 +157,12 @@ whole-route stop timeline with a pickable "your stop", arrival alerts, 2-station
 filters, sorting and countdowns, station and plate autocomplete, nearby stations, offline last-known
 position, en/gu, themes, PWA install, icon set.
 
-Also working: live route map (all running buses between two stations on one map, tap for a popup),
-server-side continuous tracking.
+Also working: live route map, server-side continuous tracking with restart-safe state, install
+prompt for Android + iOS, stale-while-revalidate on slow-changing endpoints.
+
+Measured (150 concurrent riders, 60s, one laptop): 0 errors, p50 14ms, p95 808ms, upstream
+amplification **0.106x**. `RATE_LIMIT_RPM` defaults to 600 on purpose — Indian carriers put many
+subscribers behind one NAT address, so a per-person limit would lock out a rush-hour crowd.
 
 Not done yet: React Native (Expo) shell over `src/api`, a store for community confirmations and
 on-time history, browse-the-fleet-by-depot UI, server-pushed alerts (needs push infrastructure).

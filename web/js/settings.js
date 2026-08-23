@@ -7,19 +7,15 @@ import { t, setLang, getLang } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
 import { $, esc, toast } from './ui.js';
+import * as install from './install.js';
 
-let installPrompt = null;
 let version = '';
 
 export function init() {
   $('#settings-body').addEventListener('click', onClick);
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    installPrompt = e;
-    render();
-  });
-  window.addEventListener('appinstalled', () => { installPrompt = null; render(); });
+  // install.js owns beforeinstallprompt; re-render when the option appears or goes away.
+  window.addEventListener('beforeinstallprompt', () => setTimeout(render, 0));
+  window.addEventListener('appinstalled', render);
 
   api.health().then((h) => { version = h?.version || ''; render(); }).catch(() => {});
   render();
@@ -35,7 +31,7 @@ function seg(name, options, current) {
 
 function render() {
   const s = store.settings.get();
-  const standalone = matchMedia('(display-mode: standalone)').matches;
+  const installable = install.installState();
 
   $('#settings-body').innerHTML = `
     <div class="sec-title">${esc(t('settings'))}</div>
@@ -62,9 +58,11 @@ function render() {
       </div>
     </div>
 
-    ${installPrompt && !standalone ? `
+    ${installable === 'installed' ? '' : `
     <div class="sec-title">${esc(t('install'))}</div>
-    <button class="btn block" data-act="install">${icon('download', 'i i-sm')}${esc(t('install'))}</button>` : ''}
+    <button class="btn block" data-act="install">${icon('download', 'i i-sm')}${esc(t('install'))}</button>
+    ${installable === 'ios-wrong-browser'
+      ? `<div class="note">${icon('info', 'i i-sm')}<div>${esc(t('iosOpenInSafari'))}</div></div>` : ''}`}
 
     <div class="sec-title">${esc(t('dataAndPrivacy'))}</div>
     <div class="list">
@@ -110,10 +108,7 @@ function onClick(e) {
   }
 
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'install' && installPrompt) {
-    installPrompt.prompt();
-    installPrompt.userChoice.finally(() => { installPrompt = null; render(); });
-  }
+  if (act === 'install') install.promptNow().finally(render);
   if (act === 'clear') {
     store.clearAll();
     localStorage.removeItem('st.alerts.v1');

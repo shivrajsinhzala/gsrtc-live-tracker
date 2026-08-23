@@ -14,10 +14,17 @@
  * Set TRACKER_ENABLED=0 to turn the whole thing off and fall back to on-demand fetching.
  */
 
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { gsrtc } from './upstream.mjs';
 import { speedFrom, movementFrom, freshness } from '../web/js/insight.js';
 
 const env = process.env;
+// Anchored to the project, not cwd — same reasoning as .env in upstream.mjs.
+const PROJECT_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const config = {
   enabled: env.TRACKER_ENABLED !== '0',
@@ -28,11 +35,18 @@ export const config = {
   dropAfterMs: Number(env.TRACKER_DROP_AFTER_MS || 5 * 60 * 1000),
   historySize: Number(env.TRACKER_HISTORY || 40),
   tickMs: 1000,
+  // Restarts are routine — a deploy, a crash, a reboot. Without this every restart throws
+  // away the history that makes speed available immediately, and the first person back on
+  // the app waits for it to be rebuilt from scratch.
+  stateFile: env.TRACKER_STATE_FILE || path.join(PROJECT_ROOT, '.data', 'tracker.json'),
+  saveEveryMs: Number(env.TRACKER_SAVE_MS || 30000),
 };
 
 const entries = new Map();   // plate -> entry
 let inFlight = 0;
 let loop = null;
+let saveTimer = null;
+let dirty = false;
 let backoffUntil = 0;
 let consecutiveErrors = 0;
 const counters = { polls: 0, errors: 0, started: Date.now() };
@@ -126,6 +140,7 @@ export function getMany(plates) {
 export function stats() {
   return {
     enabled: config.enabled,
+    persisted: config.enabled && fs.existsSync(config.stateFile),
     watching: entries.size,
     withFixes: [...entries.values()].filter((e) => e.fixes.length).length,
     polls: counters.polls,
@@ -135,11 +150,77 @@ export function stats() {
   };
 }
 
+/* ------------------------------------------------------------------ persistence */
+/**
+ * A fix older than this is not worth restoring: the bus has moved on, and a stale point
+ * would poison the speed estimate the moment it is paired with a fresh one.
+ */
+const MAX_RESTORE_AGE_MS = 10 * 60 * 1000;
+
+/** Reads any state left by the previous process. Safe to call when the file does not exist. */
+export function restore() {
+  if (!config.enabled) return 0;
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(config.stateFile, 'utf8'));
+  } catch {
+    return 0;   // no state, unreadable, or corrupt — starting cold is always valid
+  }
+  if (!Array.isArray(parsed?.entries)) return 0;
+
+  const cutoff = Date.now() - MAX_RESTORE_AGE_MS;
+  let restored = 0;
+  for (const saved of parsed.entries) {
+    const fixes = (saved.fixes || []).filter((f) => f && f.at > cutoff);
+    if (!saved.plate || !fixes.length) continue;
+    entries.set(saved.plate, {
+      ...makeEntry(saved.plate),
+      fixes,
+      row: saved.row || null,
+      // Everything restored is stale by definition; let the loop re-poll it promptly, and
+      // treat it as unfocused until a client says otherwise.
+      lastInterest: Date.now(),
+      lastPolled: 0,
+    });
+    restored += 1;
+  }
+  if (restored) start();
+  return restored;
+}
+
+/** Atomic write: a half-written state file would be thrown away on the next boot. */
+async function persist() {
+  if (!config.enabled || !dirty) return;
+  dirty = false;
+  const payload = {
+    savedAt: Date.now(),
+    entries: [...entries.values()]
+      .filter((e) => e.fixes.length)
+      .map((e) => ({ plate: e.plate, fixes: e.fixes, row: e.row })),
+  };
+  const tmp = `${config.stateFile}.tmp`;
+  try {
+    await fsp.mkdir(path.dirname(config.stateFile), { recursive: true });
+    await fsp.writeFile(tmp, JSON.stringify(payload));
+    await fsp.rename(tmp, config.stateFile);
+  } catch {
+    // Losing the snapshot costs a warm start, never correctness. Never take the app down.
+    dirty = true;
+  }
+}
+
+function scheduleSave() {
+  if (saveTimer || !config.enabled) return;
+  saveTimer = setInterval(persist, config.saveEveryMs);
+  saveTimer.unref?.();
+}
+
 /* ------------------------------------------------------------------ the loop */
 function start() {
   if (loop || !config.enabled) return;
   loop = setInterval(tick, config.tickMs);
   loop.unref?.();
+  scheduleSave();
 }
 
 function stop() {
@@ -197,6 +278,7 @@ async function poll(entry) {
     }
     entry.fixes.push({ lat, lng, at: Date.now() });
     if (entry.fixes.length > config.historySize) entry.fixes.shift();
+    dirty = true;
   } catch (e) {
     counters.errors += 1;
     entry.failures += 1;
@@ -211,8 +293,11 @@ async function poll(entry) {
   }
 }
 
-/** Test/shutdown hook. */
-export function shutdown() {
+/** Flushes state and stops the loops. Called on SIGINT/SIGTERM so a deploy keeps its history. */
+export async function shutdown() {
   stop();
+  clearInterval(saveTimer);
+  saveTimer = null;
+  await persist();
   entries.clear();
 }

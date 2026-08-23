@@ -109,6 +109,11 @@ const en = {
   aboutDataB: 'Positions come from the GSRTC vehicle-tracking backend operated by Infinium/Amnex. ST Tracker is an independent app and is not affiliated with or endorsed by GSRTC. Data is provided as-is and can be delayed or unavailable.',
   privacyB: 'Your location never leaves your device except to ask the operator for nearby stations. Saved buses and commutes are stored only in this browser. No accounts, no ads, no tracking.',
   install: 'Install app', installed: 'Installed',
+  installTitle: 'Add ST Tracker to your home screen',
+  installBody: 'Opens full screen, starts faster, and works offline with your last known bus.',
+  iosStep1: 'Tap', iosStep2: 'then "Add to Home Screen"',
+  iosOpenInSafari: 'Open this page in Safari to add it to your home screen.',
+  installUnavailable: 'Your browser will offer this when it is ready.',
   version: 'Version',
 
   // system
@@ -222,6 +227,11 @@ const gu = {
   aboutDataB: 'બસનું લોકેશન ઇન્ફિનિયમ/એમ્નેક્સ દ્વારા સંચાલિત GSRTC વાહન-ટ્રેકિંગ સિસ્ટમમાંથી આવે છે. એસટી ટ્રેકર એક સ્વતંત્ર એપ છે અને GSRTC સાથે જોડાયેલી નથી. ડેટા જેમ છે તેમ આપવામાં આવે છે અને મોડો કે અનુપલબ્ધ હોઈ શકે છે.',
   privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી. સાચવેલી બસ અને મુસાફરી ફક્ત આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, ટ્રેકિંગ નહીં.',
   install: 'એપ ઇન્સ્ટોલ કરો', installed: 'ઇન્સ્ટોલ થયેલ',
+  installTitle: 'એસટી ટ્રેકર હોમ સ્ક્રીન પર ઉમેરો',
+  installBody: 'પૂરી સ્ક્રીનમાં ખૂલે છે, ઝડપથી શરૂ થાય છે, અને ઓફલાઇન પણ છેલ્લી બસ બતાવે છે.',
+  iosStep1: 'ટેપ કરો', iosStep2: 'પછી "Add to Home Screen"',
+  iosOpenInSafari: 'હોમ સ્ક્રીન પર ઉમેરવા આ પેજ Safari માં ખોલો.',
+  installUnavailable: 'તમારું બ્રાઉઝર તૈયાર થશે ત્યારે આ વિકલ્પ આપશે.',
   version: 'આવૃત્તિ',
 
   updateReady: 'નવી આવૃત્તિ તૈયાર છે — અપડેટ કરવા રીલોડ કરો',

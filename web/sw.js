@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.3.2';
+const VERSION = 'v1.4.0';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -21,6 +21,7 @@ const SHELL_FILES = [
   'js/events.js',
   'js/home.js',
   'js/i18n.js',
+  'js/install.js',
   'js/icons.js',
   'js/insight.js',
   'js/map.js',

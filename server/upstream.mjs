@@ -9,9 +9,15 @@
  */
 
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
-try { process.loadEnvFile(); } catch { /* no .env file — rely on the real environment */ }
+// Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
+// to somewhere you did not expect, and a silently-missing .env is a miserable thing to debug.
+const PROJECT_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+try { process.loadEnvFile(path.join(PROJECT_ROOT, '.env')); }
+catch { /* no .env file — rely on the real environment */ }
 
 const env = process.env;
 

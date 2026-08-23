@@ -4,7 +4,7 @@ A live tracker for **Gujarat ST (GSRTC) buses**, built for the people who take t
 Track any bus by its number plate, see the whole route stop by stop, search timetables between two
 stations, and find the stops around you — in English or Gujarati, with no ads and no account.
 
-> Status: **v1.3.2**, verified live against the GSRTC tracking backend.
+> Status: **v1.4.0**, verified live against the GSRTC tracking backend.
 
 ```bash
 npm install
@@ -56,6 +56,10 @@ showing the last known position of the bus you were tracking.
 history for each, so the first request already comes back with speed, movement and a trail — no
 standing there for two client polls before the app will tell you anything. See *Continuous tracking*
 below for the load this costs and how it is capped.
+
+**Installable.** On Android it offers the real install prompt; on iOS, where there is no install
+API at all, it shows where the Share → Add to Home Screen button is. It asks once, after the app has
+actually been used, and remembers a dismissal for three weeks.
 
 **It looks after itself.** Polling paces itself — quicker as the bus closes on your stop, slower when
 it is parked, stopped entirely on a tab you are not looking at, and resumed the moment you come back
@@ -123,6 +127,17 @@ polling all 8,554 vehicles would be both rude and the fastest way to get the cre
 | `TRACKER_IDLE_INTERVAL_MS` | `45000` | poll interval for a bus only on a route map |
 | `TRACKER_CONCURRENCY` | `3` | upstream requests in flight at once |
 | `TRACKER_HISTORY` | `40` | fixes retained per vehicle |
+| `TRACKER_STATE_FILE` | `.data/tracker.json` | where the history is snapshotted |
+| `TRACKER_SAVE_MS` | `30000` | how often that snapshot is written |
+
+State survives a restart. The tracker snapshots its history every 30s and on shutdown (atomic
+write, so a half-written file is never read back), and restores it on boot — discarding anything
+older than ten minutes, since a stale fix paired with a fresh one would poison the speed estimate.
+A deploy therefore comes back warm instead of making the first rider wait for it to be relearned.
+
+**Run one instance.** The cache and tracker are in-process. Two copies behind a load balancer would
+each keep their own, doubling upstream load for no benefit. One small server is the right shape for
+this, and comfortably handles the numbers above.
 
 At the defaults the ceiling is roughly **3 requests per second** and in practice it sits far lower —
 `/api/health` reports `tracker.pollsPerSecond` so you can watch it. Consecutive upstream failures
@@ -136,7 +151,7 @@ All optional — the defaults run correctly out of the box.
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` / `BIND` | `8787` / `0.0.0.0` | listen address |
-| `RATE_LIMIT_RPM` | `120` | requests per minute per IP (`0` disables) |
+| `RATE_LIMIT_RPM` | `600` | requests per minute per IP (`0` disables). Deliberately generous — Indian mobile carriers put many subscribers behind one NAT address, so a per-person limit would lock out a crowd |
 | `TRUST_PROXY` | off | read the client IP from `X-Forwarded-For` — only behind a proxy you control |
 | `ALLOWED_ORIGINS` | none | comma-separated origins allowed to call the API cross-origin |
 | `LOG_LEVEL` | `info` | `error` \| `warn` \| `info` \| `debug` |
@@ -179,5 +194,26 @@ own Settings screen, and that notice should stay there.
 npm test                       # the ETA / delay / confidence logic
 npm run smoke                  # every API route + the static shell, against a running server
 npm run check                  # syntax, types, and the tests
+npm run loadtest               # concurrent riders; reports latency and upstream amplification
 npm run verify GJ-18-ZT-1028   # hit the upstream directly through the shared TS layer
 ```
+
+### What the load test is for
+
+Not raw throughput — the question it answers is **does serving N commuters cost N times as much
+upstream traffic?** It reads the tracker's poll counter from `/api/health` before and after, so the
+headline number is amplification.
+
+Measured on one laptop, 150 concurrent riders at the app's real polling cadence for 60s:
+
+| | |
+|---|---|
+| requests served | 509, zero errors, zero rate-limited |
+| latency | p50 14 ms · p95 808 ms |
+| upstream polls caused | 54 (0.62/s) |
+| **amplification** | **0.106x** — a hundred riders cost the operator less than ten would unaided |
+
+The p95 tail is the operator's own response time on a cold cache. Timetables, stations and nearby
+lookups are served stale-while-revalidate for exactly that reason: past the TTL the cached copy goes
+out immediately while a refresh runs behind it. Live positions never do that — stale is the whole
+problem there.
