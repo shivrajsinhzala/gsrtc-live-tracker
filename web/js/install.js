@@ -14,11 +14,12 @@
 
 import { icon } from './icons.js';
 import { t } from './i18n.js';
-import { $, esc } from './ui.js';
+import { $, esc, isSheetOpen } from './ui.js';
 
 const DISMISS_KEY = 'st.install.dismissed';
 const DISMISS_DAYS = 21;
 const SHOW_AFTER_MS = 12000;   // long enough not to ambush, short enough to still be there
+const RETRY_MS = 4000;         // how often to re-check when something else owns the screen
 
 let deferredPrompt = null;
 let shown = false;
@@ -101,8 +102,27 @@ export async function promptNow() {
   return 'instructions';
 }
 
+/**
+ * True when something modal already has the rider's attention — the walkthrough, the permission
+ * primer, or any other sheet.
+ */
+function somethingElseIsAsking() {
+  return isSheetOpen() || document.body.classList.contains('tour-open');
+}
+
 export function show(force = false) {
   if (isInstalled() || (!force && (shown || dismissedRecently()))) return;
+
+  // The banner used to arrive purely on a timer, so it landed on top of the permission primer
+  // and covered its Allow button: the rider was asked two things at once and could not finish
+  // answering either. Wait for a free screen rather than dropping the banner altogether —
+  // whatever is open now is the more important question, and this one keeps.
+  if (!force && somethingElseIsAsking()) {
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; show(); }, RETRY_MS);
+    return;
+  }
+
   shown = true;
 
   const host = $('#install-banner');

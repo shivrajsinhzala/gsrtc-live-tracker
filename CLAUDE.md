@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.11.2**.
+Owner: the user. Started 2026-08-23. Current version: **1.11.3**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -247,6 +247,11 @@ Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not 
 - The server tracks watched plates continuously (see `server/tracker.mjs`), and the client seeds its
   own history from `track.fixes` in the `/api/vehicle` response via `adoptServerFixes`.
 - The Routes map refreshes every 15s while open and tears itself down when the screen is left.
+- The install banner **waits for a free screen**. It used to appear purely on its 12s timer, so
+  it landed on top of the walkthrough or the permission primer — and at `--z-toast` it painted
+  *over* the primer's Allow button, leaving the rider asked two things and able to answer
+  neither. It now sits at `--z-install` (below `--z-sheet`) and re-checks every 4s while a sheet
+  or the tour is open. Never raise it above the sheet again.
 - `web/js/install.js` owns Add-to-Home-Screen: holds `beforeinstallprompt` on Android, shows the
   Share-button instructions on iOS Safari, tells other iOS browsers to open in Safari. Asks once
   after 25s of use, remembers a dismissal for 21 days.

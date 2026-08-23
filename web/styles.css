@@ -56,6 +56,7 @@
   --z-dropdown: 5;      /* inside an open field, above that field's own controls */
   --z-header: 60;
   --z-tabbar: 90;
+  --z-install: 100;     /* a passive suggestion: above the tabbar, below anything that asks */
   --z-sheet: 200;
   --z-toast: 300;
   --z-offline: 400;
@@ -842,7 +843,10 @@ body.tour-open { overflow: hidden; }
 .install-banner {
   position: fixed; left: 0; right: 0;
   bottom: calc(56px + env(safe-area-inset-bottom));
-  z-index: var(--z-toast);
+  /* Below the sheet on purpose. At --z-toast this painted over the permission primer and
+     covered its Allow button, so the rider could not finish the question they were being
+     asked. An install suggestion never outranks something waiting on an answer. */
+  z-index: var(--z-install);
   padding: 0 var(--gut) var(--space-2);
   transform: translateY(16px); opacity: 0; pointer-events: none;
   transition: opacity .25s, transform .25s;
