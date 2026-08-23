@@ -1,4 +1,4 @@
-import { $, esc, openSheet } from './ui.js';
+import { $, esc, openSheet, locate, distance, haversineKm } from './ui.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 
@@ -1255,36 +1255,94 @@ const DEPOTS = [
   }
 ];
 
-export function open() {
+const DIVISION_COORDS = {
+  Ahmedabad: { lat: 23.0225, lng: 72.5714 },
+  Amreli: { lat: 21.6032, lng: 71.2221 },
+  Baroda: { lat: 22.3072, lng: 73.1812 },
+  Bhavnagar: { lat: 21.7645, lng: 72.1519 },
+  Bharuch: { lat: 21.7051, lng: 72.9959 },
+  Bhuj: { lat: 23.2420, lng: 69.6669 },
+  Godhra: { lat: 22.7758, lng: 73.6149 },
+  Himmatnagar: { lat: 23.5977, lng: 72.9698 },
+  Jamnagar: { lat: 22.4707, lng: 70.0577 },
+  Junagadh: { lat: 21.5222, lng: 70.4579 },
+  Mehsana: { lat: 23.5880, lng: 72.3693 },
+  Nadiad: { lat: 22.6916, lng: 72.8634 },
+  Palanpur: { lat: 24.1724, lng: 72.4346 },
+  Rajkot: { lat: 22.3039, lng: 70.8022 },
+  Surat: { lat: 21.1702, lng: 72.8311 },
+  Valsad: { lat: 20.5992, lng: 72.9342 },
+};
+
+let userCoords = null;
+
+export async function open() {
   const body = document.createElement('div');
-  body.className = 'helpline-dir';
+  body.className = 'helpline-dir flow';
   body.innerHTML = `
-    <div class="field" style="margin-bottom: var(--s3, 16px);">
-      <div class="glyph">${icon('search', 'i i-sm')}</div>
-      <input type="search" id="helpline-search" placeholder="${esc(t('search'))}" autocomplete="off" />
+    <div class="card pad" style="background:var(--surface-2);border:1px solid var(--line);margin-bottom:var(--space-2);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="row-glyph" style="color:var(--brand);">${icon('phone')}</span>
+        <div>
+          <div style="font-weight:700;font-size:calc(14.5px*var(--step));">${esc(t('centralHelpline'))}</div>
+          <div style="font-size:calc(12px*var(--step));color:var(--ink-3);">${esc(t('tollFree'))} (24x7)</div>
+        </div>
+      </div>
+      <a href="tel:1800233666666" class="btn sm" style="text-decoration:none;white-space:nowrap;padding:0 12px;margin-left:auto;">
+        ${icon('phone', 'i i-sm')} 1800 233 666666
+      </a>
+    </div>
+
+    <div class="field" style="margin-bottom: var(--space-2);">
+      <span class="lead">${icon('search')}</span>
+      <input type="search" id="helpline-search" class="input" placeholder="${esc(t('searchDepot'))}" autocomplete="off" />
     </div>
     <div class="list" id="helpline-list"></div>
   `;
 
+  const getListWithDistance = () => {
+    return DEPOTS.map((d) => {
+      const coords = DIVISION_COORDS[d.division];
+      const dist = (userCoords && coords)
+        ? haversineKm(userCoords.lat, userCoords.lng, coords.lat, coords.lng)
+        : null;
+      return { ...d, distKm: dist };
+    });
+  };
+
   const render = (query) => {
     const list = $('#helpline-list', body);
-    const q = (query || '').toLowerCase();
+    if (!list) return;
+    const q = (query || '').toLowerCase().trim();
     
-    let html = '';
-    const filtered = DEPOTS.filter(d => 
-      !q || d.depot.toLowerCase().includes(q) || d.division.toLowerCase().includes(q)
+    let items = getListWithDistance();
+    if (userCoords) {
+      items.sort((a, b) => (a.distKm ?? 9999) - (b.distKm ?? 9999));
+    }
+
+    const filtered = items.filter((d) =>
+      !q || d.depot.toLowerCase().includes(q) || d.division.toLowerCase().includes(q) || d.phone.includes(q)
     );
 
+    if (filtered.length === 0) {
+      list.innerHTML = `<div class="pad-3" style="text-align:center;color:var(--ink-3);">${esc(t('noBuses'))}</div>`;
+      return;
+    }
+
+    let html = '';
     for (const d of filtered) {
       const tel = d.phone.split('/')[0].replace(/[^0-9+]/g, '');
       html += `
-        <div class="list-row">
+        <div class="list-row" style="padding:10px 14px;">
           <span class="row-glyph">${icon('phone')}</span>
-          <span class="lbl">
-            ${esc(d.depot)}
-            <span class="hint">${esc(d.division)}</span>
+          <span class="lbl" style="min-width:0;">
+            <span style="font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(d.depot)}</span>
+            <span class="hint" style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+              ${esc(d.division)}
+              ${d.distKm != null ? `<span style="color:var(--brand);font-weight:600;">· ${esc(distance(d.distKm))} ${esc(t('awayFromYou'))}</span>` : ''}
+            </span>
           </span>
-          <a href="tel:${tel}" class="btn ghost" style="margin-left: auto; text-decoration: none; padding: 0 8px;">
+          <a href="tel:${tel}" class="btn sm ghost" style="margin-left:auto;text-decoration:none;white-space:nowrap;flex:none;font-weight:600;">
             ${icon('phone', 'i i-sm')} ${esc(d.phone)}
           </a>
         </div>
@@ -1300,6 +1358,14 @@ export function open() {
   });
 
   const input = $('#helpline-search', body);
-  input.addEventListener('input', () => render(input.value));
+  input?.addEventListener('input', () => render(input.value));
   render('');
+
+  // Gracefully fetch user location to sort by nearest distance
+  if (!userCoords) {
+    locate({ timeout: 4000 }).then((pos) => {
+      userCoords = { lat: pos.lat, lng: pos.lng };
+      render(input?.value || '');
+    }).catch(() => { /* silent fallback */ });
+  }
 }

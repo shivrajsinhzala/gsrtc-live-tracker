@@ -67,6 +67,26 @@ function render() {
           <span class="hint">${esc(t('helplineDirHint'))}</span></span>
         <span class="row-tail">${icon('right')}</span>
       </button>
+      <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/prePrintTicket.do" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('ticket')}</span>
+        <span class="lbl">${esc(t('printTicket'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://gsrtc.in/OPRSOnline/prePonePostPoneTicket.do" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('calendar')}</span>
+        <span class="lbl">${esc(t('rescheduleJourney'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/preTicketCancellation.do?hiddenAction=TicketCancel&flag=C" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('x')}</span>
+        <span class="lbl">${esc(t('cancelTicket'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/preWaitingListTicketStatus.do" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('users')}</span>
+        <span class="lbl">${esc(t('waitingListStatus'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
       <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerNewBussPass" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('ticket')}</span>
         <span class="lbl">${esc(t('newBusPass'))}</span>
@@ -85,6 +105,11 @@ function render() {
       <a class="list-row" href="https://gsrtc.in/GSRTCPhonepe/preGatewayTransactionStatus.do" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('clock')}</span>
         <span class="lbl">${esc(t('refundStatus'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://yatradham.gujarat.gov.in/Booking" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('signpost')}</span>
+        <span class="lbl">${esc(t('shravanTirth'))}</span>
         <span class="row-tail">${icon('external')}</span>
       </a>
       <a class="list-row" href="https://feedback.gsrtc.org/" target="_blank" rel="noopener">

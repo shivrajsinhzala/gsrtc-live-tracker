@@ -90,8 +90,9 @@ export function init() {
 }
 
 async function lookupPnr(rawPnr) {
-  const pnr = (rawPnr || '').trim();
+  const pnr = (rawPnr || '').trim().toUpperCase();
   if (!pnr) return;
+  if ($('#pnr')) $('#pnr').value = pnr;
   const btn = $('#pnr-go');
   const card = $('#pnr-card');
   if (btn) { btn.disabled = true; btn.textContent = t('loading'); }

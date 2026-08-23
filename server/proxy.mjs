@@ -176,8 +176,8 @@ function textParam(value, name, max = 60) {
   return v;
 }
 function pnrParam(value) {
-  const pnr = decodeURIComponent(value || '').trim().replace(/\s+/g, '');
-  if (!/^\d{5,15}$/.test(pnr)) throw new BadRequest('invalid PNR number');
+  const pnr = decodeURIComponent(value || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!/^[A-Z0-9]{5,20}$/.test(pnr)) throw new BadRequest('invalid PNR number');
   return pnr;
 }
 function mobileParam(value) {

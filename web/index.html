@@ -18,7 +18,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.5.0" />
+<link rel="stylesheet" href="styles.css?v=1.5.1" />
 </head>
 <body>
 
@@ -80,8 +80,8 @@
             <path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/>
           </svg>
         </span>
-        <input id="pnr" class="input" type="text" inputmode="numeric" autocomplete="off"
-          placeholder="Or track by PNR (e.g. 1234567890)" aria-label="PNR number" />
+        <input id="pnr" class="input plate" type="text" autocomplete="off"
+          autocapitalize="characters" spellcheck="false" placeholder="Or track by PNR (e.g. G12006883)" aria-label="PNR number" />
       </div>
       <button class="btn ghost" id="pnr-go">Lookup</button>
     </div>
@@ -201,6 +201,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
-<script type="module" src="js/app.js?v=1.5.0"></script>
+<script type="module" src="js/app.js?v=1.5.1"></script>
 </body>
 </html>
