@@ -856,7 +856,14 @@ async function handleAdmin(req, res, url) {
   const ip = clientIp(req);
   const nonce = crypto.randomBytes(16).toString('base64');
   const authed = admin.validSession(admin.readCookie(req.headers.cookie));
-  const secure = (req.headers['x-forwarded-proto'] || '').includes('https');
+  // Secure unless we are plainly on a local dev host. Deriving this from `x-forwarded-proto`
+  // alone silently produced a cookie without `Secure` in production, because nginx here does
+  // not set that header — and a session cookie that will ride along a plaintext request is
+  // exactly the thing the flag exists to prevent. Failing *closed* means the worst case is a
+  // dev box that cannot log in over http, which is loud and harmless.
+  const host = String(req.headers.host || '').split(':')[0];
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  const secure = !local || (req.headers['x-forwarded-proto'] || '').includes('https');
 
   if (req.method === 'POST' && url.pathname === '/admin/login') {
     const blockedFor = admin.loginBlocked(ip);
