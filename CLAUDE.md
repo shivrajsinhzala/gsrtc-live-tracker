@@ -7,9 +7,30 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.4.0**.
-Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**). Deploy target: `tracker.shivrajsinh.in`
-(Oracle Cloud + nginx + certbot, see `deploy.sh`).
+Owner: the user. Started 2026-08-23. Current version: **1.4.3**.
+**LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
+Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
+
+## The live deployment
+- Oracle Cloud Always Free, `VM.Standard.E2.1.Micro` (1 OCPU / 1 GB), Ubuntu 24.04, Mumbai.
+  Public IP **130.210.21.111** — ephemeral, so it changes on stop/start; `deploy.sh` and
+  `scripts/redeploy.sh` both hardcode it and would need updating.
+- nginx (our block is `default_server`, the packaged default site is removed) → Node on :8787.
+- pm2 runs it; `pm2-ubuntu` systemd unit is enabled so it survives reboot.
+- Let's Encrypt via certbot, `certbot.timer` active. Cloudflare proxies the record and its SSL
+  mode is Full, so both the proxied and direct paths work with no redirect loop.
+- Ship with `npm run deploy` (server pulls `origin/main` via its own read-only GitHub deploy
+  key), then `BASE=https://tracker.shivrajsinh.in npm run smoke`.
+- SSH from the owner's Mac: `ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111`.
+
+**Deploy traps already hit — do not reintroduce:**
+1. The upstream token is validated against an **IST** clock; a UTC host gets a bare HTTP 401.
+   Fixed in code (Intl, `Asia/Kolkata`), not by setting the server timezone. Regression-tested.
+2. nginx's packaged default site wins for any request that does not match `server_name`, so
+   testing by IP returned the welcome page — `/` gave 200 while every asset 404'd.
+3. `pm2 startup` only *prints* the privileged command; it must be eval'd or the app dies on reboot.
+4. Oracle's Ubuntu image ends its iptables INPUT chain in REJECT, so rules must be inserted at
+   position 1, not appended.
 
 ## Secrets
 Credentials live in `.env` (gitignored) and are read via `process.loadEnvFile()`, resolved from the
