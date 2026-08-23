@@ -144,7 +144,10 @@ const en = {
 
   // gsrtc services & helpline
   gsrtcServices: 'GSRTC Services',
+  gsrtcServicesHint: 'These open the official GSRTC website in your browser.',
+  depotDirectory: 'Depot directory',
   helplineDir: 'Helpline directory',
+  pin: 'Pin',
   helplineDirHint: 'Phone numbers for all ST depots across Gujarat',
   centralHelpline: 'GSRTC 24x7 Control Room',
   tollFree: 'Toll-Free Helpline',
@@ -311,7 +314,10 @@ const gu = {
 
   // gsrtc services & helpline
   gsrtcServices: 'GSRTC સેવાઓ',
+  gsrtcServicesHint: 'આ તમારા બ્રાઉઝરમાં GSRTC ની અધિકૃત વેબસાઇટ ખોલે છે.',
+  depotDirectory: 'ડેપો ડિરેક્ટરી',
   helplineDir: 'હેલ્પલાઇન ડિરેક્ટરી',
+  pin: 'પિન',
   helplineDirHint: 'સમગ્ર ગુજરાતના બધા ST ડેપોના ફોન નંબર',
   centralHelpline: 'GSRTC ૨૪x૭ કંટ્રોલ રૂમ',
   tollFree: 'ટોલ-ફ્રી હેલ્પલાઇન',

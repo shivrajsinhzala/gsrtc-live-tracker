@@ -954,7 +954,7 @@ export async function open() {
           <div style="font-size: calc(12px * var(--step)); color: var(--ink-3);">${esc(t('tollFree'))} (24x7)</div>
         </div>
       </div>
-      <a href="tel:1800233666666" class="btn sm" style="margin-left: auto; text-decoration: none; white-space: nowrap; padding: 0 12px; font-weight: 600;">
+      <a href="tel:1800233666666" class="btn sm depot-call primary">
         ${icon('phone', 'i i-sm')} 1800 233 666666
       </a>
     </div>
@@ -1006,25 +1006,29 @@ export async function open() {
       
       const phoneButtons = d.phones.map((ph) => {
         const cleanTel = ph.replace(/[^0-9+]/g, '');
-        return `<a href="tel:${cleanTel}" class="btn sm ghost" style="text-decoration: none; white-space: nowrap; font-weight: 600; padding: 0 10px; font-size: calc(12.5px * var(--step)); min-height: 32px; display: inline-flex; align-items: center; gap: 6px;">
-          ${icon('phone', 'i i-sm')} ${esc(ph)}
+        return `<a href="tel:${cleanTel}" class="btn sm ghost depot-call">
+          ${icon('phone', 'i i-sm')}${esc(ph)}
         </a>`;
-      }).join(' ');
+      }).join('');
 
+      // Name above, numbers below. Side by side, two long numbers won a fight with the depot
+      // name and squeezed it to zero width — it rendered one letter per line.
       html += `
-        <div class="list-row" style="padding: 12px 14px; align-items: center; gap: 12px;">
-          <span class="row-glyph" style="flex: none;">${icon('phone')}</span>
-          <span class="lbl" style="flex: 1; min-width: 0; line-height: 1.35;">
-            <span style="font-weight: 650; display: block; font-size: calc(14.5px * var(--step)); word-break: break-word;">${esc(d.depot)}</span>
-            <span class="hint" style="display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap;">
-              <span>${esc(d.division)}</span>
-              ${d.pin ? `<span style="color: var(--ink-3);">· Pin: ${esc(d.pin)}</span>` : ''}
-              ${hasDistance && distFormatted ? `<span class="badge sm badge-live" style="font-weight: 700; font-size: 11px;">📍 ${esc(distFormatted)}</span>` : ''}
+        <div class="depot-row">
+          <div class="depot-head">
+            <span class="row-glyph">${icon('phone')}</span>
+            <span class="depot-name">
+              <span class="depot-title">${esc(d.depot)}</span>
+              <span class="depot-meta">
+                <span>${esc(d.division)}</span>
+                ${d.pin ? `<span class="depot-pin">· ${esc(t('pin'))} ${esc(d.pin)}</span>` : ''}
+                ${hasDistance && distFormatted
+    ? `<span class="badge live badge-distance">${icon('navigation', 'i i-sm')}${esc(distFormatted)}</span>`
+    : ''}
+              </span>
             </span>
-          </span>
-          <div style="display: flex; gap: 6px; margin-left: auto; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
-            ${phoneButtons}
           </div>
+          <div class="depot-calls">${phoneButtons}</div>
         </div>
       `;
     }

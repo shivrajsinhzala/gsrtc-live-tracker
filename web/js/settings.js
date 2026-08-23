@@ -59,7 +59,13 @@ function render() {
       </div>
     </div>
 
-    <div class="sec-title">${esc(t('gsrtcServices'))}</div>
+    <!--
+      The helpline is ours and opens in the app; everything under "GSRTC Services" below is an
+      external link that leaves for gsrtc.in. Listing them together made a chevron and a
+      leave-the-app arrow look like the same kind of row, and implied GSRTC provides this
+      directory when it does not.
+    -->
+    <div class="sec-title">${esc(t('depotDirectory'))}</div>
     <div class="list">
       <button class="list-row" data-act="helpline">
         <span class="row-glyph">${icon('phone')}</span>
@@ -67,6 +73,11 @@ function render() {
           <span class="hint">${esc(t('helplineDirHint'))}</span></span>
         <span class="row-tail">${icon('right')}</span>
       </button>
+    </div>
+
+    <div class="sec-title">${esc(t('gsrtcServices'))}</div>
+    <div class="note">${icon('external', 'i i-sm')}<div>${esc(t('gsrtcServicesHint'))}</div></div>
+    <div class="list">
       <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/prePrintTicket.do" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('ticket')}</span>
         <span class="lbl">${esc(t('printTicket'))}</span>

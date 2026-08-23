@@ -203,3 +203,30 @@ test('a departure board ranks catchable buses above departed ones', () => {
   assert.deepEqual(order, [-5, 7, 26, 855, -50, -125, -590],
     'catchable first in time order, then most-recently-departed');
 });
+
+/* ------------------------------------------------------------------ house rules */
+/**
+ * No emoji in the UI. Icons come from web/js/icons.js as inline SVG, which theme, scale with
+ * the type size and render identically on every device — none of which an emoji does. This is
+ * a guard, not a preference: one crept into the helpline as a distance marker and shipped.
+ */
+test('no emoji in any user-facing code', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+
+  const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+  const web = new URL('../web/', import.meta.url).pathname;
+  const files = [
+    ...readdirSync(join(web, 'js')).filter((f) => f.endsWith('.js')).map((f) => join('js', f)),
+    ...readdirSync(web).filter((f) => /\.(html|css|js)$/.test(f)),
+  ];
+
+  const offenders = [];
+  for (const file of files) {
+    const text = readFileSync(join(web, file), 'utf8');
+    text.split('\n').forEach((line, i) => {
+      if (emoji.test(line)) offenders.push(`${file}:${i + 1} ${line.trim().slice(0, 70)}`);
+    });
+  }
+  assert.deepEqual(offenders, [], `use icon() from icons.js instead:\n${offenders.join('\n')}`);
+});
