@@ -1,4 +1,5 @@
 import { $, esc, openSheet, locate, distance, haversineKm } from './ui.js';
+import { location } from './store.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 
@@ -934,16 +935,21 @@ const DEPOTS = [
   }
 ];
 
-let userCoords = null;
-
 export async function open() {
+  let userCoords = location.get();
+
   const body = document.createElement('div');
   body.className = 'helpline-dir flow';
+  body.style.padding = 'var(--space-3)';
+  body.style.display = 'flex';
+  body.style.flexDirection = 'column';
+  body.style.gap = 'var(--space-2)';
+
   body.innerHTML = `
-    <div class="card pad" style="border: 1px solid var(--line); margin-bottom: var(--space-2); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <span class="row-glyph" style="color: var(--brand); font-size: 20px;">${icon('phone')}</span>
-        <div>
+    <div class="card pad" style="border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+        <span class="row-glyph" style="color: var(--brand); font-size: 20px; flex: none;">${icon('phone')}</span>
+        <div style="min-width: 0;">
           <div style="font-weight: 700; font-size: calc(14.5px * var(--step));">${esc(t('centralHelpline'))}</div>
           <div style="font-size: calc(12px * var(--step)); color: var(--ink-3);">${esc(t('tollFree'))} (24x7)</div>
         </div>
@@ -953,11 +959,12 @@ export async function open() {
       </a>
     </div>
 
-    <div class="field" style="margin-bottom: var(--space-2);">
+    <div class="field" style="margin: 0;">
       <span class="lead">${icon('search')}</span>
       <input type="search" id="helpline-search" class="input" placeholder="${esc(t('searchDepot'))}" autocomplete="off" />
     </div>
-    <div class="list" id="helpline-list"></div>
+
+    <div class="list" id="helpline-list" style="margin-top: var(--space-2);"></div>
   `;
 
   const getListWithDistance = () => {
@@ -999,23 +1006,23 @@ export async function open() {
       
       const phoneButtons = d.phones.map((ph) => {
         const cleanTel = ph.replace(/[^0-9+]/g, '');
-        return `<a href="tel:${cleanTel}" class="btn sm ghost" style="text-decoration: none; white-space: nowrap; font-weight: 600; padding: 0 8px; font-size: calc(12.5px * var(--step));">
+        return `<a href="tel:${cleanTel}" class="btn sm ghost" style="text-decoration: none; white-space: nowrap; font-weight: 600; padding: 0 10px; font-size: calc(12.5px * var(--step)); min-height: 32px; display: inline-flex; align-items: center; gap: 6px;">
           ${icon('phone', 'i i-sm')} ${esc(ph)}
         </a>`;
       }).join(' ');
 
       html += `
-        <div class="list-row" style="padding: 10px 14px; align-items: center;">
-          <span class="row-glyph">${icon('phone')}</span>
-          <span class="lbl" style="min-width: 0;">
-            <span style="font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(d.depot)}</span>
-            <span class="hint" style="display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap;">
+        <div class="list-row" style="padding: 12px 14px; align-items: center; gap: 12px;">
+          <span class="row-glyph" style="flex: none;">${icon('phone')}</span>
+          <span class="lbl" style="flex: 1; min-width: 0; line-height: 1.35;">
+            <span style="font-weight: 650; display: block; font-size: calc(14.5px * var(--step)); word-break: break-word;">${esc(d.depot)}</span>
+            <span class="hint" style="display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap;">
               <span>${esc(d.division)}</span>
               ${d.pin ? `<span style="color: var(--ink-3);">· Pin: ${esc(d.pin)}</span>` : ''}
-              ${hasDistance && distFormatted ? `<span style="color: var(--brand); font-weight: 600;">· ${esc(distFormatted)}</span>` : ''}
+              ${hasDistance && distFormatted ? `<span class="badge sm badge-live" style="font-weight: 700; font-size: 11px;">📍 ${esc(distFormatted)}</span>` : ''}
             </span>
           </span>
-          <div style="display: flex; gap: 6px; margin-left: auto; flex: none; flex-wrap: wrap; justify-content: flex-end;">
+          <div style="display: flex; gap: 6px; margin-left: auto; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
             ${phoneButtons}
           </div>
         </div>
@@ -1025,8 +1032,14 @@ export async function open() {
     list.innerHTML = html;
   };
 
+  const updateSubtitle = () => {
+    const el = $('#sheet-title');
+    if (el) el.innerHTML = `${esc(t('helplineDir'))}${userCoords ? `<span class="s">${esc(t('nearestDepots'))}</span>` : `<span class="s">${esc(t('helplineDirHint'))}</span>`}`;
+  };
+
   openSheet({
     title: t('helplineDir'),
+    subtitle: userCoords ? t('nearestDepots') : t('helplineDirHint'),
     body,
   });
 
@@ -1034,13 +1047,23 @@ export async function open() {
   input?.addEventListener('input', () => render(input.value));
   render('');
 
-  // Gracefully fetch user location to sort by nearest distance
-  if (!userCoords) {
-    locate({ timeout: 4000 }).then((pos) => {
+  // Fetch or refresh location in background with coarse accuracy for instant response
+  locate({ timeout: 8000, highAccuracy: false }).then((pos) => {
+    if (pos && typeof pos.lat === 'number' && typeof pos.lng === 'number') {
+      userCoords = { lat: pos.lat, lng: pos.lng };
+      location.set(userCoords);
+      updateSubtitle();
+      render(input?.value || '');
+    }
+  }).catch(() => {
+    // If coarse fails, try standard highAccuracy
+    locate({ timeout: 10000, highAccuracy: true }).then((pos) => {
       if (pos && typeof pos.lat === 'number' && typeof pos.lng === 'number') {
         userCoords = { lat: pos.lat, lng: pos.lng };
+        location.set(userCoords);
+        updateSubtitle();
         render(input?.value || '');
       }
-    }).catch(() => { /* silent fallback */ });
-  }
+    }).catch(() => {});
+  });
 }

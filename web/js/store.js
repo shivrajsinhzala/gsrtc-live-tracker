@@ -18,6 +18,7 @@ const DEFAULTS = {
   recentPlates: [],          // { plate, at }
   recentRoutes: [],          // { fromId, fromName, toId, toName, at }
   lastSeen: {},              // plate -> { lat, lng, status, at }  (offline fallback)
+  lastLocation: null,        // { lat, lng, at }
 };
 
 function read() {
@@ -124,6 +125,15 @@ export const lastSeen = {
       keys.sort((a, b) => state.lastSeen[a].at - state.lastSeen[b].at)
         .slice(0, keys.length - 12).forEach((k) => delete state.lastSeen[k]);
     }
+    commit();
+  },
+};
+
+export const location = {
+  get: () => state.lastLocation || null,
+  set: (coords) => {
+    if (!coords || typeof coords.lat !== 'number' || typeof coords.lng !== 'number') return;
+    state.lastLocation = { lat: coords.lat, lng: coords.lng, at: Date.now() };
     commit();
   },
 };

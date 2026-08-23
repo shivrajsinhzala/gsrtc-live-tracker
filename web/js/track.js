@@ -429,6 +429,7 @@ function recentre() {
 async function showMe() {
   try {
     myPos = await locate();
+    store.location.set(myPos);
     if (!meMarker) meMarker = L.marker([myPos.lat, myPos.lng], { icon: meIcon(), zIndexOffset: 400 }).addTo(map);
     else meMarker.setLatLng([myPos.lat, myPos.lng]);
     const last = fixes[fixes.length - 1];

@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { emit } from './events.js';
+import { location } from './store.js';
 import {
   $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons,
 } from './ui.js';
@@ -48,6 +49,7 @@ async function run() {
     ${skeletons(4)}`;
   try {
     me = await locate();
+    location.set(me);
   } catch {
     body.innerHTML = emptyState({ glyph: 'alert', title: t('locDenied'), body: t('locDeniedB') });
     return;
