@@ -156,6 +156,11 @@ const en = {
   supportCta: 'Buy me a coffee',
   supportNote: 'Entirely optional. Nothing in the app is locked behind it.',
   builtBy: 'Built by',
+  mapStyle: 'Map style',
+  mapStandard: 'Standard', mapDetailed: 'Detailed', mapSatellite: 'Satellite',
+  mapGoogle: 'Google Maps',
+  mapGoogleUnavailable: 'Google Maps needs an API key on the server. Until one is set, the free '
+    + 'styles above are used — they cost nothing and work offline-first.',
   pushTest: 'Send a test notification',
   pushTestHint: 'Check alerts reach this phone before you rely on one',
   pushTestSending: 'Sending…',
@@ -371,6 +376,11 @@ const gu = {
   supportCta: 'મને કોફી પીવડાવો',
   supportNote: 'સંપૂર્ણપણે વૈકલ્પિક. એપમાં કશું જ આના પાછળ બંધ નથી.',
   builtBy: 'બનાવનાર',
+  mapStyle: 'નકશાની શૈલી',
+  mapStandard: 'સામાન્ય', mapDetailed: 'વિગતવાર', mapSatellite: 'સેટેલાઇટ',
+  mapGoogle: 'ગૂગલ મેપ્સ',
+  mapGoogleUnavailable: 'ગૂગલ મેપ્સ માટે સર્વર પર API કી જરૂરી છે. તે સેટ ન થાય ત્યાં સુધી ઉપરની '
+    + 'મફત શૈલીઓ વપરાય છે — તે મફત છે અને ઓફલાઇન પણ સારી ચાલે છે.',
   pushTest: 'ટેસ્ટ નોટિફિકેશન મોકલો',
   pushTestHint: 'આધાર રાખતા પહેલાં ચકાસો કે એલર્ટ આ ફોન સુધી પહોંચે છે',
   pushTestSending: 'મોકલી રહ્યા છીએ…',

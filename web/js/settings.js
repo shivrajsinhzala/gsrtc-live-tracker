@@ -12,6 +12,7 @@ import * as permissions from './permissions.js';
 import * as tour from './tour.js';
 import * as helpline from './helpline.js';
 import * as push from './push.js';
+import { MAP_STYLES, styleId } from './map.js';
 
 let version = '';
 
@@ -59,6 +60,13 @@ function render() {
         <span class="row-glyph">${icon('refresh')}</span>
         <span class="lbl">${esc(t('refreshRate'))}</span>
         ${seg('refresh', [['10', t('seconds', { n: 10 })], ['20', t('seconds', { n: 20 })], ['60', t('seconds', { n: 60 })]], String(s.refresh))}
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('layers')}</span>
+        <span class="lbl">${esc(t('mapStyle'))}</span>
+        ${seg('mapStyle', [
+    ['standard', t('mapStandard')], ['detailed', t('mapDetailed')], ['satellite', t('mapSatellite')],
+  ], styleId())}
       </div>
     </div>
 

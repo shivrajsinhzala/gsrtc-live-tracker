@@ -726,7 +726,9 @@ function baseHeaders(req) {
       "object-src 'none'",
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com",
+      // Tile hosts, and nothing else. Named explicitly rather than widened to https: so that a
+      // future style cannot quietly start fetching images from anywhere.
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com",
       "connect-src 'self'",
       "font-src 'self'",
       "manifest-src 'self'",

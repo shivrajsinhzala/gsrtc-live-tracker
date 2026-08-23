@@ -3,24 +3,97 @@
 
 import { icon } from './icons.js';
 import { esc } from './ui.js';
+import * as store from './store.js';
 
-const TILES = {
-  light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+/**
+ * The map styles a rider can pick between.
+ *
+ * Every one of these is a raster tile source that permits app use and needs no API key, so the
+ * picker costs nothing and adds no key to ship to the browser. Two deliberate absences:
+ *
+ *   - `tile.openstreetmap.org` is NOT here. Their tile usage policy forbids distributing an app
+ *     that draws from it; the polite and correct route to OSM data is a provider who serves it
+ *     for that purpose, which is what CARTO is doing below.
+ *   - Google's tiles are not here either, and must never be. Google's terms only permit their
+ *     map data through their own APIs — pulling their tile URLs into Leaflet is a licence
+ *     breach, not a shortcut. Real Google support is a second rendering engine; see GOOGLE.
+ *
+ * `dark` is optional: satellite imagery looks the same at night, so it simply has no variant.
+ */
+export const MAP_STYLES = {
+  standard: {
+    light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxZoom: 19,
+  },
+  detailed: {
+    // Voyager keeps road classes, place names and landmarks that the minimal style drops —
+    // the closest free thing to the density people expect from Google.
+    //
+    // No `dark` variant on purpose. Voyager has no dark counterpart, and the obvious
+    // substitute is the minimal dark style — which is exactly what `standard` already is, so
+    // picking "Detailed" at night would silently hand back the Standard map and look like the
+    // setting was ignored. Someone who chose Detailed wants the extra information; showing it
+    // is more useful than matching the UI.
+    light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxZoom: 19,
+  },
+  satellite: {
+    light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Imagery &copy; Esri',
+    maxZoom: 18,
+    // Imagery alone has no place names, which makes a bus dot meaningless. Labels ride on top.
+    overlay: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
+  },
 };
-const ATTRIB = '&copy; OpenStreetMap &copy; CARTO';
+
+/** Chosen by the rider, falling back to the default if an old value no longer exists. */
+export function styleId() {
+  const id = store.settings.get().mapStyle;
+  return MAP_STYLES[id] ? id : 'standard';
+}
+
 const GUJARAT_CENTRE = [22.75, 71.7];
 
 const maps = new Set();
+
+function currentScheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+/** The tile URL for a style under the current theme, falling back when it has no dark variant. */
+function urlFor(style) {
+  return style[currentScheme()] || style.light;
+}
+
+function paint(map) {
+  const style = MAP_STYLES[styleId()];
+
+  map._stTiles?.remove();
+  map._stLabels?.remove();
+  map._stLabels = null;
+
+  map._stTiles = L.tileLayer(urlFor(style), {
+    maxZoom: style.maxZoom, attribution: style.attribution,
+  }).addTo(map);
+
+  if (style.overlay) {
+    // Labels must sit above imagery but below every marker, which is what Leaflet's shadow
+    // pane is for — the tile pane would put them under the imagery.
+    map._stLabels = L.tileLayer(style.overlay, { maxZoom: style.maxZoom, pane: 'shadowPane' })
+      .addTo(map);
+  }
+  return map;
+}
 
 export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
   const map = L.map(elId, { zoomControl: true, attributionControl: true, tap: false })
     .setView(centre, zoom);
   map.attributionControl.setPrefix('');
-  const layer = L.tileLayer(TILES[currentScheme()], { maxZoom: 19, attribution: ATTRIB }).addTo(map);
-  map._stTiles = layer;
   maps.add(map);
-  return map;
+  return paint(map);
 }
 
 export function destroyMap(map) {
@@ -29,14 +102,9 @@ export function destroyMap(map) {
   map.remove();
 }
 
-function currentScheme() {
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-}
-
-/** Called by the theme switcher so every open map follows along. */
+/** Called by the theme switcher and the style picker, so every open map follows along. */
 export function refreshTiles() {
-  const url = TILES[currentScheme()];
-  maps.forEach((m) => m._stTiles?.setUrl(url));
+  maps.forEach(paint);
 }
 
 export const busIcon = (label = '') => L.divIcon({

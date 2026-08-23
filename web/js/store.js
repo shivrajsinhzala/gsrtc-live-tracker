@@ -12,6 +12,7 @@ const DEFAULTS = {
     theme: 'system',         // system | light | dark
     text: 'normal',          // normal | large
     refresh: 20,             // seconds between live polls
+    mapStyle: 'standard',    // see MAP_STYLES in map.js
   },
   commutes: [],              // { id, fromId, fromName, fromGu, toId, toName, toGu }
   buses: [],                 // { plate, depot, division, label }
