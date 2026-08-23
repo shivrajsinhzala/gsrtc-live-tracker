@@ -71,7 +71,8 @@ function unwrap(xml, method) {
   if (fault) {
     const fs = fault[1].match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
     const detail = fs ? fs[1].trim() : fault[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    throw new SoapError(`SOAP Fault: ${detail}`, 502, detail);
+    const status = /invalid|no data|not found|please try/i.test(detail) ? 400 : 502;
+    throw new SoapError(detail, status, detail);
   }
 
   let content = xml;
