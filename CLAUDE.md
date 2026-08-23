@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.6.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.7.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -47,18 +47,29 @@ Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
   send is awaited so a slow push cannot double-fire it.
 - The server accepts **POST** on `/api/` only: JSON, 8 KB cap, rejected on static paths.
 
+## Capacity — measured, not guessed (2026-08-23)
+The instance is `VM.Standard.E2.1.Micro`: **1 OCPU / 1 GB, a fixed shape that cannot be
+resized.** Always Free grants two of them. The resizable free option is a *different* shape
+family — Ampere A1 Flex, up to 4 OCPU / 24 GB — which needs a new instance and a migration,
+because x86 cannot be converted to ARM in place.
+
+**It is not needed.** Under 150 concurrent simulated riders the app used 108 MB of 954 and
+0.4% CPU, load 0.05. The p95 tail in the load test is the *operator's* API on cache misses,
+not this server — more RAM or cores would not move it by a millisecond. Only self-hosting a
+routing engine would justify A1, and `server/geometry.mjs` removes that need by caching.
+
 ## Unfinished — do not describe these as done
-- **On-time history**: storage (`arrivals`) and the read endpoint (`/api/reputation`) exist, but
-  *nothing records arrivals yet*. Needs a decision first: have the client POST its computed
-  delay (cheap, but client-trusted) or have the server fetch trip details for tracked plates
-  (authoritative, but adds upstream load against the tracker budget).
-- **Road geometry**: not started. Stop-to-stop straight lines are why ETAs need the confidence
-  guard. Self-hosting OSRM is out on 1 GB RAM; the realistic path is a routing API called once
-  per route and cached hard.
-- **TWA / Play Store**: not started.
 - **Push delivery is unverified end-to-end.** The server loop is proven (alert → poll →
   geofence → send → marked fired) but no real notification has landed on a real device; the
-  test browser has notifications denied.
+  test browser has notifications denied. Needs a phone on the live site.
+- **Road geometry improves the map only, not the ETA maths yet.** `insight.locateOnRoute` still
+  projects onto stop-to-stop straight lines and carries an 8 km off-route tolerance because of
+  it. Feeding the road line into `progressKm` would let that tolerance shrink a lot.
+- **On-time history needs days of use before it says anything.** It stays silent below five
+  observations per stop, by design. `/api/reputation` will return `{samples: 0}` until then —
+  that is correct behaviour, not a bug.
+- **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
+  owner's to generate and back up. See `twa/README.md`.
 
 ## Secrets
 Credentials live in `.env` (gitignored) and are read via `process.loadEnvFile()`, resolved from the
