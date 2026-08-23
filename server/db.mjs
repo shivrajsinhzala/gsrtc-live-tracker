@@ -107,7 +107,18 @@ function migrate() {
   // `reports` shipped before occupancy and replacements existed, so live databases have the
   // table without these columns. ALTER is additive and safe to re-run behind the pragma check;
   // recreating the table would throw away every report already collected.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS metrics (
+      day   TEXT NOT NULL,
+      kind  TEXT NOT NULL,
+      key   TEXT NOT NULL,
+      n     INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, kind, key)
+    );
+  `);
+
   addColumn('reports', 'level', 'INTEGER');
+  addColumn('reports', 'headcount', 'INTEGER');
   addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
 
   // Reports collected under the old four-kind scheme. Without this they keep level = NULL and
@@ -285,22 +296,59 @@ export const OCCUPANCY = {
  * a cancelled bus has no occupancy, and a replaced one moves the answer to another plate.
  * Kept on its own axis so neither can drown out the other in a single count.
  */
-export const STATUS_KINDS = ['cancelled', 'replaced', 'departed'];
+export const STATUS_KINDS = ['cancelled', 'replaced', 'departed', 'restored'];
 
 /** How long a rider may take a report back. The client counts down against the same number. */
 export const UNDO_MS = 30000;
 
+/**
+ * Today's service day, in IST. Reports are scoped to it rather than to wall-clock hours so a
+ * claim about today's trip cannot leak into tomorrow's, and a server in another timezone
+ * cannot roll the day over in the middle of a Gujarat evening.
+ */
+const IST_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+export const today = () => IST_DAY.format(new Date());
+
 export const REPORT_KINDS = [...Object.keys(OCCUPANCY), ...STATUS_KINDS];
+
+/**
+ * One signed number for how full a bus is: negative means seats going spare, positive means
+ * people standing, zero means every seat taken and nobody up yet.
+ *
+ * A single axis rather than two fields because it *is* one quantity — a bus does not have empty
+ * seats and standing passengers at the same time — and because one slider can be dragged
+ * through the whole range without the rider first deciding which question they are answering.
+ */
+export const SEATS_FREE_MAX = 40;
+export const STANDING_MAX = 30;
+
+/**
+ * Buckets a headcount onto the coarse scale everything else already speaks.
+ *
+ * The scale is kept because the exact number is not always what you want: a median of raw
+ * counts is the honest readout for one bus right now, while the five rungs are what colour,
+ * summaries and two years of stored reports are expressed in.
+ */
+export function levelForHeadcount(count) {
+  if (count <= -10) return OCCUPANCY.empty;
+  if (count < 0) return OCCUPANCY.seats;
+  if (count === 0) return OCCUPANCY.standing;
+  if (count < 15) return OCCUPANCY.crowded;
+  return OCCUPANCY.full;
+}
 
 /** Reverses OCCUPANCY so a stored level can be named again. */
 export const occupancyName = (level) =>
   Object.keys(OCCUPANCY).find((k) => OCCUPANCY[k] === level) || null;
 
 export const reports = {
-  add({ plate, kind, level = null, detail = '', route, serviceDay, reporter }) {
-    stmt(`INSERT INTO reports (plate, kind, level, detail, route, service_day, created_at, reporter)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(plate, kind, level, detail || '', route || '', serviceDay, Date.now(), reporter);
+  add({ plate, kind, level = null, headcount = null, detail = '', route, serviceDay, reporter }) {
+    stmt(`INSERT INTO reports
+            (plate, kind, level, headcount, detail, route, service_day, created_at, reporter)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(plate, kind, level, headcount, detail || '', route || '', serviceDay, Date.now(), reporter);
   },
 
   /**
@@ -324,26 +372,59 @@ export const reports = {
    * one packed moment should not permanently mark an empty bus as full. Status kinds are
    * counted, because "four people say it never came" is the whole signal.
    */
-  recentFor(plate, withinMs = 90 * 60 * 1000) {
+  /**
+   * What people are saying about this bus, on both axes.
+   *
+   * The two axes are read over different spans on purpose. **Occupancy** is a rolling window:
+   * how full a bus was ninety minutes ago says nothing about how full it is now. **Status** is
+   * scoped to the service day, because "a different bus ran this trip" is a fact about today's
+   * trip and stays true until the day ends — on a rolling window it evaporated mid-journey,
+   * while the replacement was still driving the route.
+   *
+   * Occupancy is a median, as with arrival times: one person boarding at the single packed
+   * moment should not permanently mark an empty bus as full.
+   */
+  recentFor(plate, { withinMs = 90 * 60 * 1000, serviceDay = today() } = {}) {
     const since = Date.now() - withinMs;
 
     const levels = stmt(`SELECT level FROM reports
                          WHERE plate = ? AND created_at > ? AND level IS NOT NULL
                          ORDER BY level`).all(plate, since).map((r) => r.level);
 
-    const status = stmt(`SELECT kind, COUNT(*) AS n, MAX(created_at) AS latest
-                         FROM reports WHERE plate = ? AND created_at > ? AND level IS NULL
-                         GROUP BY kind ORDER BY n DESC`).all(plate, since);
+    // Reported as a median for the same reason the level is: one person counting the single
+    // worst moment should not become the number everyone else plans around.
+    const counts = stmt(`SELECT headcount FROM reports
+                         WHERE plate = ? AND created_at > ? AND headcount IS NOT NULL
+                         ORDER BY headcount`).all(plate, since).map((r) => r.headcount);
 
-    // Which bus people say took over. Only the most-named one; a single disagreement should
-    // not present two answers as equally true.
-    const replacement = stmt(`SELECT detail AS plate, COUNT(*) AS n
-                              FROM reports
-                              WHERE plate = ? AND created_at > ? AND kind = 'replaced' AND detail <> ''
-                              GROUP BY detail ORDER BY n DESC LIMIT 1`).get(plate, since) || null;
+    const status = stmt(`SELECT kind, COUNT(*) AS n, MAX(created_at) AS latest
+                         FROM reports
+                         WHERE plate = ? AND service_day = ? AND level IS NULL
+                         GROUP BY kind ORDER BY n DESC`).all(plate, serviceDay);
+
+    const byKind = Object.fromEntries(status.map((r) => [r.kind, r.n]));
+
+    // Which bus people say took over — but only while the crowd still agrees it did.
+    // `restored` is how a wrong report gets cleared: riders who see the original bus running
+    // say so, and once they outnumber the replacement reports the claim stops being shown.
+    // Without that the only correction was the reporter's own 30-second undo, which is no help
+    // at all to the fifty people who read a mistake afterwards.
+    let replacement = null;
+    if ((byKind.replaced || 0) > (byKind.restored || 0)) {
+      replacement = stmt(`SELECT detail AS plate, COUNT(*) AS n
+                          FROM reports
+                          WHERE plate = ? AND service_day = ?
+                            AND kind = 'replaced' AND detail <> ''
+                          GROUP BY detail ORDER BY n DESC LIMIT 1`).get(plate, serviceDay) || null;
+    }
 
     const occupancy = levels.length
-      ? { level: levels[Math.floor(levels.length / 2)], samples: levels.length }
+      ? {
+        level: levels[Math.floor(levels.length / 2)],
+        samples: levels.length,
+        headcount: counts.length ? counts[Math.floor(counts.length / 2)] : null,
+        counted: counts.length,
+      }
       : null;
 
     return {
@@ -351,8 +432,31 @@ export const reports = {
       occupancy,
       status,
       replacement,
+      disputed: Boolean(byKind.restored),
     };
   },
+
+  /**
+   * The reverse link: which bus, if any, this one is standing in for today.
+   *
+   * Someone handed the replacement's plate by a friend — or by this app — arrives knowing only
+   * a number. Without this they see an ordinary bus on an unexpected route and have no way to
+   * tell it is the one they were sent to. Netted against `restored` for the same reason as
+   * above, so a withdrawn claim disappears from both ends rather than only the one.
+   */
+  replacementFor(plate, serviceDay = today()) {
+    const row = stmt(`SELECT plate AS original, COUNT(*) AS n
+                      FROM reports
+                      WHERE detail = ? AND service_day = ? AND kind = 'replaced'
+                      GROUP BY plate ORDER BY n DESC LIMIT 1`).get(plate, serviceDay);
+    if (!row) return null;
+
+    const restored = stmt(`SELECT COUNT(*) AS n FROM reports
+                           WHERE plate = ? AND service_day = ? AND kind = 'restored'`)
+      .get(row.original, serviceDay).n;
+    return row.n > restored ? row : null;
+  },
+
   /**
    * Takes back the caller's most recent report for a bus, briefly.
    *
@@ -378,6 +482,55 @@ export const reports = {
   },
   count: () => stmt('SELECT COUNT(*) AS n FROM reports').get().n,
 };
+
+/**
+ * Aggregate usage counters.
+ *
+ * Deliberately shaped so it *cannot* become per-user tracking: the key is the thing asked for
+ * (a plate, a route, an endpoint), never who asked. There is no identifier to join on, so the
+ * worst this can answer is "how popular was this bus today" — which is the whole question, and
+ * the only one the app has ever promised its users it would ask.
+ */
+export const metrics = {
+  bump(kind, key, day = today()) {
+    if (!key) return;
+    stmt(`INSERT INTO metrics (day, kind, key, n) VALUES (?, ?, ?, 1)
+          ON CONFLICT(day, kind, key) DO UPDATE SET n = n + 1`)
+      .run(day, kind, String(key).slice(0, 120));
+  },
+  top(kind, { day = today(), limit = 12 } = {}) {
+    return stmt('SELECT key, n FROM metrics WHERE day = ? AND kind = ? ORDER BY n DESC LIMIT ?')
+      .all(day, kind, limit);
+  },
+  totalFor(kind, day = today()) {
+    return stmt('SELECT COALESCE(SUM(n), 0) AS n FROM metrics WHERE day = ? AND kind = ?')
+      .get(day, kind).n;
+  },
+  /** Daily totals for a kind, oldest first — enough to draw a trend without storing sessions. */
+  daily(kind, days = 14) {
+    return stmt(`SELECT day, SUM(n) AS n FROM metrics WHERE kind = ?
+                 GROUP BY day ORDER BY day DESC LIMIT ?`).all(kind, days).reverse();
+  },
+  sweep(keepDays = 60) {
+    const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
+    stmt('DELETE FROM metrics WHERE day < ?').run(cutoff);
+  },
+};
+
+/** Occupancy reported across the whole fleet today, as a distribution rather than per bus. */
+export function occupancyToday(day = today()) {
+  return stmt(`SELECT level, COUNT(*) AS n FROM reports
+               WHERE service_day = ? AND level IS NOT NULL
+               GROUP BY level ORDER BY level`).all(day);
+}
+
+/** Every replacement claimed today, for the admin view. Plates only — no reporters. */
+export function replacementsToday(day = today()) {
+  return stmt(`SELECT plate, detail AS replacement, COUNT(*) AS n
+               FROM reports
+               WHERE service_day = ? AND kind = 'replaced' AND detail <> ''
+               GROUP BY plate, detail ORDER BY n DESC LIMIT 40`).all(day);
+}
 
 export function stats() {
   try {

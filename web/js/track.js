@@ -75,6 +75,17 @@ export function init() {
     else { $('#pnr-card').style.display = 'none'; }
   });
 
+  // The occupancy slider. `input` only repaints; `change` fires on release and is what reports,
+  // so dragging across the scale does not file four claims on the way to the fifth.
+  $('#track-status')?.addEventListener('input', (e) => {
+    const range = e.target.closest('[data-occ-range]');
+    if (range) paintOccupancy(Number(range.value));
+  });
+  $('#track-status')?.addEventListener('change', (e) => {
+    const range = e.target.closest('[data-occ-range]');
+    if (range) sendReport('headcount', { headcount: Number(range.value) });
+  });
+
   $('#pnr-go')?.addEventListener('click', () => lookupPnr($('#pnr').value));
   $('#pnr')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') lookupPnr($('#pnr').value);
@@ -774,6 +785,26 @@ function render(row, pos) {
  * the bus never turned up — a dead GPS looks exactly like a bus that is merely late. Riders
  * standing at the stop know both.
  */
+const SEATS_FREE_MAX = 40;
+const STANDING_MAX = 30;
+
+/** Says the number back in words a rider would use, including the two edges of the scale. */
+/** Mirrors the server's own bucketing so the optimistic UI agrees with what gets stored. */
+function levelForCount(count) {
+  if (count <= -10) return 1;
+  if (count < 0) return 2;
+  if (count === 0) return 3;
+  if (count < 15) return 4;
+  return 5;
+}
+
+function headcountLabel(count) {
+  if (count == null) return t('occDragToSay');
+  if (count < 0) return t('occSeatsFree', { n: -count });
+  if (count === 0) return t('occJustFull');
+  return t('occStandingN', { n: count });
+}
+
 const OCCUPANCY_STEPS = [
   ['empty', 'occEmpty', 'occEmptyHint'],
   ['seats', 'occSeats', 'occSeatsHint'],
@@ -788,6 +819,11 @@ const STATUS_STEPS = [
   ['departed', 'reportDeparted', 'arrowRight'],
 ];
 
+// `restored` is not offered up front. It only makes sense as a reply to a claim that is on
+// screen, and a standing "the original is running" button next to "a different bus came" would
+// read as two ways to say the same thing.
+
+
 /** The occupancy rung the crowd has settled on, as an index into OCCUPANCY_STEPS. */
 function occupancyIndex() {
   const level = crowd?.occupancy?.level;
@@ -796,32 +832,66 @@ function occupancyIndex() {
 
 const peopleSaying = (n) => (n === 1 ? t('reportedBy', { n }) : t('reportedByPlural', { n }));
 
+/**
+ * Repaints the gauge to a dragged value without re-rendering the card.
+ *
+ * Re-rendering mid-drag would replace the very input the finger is holding, and the browser
+ * would drop the gesture — so this touches only the class list, the caption, and one variable.
+ */
+function paintOccupancy(count) {
+  const occ = $('#occ');
+  if (!occ) return;
+  occ.classList.remove('unset');
+  occ.classList.toggle('standing', count > 0);
+
+  // The fill grows out from the centre in whichever direction is being reported, so the zero
+  // mark stays where it is and the bar reads as "how far past full" rather than as a total.
+  const fill = $('#occ-fill');
+  if (fill) {
+    const span = count < 0 ? SEATS_FREE_MAX : STANDING_MAX;
+    const centre = (SEATS_FREE_MAX / (SEATS_FREE_MAX + STANDING_MAX)) * 100;
+    const width = (Math.abs(count) / span) * (count < 0 ? centre : 100 - centre);
+    fill.style.left = `${count < 0 ? centre - width : centre}%`;
+    fill.style.width = `${width}%`;
+  }
+
+  const value = $('#occ-value');
+  if (value) value.textContent = headcountLabel(count);
+  occ.querySelector('[data-occ-range]')?.setAttribute('aria-valuetext', headcountLabel(count));
+}
+
 function crowdBlock() {
   const chosen = occupancyIndex();
   const samples = crowd?.occupancy?.samples || 0;
 
-  // A fill gauge, not five labelled cards.
-  //
-  // Five columns of text on a 360px screen wrap every label and turn an ordered scale into a
-  // wall of words — the ordering, which is the whole point, stops being visible at all. Bars
-  // that climb left to right carry the ordering with no text, so the labels collapse to one
-  // caption line underneath: no wrapping, and the answer is legible at a glance.
-  const step = OCCUPANCY_STEPS[chosen] || null;
-  const caption = step
-    ? `<strong>${esc(t(step[1]))}</strong><span>${esc(t(step[2]))}</span>`
-    : `<span class="occ-ask">${esc(t('occTapToSay'))}</span>`;
+  // One signed slider: seats going spare to the left, people standing to the right, and
+  // "every seat taken, nobody up yet" in the middle. It is one axis because it is one quantity
+  // — a bus does not have spare seats and standing passengers at the same time — so a rider can
+  // drag across the whole range without first deciding which of two questions they are
+  // answering. Five buckets could never carry a number; this reports the count itself.
+  const reported = crowd?.occupancy?.headcount;
+  const value = Number.isInteger(reported) ? reported : 0;
 
   const scale = `
-    <div class="occ${chosen >= 3 ? ' hot' : ''}">
-      <div class="occ-gauge" role="group" aria-label="${esc(t('occupancyQ'))}">
-        ${OCCUPANCY_STEPS.map(([kind, label], i) => `
-          <button class="occ-cell${i <= chosen ? ' on' : ''}" data-report="${kind}"
-            style="--i:${i}" aria-pressed="${i === chosen}"
-            aria-label="${esc(t(label))}"><span class="occ-fill"></span></button>`).join('')}
-      </div>
-      <div class="occ-caption">
-        ${caption}
+    <div class="occ${value > 0 ? ' standing' : ''}${reported == null ? ' unset' : ''}" id="occ">
+      <div class="occ-read">
+        <span class="occ-value" id="occ-value">${esc(headcountLabel(reported == null ? null : value))}</span>
         ${samples ? `<span class="occ-count">${esc(t('occFrom', { n: samples }))}</span>` : ''}
+      </div>
+      <div class="occ-track" aria-hidden="true">
+        <span class="occ-half left"></span>
+        <span class="occ-half right"></span>
+        <span class="occ-fill" id="occ-fill"></span>
+        <span class="occ-zero"></span>
+      </div>
+      <input class="occ-range" type="range"
+        min="${-SEATS_FREE_MAX}" max="${STANDING_MAX}" step="1" value="${value}"
+        aria-label="${esc(t('occupancyQ'))}" aria-valuetext="${esc(headcountLabel(value))}"
+        data-occ-range>
+      <div class="occ-ends" aria-hidden="true">
+        <span>${esc(t('occSeatsSide'))}</span>
+        <span class="occ-mid">${esc(t('occJustFullShort'))}</span>
+        <span>${esc(t('occStandingSide'))}</span>
       </div>
     </div>`;
 
@@ -837,10 +907,14 @@ function crowdBlock() {
     replacement ? `<div class="note warn crowd-note">
         ${icon('swap', 'i i-sm')}
         <div class="cn-body">
-          <span class="cn-lead">${esc(t('replacedByLead'))}</span>
+          <span class="cn-lead">${esc(t('replacedByLead'))}${
+  crowd?.disputed ? ` · ${esc(t('disputedNote'))}` : ''}</span>
           <span class="cn-plate num">${esc(replacement.plate)}</span>
           <button class="btn sm" data-track-plate="${esc(replacement.plate)}">${
   esc(t('replacedTrack'))}${icon('right', 'i i-sm')}</button>
+          <!-- The way a wrong claim gets cleared. Anyone standing at the stop watching the
+               original pull in can say so, and the claim goes once they outnumber it. -->
+          <button class="cn-clear" data-report="restored">${esc(t('replacedClear'))}</button>
         </div>
       </div>` : '',
     byKind.cancelled ? `<div class="note warn crowd-note">${icon('alert', 'i i-sm')}
@@ -857,7 +931,26 @@ function crowdBlock() {
       esc(t('undoWindow', { s: secondsLeft }))}</button>`
     : '';
 
+  // Shown on the stand-in bus. Someone handed this plate arrives knowing only a number; without
+  // this they see an ordinary bus on an unexpected route with no way to tell it is the right one.
+  const standIn = crowd?.standingInFor
+    ? `<div class="note crowd-note stand-in">${icon('swap', 'i i-sm')}
+        <div class="cn-body">
+          <span class="cn-lead">${esc(t('standingInForBody'))}</span>
+          <span class="cn-plate num">${esc(t('standingInFor', { plate: crowd.standingInFor.original }))}</span>
+          <button class="btn sm ghost" data-track-plate="${esc(crowd.standingInFor.original)}">${
+  esc(t('seeOriginal'))}${icon('right', 'i i-sm')}</button>
+        </div>
+      </div>`
+    : '';
+
+  // The bar itself is drawn by paintOccupancy, which until now only ran on a drag — so a bus
+  // with a reported count showed the number but an empty track. Painting on the next frame,
+  // once this markup is in the document.
+  if (reported != null) requestAnimationFrame(() => paintOccupancy(value));
+
   return `<div class="crowd">
+    ${standIn}
     <div class="crowd-head">${esc(t('occupancyQ'))}</div>
     ${scale}
     ${undo}
@@ -912,6 +1005,9 @@ function askReplacement() {
 
 async function sendReport(kind, extra = {}) {
   if (kind === 'replaced' && !extra.replacement) return askReplacement();
+  // The slider reports a number; the server still wants a kind it recognises, and derives the
+  // authoritative rung from the count itself so the two can never drift apart.
+  if (kind === 'headcount') kind = OCCUPANCY_STEPS[levelForCount(extra.headcount) - 1][0];
   try {
     const result = await api.report({
       plate, kind, route: clean(lastRow?.RouteName), ...extra,

@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.15.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.16.2**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -101,6 +101,27 @@ already does. Blocked permissions get platform-specific recovery steps rather th
   that is correct behaviour, not a bug.
 - **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
   owner's to generate and back up. See `twa/README.md`.
+
+## The owner dashboard (/admin)
+`ADMIN_PASSWORD` in `.env`; **unset means the whole surface 404s**, so a deployment that forgets
+to set it is closed rather than open. Sessions are HMAC-signed cookies (HttpOnly, SameSite=Strict,
+Secure behind the proxy) keyed off the password, so changing the password invalidates them.
+Password comparison is constant-time over hashes, and logins are capped at 6 attempts per IP per
+15 minutes — the password is currently an email address, which is guessable, so that lockout is
+the only thing standing between it and a dictionary. **Tell the owner to set a random one.**
+
+**It shows aggregates only, and that is structural, not a policy.** The app promises riders
+"no accounts, no ads, no tracking" on its own Settings screen and stores nothing per person, so
+there is no user table to read and none was added. `db.metrics` is keyed on the *thing asked
+for* — a plate, a route, an endpoint — never on who asked, so there is no identifier to join on.
+Adding one would mean editing the privacy text on the way past; if that ever happens, it must be
+a deliberate, visible decision. Do not quietly add per-user anything here.
+
+The page is served from `server/admin-page.mjs`, outside the PWA: it is the owner's tool and has
+no business being precached, translated or shipped to thousands of phones. It is the one page
+with an inline script, so it gets a **per-response CSP nonce** rather than the origin's policy
+being loosened — plus `style-src-attr 'unsafe-inline'`, because a nonce covers `<style>` blocks
+but not the inline `style` attributes the bars size themselves with.
 
 ## Secrets
 Credentials live in `.env` (gitignored) and are read via `process.loadEnvFile()`, resolved from the

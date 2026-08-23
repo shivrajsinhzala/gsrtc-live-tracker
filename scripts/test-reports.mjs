@@ -41,10 +41,15 @@ function seedLegacyDatabase() {
     'INSERT INTO reports (plate, kind, route, service_day, created_at, reporter) VALUES (?,?,?,?,?,?)',
   );
   const now = Date.now();
-  insert.run('GJ-18-ZT-1028', 'full', 'Rajkot to Morbi', '2026-08-23', now, 'r1');
-  insert.run('GJ-18-ZT-1028', 'seats', 'Rajkot to Morbi', '2026-08-23', now, 'r2');
-  insert.run('GJ-18-ZT-1028', 'no_show', 'Rajkot to Morbi', '2026-08-23', now, 'r3');
-  insert.run('GJ-18-ZT-1028', 'departed', 'Rajkot to Morbi', '2026-08-23', now, 'r4');
+  // Today's service day in IST — status reports are scoped to it, so seeding any other date
+  // would be testing that yesterday's reports stay hidden rather than that they migrate.
+  const day = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  insert.run('GJ-18-ZT-1028', 'full', 'Rajkot to Morbi', day, now, 'r1');
+  insert.run('GJ-18-ZT-1028', 'seats', 'Rajkot to Morbi', day, now, 'r2');
+  insert.run('GJ-18-ZT-1028', 'no_show', 'Rajkot to Morbi', day, now, 'r3');
+  insert.run('GJ-18-ZT-1028', 'departed', 'Rajkot to Morbi', day, now, 'r4');
   legacy.close();
 }
 
@@ -89,7 +94,7 @@ test('migrating twice changes nothing', () => {
 test('occupancy is a median, so one crowded boarding does not brand the bus', () => {
   db.open();
   const plate = 'GJ-18-Z-5555';
-  const day = '2026-08-23';
+  const day = db.today();
   // Four riders find seats; one boards at the single packed moment.
   for (const [i, kind] of ['seats', 'seats', 'seats', 'empty', 'full'].entries()) {
     db.reports.add({
@@ -105,7 +110,7 @@ test('occupancy is a median, so one crowded boarding does not brand the bus', ()
 test('a replacement names the bus that actually ran, and the crowd picks one', () => {
   db.open();
   const plate = 'GJ-18-Z-6666';
-  const day = '2026-08-23';
+  const day = db.today();
   const add = (reporter, detail) => db.reports.add({
     plate, kind: 'replaced', detail, route: 'r', serviceDay: day, reporter,
   });
@@ -123,7 +128,7 @@ test('a replacement names the bus that actually ran, and the crowd picks one', (
 test('one report per axis per hour — but the two axes are independent', () => {
   db.open();
   const plate = 'GJ-18-Z-9999';
-  const day = '2026-08-23';
+  const day = db.today();
   const reporter = 'same-person';
 
   db.reports.add({ plate, kind: 'full', level: db.OCCUPANCY.full, route: '', serviceDay: day, reporter });
@@ -132,4 +137,61 @@ test('one report per axis per hour — but the two axes are independent', () => 
     'a second occupancy report from the same thumb is refused');
   assert.equal(db.reports.recentlyReported(plate, reporter, { occupancy: false }), false,
     'but watching that same bus get replaced is a different fact, and must still be tellable');
+});
+
+test('a replacement is cleared when riders say the original is running', () => {
+  db.open();
+  const plate = 'GJ-18-Z-1111';
+  const day = db.today();
+  const say = (kind, reporter, detail = '') =>
+    db.reports.add({ plate, kind, detail, route: 'r', serviceDay: day, reporter });
+
+  say('replaced', 'a', 'GJ-18-Z-2222');
+  assert.equal(db.reports.recentFor(plate).replacement.plate, 'GJ-18-Z-2222');
+  assert.equal(db.reports.replacementFor('GJ-18-Z-2222').original, plate,
+    'and the stand-in bus knows whose trip it is covering');
+
+  // One rider disagrees, and that is enough — the claim steps down on a tie rather than
+  // holding out for a majority. The two errors do not cost the same: a replacement shown
+  // wrongly sends people to a bus that is not theirs, while one withheld only leaves the
+  // ordinary view. Under a genuine disagreement, the harmless failure is the right one.
+  say('restored', 'b');
+  assert.equal(db.reports.recentFor(plate).replacement, null,
+    'a contested claim is not presented as fact');
+  assert.equal(db.reports.replacementFor('GJ-18-Z-2222'), null,
+    'and it disappears from the stand-in bus at the same moment, not only from the original');
+  assert.equal(db.reports.recentFor(plate).disputed, true,
+    'the disagreement is still recorded, so the UI can say why it vanished');
+
+  // The original reporter is still counted; clearing the claim is not deleting the report.
+  const kinds = Object.fromEntries(db.reports.recentFor(plate).status.map((r) => [r.kind, r.n]));
+  assert.equal(kinds.replaced, 1);
+  assert.equal(kinds.restored, 1);
+});
+
+test("yesterday's replacement does not follow the bus into today", () => {
+  db.open();
+  const plate = 'GJ-18-Z-3333';
+  db.reports.add({
+    plate, kind: 'replaced', detail: 'GJ-18-Z-4444',
+    route: 'r', serviceDay: '2001-01-01', reporter: 'old',
+  });
+  assert.equal(db.reports.recentFor(plate).replacement, null,
+    'a replacement is a fact about one day, and the next day it is simply not true');
+  assert.equal(db.reports.replacementFor('GJ-18-Z-4444'), null);
+});
+
+test('a replacement outlives the occupancy window, because the trip does', () => {
+  db.open();
+  const plate = 'GJ-18-Z-5151';
+  const day = db.today();
+  db.reports.add({
+    plate, kind: 'replaced', detail: 'GJ-18-Z-6161',
+    route: 'r', serviceDay: day, reporter: 'z',
+  });
+  // Three hours on: long past the occupancy window, still the same running trip.
+  const summary = db.reports.recentFor(plate, { withinMs: 1 });
+  assert.equal(summary.occupancy, null, 'stale crowding is correctly forgotten');
+  assert.equal(summary.replacement.plate, 'GJ-18-Z-6161',
+    'while the replacement is still true and still needed');
 });

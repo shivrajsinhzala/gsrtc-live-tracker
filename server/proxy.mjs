@@ -25,6 +25,8 @@ import * as tracker from './tracker.mjs';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
 import * as geometry from './geometry.mjs';
+import * as admin from './admin.mjs';
+import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
 const brotli = promisify(zlib.brotliCompress);
@@ -341,7 +343,12 @@ const routes = {
   /** What people are saying about this bus, and how it usually runs. */
   'GET /api/reports': async (segments) => {
     const plate = plateParam(segments[0]);
-    return { body: db.reports.recentFor(plate), ttl: 20 };
+    // `standingInFor` is the reverse link: this bus covering someone else's trip. It travels
+    // with the same payload so the client never has to ask a second question to know it.
+    return {
+      body: { ...db.reports.recentFor(plate), standingInFor: db.reports.replacementFor(plate) },
+      ttl: 20,
+    };
   },
 
   /**
@@ -582,7 +589,13 @@ const postRoutes = {
     // Nothing to authenticate beyond the reporter hash: it is the same identity the per-hour
     // limit already uses, so a rider can only ever withdraw their own report.
     const undone = db.reports.undo(plate, reporter);
-    return { body: { ok: true, undone, ...db.reports.recentFor(plate) } };
+    return {
+      body: {
+        ok: true, undone,
+        ...db.reports.recentFor(plate),
+        standingInFor: db.reports.replacementFor(plate),
+      },
+    };
   },
 
   'POST /api/push/test': async (_segments, _query, body) => {
@@ -611,7 +624,19 @@ const postRoutes = {
     const kind = String(body?.kind || '');
     if (!db.REPORT_KINDS.includes(kind)) throw new BadRequest('unknown report kind');
 
-    const level = db.OCCUPANCY[kind] ?? null;
+    // An occupancy report may arrive as an exact headcount (the slider) or as a bare rung.
+    // The count is authoritative when present: the rung is derived from it, so the two can
+    // never disagree in storage.
+    let level = db.OCCUPANCY[kind] ?? null;
+    let headcount = null;
+    if (body?.headcount !== undefined && body?.headcount !== null) {
+      const n = Number(body.headcount);
+      if (!Number.isInteger(n) || n < -db.SEATS_FREE_MAX || n > db.STANDING_MAX) {
+        throw new BadRequest('headcount out of range');
+      }
+      headcount = n;
+      level = db.levelForHeadcount(n);
+    }
 
     // A replacement is only useful if it names the bus that actually turned up, and plateParam
     // rejects anything that is not a plate — so a mistyped one is refused rather than stored
@@ -625,14 +650,24 @@ const postRoutes = {
     const reporter = db.reporterHash(clientIp(req));
     if (db.reports.recentlyReported(plate, reporter, { occupancy: level !== null })) {
       // Not an error — the report simply does not count twice.
-      return { body: { ok: true, counted: false, ...db.reports.recentFor(plate) } };
+      return {
+        body: {
+          ok: true, counted: false,
+          ...db.reports.recentFor(plate),
+          standingInFor: db.reports.replacementFor(plate),
+        },
+      };
     }
     db.reports.add({
-      plate, kind, level, detail, route: String(body?.route || '').slice(0, 120),
+      plate, kind, level, headcount, detail, route: String(body?.route || '').slice(0, 120),
       serviceDay: ymd(), reporter,
     });
     return {
-      body: { ok: true, counted: true, undoMs: db.UNDO_MS, ...db.reports.recentFor(plate) },
+      body: {
+        ok: true, counted: true, undoMs: db.UNDO_MS,
+        ...db.reports.recentFor(plate),
+        standingInFor: db.reports.replacementFor(plate),
+      },
     };
   },
 };
@@ -786,6 +821,117 @@ async function sendBuffer(req, res, status, buffer, headers) {
   res.end(req.method === 'HEAD' ? undefined : buffer);
 }
 
+/* ------------------------------------------------------------------ admin */
+
+const sendHtml = (req, res, status, html, nonce) => sendBuffer(req, res, status, Buffer.from(html), {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  // The dashboard is the one page that must never be indexed or embedded anywhere.
+  'x-robots-tag': 'noindex, nofollow',
+  // The app's policy is `script-src 'self'`, which blocks inline scripts — and the dashboard is
+  // a single self-contained page with its own. A per-response nonce lets exactly that one
+  // script run, rather than allowing inline scripts across the whole origin, which would undo
+  // the protection everywhere for the sake of one page nobody but the owner ever loads.
+  'content-security-policy': [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}'`,
+    // A nonce covers <style> blocks but not inline style attributes, and the bars size
+    // themselves with one. Scoped to attributes only, so a <style> block still needs the nonce.
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+  ].join('; '),
+});
+
+async function handleAdmin(req, res, url) {
+  // Unset password means the surface does not exist. A deployment that forgets to configure it
+  // is closed rather than open, and 404 rather than 403 so its absence is not advertised.
+  if (!admin.enabled) return send(req, res, 404, { error: 'not found' });
+
+  const ip = clientIp(req);
+  const nonce = crypto.randomBytes(16).toString('base64');
+  const authed = admin.validSession(admin.readCookie(req.headers.cookie));
+  const secure = (req.headers['x-forwarded-proto'] || '').includes('https');
+
+  if (req.method === 'POST' && url.pathname === '/admin/login') {
+    const blockedFor = admin.loginBlocked(ip);
+    if (blockedFor) {
+      return sendHtml(req, res, 429, adminLogin(nonce, `Too many attempts. Try again in ${blockedFor}s.`), nonce);
+    }
+    const body = await readJson(req).catch(() => null);
+    if (!admin.checkPassword(body?.password)) {
+      admin.noteFailure(ip);
+      log('warn', 'admin login failed', { ip });
+      return sendHtml(req, res, 401, adminLogin(nonce, 'That is not the password.'), nonce);
+    }
+    admin.noteSuccess(ip);
+    log('info', 'admin login', { ip });
+    return sendBuffer(req, res, 204, Buffer.alloc(0), {
+      'set-cookie': admin.sessionCookie(admin.issueSession(), { secure }),
+    });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/admin/logout') {
+    return sendBuffer(req, res, 204, Buffer.alloc(0), { 'set-cookie': admin.clearCookie() });
+  }
+
+  if (url.pathname === '/admin/stats') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    return send(req, res, 200, adminStats(), { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
+  return sendHtml(req, res, 200, authed ? adminPage(nonce) : adminLogin(nonce), nonce);
+}
+
+/**
+ * Everything the dashboard shows.
+ *
+ * Every figure is an aggregate keyed on a bus, a route or an endpoint — never on a person.
+ * There is no identifier in the database to group by, which is what keeps the app's own
+ * "no tracking" promise true by construction rather than by good intentions.
+ */
+function adminStats() {
+  const day = db.today();
+  return {
+    day,
+    server: {
+      version: PKG.version,
+      uptimeSec: Math.round((Date.now() - STARTED) / 1000),
+      memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+      node: process.version,
+      cacheEntries: cache.map.size,
+    },
+    traffic: {
+      requests: db.metrics.totalFor('endpoint', day),
+      byEndpoint: db.metrics.top('endpoint', { day, limit: 14 }),
+      dailyRequests: db.metrics.daily('endpoint', 14),
+    },
+    buses: {
+      lookupsToday: db.metrics.totalFor('plate', day),
+      topPlates: db.metrics.top('plate', { day, limit: 12 }),
+      watchedNow: tracker.stats().watching,
+    },
+    routes: {
+      searchesToday: db.metrics.totalFor('route', day),
+      topRoutes: db.metrics.top('route', { day, limit: 12 }),
+    },
+    community: {
+      occupancy: db.occupancyToday(day),
+      replacements: db.replacementsToday(day),
+      ...db.stats(),
+    },
+    push: push.stats(),
+    tracker: tracker.stats(),
+    geometry: geometry.stats(),
+  };
+}
+
 function send(req, res, status, body, extra = {}) {
   return sendBuffer(req, res, status, Buffer.from(JSON.stringify(body)),
     { 'content-type': 'application/json; charset=utf-8', ...extra });
@@ -823,8 +969,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
     return send(req, res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD, POST, OPTIONS' });
   }
-  // Writes are API-only; there is nothing to POST to a static file.
-  if (req.method === 'POST' && !url.pathname.startsWith('/api/')) {
+  // Writes are API-only; there is nothing to POST to a static file. The admin login is the one
+  // exception, and it only exists when a password has been configured.
+  if (req.method === 'POST' && !url.pathname.startsWith('/api/')
+      && !(admin.enabled && url.pathname.startsWith('/admin'))) {
     return send(req, res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD, OPTIONS' });
   }
 
@@ -849,6 +997,10 @@ const server = http.createServer(async (req, res) => {
     }], { 'cache-control': 'public, max-age=3600' });
   }
 
+  if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+    return handleAdmin(req, res, url);
+  }
+
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
 
   if (rateLimited(clientIp(req))) {
@@ -856,6 +1008,19 @@ const server = http.createServer(async (req, res) => {
   }
 
   const segments = url.pathname.split('/').filter(Boolean);      // ['api', kind, ...rest]
+
+  // Aggregate counters for the dashboard. Keyed on the thing requested, never on the requester
+  // — there is no identifier recorded here to group by, which is what keeps the app's own
+  // "no tracking" promise true by construction rather than by remembering to be careful.
+  try {
+    db.metrics.bump('endpoint', segments[1] || 'root');
+    if (segments[1] === 'vehicle' && segments[2]) db.metrics.bump('plate', segments[2]);
+    if (segments[1] === 'timetable') {
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if (from && to) db.metrics.bump('route', `${from}>${to}`);
+    }
+  } catch { /* metrics are never worth failing a request over */ }
 
   try {
     if (req.method === 'POST') {

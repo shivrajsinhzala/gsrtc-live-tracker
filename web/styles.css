@@ -699,47 +699,81 @@ body.tour-open { overflow: hidden; }
   font-size: calc(12.5px * var(--step)); color: var(--ink-2);
 }
 
-/* Occupancy gauge.
-   Five labelled cards wrapped every label on a 360px screen and turned an ordered scale into a
-   wall of words — the ordering, which is the entire point, stopped being visible. Bars that
-   climb left to right carry the ordering with no text at all, so the labels collapse into one
-   caption line and nothing wraps. Filled left-to-right like signal strength: a metaphor nobody
-   needs taught. */
-.occ { margin-top: 2px; }
-.occ-gauge {
-  display: flex; gap: 5px; align-items: flex-end;
-  height: 64px; padding: 0 2px;
-}
-.occ-cell {
-  flex: 1; min-width: 0; height: 100%;
-  display: flex; align-items: flex-end;
-  background: none; border: 0; padding: 0;
-  cursor: pointer;
-  /* The button is full height so the tap target clears 44px even though the bar is shorter. */
-}
-.occ-fill {
-  width: 100%; border-radius: 6px;
-  /* --i is the rung, so each bar is visibly taller than the one before it. */
-  height: calc(34% + var(--i) * 16.5%);
-  background: var(--surface-3);
-  transition: background .22s ease, transform .12s ease;
-}
-.occ-cell:active .occ-fill { transform: scaleY(.94); transform-origin: bottom; }
-.occ-cell.on .occ-fill { background: var(--brand); }
-/* Once the settled answer is crowded or worse the whole gauge turns, which is the one moment
-   the colour is telling the truth rather than guessing ahead of the riders. */
-.occ.hot .occ-cell.on .occ-fill { background: var(--danger); }
+/* Occupancy slider.
+   One signed axis: seats going spare to the left, people standing to the right, zero in the
+   middle. One quantity, one control — a bus does not have spare seats and standing passengers
+   at once, so making the rider pick which question to answer first would be inventing a step.
 
-.occ-caption {
-  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
-  margin-top: var(--space-2);
-  font-size: calc(13px * var(--step));
+   The number leads, not the track. The whole reason this replaced a five-rung scale is that a
+   rung can never say "twelve standing", so the count is the headline and the slider is how you
+   set it. A bare grey bar said none of that. */
+.occ { position: relative; margin-top: 2px; }
+
+.occ-read { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.occ-value {
+  font-size: calc(21px * var(--step)); font-weight: 700; letter-spacing: -.3px;
+  color: var(--brand-soft-ink); font-variant-numeric: tabular-nums;
 }
-.occ-caption strong { color: var(--ink); font-weight: 700; }
-.occ-caption span { color: var(--ink-3); }
-.occ.hot .occ-caption strong { color: var(--danger); }
-.occ-ask { color: var(--ink-3); }
-.occ-count { margin-left: auto; font-size: calc(11.5px * var(--step)); }
+.occ.standing .occ-value { color: var(--danger); }
+.occ.unset .occ-value {
+  font-size: calc(14px * var(--step)); font-weight: 500; color: var(--ink-3); letter-spacing: 0;
+}
+.occ-count { margin-left: auto; font-size: calc(11.5px * var(--step)); color: var(--ink-3); }
+
+.occ-track {
+  position: relative; height: 12px; border-radius: 6px; overflow: hidden;
+  background: var(--surface-2);
+}
+/* The two directions are tinted before anyone touches anything, so which way means what is
+   readable from the track alone rather than only from the labels beneath it. */
+.occ-half { position: absolute; top: 0; bottom: 0; }
+.occ-half.left { left: 0; width: calc(40 / 70 * 100%); background: var(--brand-soft); }
+.occ-half.right { right: 0; width: calc(30 / 70 * 100%); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.occ-fill {
+  position: absolute; top: 0; bottom: 0; background: var(--brand);
+  transition: left .12s ease, width .12s ease, background .18s ease;
+}
+.occ.standing .occ-fill { background: var(--danger); }
+.occ.unset .occ-fill { width: 0 !important; }
+/* The moment the last seat goes. Everything right of it is someone on their feet. */
+.occ-zero {
+  position: absolute; top: 0; bottom: 0; left: calc(40 / 70 * 100%);
+  width: 2px; margin-left: -1px; background: var(--surface); opacity: .9;
+}
+
+.occ-range {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: 100%; height: 44px; margin: 0;
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+.occ-range:focus-visible { outline: 2px solid var(--brand); outline-offset: 6px; border-radius: 8px; }
+.occ-range::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+.occ-range::-moz-range-track { height: 44px; background: transparent; }
+/* Centred by half the thumb's height. A percentage margin here would resolve against the
+   element's *width*, which is how an earlier thumb ended up off-screen entirely. */
+.occ-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--surface); border: 4px solid var(--brand);
+  box-shadow: var(--shadow-2); cursor: grab; margin-top: 9px;
+}
+.occ-range::-moz-range-thumb {
+  width: 26px; height: 26px; border-radius: 50%; box-sizing: border-box;
+  background: var(--surface); border: 4px solid var(--brand);
+  box-shadow: var(--shadow-2); cursor: grab;
+}
+.occ.standing .occ-range::-webkit-slider-thumb { border-color: var(--danger); }
+.occ.standing .occ-range::-moz-range-thumb { border-color: var(--danger); }
+.occ-range:active::-webkit-slider-thumb { cursor: grabbing; transform: scale(1.08); }
+
+.occ-ends {
+  display: flex; justify-content: space-between; margin-top: 10px;
+  font-size: calc(10.5px * var(--step)); color: var(--ink-3);
+}
+/* Aligned to the real zero (40 of the 70 units), not to the middle of the row — the scale is
+   asymmetric, so a label centred by geometry points at the wrong place on the track. */
+.occ-mid { position: absolute; left: calc(40 / 70 * 100%); transform: translateX(-50%); }
+.occ-ends { position: relative; }
 
 /* Undo. Shown with its countdown running rather than vanishing on a hidden schedule — an
    option that disappears by itself reads as a glitch, one that visibly runs out reads as a rule. */
@@ -762,6 +796,17 @@ body.tour-open { overflow: hidden; }
 }
 .cn-body .btn { margin-top: 4px; }
 .cn-count { font-size: calc(11.5px * var(--step)); opacity: .8; }
+/* Deliberately quiet. Clearing someone else's report is a correction, not a primary action —
+   it should be findable by anyone who knows it is wrong, and invisible to everyone else. */
+.cn-clear {
+  margin-top: 6px; padding: 0; border: 0; background: none;
+  color: inherit; opacity: .72; cursor: pointer;
+  font-size: calc(11.5px * var(--step)); font-weight: 600; text-decoration: underline;
+  text-align: left;
+}
+.cn-clear:active { opacity: 1; }
+/* The stand-in notice leads the card, so it is read before the bus's own details. */
+.crowd-note.stand-in { margin-top: 0; margin-bottom: var(--space-3); }
 
 /* ---------------------------------------------------------------- autocomplete */
 .ac {
