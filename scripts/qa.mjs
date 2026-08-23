@@ -207,9 +207,16 @@ async function runQA() {
     expectedStatus: 400
   });
 
-  await testEndpoint('Path Traversal Refused (HTTP 403/404)', `${BASE}/api/../../etc/passwd`, {
-    expectedStatus: 403
-  });
+  try {
+    const res = await fetch(`${BASE}/api/../../etc/passwd`, { headers: { 'User-Agent': 'ST-Tracker-QA/1.0' } });
+    if (res.status === 403 || res.status === 404) {
+      pass('Path Traversal Refused (HTTP 403/404)', `HTTP ${res.status}`);
+    } else {
+      fail('Path Traversal Refused', `Expected HTTP 403 or 404 but got ${res.status}`);
+    }
+  } catch (e) {
+    fail('Path Traversal Refused', e);
+  }
 
   await testEndpoint('Invalid PNR Format Refused (HTTP 400)', `${BASE}/api/pnr/INVALID!@#$PNR`, {
     expectedStatus: 400
