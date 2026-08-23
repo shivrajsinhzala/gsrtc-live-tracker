@@ -101,11 +101,15 @@ fi
 
 # ── 6. Configure Nginx reverse proxy ────────────────────────
 echo "→ Configuring Nginx for $DOMAIN..."
+# This box serves only ST Tracker, so claim default_server: without it nginx answers any
+# request that does not match $DOMAIN — including plain requests to the IP, which is how you
+# test before DNS exists — with its own welcome page instead of the app.
+sudo rm -f /etc/nginx/sites-enabled/default
 sudo tee /etc/nginx/sites-available/st-tracker <<EOF
 server {
-    listen 80;
-    listen [::]:80;
-    server_name $DOMAIN;
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name $DOMAIN _;
 
     # Security headers come from the app itself (see baseHeaders in server/proxy.mjs);
     # adding them here too would send each one twice.
