@@ -222,7 +222,7 @@ const STALE = {
 const routes = {
   'GET /health': async () => ({
     body: {
-      status: 'pass',
+      status: 'ok',
       version: PKG.version,
       uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
       upstream: new URL(upstreamConfig.host).host,
@@ -234,7 +234,7 @@ const routes = {
 
   'GET /api/health': async () => ({
     body: {
-      status: 'pass',
+      status: 'ok',
       version: PKG.version,
       uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
       upstream: new URL(upstreamConfig.host).host,

@@ -125,7 +125,7 @@ async function runQA() {
 
   await testEndpoint('Health Endpoint (/health)', `${BASE}/health`, {
     validator: (data) => {
-      assert.strictEqual(data.status, 'pass');
+      assert.strictEqual(data.status, 'ok');
       assert.ok(data.version);
       assert.ok(typeof data.uptimeSeconds === 'number');
     }
@@ -133,7 +133,7 @@ async function runQA() {
 
   await testEndpoint('API Health Endpoint (/api/health)', `${BASE}/api/health`, {
     validator: (data) => {
-      assert.strictEqual(data.status, 'pass');
+      assert.strictEqual(data.status, 'ok');
     }
   });
 
