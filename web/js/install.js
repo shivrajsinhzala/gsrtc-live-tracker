@@ -25,9 +25,19 @@ let shown = false;
 let timer = null;
 
 const ua = navigator.userAgent || '';
-const isIOS = /iphone|ipad|ipod/i.test(ua)
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /android/i.test(ua);
+// iPadOS reports itself as a Mac, so the touch-point check is the only way to catch an iPad.
+const isIOS = !isAndroid && (/iphone|ipad|ipod/i.test(ua)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const isIOSSafari = isIOS && !/crios|fxios|edgios|opios/i.test(ua);
+
+// Chrome fires beforeinstallprompt once its own engagement heuristics are satisfied, which can
+// be before the app finishes booting. Capturing it at module scope means it is never missed.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  scheduleBanner();
+});
 
 export function isInstalled() {
   return matchMedia('(display-mode: standalone)').matches
@@ -40,6 +50,11 @@ export function canInstall() {
   return !isInstalled() && (!!deferredPrompt || isIOS);
 }
 
+/** Exposed for debugging a device that is behaving unexpectedly. */
+export function platform() {
+  return { isAndroid, isIOS, isIOSSafari, hasPrompt: !!deferredPrompt, state: installState() };
+}
+
 function dismissedRecently() {
   const at = Number(localStorage.getItem(DISMISS_KEY) || 0);
   return at > 0 && Date.now() - at < DISMISS_DAYS * 86400000;
@@ -47,13 +62,6 @@ function dismissedRecently() {
 
 export function init() {
   if (isInstalled()) return;
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    // Holding the event is what lets us ask at a sensible moment rather than Chrome's.
-    e.preventDefault();
-    deferredPrompt = e;
-    scheduleBanner();
-  });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
@@ -75,11 +83,13 @@ export async function promptNow() {
   if (deferredPrompt) {
     deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    // Chrome allows one use per event. Dropping it is correct; the browser fires a fresh one
+    // if the user declines and stays eligible.
     deferredPrompt = null;
     if (outcome === 'accepted') hide();
     return outcome;
   }
-  show(true);
+  show(true);   // no live prompt: show whatever this platform's route actually is
   return 'instructions';
 }
 
@@ -88,23 +98,34 @@ export function show(force = false) {
   shown = true;
 
   const host = $('#install-banner');
-  host.innerHTML = deferredPrompt ? androidBanner() : iosBanner();
+  host.innerHTML = card(actionFor(installState()));
   host.classList.add('on');
   host.addEventListener('click', onClick);
 }
 
-function androidBanner() {
-  return card(`
-    <button class="btn sm" data-act="install">${icon('download', 'i i-sm')}${esc(t('install'))}</button>`);
-}
-
-function iosBanner() {
-  // Chrome and Firefox on iOS genuinely cannot do this; sending them to Safari is the only
-  // instruction that works.
-  const steps = isIOSSafari
-    ? `<span class="ib-steps">${esc(t('iosStep1'))} ${icon('share', 'i i-sm')} ${esc(t('iosStep2'))}</span>`
-    : `<span class="ib-steps">${esc(t('iosOpenInSafari'))}</span>`;
-  return card(steps);
+/**
+ * What to offer, decided by the platform.
+ *
+ * This used to be `deferredPrompt ? android : ios`, which quietly told Android users to open
+ * the page in Safari: on Android the prompt is null until Chrome decides to fire it, and null
+ * again once it has been used, and both cases fell through to the iOS branch.
+ */
+function actionFor(state) {
+  switch (state) {
+    case 'available':
+      return `<button class="btn sm" data-act="install">${
+        icon('download', 'i i-sm')}${esc(t('install'))}</button>`;
+    case 'ios':
+      return `<span class="ib-steps">${esc(t('iosStep1'))} ${
+        icon('share', 'i i-sm')} ${esc(t('iosStep2'))}</span>`;
+    case 'ios-wrong-browser':
+      // Chrome and Firefox on iOS genuinely cannot add to the home screen.
+      return `<span class="ib-steps">${esc(t('iosOpenInSafari'))}</span>`;
+    default:
+      // Android without a live prompt, plus desktop and every other browser: the option lives
+      // in the browser's own menu.
+      return `<span class="ib-steps">${esc(t('installMenuHint'))}</span>`;
+  }
 }
 
 function card(action) {
@@ -141,5 +162,5 @@ export function installState() {
   if (isInstalled()) return 'installed';
   if (deferredPrompt) return 'available';
   if (isIOS) return isIOSSafari ? 'ios' : 'ios-wrong-browser';
-  return 'unsupported';
+  return 'menu';   // Android with no live prompt, desktop, anything else
 }

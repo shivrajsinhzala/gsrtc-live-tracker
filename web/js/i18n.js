@@ -113,7 +113,7 @@ const en = {
   installBody: 'Opens full screen, starts faster, and works offline with your last known bus.',
   iosStep1: 'Tap', iosStep2: 'then "Add to Home Screen"',
   iosOpenInSafari: 'Open this page in Safari to add it to your home screen.',
-  installUnavailable: 'Your browser will offer this when it is ready.',
+  installMenuHint: 'Open your browser menu and choose "Install app" or "Add to Home screen".',
   version: 'Version',
 
   // system
@@ -231,7 +231,7 @@ const gu = {
   installBody: 'પૂરી સ્ક્રીનમાં ખૂલે છે, ઝડપથી શરૂ થાય છે, અને ઓફલાઇન પણ છેલ્લી બસ બતાવે છે.',
   iosStep1: 'ટેપ કરો', iosStep2: 'પછી "Add to Home Screen"',
   iosOpenInSafari: 'હોમ સ્ક્રીન પર ઉમેરવા આ પેજ Safari માં ખોલો.',
-  installUnavailable: 'તમારું બ્રાઉઝર તૈયાર થશે ત્યારે આ વિકલ્પ આપશે.',
+  installMenuHint: 'તમારા બ્રાઉઝરનું મેનૂ ખોલીને "Install app" અથવા "Add to Home screen" પસંદ કરો.',
   version: 'આવૃત્તિ',
 
   updateReady: 'નવી આવૃત્તિ તૈયાર છે — અપડેટ કરવા રીલોડ કરો',
