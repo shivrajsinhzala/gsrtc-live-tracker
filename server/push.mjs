@@ -124,6 +124,30 @@ export async function evaluate(plate, position, context = {}) {
   return fired;
 }
 
+/**
+ * Sends a test notification to one subscription, on demand.
+ *
+ * Arrival alerts are the kind of feature nobody finds out is broken until the moment they were
+ * relying on it — the bus goes past while the phone stays silent, and there is nothing to see
+ * afterwards. This lets someone prove the whole chain works, on their own phone, before they
+ * trust it with a journey. It is also the only way the final hop (FCM or APNs actually waking a
+ * locked device) can be checked at all, since everything before it is testable in CI.
+ *
+ * The caller must present the subscription's own keys, which only the browser that owns it
+ * has, so this cannot be used to send a notification to somebody else.
+ */
+export async function sendTest(sub) {
+  if (!enabled) return { ok: false, reason: 'disabled' };
+  const ok = await send(sub, {
+    title: 'ST Tracker alerts are working',
+    body: 'This is what an arrival alert will look like. Close the app — they still arrive.',
+    plate: '',
+    url: '/?screen=settings',
+    test: true,
+  });
+  return { ok, reason: ok ? '' : 'send-failed' };
+}
+
 /** Everything the tracker must keep watching so that pending alerts can actually fire. */
 export function platesToWatch() {
   if (!enabled) return [];

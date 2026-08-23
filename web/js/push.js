@@ -55,6 +55,16 @@ function urlBase64ToUint8Array(base64) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 }
 
+/**
+ * The server's VAPID key as the bytes `PushManager.subscribe` wants. Exported so the settings
+ * screen can raise a subscription for a test without duplicating the encoding.
+ */
+export async function serverKeyBytes() {
+  const key = await serverKey();
+  if (!key) throw new Error('push is not configured on this server');
+  return urlBase64ToUint8Array(key);
+}
+
 async function currentSubscription() {
   const reg = await navigator.serviceWorker.ready;
   return reg.pushManager.getSubscription();

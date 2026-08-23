@@ -258,6 +258,16 @@ export function start(nextPlate, context = null) {
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
     roadIndex = null;
+
+    // A different bus is somewhere else entirely, so the map has to let go of the old one.
+    // Dropping the marker makes the first fix a clean jump; keeping it would glide the previous
+    // bus's marker across the state to the new position, which reads as one bus teleporting.
+    marker?.remove(); marker = null;
+    // And re-arm auto-follow. `_stUserMoved` latches on the first drag so that panning around
+    // one bus is not fought by the next poll — but it was never cleared when the bus changed,
+    // so a single drag left every later bus stranded off-screen until the recentre button was
+    // pressed. Choosing a new bus is a fresh intent to watch it.
+    if (map) map._stUserMoved = false;
   }
   plate = next;
   if (context?.trip) trip = context.trip;

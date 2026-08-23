@@ -229,3 +229,27 @@ test('a subscription the browser has discarded is deleted, not retried', async (
   assert.equal(db.stats().subscriptions, before - 1,
     'a 410 means gone for good — carrying it around forever would leak');
 });
+
+test('the test notification is a real round trip, and says so plainly', async (t) => {
+  const service = await startPushService();
+  t.after(() => service.server.close());
+
+  db.open();
+  const subscriber = makeSubscriber();
+  const endpoint = `https://127.0.0.1:${service.port}/push/test-button`;
+  const subId = db.subscriptions.upsert({
+    endpoint, p256dh: subscriber.p256dh, auth: subscriber.auth.toString('base64url'),
+  });
+
+  const result = await push.sendTest({
+    endpoint, p256dh: subscriber.p256dh, auth: subscriber.auth.toString('base64url'), sub_id: subId,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(service.received.length, 1, 'it goes through the push service, not around it');
+
+  const payload = decryptPush(service.received[0].body, subscriber);
+  assert.match(payload.title, /working/i, 'the notification states the outcome by itself');
+  assert.equal(payload.test, true, 'and is marked so nothing mistakes it for a real arrival');
+  assert.ok(!payload.plate, 'no bus is approaching — it must not claim one is');
+});

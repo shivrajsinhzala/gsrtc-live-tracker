@@ -11,6 +11,7 @@ import * as install from './install.js';
 import * as permissions from './permissions.js';
 import * as tour from './tour.js';
 import * as helpline from './helpline.js';
+import * as push from './push.js';
 
 let version = '';
 
@@ -92,6 +93,16 @@ function render() {
           <span class="hint">${esc(t('permManageHint'))}</span></span>
         <span class="row-tail">${icon('right')}</span>
       </button>
+      ${/* Only when a notification could actually arrive — a button that cannot work is worse
+            than no button. An arrival alert is not something you find out is broken until the
+            bus has already gone past, so it is worth being able to check on purpose. */
+      push.supported() && permissions.notificationState() === 'granted' ? `
+      <button class="list-row" data-act="push-test">
+        <span class="row-glyph">${icon('bell')}</span>
+        <span class="lbl">${esc(t('pushTest'))}
+          <span class="hint">${esc(t('pushTestHint'))}</span></span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>` : ''}
     </div>
 
     <div class="sec-title">${esc(t('depotDirectory'))}</div>
@@ -223,11 +234,45 @@ function onClick(e) {
   if (act === 'permissions') permissions.openPrimer();
   if (act === 'tour') tour.start();
   if (act === 'install') install.promptNow().finally(render);
+  if (act === 'push-test') sendTestNotification(e.target.closest('.list-row'));
   if (act === 'clear') {
     store.clearAll();
     localStorage.removeItem('st.alerts.v1');
     toast(t('cleared'), 'check');
     emit('data-cleared');
     render();
+  }
+}
+
+/**
+ * Fires one real notification at this device, through the push service.
+ *
+ * Deliberately the whole round trip rather than a local `showNotification` — a local one proves
+ * only that the tab is awake, which is never the case when an arrival alert matters. This goes
+ * out to FCM or APNs and comes back, so a success here means alerts will genuinely arrive with
+ * the app closed and the phone locked.
+ */
+async function sendTestNotification(row) {
+  // Feedback goes through the toast, and the row is only disabled — rewriting its label would
+  // destroy the nested hint element inside it.
+  if (row) row.disabled = true;
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription()
+      // No subscription yet: this device has permission but has never armed an alert.
+      || await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: await push.serverKeyBytes(),
+      });
+
+    const result = await api.pushTest({ subscription: sub.toJSON() });
+    if (result?.ok) toast(t('pushTestSent'));
+    else if (result?.reason === 'wait') toast(t('pushTestWait', { sec: result.retryInSec }));
+    else toast(t('pushTestFailed'));
+  } catch {
+    toast(t('pushTestFailed'));
+  } finally {
+    if (row) row.disabled = false;
   }
 }

@@ -269,6 +269,9 @@ const STALE = {
   serviceTypes: 24 * 3600 * 1000,
 };
 
+/** endpoint -> last test push, so the test button cannot be used as a relay. */
+const testCooldown = new Map();
+
 const routes = {
   'GET /health': async () => ({
     body: {
@@ -571,6 +574,27 @@ const postRoutes = {
     if (body?.plate) db.alerts.removeFor(subId, plateParam(body.plate));
     else db.subscriptions.remove(endpoint);
     return { body: { ok: true } };
+  },
+
+  'POST /api/push/test': async (_segments, _query, body) => {
+    if (!push.enabled) throw new BadRequest('push is not configured on this server');
+    const endpoint = endpointParam(body?.subscription?.endpoint);
+    const p256dh = keyParam(body?.subscription?.keys?.p256dh, 'p256dh');
+    const auth = keyParam(body?.subscription?.keys?.auth, 'auth');
+
+    // One test per endpoint per minute. The keys already stop anyone testing someone else's
+    // device; this stops our VAPID identity being used as a free relay to hammer one.
+    const now = Date.now();
+    const last = testCooldown.get(endpoint) || 0;
+    if (now - last < 60000) {
+      return { body: { ok: false, reason: 'wait', retryInSec: Math.ceil((60000 - (now - last)) / 1000) } };
+    }
+    testCooldown.set(endpoint, now);
+    if (testCooldown.size > 5000) testCooldown.clear();   // bounded; losing it only forgives waits
+
+    const subId = db.subscriptions.upsert({ endpoint, p256dh, auth });
+    const result = await push.sendTest({ endpoint, p256dh, auth, sub_id: subId });
+    return { body: result };
   },
 
   'POST /api/report': async (_segments, _query, body, req) => {

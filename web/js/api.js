@@ -125,6 +125,7 @@ export const api = {
   pushKey: () => get('/api/push/key', { timeout: 8000 }),
   pushSubscribe: (payload) => post('/api/push/subscribe', payload),
   pushCancel: (payload) => post('/api/push/cancel', payload),
+  pushTest: (payload) => post('/api/push/test', payload),
 
   /** Tell the server what this bus is actually like right now. */
   report: (payload) => post('/api/report', payload),
