@@ -458,6 +458,7 @@ const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json|javascript)|ima
 // otherwise a deploy can leave a browser running last hour's script against this hour's markup.
 // The ETag makes that revalidation a cheap 304. Images and fonts are immutable enough to cache.
 const REVALIDATE = /\.(html|js|mjs|css|webmanifest|json|map)$/;
+const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearby', '/settings']);
 
 async function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? '/index.html' : pathname;
@@ -471,8 +472,8 @@ async function serveStatic(req, res, pathname) {
     stat = await fsp.stat(file);
     if (!stat.isFile()) throw new Error('not a file');
   } catch {
-    // Unknown path inside the app: hand back the shell so client routing still works.
-    if (!path.extname(file)) return serveStatic(req, res, '/index.html');
+    // Known client SPA routes get the shell so bookmarking/deep-linking works
+    if (KNOWN_SPA_ROUTES.has(pathname)) return serveStatic(req, res, '/index.html');
     return send(req, res, 404, { error: 'not found' });
   }
 
@@ -576,6 +577,14 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return send(req, res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD, OPTIONS' });
+  }
+
+  if (url.pathname === '/health') {
+    const handler = routes['GET /health'];
+    const { body, ttl } = await handler([], url.searchParams);
+    return send(req, res, 200, body, {
+      'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
+    });
   }
 
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
