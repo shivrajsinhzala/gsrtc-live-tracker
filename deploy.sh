@@ -135,9 +135,11 @@ echo "→ Nginx configured ✓"
 echo "→ Opening firewall ports 80 and 443..."
 # Oracle's Ubuntu image ships an INPUT chain that ends in a REJECT, so these have to be
 # inserted at the top (-I INPUT 1) rather than appended, or they never match.
-for PORT in 80 443; do
-  if ! sudo iptables -C INPUT -p tcp --dport "$PORT" -j ACCEPT 2>/dev/null; then
-    sudo iptables -I INPUT 1 -p tcp --dport "$PORT" -j ACCEPT
+# Note the variable name: `PORT` is the app's port and reusing it here would clobber it for
+# everything below.
+for WEB_PORT in 80 443; do
+  if ! sudo iptables -C INPUT -p tcp --dport "$WEB_PORT" -j ACCEPT 2>/dev/null; then
+    sudo iptables -I INPUT 1 -p tcp --dport "$WEB_PORT" -j ACCEPT
   fi
 done
 
