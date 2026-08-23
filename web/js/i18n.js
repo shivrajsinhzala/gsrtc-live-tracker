@@ -323,7 +323,7 @@ const gu = {
   loading: 'લોડ થઈ રહ્યું છે',
 };
 
-const TABLES = { en, gu };
+export const TABLES = { en, gu };
 let lang = 'en';
 
 export function setLang(l) {

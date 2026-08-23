@@ -220,9 +220,21 @@ const STALE = {
 };
 
 const routes = {
+  'GET /health': async () => ({
+    body: {
+      status: 'pass',
+      version: PKG.version,
+      uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
+      upstream: new URL(upstreamConfig.host).host,
+      cacheEntries: cache.map.size,
+      tracker: tracker.stats(),
+    },
+    ttl: 0,
+  }),
+
   'GET /api/health': async () => ({
     body: {
-      status: 'ok',
+      status: 'pass',
       version: PKG.version,
       uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
       upstream: new URL(upstreamConfig.host).host,
@@ -313,7 +325,9 @@ const routes = {
   },
 
   'GET /api/stations': async (segments) => {
-    const name = textParam(segments[0], 'station name');
+    const raw = segments[0] ? decodeURIComponent(segments[0]).trim() : '';
+    if (!raw) return { body: [], ttl: 60 };
+    const name = textParam(raw, 'station name');
     const { data } = await cached(`sta:${name.toLowerCase()}`, TTL.stations,
       () => gsrtc.stations(name), { staleMs: STALE.stations });
     return { body: data, ttl: 3600 };
@@ -396,10 +410,14 @@ const routes = {
   },
 
   'GET /api/pickup-points': async (_segments, query) => {
-    const pnrNo = query.get('pnr') ? pnrParam(query.get('pnr')) : '0';
+    const rawPnr = (query.get('pnr') || '').trim();
+    const pnrNo = rawPnr && rawPnr !== '0' ? pnrParam(rawPnr) : '0';
     const status = String(query.get('status') || '0').slice(0, 10);
     const tripCode = String(query.get('trip') || '0').slice(0, 30);
     const vehicleNo = query.get('vehicle') ? plateParam(query.get('vehicle')) : '0';
+    if (pnrNo === '0' && tripCode === '0' && vehicleNo === '0') {
+      return { body: [], ttl: 300 };
+    }
     const key = `pickup:${pnrNo}:${status}:${tripCode}:${vehicleNo}`;
     const { data } = await cached(key, TTL.trip, () => pnrPickupPoints({ pnrNo, status, tripCode, vehicleNo }));
     return { body: data, ttl: 60 };
