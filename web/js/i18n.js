@@ -84,7 +84,17 @@ const en = {
   alertCleared: 'Alert cleared',
   alertFired: '{plate} is approaching {stop}',
   alertNeedsPermission: 'Allow notifications to get arrival alerts',
-  alertsWhileOpen: 'Alerts work while ST Tracker is open in a tab.',
+  alertsWhileOpen: 'Alerts only work while ST Tracker is open in a tab.',
+  alertPushOn: 'You will be notified even with the app closed.',
+  alertNeedsInstall: 'Add ST Tracker to your home screen first — iOS only allows alerts for installed apps.',
+  // crowd reports
+  reportTitle: 'How is this bus?', reportThanks: 'Thanks — that helps everyone',
+  reportAlready: 'You already reported this bus',
+  reportFull: 'Full', reportSeats: 'Seats free', reportNoShow: 'Never came', reportDeparted: 'Departed',
+  reportedBy: '{n} rider reported', reportedByPlural: '{n} riders reported',
+  // on-time history
+  usuallyLate: 'Usually {n} min late here', usuallyOnTime: 'Usually on time here',
+  basedOn: 'based on {n} trips',
 
   // nearby
   nearbyT: 'Stations near you',
@@ -244,7 +254,15 @@ const gu = {
   alertCleared: 'એલર્ટ બંધ થયું',
   alertFired: '{plate} {stop} નજીક પહોંચી રહી છે',
   alertNeedsPermission: 'એલર્ટ મેળવવા માટે નોટિફિકેશનની મંજૂરી આપો',
-  alertsWhileOpen: 'એસટી ટ્રેકર ખુલ્લું હોય ત્યારે એલર્ટ કામ કરે છે.',
+  alertsWhileOpen: 'એસટી ટ્રેકર ખુલ્લું હોય ત્યારે જ એલર્ટ કામ કરે છે.',
+  alertPushOn: 'એપ બંધ હોય તો પણ તમને જાણ થશે.',
+  alertNeedsInstall: 'પહેલાં એસટી ટ્રેકર હોમ સ્ક્રીન પર ઉમેરો — iOS ફક્ત ઇન્સ્ટોલ કરેલી એપ માટે એલર્ટ આપે છે.',
+  reportTitle: 'આ બસ કેવી છે?', reportThanks: 'આભાર — આ બધાને મદદ કરે છે',
+  reportAlready: 'તમે આ બસ વિશે પહેલેથી જણાવ્યું છે',
+  reportFull: 'ભરેલી', reportSeats: 'સીટ ખાલી', reportNoShow: 'આવી જ નથી', reportDeparted: 'ઉપડી ગઈ',
+  reportedBy: '{n} મુસાફરે જણાવ્યું', reportedByPlural: '{n} મુસાફરોએ જણાવ્યું',
+  usuallyLate: 'અહીં સામાન્ય રીતે {n} મિનિટ મોડી', usuallyOnTime: 'અહીં સામાન્ય રીતે સમયસર',
+  basedOn: '{n} ટ્રિપના આધારે',
 
   nearbyT: 'તમારી નજીકના સ્ટેશન',
   useLocation: 'મારું લોકેશન વાપરો',

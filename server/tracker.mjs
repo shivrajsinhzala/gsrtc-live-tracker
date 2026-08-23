@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 import { gsrtc } from './upstream.mjs';
 import { speedFrom, movementFrom, freshness } from '../web/js/insight.js';
+import * as push from './push.mjs';
 
 const env = process.env;
 // Anchored to the project, not cwd — same reasoning as .env in upstream.mjs.
@@ -234,8 +235,22 @@ function intervalFor(entry) {
   return base * Math.min(8, 2 ** entry.failures);
 }
 
+let lastAlertSync = 0;
+
 function tick() {
   const now = Date.now();
+
+  // A bus somebody is waiting for must keep being polled even with every app closed —
+  // that is the entire point of a push alert. Refresh that list periodically.
+  if (now - lastAlertSync > 20000) {
+    lastAlertSync = now;
+    const plates = push.platesToWatch();
+    if (plates.length) watch(plates);
+    for (const plate of plates) {
+      const entry = entries.get(plate);
+      if (entry) entry.lastInterest = now;   // keep it out of the eviction sweep
+    }
+  }
 
   // Forget anything nobody has asked about recently.
   for (const [plate, entry] of entries) {
@@ -279,6 +294,11 @@ async function poll(entry) {
     entry.fixes.push({ lat, lng, at: Date.now() });
     if (entry.fixes.length > config.historySize) entry.fixes.shift();
     dirty = true;
+
+    // Arrival alerts ride on the polling we are already doing, so a subscriber costs the
+    // operator nothing extra. Never let a push failure interrupt tracking.
+    push.evaluate(entry.plate, { lat, lng }, { nextStop: row.NextLocation || '' })
+      .catch(() => {});
   } catch (e) {
     counters.errors += 1;
     entry.failures += 1;

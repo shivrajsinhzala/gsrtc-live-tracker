@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.5.7';
+const VERSION = 'v1.6.0';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -22,6 +22,7 @@ const SHELL_FILES = [
   'js/helpline.js',
   'js/home.js',
   'js/i18n.js',
+  'js/push.js',
   'js/install.js',
   'js/icons.js',
   'js/insight.js',
@@ -116,3 +117,42 @@ async function cacheFirst(request) {
   }).catch(() => hit);
   return hit || network;
 }
+
+/* ------------------------------------------------------------------ push */
+/**
+ * An arrival alert, delivered whether or not the app is open. `userVisibleOnly` was promised
+ * at subscribe time, so every push must show something — a silent one would have the
+ * subscription revoked by the browser.
+ */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { /* fall through to defaults */ }
+
+  const title = data.title || 'Your bus is approaching';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: data.body || '',
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-96.png',
+    tag: data.plate ? `st-${data.plate}` : 'st-alert',
+    renotify: false,
+    requireInteraction: false,
+    vibrate: [120, 60, 120],
+    data: { url: data.url || './' },
+  }));
+});
+
+/** Focus an already-open tab rather than piling up new ones. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data?.url || './';
+  event.waitUntil((async () => {
+    const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clientList) {
+      if ('focus' in client) {
+        if ('navigate' in client) await client.navigate(target).catch(() => {});
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(target);
+  })());
+});

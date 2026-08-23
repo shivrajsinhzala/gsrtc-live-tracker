@@ -11,6 +11,7 @@ import { icon, iconFilled } from './icons.js';
 import { t, localName } from './i18n.js';
 import * as store from './store.js';
 import * as alerts from './alerts.js';
+import * as push from './push.js';
 import * as insight from './insight.js';
 import { emit } from './events.js';
 import {
@@ -36,6 +37,7 @@ let stops = [];
 let targetIndex = -1;         // the stop the rider is waiting at
 let tripFetchedAt = 0;
 let lastRow = null;
+let crowd = null;            // { total, kinds } — what other riders report about this bus
 
 /* ------------------------------------------------------------------ setup */
 export function init() {
@@ -242,7 +244,7 @@ export function start(nextPlate, context = null) {
   if (next !== plate) {
     fixes = [];
     trailLine?.remove(); trailLine = null;
-    stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null;
+    stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
   }
   plate = next;
   if (context?.trip) trip = context.trip;
@@ -304,6 +306,7 @@ async function poll() {
     if (track?.fixes?.length) adoptServerFixes(track.fixes);
     handleRow(vehicle);
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
+    refreshCrowd(mine);
   } catch (e) {
     if (e instanceof ApiError && e.kind === 'abort') return;
     if (mine !== plate) return;
@@ -311,6 +314,17 @@ async function poll() {
   } finally {
     if (mine === plate) schedule();
   }
+}
+
+/** What other riders are saying. Never let this failing affect the position display. */
+async function refreshCrowd(forPlate) {
+  try {
+    const data = await api.reports(forPlate);
+    if (forPlate !== plate) return;
+    const changed = JSON.stringify(data) !== JSON.stringify(crowd);
+    crowd = data;
+    if (changed) render(lastRow, fixes[fixes.length - 1] || null);
+  } catch { /* reports are a bonus, not a requirement */ }
 }
 
 /** The stop list is what turns a dot into an ETA, so it is refreshed alongside the position. */
@@ -568,8 +582,52 @@ function render(row, pos) {
         <button class="btn ghost" data-act="save">${
           (saved ? iconFilled : icon)('star', 'i i-sm')}${esc(saved ? t('savedBus') : t('saveBus'))}</button>
         <button class="btn ghost" data-act="share">${icon('share', 'i i-sm')}${esc(t('shareLive'))}</button>
-       </div>`;
+       </div>`
+    + crowdBlock();
   renderChips();
+}
+
+/**
+ * Crowd reports. The operator's feed cannot tell you the bus is full, and it cannot tell you
+ * the bus never turned up — a dead GPS looks exactly like a bus that is merely late. Riders
+ * standing at the stop know both.
+ */
+function crowdBlock() {
+  const kinds = [
+    ['full', 'reportFull', 'users'],
+    ['seats', 'reportSeats', 'check'],
+    ['no_show', 'reportNoShow', 'alert'],
+    ['departed', 'reportDeparted', 'arrowRight'],
+  ];
+  const said = crowd?.total
+    ? `<div class="crowd-said">${esc(
+      crowd.total === 1 ? t('reportedBy', { n: 1 }) : t('reportedByPlural', { n: crowd.total }))}
+        ${crowd.kinds.map((k) => `<span class="tag">${esc(t(labelFor(k.kind)))} ${k.n}</span>`).join('')}</div>`
+    : '';
+
+  return `<div class="crowd">
+    <div class="crowd-head">${esc(t('reportTitle'))}</div>
+    <div class="chips no-bleed">
+      ${kinds.map(([kind, label, glyph]) =>
+    `<button class="chip" data-report="${kind}">${icon(glyph, 'i i-sm')}${esc(t(label))}</button>`).join('')}
+    </div>
+    ${said}
+  </div>`;
+}
+
+const labelFor = (kind) => ({
+  full: 'reportFull', seats: 'reportSeats', no_show: 'reportNoShow', departed: 'reportDeparted',
+}[kind] || kind);
+
+async function sendReport(kind) {
+  try {
+    const result = await api.report({ plate, kind, route: clean(lastRow?.RouteName) });
+    crowd = { total: result.total, kinds: result.kinds };
+    toast(result.counted ? t('reportThanks') : t('reportAlready'), result.counted ? 'check' : 'info');
+    render(lastRow, fixes[fixes.length - 1] || null);
+  } catch {
+    toast(t('errNetwork'), 'wifiOff');
+  }
 }
 
 function head(state) {
@@ -613,6 +671,9 @@ function renderOfflineOrError(err) {
 
 /* ------------------------------------------------------------------ actions */
 function onStatusClick(e) {
+  const reportBtn = e.target.closest('[data-report]');
+  if (reportBtn) return sendReport(reportBtn.dataset.report);
+
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   switch (btn.dataset.act) {
@@ -643,6 +704,7 @@ async function share() {
 
 function clearAlert() {
   alerts.clear(plate);
+  push.cancel(plate).catch(() => {});
   toast(t('alertCleared'), 'bellOff');
   render(lastRow, fixes[fixes.length - 1] || null);
 }
@@ -676,9 +738,8 @@ async function openAlertSheet() {
     if (e.target.closest('[data-go="me"]')) {
       try {
         myPos = await locate();
-        alerts.set({ plate, kind: 'me', lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), radiusKm: radius });
+        await armAlert({ lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), radiusKm: radius });
         closeSheet();
-        toast(t('alertSetFor', { stop: t('fromYou') }), 'bell');
         render(lastRow, fixes[fixes.length - 1] || null);
       } catch { toast(t('locDenied'), 'alert'); }
     }
@@ -692,8 +753,31 @@ async function openAlertSheet() {
  * both registers the alert and re-points every ETA on this screen at their stop.
  */
 export function setStopAlert({ lat, lng, label, radiusKm = 1, index = -1 }) {
-  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm });
   if (index >= 0) targetIndex = index;
+  armAlert({ lat, lng, label, radiusKm });
+}
+
+/**
+ * Sets an arrival alert, preferring one that survives the app being closed.
+ *
+ * A push subscription is the real thing: the server checks it against positions it is already
+ * polling, so it fires with the phone in a pocket. The in-page watcher is kept as the fallback
+ * for browsers without push, a denied permission, or iOS before the app is installed — and the
+ * rider is told plainly which of the two they got, because the difference matters.
+ */
+async function armAlert({ lat, lng, label, radiusKm = 1 }) {
+  let outcome = 'unsupported';
+  try {
+    outcome = await push.subscribe({ plate, label, lat, lng, radiusKm });
+  } catch {
+    outcome = 'unsupported';
+  }
+  // Always keep the local watcher too: it costs nothing and covers the window where the app
+  // is open but the push service is slow.
+  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm });
+
+  toast(outcome === 'push' ? t('alertSetFor', { stop: label }) : push.explain(outcome),
+    outcome === 'push' ? 'bell' : 'info');
   render(lastRow, fixes[fixes.length - 1] || null);
 }
 

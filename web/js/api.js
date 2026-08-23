@@ -71,6 +71,29 @@ async function withRetry(path, opts) {
 }
 
 const q = encodeURIComponent;
+
+/** The write half of the API. Small JSON bodies only; nothing here is big or streamed. */
+async function post(path, payload, { timeout = 12000 } = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const res = await fetch(BASE + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(payload ?? {}),
+      signal: ctl.signal,
+    });
+    const text = await res.text();
+    const body = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new ApiError('http', body?.error || `HTTP ${res.status}`, res.status);
+    return body;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(e.name === 'AbortError' ? 'network' : 'network', e.message || 'network error');
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 export const api = {
@@ -97,6 +120,19 @@ export const api = {
       { timeout: 20000, ...opts });
     return { buses: arr(body?.buses), running: body?.running || 0 };
   },
+
+  /* -------------------------------------------------------------- push + reports */
+  pushKey: () => get('/api/push/key', { timeout: 8000 }),
+  pushSubscribe: (payload) => post('/api/push/subscribe', payload),
+  pushCancel: (payload) => post('/api/push/cancel', payload),
+
+  /** Tell the server what this bus is actually like right now. */
+  report: (payload) => post('/api/report', payload),
+  reports: (plate) => get(`/api/reports/${q(plate)}`, { timeout: 8000 }),
+
+  /** How a service usually runs at a stop; `{ samples: 0 }` when there is not enough data. */
+  reputation: (route, stop) =>
+    get(`/api/reputation?route=${q(route)}&stop=${q(stop)}`, { timeout: 8000 }),
 
   /** Plate autocomplete over the cached fleet master. */
   plates: async (query, opts) => arr(await get(`/api/plates?q=${q(query)}`, opts)),

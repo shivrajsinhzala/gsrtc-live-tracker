@@ -22,6 +22,8 @@ import { promisify } from 'node:util';
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig } from './upstream.mjs';
 import { pnrDetails, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } from './gsrtc-soap.mjs';
 import * as tracker from './tracker.mjs';
+import * as push from './push.mjs';
+import * as db from './db.mjs';
 
 const gzip = promisify(zlib.gzip);
 const brotli = promisify(zlib.brotliCompress);
@@ -136,6 +138,37 @@ const clientIp = (req) => (TRUST_PROXY && req.headers['x-forwarded-for']
   ? String(req.headers['x-forwarded-for']).split(',')[0].trim()
   : req.socket.remoteAddress) || 'unknown';
 
+/* ------------------------------------------------------------------ request body */
+const MAX_BODY_BYTES = 8 * 1024;   // a push subscription is ~500 bytes; nothing here is big
+
+/** Reads and parses a JSON body, refusing anything oversized rather than buffering it. */
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    const type = String(req.headers['content-type'] || '');
+    if (!type.includes('application/json')) return reject(new BadRequest('expected application/json'));
+
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new BadRequest('body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        reject(new BadRequest('invalid JSON'));
+      }
+    });
+    req.on('error', () => reject(new BadRequest('read failed')));
+  });
+}
+
 /* ------------------------------------------------------------------ validation */
 class BadRequest extends Error {
   constructor(message) { super(message); this.status = 400; }
@@ -170,6 +203,22 @@ function coordParam(value, name, limit) {
   if (!Number.isFinite(n) || Math.abs(n) > limit) throw new BadRequest(`invalid ${name}`);
   return n;
 }
+/** A push endpoint is a URL the browser chose; accept only https and a sane length. */
+function endpointParam(value) {
+  const raw = String(value || '').trim();
+  if (!raw || raw.length > 1024) throw new BadRequest('invalid endpoint');
+  let url;
+  try { url = new URL(raw); } catch { throw new BadRequest('invalid endpoint'); }
+  if (url.protocol !== 'https:') throw new BadRequest('endpoint must be https');
+  return raw;
+}
+
+function keyParam(value, name) {
+  const raw = String(value || '').trim();
+  if (!/^[A-Za-z0-9_\-]{8,256}$/.test(raw)) throw new BadRequest(`invalid ${name}`);
+  return raw;
+}
+
 function textParam(value, name, max = 60) {
   const v = decodeURIComponent(value ?? '').trim();
   if (!v || v.length > max) throw new BadRequest(`invalid ${name}`);
@@ -228,6 +277,8 @@ const routes = {
       upstream: new URL(upstreamConfig.host).host,
       cacheEntries: cache.map.size,
       tracker: tracker.stats(),
+      push: push.stats(),
+      data: db.stats(),
     },
     ttl: 0,
   }),
@@ -240,6 +291,8 @@ const routes = {
       upstream: new URL(upstreamConfig.host).host,
       cacheEntries: cache.map.size,
       tracker: tracker.stats(),
+      push: push.stats(),
+      data: db.stats(),
     },
     ttl: 0,
   }),
@@ -273,6 +326,24 @@ const routes = {
    * Registers each one with the tracker, so the second call is served from memory and the
    * map animates properly instead of jumping.
    */
+  /** The VAPID public key, so the browser can subscribe. Public by design. */
+  'GET /api/push/key': async () => ({
+    body: { key: push.publicKey(), enabled: push.enabled },
+    ttl: 3600,
+  }),
+
+  /** What people are saying about this bus, and how it usually runs. */
+  'GET /api/reports': async (segments) => {
+    const plate = plateParam(segments[0]);
+    return { body: db.reports.recentFor(plate), ttl: 20 };
+  },
+
+  'GET /api/reputation': async (_segments, query) => {
+    const route = textParam(query.get('route'), 'route', 120);
+    const stop = textParam(query.get('stop'), 'stop', 80);
+    return { body: db.arrivals.reputation(route, stop) || { samples: 0 }, ttl: 600 };
+  },
+
   'GET /api/live': async (_segments, query) => {
     const from = idParam(query.get('from'), 'from');
     const to = idParam(query.get('to'), 'to');
@@ -424,6 +495,66 @@ const routes = {
   },
 };
 
+/* ------------------------------------------------------------------ POST routes */
+/**
+ * Writes. Everything here is anonymous: a push subscription is an opaque endpoint the browser
+ * minted, and a crowd report stores only a salted hash of the reporter's address for rate
+ * limiting. No accounts, no identifiers, nothing that says who anybody is.
+ */
+const postRoutes = {
+  'POST /api/push/subscribe': async (_segments, _query, body) => {
+    if (!push.enabled) throw new BadRequest('push is not configured on this server');
+    const endpoint = endpointParam(body?.subscription?.endpoint);
+    const p256dh = keyParam(body?.subscription?.keys?.p256dh, 'p256dh');
+    const auth = keyParam(body?.subscription?.keys?.auth, 'auth');
+    const subId = db.subscriptions.upsert({ endpoint, p256dh, auth });
+
+    // A subscription on its own does nothing; it is only useful attached to an alert.
+    if (body?.alert) {
+      const plate = plateParam(body.alert.plate);
+      db.alerts.add({
+        subId,
+        plate,
+        label: String(body.alert.label || '').slice(0, 80),
+        lat: coordParam(body.alert.lat, 'lat', 90),
+        lng: coordParam(body.alert.lng, 'lng', 180),
+        radiusKm: Math.min(20, Math.max(0.2, Number(body.alert.radiusKm) || 1)),
+      });
+      tracker.watch(plate);   // start following it now, not on the next sweep
+    }
+    return { body: { ok: true, pendingAlerts: db.alerts.pendingCount() } };
+  },
+
+  'POST /api/push/cancel': async (_segments, _query, body) => {
+    const endpoint = endpointParam(body?.endpoint);
+    const subId = db.subscriptions.upsert({
+      endpoint,
+      p256dh: keyParam(body?.keys?.p256dh, 'p256dh'),
+      auth: keyParam(body?.keys?.auth, 'auth'),
+    });
+    if (body?.plate) db.alerts.removeFor(subId, plateParam(body.plate));
+    else db.subscriptions.remove(endpoint);
+    return { body: { ok: true } };
+  },
+
+  'POST /api/report': async (_segments, _query, body, req) => {
+    const plate = plateParam(body?.plate);
+    const kind = String(body?.kind || '');
+    if (!db.REPORT_KINDS.includes(kind)) throw new BadRequest('unknown report kind');
+
+    const reporter = db.reporterHash(clientIp(req));
+    if (db.reports.recentlyReported(plate, reporter)) {
+      // Not an error — the report simply does not count twice.
+      return { body: { ok: true, counted: false, ...db.reports.recentFor(plate) } };
+    }
+    db.reports.add({
+      plate, kind, route: String(body?.route || '').slice(0, 120),
+      serviceDay: ymd(), reporter,
+    });
+    return { body: { ok: true, counted: true, ...db.reports.recentFor(plate) } };
+  },
+};
+
 /** Trims a tracker snapshot down to what a client needs to seed its own history. */
 function trackPayload(snap) {
   return {
@@ -568,14 +699,18 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       ...baseHeaders(req),
-      'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+      'access-control-allow-methods': 'GET, HEAD, POST, OPTIONS',
       'access-control-allow-headers': 'accept, content-type',
       'access-control-max-age': '86400',
     });
     return res.end();
   }
 
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
+    return send(req, res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD, POST, OPTIONS' });
+  }
+  // Writes are API-only; there is nothing to POST to a static file.
+  if (req.method === 'POST' && !url.pathname.startsWith('/api/')) {
     return send(req, res, 405, { error: 'method not allowed' }, { allow: 'GET, HEAD, OPTIONS' });
   }
 
@@ -594,12 +729,27 @@ const server = http.createServer(async (req, res) => {
   }
 
   const segments = url.pathname.split('/').filter(Boolean);      // ['api', kind, ...rest]
-  const key = `GET /api/${segments[1] || ''}`;
-  const handler = routes[key];
-  if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
   try {
-    const { body, ttl } = await handler(segments.slice(2), url.searchParams);
+    if (req.method === 'POST') {
+      // Nested paths like /api/push/subscribe need two segments to identify the route.
+      const twoPart = `POST /api/${segments[1] || ''}/${segments[2] || ''}`;
+      const onePart = `POST /api/${segments[1] || ''}`;
+      const handler = postRoutes[twoPart] || postRoutes[onePart];
+      if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
+
+      const payload = await readJson(req);
+      const rest = postRoutes[twoPart] ? segments.slice(3) : segments.slice(2);
+      const { body } = await handler(rest, url.searchParams, payload, req);
+      return send(req, res, 200, body, { 'cache-control': 'no-store' });
+    }
+
+    const handler = routes[`GET /api/${segments[1] || ''}`]
+      || routes[`GET /api/${segments[1] || ''}/${segments[2] || ''}`];
+    if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
+
+    const nested = !routes[`GET /api/${segments[1] || ''}`];
+    const { body, ttl } = await handler(segments.slice(nested ? 3 : 2), url.searchParams);
     return send(req, res, 200, body, {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
     });
@@ -617,6 +767,12 @@ const server = http.createServer(async (req, res) => {
 server.headersTimeout = 20000;
 server.requestTimeout = 30000;
 server.keepAliveTimeout = 65000;
+
+try {
+  db.open();
+} catch (e) {
+  log('error', 'database unavailable — push, history and reports are disabled', { message: e.message });
+}
 
 const restored = tracker.restore();
 
@@ -642,6 +798,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     log('info', 'shutting down', { signal });
     server.close(async () => {
       await tracker.shutdown();   // flush the history so a deploy restarts warm
+      db.close();
       process.exit(0);
     });
     setTimeout(async () => {

@@ -545,6 +545,20 @@ select.input {
 /* A chip row inside a card or sheet should respect that container, not bleed past it. */
 .chips.no-bleed { margin-inline: 0; padding-inline: 0; }
 
+/* ---------------------------------------------------------------- crowd reports */
+.crowd { padding: 0 var(--space-3) var(--space-3); border-top: 1px solid var(--line-2); }
+.crowd-head {
+  font-size: calc(11.5px * var(--step)); font-weight: 700; letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-3);
+  margin: var(--space-3) 0 var(--space-2);
+}
+.crowd .chips { padding-bottom: 0; }
+.crowd-said {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-top: var(--space-2);
+  font-size: calc(12.5px * var(--step)); color: var(--ink-2);
+}
+
 /* ---------------------------------------------------------------- autocomplete */
 .ac {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: var(--z-dropdown);
