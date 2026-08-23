@@ -189,6 +189,25 @@ async function openTicketSheet(pnrNo) {
             ${row.dateofJourney ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.dateofJourney)} ${esc(row.dateTime || '')}</span></div>` : ''}
           </div>
         `;
+
+        try {
+          const points = await api.pickupPoints({ pnr: pnrNo, trip: row.tripCode || '0' });
+          if (points && points.length > 0) {
+            const stopsHtml = points.map((p, idx) => `
+              <div class="row" style="align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-2);">
+                <span class="badge sm" style="background:var(--surface-2);color:var(--ink-2);">${idx + 1}</span>
+                <span style="flex:1;font-weight:600;font-size:calc(13.5px*var(--step));">${esc(p.pickPointName || '')}</span>
+                <span style="color:var(--ink-3);font-size:calc(12px*var(--step));">${esc(p.pickupPointTime || '')}</span>
+              </div>
+            `).join('');
+            resEl.innerHTML += `
+              <div class="card pad flow" style="margin-top:var(--space-2);">
+                <div class="sec-title" style="margin:0 0 6px 0;">${esc(t('pickupPoints'))}</div>
+                ${stopsHtml}
+              </div>
+            `;
+          }
+        } catch { /* optional enhancement */ }
       }
     } catch (err) {
       if (resEl) resEl.innerHTML = `<div class="note warn">${icon('alert', 'i i-sm')}<div>${esc(err.message || t('errGeneric'))}</div></div>`;

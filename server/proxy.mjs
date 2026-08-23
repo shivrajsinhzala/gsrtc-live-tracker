@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig } from './upstream.mjs';
-import { pnrDetails, ticketHistory, SoapError } from './gsrtc-soap.mjs';
+import { pnrDetails, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } from './gsrtc-soap.mjs';
 import * as tracker from './tracker.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -386,6 +386,22 @@ const routes = {
     const pnr = pnrParam(query.get('pnr'));
     const mobile = mobileParam(query.get('mobile'));
     const { data } = await cached(`tkt:${pnr}:${mobile}`, TTL.ticket, () => ticketHistory(pnr, mobile));
+    return { body: data, ttl: 60 };
+  },
+
+  'GET /api/tripcode': async (segments) => {
+    const code = textParam(segments[0], 'tripCode', 30);
+    const { data } = await cached(`tripcode:${code}`, TTL.trip, () => tripVehicles(code));
+    return { body: data, ttl: 30 };
+  },
+
+  'GET /api/pickup-points': async (_segments, query) => {
+    const pnrNo = query.get('pnr') ? pnrParam(query.get('pnr')) : '0';
+    const status = String(query.get('status') || '0').slice(0, 10);
+    const tripCode = String(query.get('trip') || '0').slice(0, 30);
+    const vehicleNo = query.get('vehicle') ? plateParam(query.get('vehicle')) : '0';
+    const key = `pickup:${pnrNo}:${status}:${tripCode}:${vehicleNo}`;
+    const { data } = await cached(key, TTL.trip, () => pnrPickupPoints({ pnrNo, status, tripCode, vehicleNo }));
     return { body: data, ttl: 60 };
   },
 };

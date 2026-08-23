@@ -125,4 +125,12 @@ export const api = {
   /** Full ticket tracking history (seats, fare, pickup/drop). */
   ticket: async ({ pnr, mobile }, opts) =>
     arr(await get(`/api/ticket?pnr=${q(pnr)}&mobile=${q(mobile)}`, { timeout: 15000, ...opts })),
+
+  /** Trip code lookup -> returns vehicle plate and details. */
+  tripCode: async (code, opts) => arr(await get(`/api/tripcode/${q(code)}`, { timeout: 15000, ...opts })),
+
+  /** Pickup point sequence for a PNR / trip. */
+  pickupPoints: async ({ pnr, trip, vehicle, status } = {}, opts) =>
+    arr(await get(`/api/pickup-points?pnr=${q(pnr || '')}&trip=${q(trip || '')}&vehicle=${q(vehicle || '')}&status=${q(status || '')}`,
+      { timeout: 15000, ...opts })),
 };

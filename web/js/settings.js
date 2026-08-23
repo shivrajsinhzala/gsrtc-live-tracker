@@ -112,6 +112,21 @@ function render() {
         <span class="lbl">${esc(t('shravanTirth'))}</span>
         <span class="row-tail">${icon('external')}</span>
       </a>
+      <a class="list-row" href="https://gsrtc.in/OPRSOnline/preGsrtcWalletAccount.do" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('shield')}</span>
+        <span class="lbl">${esc(t('walletAccount'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://gsrtc.in/OPRSOnline/preGsrtcWalletAccountSummary.do" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('copy')}</span>
+        <span class="lbl">${esc(t('walletPassbook'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="http://mail1.gsrtc.in/helpdesk/open.php" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('info')}</span>
+        <span class="lbl">${esc(t('pravasiHelpdesk'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
       <a class="list-row" href="https://feedback.gsrtc.org/" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('star')}</span>
         <span class="lbl">${esc(t('feedback'))}</span>

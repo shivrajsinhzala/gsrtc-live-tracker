@@ -179,3 +179,32 @@ export function ticketHistory(pnrNo, mobileNo) {
       </arg0>`;
   return call('GetTicketTrackHistoryDetails', body);
 }
+
+/**
+ * Fetches vehicle number assigned to a trip code from the SOAP service.
+ * @param {string} tripCode The trip code to look up
+ * @returns {Promise<Array>} Parsed array of vehicle / trip details
+ */
+export function tripVehicles(tripCode) {
+  const body = `      <arg0>
+        <counterCode>MBSTC</counterCode>
+        <tripCode>${tripCode}</tripCode>
+        <userName>GSANDROID</userName>
+      </arg0>`;
+  return call('GetVechileNosByTripCode', body);
+}
+
+/**
+ * Fetches pickup point sequence with boarding times for a PNR / trip.
+ * @param {object} params { pnrNo, status, tripCode, vehicleNo }
+ * @returns {Promise<Array>} Parsed array of pickup point stops
+ */
+export function pnrPickupPoints({ pnrNo = '0', status = '0', tripCode = '0', vehicleNo = '0' } = {}) {
+  const body = `      <arg0>
+        <pnrNo>${pnrNo || '0'}</pnrNo>
+        <status>${status || '0'}</status>
+        <tripCode>${tripCode || '0'}</tripCode>
+        <vehicleNo>${vehicleNo || '0'}</vehicleNo>
+      </arg0>`;
+  return call('GetPickupPointDetailsByPnrNo', body);
+}
