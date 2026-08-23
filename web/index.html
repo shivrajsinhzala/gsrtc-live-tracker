@@ -71,6 +71,21 @@
       </div>
       <button class="btn" id="track-go">Track</button>
     </div>
+    <div class="row" id="pnr-row">
+      <div class="field grow">
+        <span class="lead">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
+            <path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/>
+          </svg>
+        </span>
+        <input id="pnr" class="input" type="text" inputmode="numeric" autocomplete="off"
+          placeholder="Or track by PNR (e.g. 1234567890)" aria-label="PNR number" />
+      </div>
+      <button class="btn ghost" id="pnr-go">Lookup</button>
+    </div>
+    <div class="card pad flow" id="pnr-card" style="display:none"></div>
     <div class="chips" id="track-chips"></div>
     <div class="map-wrap">
       <div id="map" class="map"></div>

@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig } from './upstream.mjs';
+import { pnrDetails, ticketHistory, SoapError } from './gsrtc-soap.mjs';
 import * as tracker from './tracker.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -174,6 +175,16 @@ function textParam(value, name, max = 60) {
   if (!v || v.length > max) throw new BadRequest(`invalid ${name}`);
   return v;
 }
+function pnrParam(value) {
+  const pnr = decodeURIComponent(value || '').trim().replace(/\s+/g, '');
+  if (!/^\d{5,15}$/.test(pnr)) throw new BadRequest('invalid PNR number');
+  return pnr;
+}
+function mobileParam(value) {
+  const m = decodeURIComponent(value || '').trim().replace(/\s+/g, '');
+  if (!/^\d{10}$/.test(m)) throw new BadRequest('invalid mobile number');
+  return m;
+}
 
 /* ------------------------------------------------------------------ fleet cache */
 const FLEET_TTL = 6 * 3600 * 1000;
@@ -195,6 +206,8 @@ const TTL = {
   stations: 12 * 3600 * 1000,
   nearby: 5 * 60 * 1000,
   serviceTypes: 12 * 3600 * 1000,
+  pnr: 30000,
+  ticket: 60000,
 };
 
 // How long past the TTL a cached copy may still be served while it refreshes behind the
@@ -361,6 +374,19 @@ const routes = {
     const key = `trip:${tripId}:${status}:${start}`;
     const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }));
     return { body: data, ttl: 10 };
+  },
+
+  'GET /api/pnr': async (segments) => {
+    const pnr = pnrParam(segments[0]);
+    const { data } = await cached(`pnr:${pnr}`, TTL.pnr, () => pnrDetails(pnr));
+    return { body: data, ttl: 30 };
+  },
+
+  'GET /api/ticket': async (_segments, query) => {
+    const pnr = pnrParam(query.get('pnr'));
+    const mobile = mobileParam(query.get('mobile'));
+    const { data } = await cached(`tkt:${pnr}:${mobile}`, TTL.ticket, () => ticketHistory(pnr, mobile));
+    return { body: data, ttl: 60 };
   },
 };
 
@@ -536,7 +562,7 @@ const server = http.createServer(async (req, res) => {
     });
   } catch (e) {
     if (e instanceof BadRequest) return send(req, res, 400, { error: e.message });
-    if (e instanceof UpstreamError) {
+    if (e instanceof UpstreamError || e instanceof SoapError) {
       log('warn', 'upstream failure', { id: requestId, path: url.pathname, detail: e.detail, message: e.message });
       return send(req, res, e.status, { error: e.message, detail: e.detail || undefined });
     }

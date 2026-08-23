@@ -7,7 +7,7 @@ const en = {
 
   navHome: 'Home', navTrack: 'Track', navRoutes: 'Routes', navNearby: 'Nearby',
   settings: 'Settings', back: 'Back', close: 'Close', cancel: 'Cancel', save: 'Save',
-  retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All',
+  retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search',
 
   // home
   yourCommutes: 'Your commutes',
@@ -100,7 +100,7 @@ const en = {
 
   // settings
   language: 'Language', theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
-  textSize: 'Text size', textNormal: 'Normal', textLarge: 'Large', textLargest: 'Largest',
+  textSize: 'Text size', textNormal: 'Normal', textLarge: 'Large',
   refreshRate: 'Live refresh', seconds: '{n}s',
   dataAndPrivacy: 'Data & privacy',
   clearData: 'Clear saved data', clearDataHint: 'Removes commutes, saved buses and recents from this device',
@@ -115,6 +115,33 @@ const en = {
   iosOpenInSafari: 'Open this page in Safari to add it to your home screen.',
   installMenuHint: 'Open your browser menu and choose "Install app" or "Add to Home screen".',
   version: 'Version',
+
+  // pnr & tickets
+  trackByPnr: 'Track by PNR',
+  pnrLabel: 'PNR number',
+  pnrPlaceholder: 'e.g. 1234567890',
+  lookup: 'Lookup',
+  pnrNotFound: 'No booking found for this PNR',
+  pnrNoVehicle: 'No bus assigned to this PNR yet',
+  ticketDetails: 'Ticket details',
+  seatNo: 'Seat',
+  fare: 'Fare',
+  classOfService: 'Class',
+  pickup: 'Pickup',
+  dropoff: 'Drop-off',
+  mobileNumber: 'Mobile number',
+
+  // gsrtc services & helpline
+  gsrtcServices: 'GSRTC Services',
+  helplineDir: 'Helpline directory',
+  helplineDirHint: 'Phone numbers for all ST depots across Gujarat',
+  busPass: 'Bus Pass Services',
+  newBusPass: 'New bus pass application',
+  renewBusPass: 'Renew bus pass',
+  passStatus: 'Bus pass application status',
+  refundStatus: 'Refund & transaction status',
+  feedback: 'GSRTC passenger feedback',
+  search: 'Search',
 
   // system
   updateReady: 'A new version is ready — reload to update',
@@ -131,7 +158,7 @@ const gu = {
 
   navHome: 'હોમ', navTrack: 'ટ્રેક', navRoutes: 'રૂટ', navNearby: 'નજીકમાં',
   settings: 'સેટિંગ્સ', back: 'પાછળ', close: 'બંધ કરો', cancel: 'રદ કરો', save: 'સાચવો',
-  retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા',
+  retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો',
 
   yourCommutes: 'તમારી મુસાફરી',
   savedBuses: 'સાચવેલી બસ',
@@ -218,7 +245,7 @@ const gu = {
   stationsFound: 'તમારી નજીક {n} સ્ટેશન',
 
   language: 'ભાષા', theme: 'થીમ', themeSystem: 'સિસ્ટમ', themeLight: 'લાઇટ', themeDark: 'ડાર્ક',
-  textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું', textLargest: 'સૌથી મોટું',
+  textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું',
   refreshRate: 'લાઇવ રિફ્રેશ', seconds: '{n} સેકન્ડ',
   dataAndPrivacy: 'ડેટા અને ગોપનીયતા',
   clearData: 'સાચવેલો ડેટા ભૂંસો', clearDataHint: 'આ ડિવાઇસમાંથી મુસાફરી, સાચવેલી બસ અને તાજેતરના દૂર કરે છે',
@@ -234,6 +261,34 @@ const gu = {
   installMenuHint: 'તમારા બ્રાઉઝરનું મેનૂ ખોલીને "Install app" અથવા "Add to Home screen" પસંદ કરો.',
   version: 'આવૃત્તિ',
 
+  // pnr & tickets
+  trackByPnr: 'PNR થી ટ્રેક કરો',
+  pnrLabel: 'PNR નંબર',
+  pnrPlaceholder: 'દા.ત. 1234567890',
+  lookup: 'જુઓ',
+  pnrNotFound: 'આ PNR માટે કોઈ બુકિંગ મળ્યું નથી',
+  pnrNoVehicle: 'આ PNR ને હજી કોઈ બસ સોંપાઈ નથી',
+  ticketDetails: 'ટિકિટની વિગત',
+  seatNo: 'સીટ',
+  fare: 'ભાડું',
+  classOfService: 'વર્ગ',
+  pickup: 'પિકઅપ',
+  dropoff: 'ડ્રોપ-ઓફ',
+  mobileNumber: 'મોબાઇલ નંબર',
+
+  // gsrtc services & helpline
+  gsrtcServices: 'GSRTC સેવાઓ',
+  helplineDir: 'હેલ્પલાઇન ડિરેક્ટરી',
+  helplineDirHint: 'સમગ્ર ગુજરાતના બધા ST ડેપોના ફોન નંબર',
+  busPass: 'બસ પાસ સેવાઓ',
+  newBusPass: 'નવો બસ પાસ અરજી',
+  renewBusPass: 'બસ પાસ રિન્યૂ',
+  passStatus: 'બસ પાસ અરજીની સ્થિતિ',
+  refundStatus: 'રિફંડ અને ટ્રાન્ઝેક્શન સ્થિતિ',
+  feedback: 'મુસાફર પ્રતિસાદ',
+  search: 'શોધો',
+
+  // system
   updateReady: 'નવી આવૃત્તિ તૈયાર છે — અપડેટ કરવા રીલોડ કરો',
   offline: 'તમે ઓફલાઇન છો — છેલ્લો જાણીતો ડેટા બતાવીએ છીએ',
   errGeneric: 'કંઈક ખોટું થયું',

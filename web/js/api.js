@@ -118,4 +118,11 @@ export const api = {
   trip: async ({ tripId, status = 1, start }, opts) =>
     arr(await get(`/api/trip?tripId=${q(tripId)}&status=${q(status)}&start=${q(start || '')}`,
       { timeout: 15000, ...opts })),
+
+  /** PNR lookup -> returns array of details (VehicleNo, TripCode, etc.). */
+  pnr: async (pnrNo, opts) => arr(await get(`/api/pnr/${q(pnrNo)}`, { timeout: 15000, ...opts })),
+
+  /** Full ticket tracking history (seats, fare, pickup/drop). */
+  ticket: async ({ pnr, mobile }, opts) =>
+    arr(await get(`/api/ticket?pnr=${q(pnr)}&mobile=${q(mobile)}`, { timeout: 15000, ...opts })),
 };

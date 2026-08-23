@@ -56,6 +56,15 @@ export function init() {
     if (e.key === 'Enter' && $('#plate-ac').getAttribute('aria-expanded') !== 'true') start($('#plate').value);
   });
 
+  $('#pnr-go')?.addEventListener('click', () => lookupPnr($('#pnr').value));
+  $('#pnr')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') lookupPnr($('#pnr').value);
+  });
+  $('#pnr-card')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act="view-ticket"]');
+    if (btn) openTicketSheet(btn.dataset.pnr);
+  });
+
   $('#map-fabs').innerHTML = `
     <button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
       aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>
@@ -78,6 +87,123 @@ export function init() {
 
   renderChips();
   renderIdle();
+}
+
+async function lookupPnr(rawPnr) {
+  const pnr = (rawPnr || '').trim();
+  if (!pnr) return;
+  const btn = $('#pnr-go');
+  const card = $('#pnr-card');
+  if (btn) { btn.disabled = true; btn.textContent = t('loading'); }
+  try {
+    const res = await api.pnr(pnr);
+    const item = Array.isArray(res) ? res[0] : res;
+    if (!item || !item.VehicleNo) {
+      if (card) {
+        card.style.display = 'block';
+        card.innerHTML = `<div class="note warn">${icon('alert', 'i i-sm')}<div>${esc(t('pnrNotFound'))}</div></div>`;
+      }
+      toast(t('pnrNotFound'), 'alert');
+      return;
+    }
+
+    const veh = clean(item.VehicleNo);
+    const route = clean(item.RounteName);
+    const dep = clean(item.DepartureDateTime);
+    const status = clean(item.Status);
+    const nextLoc = clean(item.NextLocation);
+
+    if (card) {
+      card.style.display = 'block';
+      card.innerHTML = `
+        <div class="row" style="justify-content:space-between;align-items:center;">
+          <div>
+            <span class="badge ${/run/i.test(status) ? 'badge-live' : ''}">${esc(status || 'Booked')}</span>
+            <strong style="margin-left:8px;font-size:calc(15px*var(--step));">PNR: ${esc(pnr)}</strong>
+          </div>
+          <button class="btn sm ghost" data-act="view-ticket" data-pnr="${esc(pnr)}">${icon('ticket', 'i i-sm')}${esc(t('ticketDetails'))}</button>
+        </div>
+        ${route ? `<div class="kv"><span class="k">${esc(t('route'))}</span><span class="v">${esc(route)}</span></div>` : ''}
+        ${dep ? `<div class="kv"><span class="k">${esc(t('departs'))}</span><span class="v">${esc(dep)}</span></div>` : ''}
+        ${veh && veh !== '0' ? `<div class="kv"><span class="k">${esc(t('plateLabel'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(veh)}</span></div>` : ''}
+        ${nextLoc ? `<div class="kv"><span class="k">${esc(t('nextStop'))}</span><span class="v">${esc(nextLoc)}</span></div>` : ''}
+      `;
+    }
+
+    if (veh && veh !== '0') {
+      start(veh);
+    } else {
+      toast(t('pnrNoVehicle'), 'info');
+    }
+  } catch (e) {
+    if (card) {
+      card.style.display = 'block';
+      card.innerHTML = `<div class="note warn">${icon('alert', 'i i-sm')}<div>${esc(e.message || t('errGeneric'))}</div></div>`;
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = t('lookup'); }
+  }
+}
+
+async function openTicketSheet(pnrNo) {
+  const body = document.createElement('div');
+  body.className = 'pad-3 flow';
+  body.innerHTML = `
+    <div class="field">
+      <span class="lead">${icon('phone', 'i i-sm')}</span>
+      <input id="tkt-mobile" class="input" type="tel" inputmode="numeric" placeholder="${esc(t('mobileNumber'))} (10 digits)" maxlength="10" />
+    </div>
+    <button class="btn block" id="tkt-fetch">${icon('ticket', 'i i-sm')}${esc(t('ticketDetails'))}</button>
+    <div id="tkt-result" class="flow" style="margin-top:var(--space-2);"></div>
+  `;
+
+  const doFetch = async () => {
+    const mobile = ($('#tkt-mobile', body)?.value || '').trim();
+    if (!/^\d{10}$/.test(mobile)) {
+      toast(t('mobileNumber'), 'alert');
+      return;
+    }
+    const resEl = $('#tkt-result', body);
+    const fetchBtn = $('#tkt-fetch', body);
+    if (fetchBtn) fetchBtn.disabled = true;
+    if (resEl) resEl.innerHTML = `<div class="center" style="padding:var(--space-3);">${icon('refresh', 'i spin')}</div>`;
+    try {
+      const rows = await api.ticket({ pnr: pnrNo, mobile });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row || (!row.seatNo && !row.fromPlace)) {
+        if (resEl) resEl.innerHTML = `<div class="note warn">${icon('alert', 'i i-sm')}<div>${esc(t('pnrNotFound'))}</div></div>`;
+        return;
+      }
+      if (resEl) {
+        resEl.innerHTML = `
+          <div class="card pad flow">
+            <div class="row" style="justify-content:space-between;align-items:center;">
+              <strong>${esc(row.fromPlace || '')} &rarr; ${esc(row.toPlace || '')}</strong>
+              <span class="badge badge-live">${esc(row.classofService || '')}</span>
+            </div>
+            <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(row.seatNo || '')}</span></div>
+            <div class="kv"><span class="k">${esc(t('fare'))}</span><span class="v">₹${esc(row.totalFare || '')}</span></div>
+            ${row.pickupPointName ? `<div class="kv"><span class="k">${esc(t('pickup'))}</span><span class="v">${esc(row.pickupPointName)} (${esc(row.pickupPointTime || '')})</span></div>` : ''}
+            ${row.dropoffPoint ? `<div class="kv"><span class="k">${esc(t('dropoff'))}</span><span class="v">${esc(row.dropoffPoint)}</span></div>` : ''}
+            ${row.dateofJourney ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.dateofJourney)} ${esc(row.dateTime || '')}</span></div>` : ''}
+          </div>
+        `;
+      }
+    } catch (err) {
+      if (resEl) resEl.innerHTML = `<div class="note warn">${icon('alert', 'i i-sm')}<div>${esc(err.message || t('errGeneric'))}</div></div>`;
+    } finally {
+      if (fetchBtn) fetchBtn.disabled = false;
+    }
+  };
+
+  $('#tkt-fetch', body)?.addEventListener('click', doFetch);
+  $('#tkt-mobile', body)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doFetch(); });
+
+  openSheet({
+    title: t('ticketDetails'),
+    subtitle: `PNR: ${pnrNo}`,
+    body,
+  });
 }
 
 export function onShow() {

@@ -19,6 +19,7 @@ const SHELL_FILES = [
   'js/api.js',
   'js/alerts.js',
   'js/events.js',
+  'js/helpline.js',
   'js/home.js',
   'js/i18n.js',
   'js/install.js',

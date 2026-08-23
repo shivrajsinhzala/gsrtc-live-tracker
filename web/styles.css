@@ -121,7 +121,6 @@
 }
 
 [data-text="large"] { --step: 1.2; }
-[data-text="largest"] { --step: 1.34; }
 
 /* ---------------------------------------------------------------- base */
 * { box-sizing: border-box; }
@@ -759,6 +758,7 @@ select.input {
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
   padding: 12px var(--space-3); background: transparent; border: 0;
   border-bottom: 1px solid var(--line-2); min-height: var(--tap);
+  color: inherit; text-decoration: none; cursor: pointer;
 }
 .list-row:last-child { border-bottom: 0; }
 .list-row .lbl { flex: 1; min-width: 0; font-size: calc(14.5px * var(--step)); font-weight: 550; }

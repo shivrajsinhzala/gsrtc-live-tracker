@@ -8,6 +8,7 @@ import * as store from './store.js';
 import { emit } from './events.js';
 import { $, esc, toast } from './ui.js';
 import * as install from './install.js';
+import * as helpline from './helpline.js';
 
 let version = '';
 
@@ -49,14 +50,48 @@ function render() {
       <div class="list-row">
         <span class="row-glyph">${icon('type')}</span>
         <span class="lbl">${esc(t('textSize'))}</span>
-        ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')],
-          ['largest', t('textLargest')]], s.text)}
+        ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')]], s.text)}
       </div>
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>
         <span class="lbl">${esc(t('refreshRate'))}</span>
         ${seg('refresh', [['10', t('seconds', { n: 10 })], ['20', t('seconds', { n: 20 })], ['60', t('seconds', { n: 60 })]], String(s.refresh))}
       </div>
+    </div>
+
+    <div class="sec-title">${esc(t('gsrtcServices'))}</div>
+    <div class="list">
+      <button class="list-row" data-act="helpline">
+        <span class="row-glyph">${icon('phone')}</span>
+        <span class="lbl">${esc(t('helplineDir'))}
+          <span class="hint">${esc(t('helplineDirHint'))}</span></span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>
+      <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerNewBussPass" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('ticket')}</span>
+        <span class="lbl">${esc(t('newBusPass'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerRenewalBussPass" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('refresh')}</span>
+        <span class="lbl">${esc(t('renewBusPass'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerApplicationStatus" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('search')}</span>
+        <span class="lbl">${esc(t('passStatus'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://gsrtc.in/GSRTCPhonepe/preGatewayTransactionStatus.do" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('clock')}</span>
+        <span class="lbl">${esc(t('refundStatus'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
+      <a class="list-row" href="https://feedback.gsrtc.org/" target="_blank" rel="noopener">
+        <span class="row-glyph">${icon('star')}</span>
+        <span class="lbl">${esc(t('feedback'))}</span>
+        <span class="row-tail">${icon('external')}</span>
+      </a>
     </div>
 
     ${installable === 'installed' ? '' : `
@@ -115,6 +150,7 @@ function onClick(e) {
   }
 
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'helpline') helpline.open();
   if (act === 'install') install.promptNow().finally(render);
   if (act === 'clear') {
     store.clearAll();

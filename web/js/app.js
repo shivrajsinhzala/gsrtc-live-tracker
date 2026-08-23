@@ -47,6 +47,9 @@ function paintStaticText() {
   $('#plate').placeholder = t('platePlaceholder');
   $('#plate').setAttribute('aria-label', t('plateLabel'));
   $('#track-go').textContent = t('track');
+  $('#pnr').placeholder = t('pnrPlaceholder');
+  $('#pnr').setAttribute('aria-label', t('pnrLabel'));
+  $('#pnr-go').textContent = t('lookup');
   $('#from').placeholder = t('fromPlaceholder');
   $('#from').setAttribute('aria-label', t('from'));
   $('#to').placeholder = t('toPlaceholder');
