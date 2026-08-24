@@ -23,7 +23,7 @@ export const config = {
   enabled: env.PROBE_ENABLED !== '0',
   everyMs: Math.max(30000, Number(env.PROBE_INTERVAL_MS) || 60000),
   // A method called organically inside this window needs no probe: real traffic just proved it.
-  staleMs: Math.max(60000, Number(env.PROBE_STALE_MS) || 5 * 60 * 1000),
+  staleMs: Math.max(45000, Number(env.PROBE_STALE_MS) || 2 * 60 * 1000),
   spacingMs: 1500,
 };
 
@@ -71,6 +71,19 @@ async function tick() {
   } finally {
     running = false;
   }
+}
+
+/**
+ * Refreshes anything stale, without making the caller wait.
+ *
+ * Called when someone actually opens the status panel, which is the one moment the answer has
+ * to be current. The periodic timer keeps things warm; this closes the gap between "the last
+ * check was a minute ago" and "somebody is looking right now". It returns immediately — a
+ * status page that hangs while it probes a backend that is down is the worst of both.
+ */
+export function refreshIfStale() {
+  if (!config.enabled) return;
+  tick().catch(() => {});
 }
 
 export function start() {

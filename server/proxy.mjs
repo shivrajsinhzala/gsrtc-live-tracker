@@ -351,7 +351,13 @@ const routes = {
    * difference between a bug report and an explanation. Short TTL — a status page that is a
    * minute stale is worse than none, because it is confidently wrong.
    */
-  'GET /api/status': async () => ({ body: uptime.snapshot(), ttl: 15 }),
+  'GET /api/status': async () => {
+    // Kick a refresh for anything stale, but answer from what is already known. Someone opening
+    // this panel is the one moment the answer must be current — and also the worst moment to
+    // make them wait on a backend that may be the very thing not responding.
+    probe.refreshIfStale();
+    return { body: uptime.snapshot(), ttl: 15 };
+  },
 
   'GET /api/reports': async (segments) => {
     const plate = plateParam(segments[0]);
