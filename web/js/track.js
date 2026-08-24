@@ -357,6 +357,7 @@ async function poll() {
   } catch (e) {
     if (e instanceof ApiError && e.kind === 'abort') return;
     if (mine !== plate) return;
+    stats.track(e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed');
     renderOfflineOrError(e);
   } finally {
     if (mine === plate) schedule();

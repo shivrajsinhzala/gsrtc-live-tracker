@@ -62,6 +62,11 @@ const SHELL_CSS = `
   .hours i { flex: 1; background: #33477010; border-radius: 2px; background: #2f4470; min-height: 2px; }
   .hours i.peak { background: var(--brand); }
   .card.wide { margin-top: 14px; }
+  h2.sec {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-2);
+    margin: 26px 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--line);
+  }
+  h2.sec:first-child { margin-top: 4px; }
   .step { margin-bottom: 11px; }
   .step-top { display: flex; justify-content: space-between; font-size: 13.5px; }
   .step-top b { font-variant-numeric: tabular-nums; }
@@ -141,7 +146,7 @@ export function adminPage(nonce) {
     <span style="flex:1"></span>
     <button id="out">Sign out</button>
   </header>
-  <div class="grid" id="grid"></div>
+  <div id="sections"></div>
   <div class="card wide" id="journeys"></div>
   <div class="note">
     Visits are grouped by a random ID the app generates on each install — enough to see that
@@ -256,39 +261,39 @@ async function load() {
   document.getElementById('stamp').textContent =
     d.day + ' · up ' + Math.floor(d.server.uptimeSec / 3600) + 'h · v' + d.server.version;
 
-  const cards = [];
+  const cards = {};
 
-  cards.push(card('Today', '<div class="big">' + d.traffic.requests + '</div>'
-    + '<div class="muted">API requests</div>' + spark(d.traffic.dailyRequests)));
+  cards.today = card('Today', '<div class="big">' + d.traffic.requests + '</div>'
+    + '<div class="muted">API requests</div>' + spark(d.traffic.dailyRequests));
 
-  cards.push(card('Buses looked up',
+  cards.lookups = card('Buses looked up',
     '<div class="big">' + d.buses.lookupsToday + '</div>'
-    + '<div class="muted">' + d.buses.watchedNow + ' being tracked right now</div>'));
+    + '<div class="muted">' + d.buses.watchedNow + ' being tracked right now</div>');
 
-  cards.push(card('Most tracked buses', bars(d.buses.topPlates)));
-  cards.push(card('Most searched routes', bars(d.routes.topRoutes)));
-  cards.push(card('Busiest endpoints', bars(d.traffic.byEndpoint)));
+  cards.plates = card('Most tracked buses', bars(d.buses.topPlates));
+  cards.routes = card('Most searched routes', bars(d.routes.topRoutes));
+  cards.endpoints = card('Busiest endpoints', bars(d.traffic.byEndpoint));
 
-  cards.push(card('How full riders say buses are',
-    bars((d.community.occupancy || []).map((r) => ({ key: OCCUPANCY[r.level] || r.level, n: r.n })))));
+  cards.occupancy = card('How full riders say buses are',
+    bars((d.community.occupancy || []).map((r) => ({ key: OCCUPANCY[r.level] || r.level, n: r.n }))));
 
-  cards.push(card('Replacements reported today',
+  cards.replacements = card('Replacements reported today',
     (d.community.replacements || []).length
       ? d.community.replacements.map((r) =>
         '<div class="row"><span class="name">' + esc(r.plate) + ' → ' + esc(r.replacement)
         + '</span><span class="n">' + r.n + '</span></div>').join('')
-      : '<div class="empty">None reported.</div>'));
+      : '<div class="empty">None reported.</div>');
 
-  cards.push(card('Alerts', kv('Subscriptions', d.community.subscriptions)
+  cards.alerts = card('Alerts', kv('Subscriptions', d.community.subscriptions)
     + kv('Waiting to fire', d.community.pendingAlerts)
-    + kv('Sent', d.push.sent) + kv('Failed', d.push.failed) + kv('Expired', d.push.expired)));
+    + kv('Sent', d.push.sent) + kv('Failed', d.push.failed) + kv('Expired', d.push.expired));
 
-  cards.push(card('Tracker', kv('Watching', d.tracker.watching)
+  cards.tracker = card('Tracker', kv('Watching', d.tracker.watching)
     + kv('With a live fix', d.tracker.withFixes)
     + kv('Polls/sec', d.tracker.pollsPerSecond)
     + kv('Upstream errors', d.tracker.errors)
     + '<div class="kv"><span>Backing off</span><span class="pill '
-    + (d.tracker.backingOff ? 'bad">yes' : 'good">no') + '</span></div>'));
+    + (d.tracker.backingOff ? 'bad">yes' : 'good">no') + '</span></div>');
 
   // Grouped by prefix so the dashboard reads as sections rather than forty raw counter names.
   const events = d.usage && d.usage.events || [];
@@ -301,30 +306,30 @@ async function load() {
   const p = d.people || {};
   const ret = p.retention || {};
 
-  cards.push(card('People today',
+  cards.people = card('People today',
     '<div class="big">' + (p.devices || 0) + '</div>'
     + '<div class="muted">' + (p.sessions || 0) + ' visits · '
-    + (p.avgSessionSec || 0) + 's average · ' + (p.bouncedPct || 0) + '% left straight away</div>'));
+    + (p.avgSessionSec || 0) + 's average · ' + (p.bouncedPct || 0) + '% left straight away</div>');
 
-  cards.push(card('Coming back',
+  cards.returning = card('Coming back',
     '<div class="big">' + (ret.returningPct || 0) + '%</div>'
     + '<div class="muted">' + (ret.returning || 0) + ' of ' + (ret.total || 0)
-    + ' had used it before</div>'));
+    + ' had used it before</div>');
 
-  cards.push(card('Devices per day', growth(p.daily)));
-  cards.push(card('Onboarding funnel', funnel(p.funnels && p.funnels.onboarding)));
-  cards.push(card('Getting to an alert', funnel(p.funnels && p.funnels.alerts)));
-  cards.push(card('Where people start', bars((p.firstScreens || []).map(
-    (r) => ({ key: pretty(r.key), n: r.n })))));
+  cards.growth = card('Devices per day', growth(p.daily));
+  cards.onboardFunnel = card('Onboarding funnel', funnel(p.funnels && p.funnels.onboarding));
+  cards.alertFunnel = card('Getting to an alert', funnel(p.funnels && p.funnels.alerts));
+  cards.firstScreen = card('Where people start', bars((p.firstScreens || []).map(
+    (r) => ({ key: pretty(r.key), n: r.n }))));
 
-  cards.push(card('When the app is used (IST)', hours((d.usage && d.usage.byHour) || [])));
-  cards.push(card('Devices', bars((d.usage && d.usage.platforms) || [])));
-  cards.push(card('Screens opened', bars(group('screen:'))));
-  cards.push(card('What people do', bars(group('act:'))));
-  cards.push(card('Onboarding', bars(group('onboard:'))));
-  cards.push(card('Settings people choose', bars(group('set:'))));
+  cards.hours = card('When the app is used (IST)', hours((d.usage && d.usage.byHour) || []));
+  cards.devices = card('Devices', bars((d.usage && d.usage.platforms) || []));
+  cards.screens = card('Screens opened', bars(group('screen:')));
+  cards.actions = card('What people do', bars(group('act:')));
+  cards.onboarding = card('Onboarding', bars(group('onboard:')));
+  cards.settings = card('Settings people choose', bars(group('set:')));
 
-  cards.push(card('GSRTC API health', (d.uptime || []).length
+  cards.uptime = card('GSRTC API health', (d.uptime || []).length
     ? (d.uptime).map((u) =>
       '<div class="kv"><span>' + esc(u.name) + '</span><b>'
       + u.calls + ' calls'
@@ -334,15 +339,42 @@ async function load() {
       + '<div class="muted" style="margin-top:8px">Bad replies are answered requests whose body '
       + 'was not usable. A steady stream of them across every method means the credentials have '
       + 'rotated, not that GSRTC is down.</div>'
-    : '<div class="empty">No upstream calls since restart.</div>'));
+    : '<div class="empty">No upstream calls since restart.</div>');
 
-  cards.push(card('Server', kv('Memory', d.server.memoryMb + ' MB')
+  cards.server = card('Server', kv('Memory', d.server.memoryMb + ' MB')
     + kv('Cached entries', d.server.cacheEntries)
     + kv('Road geometry cached', (d.geometry && d.geometry.cached) || 0)
     + kv('Reports stored', d.community.reports)
-    + kv('Arrivals observed', d.community.arrivals)));
+    + kv('Arrivals observed', d.community.arrivals));
 
-  document.getElementById('grid').innerHTML = cards.join('');
+  // Grouped rather than one long grid: twenty panels in a row is a wall, and the questions
+  // they answer are different — how many people, what they do, is anything broken.
+  cards.problems = card('Where the app fails people', (() => {
+    const misses = group('miss:');
+    const errs = group('err:');
+    const rows = [...misses, ...errs];
+    if (!rows.length) return '<div class="empty">Nothing failed today.</div>';
+    return bars(rows)
+      + '<div class="muted" style="margin-top:8px">Searches that returned nothing, and errors '
+      + 'only the device can see. This is where features come from.</div>';
+  })());
+
+  cards.perf = card('Phones and networks', (() => {
+    const rows = [...group('perf:'), ...group('net:'), ...group('screen:small'), ...group('screen:large')];
+    return rows.length ? bars(rows) : '<div class="empty">No measurements yet.</div>';
+  })());
+
+  const section = (title, items) => items.filter(Boolean).length
+    ? '<h2 class="sec">' + esc(title) + '</h2><div class="grid">' + items.filter(Boolean).join('') + '</div>'
+    : '';
+  document.getElementById('sections').innerHTML = [
+    section('People', [cards.people, cards.returning, cards.growth, cards.hours, cards.devices]),
+    section('What they do', [cards.screens, cards.actions, cards.firstScreen, cards.settings]),
+    section('Funnels', [cards.onboardFunnel, cards.alertFunnel, cards.onboarding]),
+    section('Buses and routes', [cards.lookups, cards.plates, cards.routes, cards.occupancy, cards.replacements]),
+    section('Problems', [cards.problems, cards.perf]),
+    section('Health', [cards.uptime, cards.tracker, cards.alerts, cards.endpoints, cards.today, cards.server]),
+  ].join('');
   document.getElementById('journeys').innerHTML =
     '<h2>Recent visits</h2>' + journeys(p.recent);
 }

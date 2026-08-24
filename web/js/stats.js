@@ -98,6 +98,55 @@ export function flush() {
   api.stat(JSON.parse(payload)).catch(() => { /* never worth a retry storm */ });
 }
 
+/**
+ * Screen dwell, in buckets.
+ *
+ * A rider who sits on Track for four minutes is watching a bus approach; one who bounces off in
+ * three seconds did not find what they came for. That difference decides what to build, and it
+ * is invisible in a plain screen-view count. Bucketed rather than timed, because a stream of
+ * durations per device is a behavioural fingerprint and a bucket is not.
+ */
+let screenAt = 0;
+let screenName = '';
+
+export function enterScreen(name) {
+  leaveScreen();
+  screenName = name;
+  screenAt = Date.now();
+}
+
+export function leaveScreen() {
+  if (!screenName || !screenAt) return;
+  const seconds = (Date.now() - screenAt) / 1000;
+  if (seconds >= 45 && ['track', 'routes', 'home'].includes(screenName)) {
+    track(`dwell:${screenName}-long`);
+  }
+  screenName = '';
+  screenAt = 0;
+}
+
+/**
+ * How the app performs where it is actually used.
+ *
+ * A server timing of 14ms says nothing about a rider on a slow connection in Morbi, and the
+ * only place that shows up is the device. Buckets, not milliseconds — a precise load time per
+ * device is another fingerprint for no extra insight.
+ */
+function recordEnvironment() {
+  const nav = performance.getEntriesByType?.('navigation')?.[0];
+  const ms = nav?.domContentLoadedEventEnd ?? performance.now();
+  track(ms < 1500 ? 'perf:boot-fast' : ms < 4000 ? 'perf:boot-ok' : 'perf:boot-slow');
+
+  // effectiveType is the browser's own summary of the connection, already coarse.
+  const type = navigator.connection?.effectiveType;
+  if (type === '4g') track('net:4g');
+  else if (type === '3g') track('net:3g');
+  else if (type === '2g' || type === 'slow-2g') track('net:2g');
+  if (navigator.connection?.saveData) track('net:slow');
+
+  track(Math.min(screen.width, screen.height) < 380 ? 'screen:small' : 'screen:large');
+}
+
 /** Records what is true at startup rather than in response to a tap. */
 export function init(entryKind = 'entry:direct') {
   session = randomId();
@@ -114,8 +163,11 @@ export function init(entryKind = 'entry:direct') {
   if (s.text === 'large') track('set:text-large');
   track(`set:map-${s.mapStyle || 'standard'}`);
   if (!navigator.onLine) track('app:offline');
+  recordEnvironment();
 
   // On a phone a visit ends by being hidden far more often than by a proper unload.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
-  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { leaveScreen(); flush(); }
+  });
+  window.addEventListener('pagehide', () => { leaveScreen(); flush(); });
 }

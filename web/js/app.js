@@ -76,7 +76,7 @@ function go(name, { push = true } = {}) {
   // `go('home')` on boot lands here, because `current` already starts as 'home'. Without this
   // the opening screen was never recorded at all, so "where people start" showed Track for
   // everyone and Home for nobody.
-  if (name === current) { SCREENS[name].onShow?.(); stats.track(`screen:${name}`); return; }
+  if (name === current) { SCREENS[name].onShow?.(); stats.track(`screen:${name}`); stats.enterScreen(name); return; }
   SCREENS[current]?.onHide?.();
   current = name;
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === `s-${name}`));
@@ -90,6 +90,7 @@ function go(name, { push = true } = {}) {
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   SCREENS[name].onShow?.();
   stats.track(`screen:${name}`);
+  stats.enterScreen(name);
   if (push) history.pushState({ screen: name }, '', screenUrl(name));
 }
 

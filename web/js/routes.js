@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { t, localName, getLang } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
+import * as stats from './stats.js';
 import * as routemap from './routemap.js';
 import {
   $, esc, clean, distance, duration, timeToMinutes, untilDeparture, ymd,
@@ -199,6 +200,9 @@ function renderResults() {
   const rows = visibleRows();
   const container = $('#routes-results');
   if (!rows.length) {
+    // A search that returns nothing is a rider who did not get an answer, and the count of
+    // those is the clearest signal of what the app is missing.
+    stats.track('miss:no-buses');
     container.innerHTML = emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') });
     return;
   }

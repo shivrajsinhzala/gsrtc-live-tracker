@@ -925,6 +925,19 @@ const STAT_EVENTS = new Set([
   'act:support-tap', 'act:test-notification',
   // things going wrong where only the client can see them
   'err:api', 'err:offline-view', 'err:no-data', 'err:location-denied', 'err:push-denied',
+  'err:timeout', 'err:track-failed', 'err:routes-empty',
+
+  // How the app performs on real phones and real networks. Measured on the device because a
+  // server timing of 14ms says nothing about a rider on 3G in Morbi.
+  'perf:boot-fast', 'perf:boot-ok', 'perf:boot-slow',
+  'net:4g', 'net:3g', 'net:2g', 'net:slow',
+  'screen:small', 'screen:large',
+
+  // Where the app fails to answer a question someone asked, which is where features come from.
+  'miss:station', 'miss:no-buses', 'miss:no-trip',
+
+  // How long a screen actually held attention. Bucketed, never a timestamp trail.
+  'dwell:track-long', 'dwell:routes-long', 'dwell:home-long',
 ]);
 
 /* ------------------------------------------------------------------ metrics helpers */
