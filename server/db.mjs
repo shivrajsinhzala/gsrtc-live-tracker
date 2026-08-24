@@ -692,9 +692,17 @@ export const analytics = {
                            COALESCE(SUM(events), 0) AS events,
                            COALESCE(AVG(last_at - started_at), 0) AS avgMs
                     FROM sessions WHERE day = ?`).get(day);
-    // A visit with one event never went anywhere: the ratio of those is the bounce rate.
-    const bounced = stmt('SELECT COUNT(*) AS n FROM sessions WHERE day = ? AND events <= 1')
-      .get(day).n;
+    // A bounce is a visit that did nothing, and "nothing" is not zero events: every session
+    // opens with a burst of five or six describing the device and its settings. Counting raw
+    // events made the floor five and the bounce rate a permanent, meaningless 0%. Only events
+    // that represent a rider doing something count.
+    const bounced = stmt(`SELECT COUNT(*) AS n FROM (
+                            SELECT s.id, SUM(CASE
+                              WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
+                              THEN 0 ELSE 1 END) AS acted
+                            FROM sessions s LEFT JOIN events e ON e.session = s.id
+                            WHERE s.day = ? GROUP BY s.id
+                          ) WHERE acted = 0`).get(day).n;
     return {
       sessions: s.sessions,
       devices: s.devices,
