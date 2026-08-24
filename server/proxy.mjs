@@ -663,7 +663,11 @@ const postRoutes = {
       const name = String(raw?.name ?? raw ?? '');
       if (!STAT_EVENTS.has(name)) continue;
       db.metrics.bump('event', name);
-      db.analytics.record(session, device, name, raw?.detail ?? '');
+      // Detail is constrained to a plate. The column is free text, and the one thing that must
+      // never end up in it is anything a rider typed — a validated plate cannot be a message.
+      const detail = /^[A-Z]{2}-?[0-9]{1,2}-?[A-Z]{0,3}-?[0-9]{1,4}$/i.test(String(raw?.detail || ''))
+        ? String(raw.detail).toUpperCase() : '';
+      db.analytics.record(session, device, name, detail);
       counted += 1;
     }
     return { body: { ok: true, counted } };
@@ -942,7 +946,7 @@ const STAT_EVENTS = new Set([
   // where riders arrive from, which says whether shared links and the install are working
   'entry:direct', 'entry:deep-link-plate', 'entry:deep-link-route', 'entry:notification',
   // features whose usage decides whether they earn their maintenance
-  'act:track-from-home', 'act:show-departed',
+  'act:track', 'act:track-from-home', 'act:show-departed',
   'act:pnr-found', 'act:pnr-missing', 'act:map-fullscreen', 'act:routes-map',
   'act:filter-service', 'act:sort-change', 'act:swap-stations', 'act:recent-tap',
   'act:support-tap', 'act:test-notification',
@@ -1129,6 +1133,9 @@ function adminStats(days = 1) {
       entries: db.analytics.entriesRange(from, to),
       firstScreens: db.analytics.firstScreens(day),
       recent: db.analytics.recentSessions(25),
+      busHistory: db.analytics.busHistory(from, to, 60),
+      regulars: db.analytics.regulars(from, to, 40),
+      sessionList: db.analytics.sessionList(from, to, 300),
       eventCounts: db.analytics.eventsRange(from, to, 200),
       funnels: {
         onboarding: db.analytics.funnelRange([

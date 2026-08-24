@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#ffffff" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="styles.css?v=1.24.0" />
+<link rel="stylesheet" href="styles.css?v=1.25.0" />
 <style>
   .doc { max-width: 720px; margin: 0 auto; padding: var(--space-4) var(--gut) 80px; }
   .doc h1 { font-size: calc(24px * var(--step)); margin: 0 0 6px; letter-spacing: -.4px; }
@@ -43,7 +43,7 @@
   <a class="back btn ghost sm" href="./">&larr; ST Tracker</a>
 
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated 24 August 2026</p>
+  <p class="updated">Last updated 25 August 2026</p>
 
   <p class="lede">
     ST Tracker has no accounts, no adverts, and never sells anything to anyone. It does record
@@ -104,6 +104,7 @@
     <tr><td>Your settings</td><td>English or Gujarati, light or dark, which map style, text size</td></tr>
     <tr><td>Rough platform</td><td>Android, iPhone or desktop — not your model, browser version or screen size</td></tr>
     <tr><td>Errors</td><td>When something failed, so it can be fixed</td></tr>
+    <tr><td><strong>Which buses you track</strong></td><td>The number plates you look up, recorded against your install's random ID</td></tr>
   </table>
   <p>
     It is used to decide what to build and what to fix — which features earn their place, where
@@ -118,11 +119,32 @@
       time identifies them even with no name attached — a home and a workplace are enough — so
       the database has no column to put it in.
     </li>
-    <li><strong>Which buses you personally looked at.</strong> Bus popularity is counted as a plain daily total with no ID attached, so it cannot be tied back to a visit.</li>
+    <li>
+      <strong>Anything about where you physically are.</strong> Your location is used on your
+      device and is never stored on the server, in any form. There is no column for it.
+    </li>
     <li><strong>Anything you type.</strong> No station searches, no plate numbers, no free text of any kind.</li>
     <li>Your name, email, phone number, contacts, photos or files.</li>
     <li>Advertising IDs, cross-site trackers, or anything given to a third party.</li>
   </ul>
+
+  <h3>What that means in practice</h3>
+  <p>
+    Recording which buses you look up, against an ID that persists between visits, means the
+    records could show that one install repeatedly checks a particular bus at a particular time
+    of day. If you ride the same service every morning, that pattern is visible in the data —
+    not tied to your name, because there isn't one, but visible.
+  </p>
+  <p>
+    It is kept because it is what makes the app better at the thing it exists for: knowing which
+    services people actually depend on decides which get accurate timetables, crowding
+    predictions and alerts first. It is never sold, never shared, and never used to contact or
+    target anyone.
+  </p>
+  <p>
+    If you would rather it were not recorded, the switch below turns it off, and the reset
+    deletes everything already held for your install. Neither changes how the app works.
+  </p>
 
   <h3>Erasing it</h3>
   <p>

@@ -177,8 +177,8 @@ const en = {
     + 'is down there is nothing this app can do but say so.',
   statsTitle: 'Help improve the app',
   statsHint: 'Anonymous counts only — never your identity',
-  statsB: 'Records which features you use, linked to a random ID for this install, so the app can '
-    + 'be improved. No name, no account, no location. Read the policy for the full detail.',
+  statsB: 'Records which features you use and which buses you look up, linked to a random ID for '
+    + 'this install. No name, no account, no location. Read the policy for the full detail.',
   forgetDevice: 'Reset my analytics ID',
   forgetDeviceHint: 'Deletes everything recorded for this install and starts fresh',
   forgetDone: 'Deleted. This install now looks brand new.',
@@ -460,8 +460,8 @@ const gu = {
     + 'ત્યારે આ એપ ફક્ત તે જણાવી શકે છે.',
   statsTitle: 'એપ સુધારવામાં મદદ કરો',
   statsHint: 'ફક્ત અનામી ગણતરી — તમારી ઓળખ ક્યારેય નહીં',
-  statsB: 'તમે કઈ સુવિધા વાપરો છો તે નોંધે છે, આ ઇન્સ્ટોલ માટેની રેન્ડમ ID સાથે જોડીને, જેથી એપ સુધારી '
-    + 'શકાય. નામ નહીં, એકાઉન્ટ નહીં, લોકેશન નહીં. પૂરી વિગત નીતિમાં વાંચો.',
+  statsB: 'તમે કઈ સુવિધા વાપરો છો અને કઈ બસ જુઓ છો તે નોંધે છે, આ ઇન્સ્ટોલ માટેની રેન્ડમ ID સાથે '
+    + 'જોડીને. નામ નહીં, એકાઉન્ટ નહીં, લોકેશન નહીં. પૂરી વિગત નીતિમાં વાંચો.',
   forgetDevice: 'મારી એનાલિટિક્સ ID રીસેટ કરો',
   forgetDeviceHint: 'આ ઇન્સ્ટોલ માટે નોંધાયેલું બધું ભૂંસે છે અને નવેસરથી શરૂ કરે છે',
   forgetDone: 'ભૂંસાઈ ગયું. હવે આ ઇન્સ્ટોલ સાવ નવો દેખાય છે.',

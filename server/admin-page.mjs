@@ -24,8 +24,33 @@ const SHELL_CSS = `
     margin: 0; background: var(--bg); color: var(--ink); padding: 22px 18px 60px;
     font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  .wrap { max-width: 1080px; margin: 0 auto; }
-  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  /* Sidebar layout. Twenty panels on one scroll is a wall however it is grouped; splitting by
+     the question being asked means each screen holds one idea. */
+  .app { display: flex; min-height: 100vh; }
+  .side {
+    width: 208px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 20px 12px; border-right: 1px solid var(--line); background: #121b2b;
+  }
+  .brand { font-weight: 700; font-size: 15px; padding: 0 10px 14px; letter-spacing: -.2px; }
+  #nav { display: flex; flex-direction: column; gap: 2px; }
+  #nav button {
+    text-align: left; border: 0; background: none; color: var(--ink-2);
+    padding: 9px 10px; border-radius: 8px; font-size: 13.5px; width: 100%;
+  }
+  #nav button:hover { background: #18233a; color: var(--ink); }
+  #nav button.on { background: var(--brand); color: #08111f; font-weight: 650; }
+  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  .signout { width: 100%; }
+  .main { flex: 1; min-width: 0; padding: 22px 22px 60px; }
+  @media (max-width: 760px) {
+    .app { flex-direction: column; }
+    .side { width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); }
+    #nav { flex-direction: row; flex-wrap: wrap; }
+    #nav button { width: auto; }
+  }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: -.3px; }
   h1 { font-size: 19px; margin: 0; letter-spacing: -.2px; }
   .muted { color: var(--ink-2); font-size: 13px; }
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
@@ -69,7 +94,8 @@ const SHELL_CSS = `
   h2.sec:first-child { margin-top: 4px; }
   .grid.one { grid-template-columns: 1fr; }
   .range { display: flex; gap: 4px; background: #131d2e; padding: 3px; border-radius: 10px; }
-  .range button { padding: 6px 11px; font-size: 12.5px; border: 0; background: none; border-radius: 7px; }
+  .range { justify-content: space-between; }
+  .range button { flex: 1; padding: 6px 4px; font-size: 12px; border: 0; background: none; border-radius: 7px; }
   .range button.on { background: var(--brand); color: #08111f; font-weight: 650; }
   .chart { width: 100%; height: 54px; display: block; }
   .chart .area { fill: rgba(91, 141, 239, .16); }
@@ -84,10 +110,13 @@ const SHELL_CSS = `
   }
   .tbl { max-height: 460px; overflow: auto; }
   .tr {
-    display: grid; grid-template-columns: 1fr 110px 80px; gap: 10px; align-items: center;
+    display: grid; gap: 10px; align-items: center;
     padding: 6px 0; border-bottom: 1px solid #1a2437; font-size: 13px;
   }
   .tr.th { color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; }
+  .tr.th span { cursor: pointer; user-select: none; }
+  .tr.th span:hover { color: var(--ink); }
+  .tr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tr .k { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .tr .v { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
   .tr .v i { height: 5px; border-radius: 3px; background: var(--brand); min-width: 2px; }
@@ -163,29 +192,32 @@ export function adminPage(nonce) {
 <meta name="robots" content="noindex, nofollow">
 <title>ST Tracker — admin</title>
 <style nonce="${nonce}">${SHELL_CSS}</style></head><body>
-<div class="wrap">
-  <header>
-    <h1>ST Tracker</h1>
-    <span class="muted" id="stamp">loading…</span>
-    <span style="flex:1"></span>
-    <div class="range" id="range">
-      <button data-days="1" class="on">Today</button>
-      <button data-days="7">7 days</button>
-      <button data-days="30">30 days</button>
-      <button data-days="90">90 days</button>
+<div class="app">
+  <aside class="side">
+    <div class="brand">ST Tracker</div>
+    <nav id="nav">
+      <button data-view="overview" class="on">Overview</button>
+      <button data-view="people">People</button>
+      <button data-view="behaviour">Behaviour</button>
+      <button data-view="buses">Buses &amp; routes</button>
+      <button data-view="community">Rider reports</button>
+      <button data-view="sessions">Sessions</button>
+      <button data-view="health">Health</button>
+    </nav>
+    <div class="side-foot">
+      <div class="range" id="range">
+        <button data-days="1" class="on">1d</button>
+        <button data-days="7">7d</button>
+        <button data-days="30">30d</button>
+        <button data-days="90">90d</button>
+      </div>
+      <button id="out" class="signout">Sign out</button>
     </div>
-    <button id="out">Sign out</button>
-  </header>
-  <div id="sections"></div>
-  <div class="card wide" id="journeys"></div>
-  <div class="note">
-    Visits are grouped by a random ID the app generates on each install — enough to see that
-    someone came back and which path they took, never who they are. There are no accounts, no
-    names, and no location: where a person physically is over time identifies them even without
-    a name, so it is not collected at all. Riders can erase everything recorded for their install
-    from Settings, and can switch the recording off entirely. Bus popularity is counted as a
-    plain daily total with no ID attached. All of this is stated in the privacy policy.
-  </div>
+  </aside>
+  <main class="main">
+    <header><h1 id="title">Overview</h1><span class="muted" id="stamp">loading…</span></header>
+    <div id="view"></div>
+  </main>
 </div>
 <script nonce="${nonce}">
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
@@ -324,6 +356,7 @@ function eventTable(rows) {
 }
 
 let days = 1;
+let view = 'overview';
 
 async function load() {
   const res = await fetch('/admin/stats?days=' + days);
@@ -334,154 +367,182 @@ async function load() {
     (d.range.days === 1 ? d.range.to : d.range.from + ' to ' + d.range.to)
     + ' · up ' + Math.floor(d.server.uptimeSec / 3600) + 'h · v' + d.server.version;
 
-  const cards = {};
-
-  cards.today = card('Today', '<div class="big">' + d.traffic.requests + '</div>'
-    + '<div class="muted">API requests</div>' + spark(d.traffic.dailyRequests));
-
-  cards.lookups = card('Buses looked up',
-    '<div class="big">' + d.buses.lookupsToday + '</div>'
-    + '<div class="muted">' + d.buses.watchedNow + ' being tracked right now</div>');
-
-  cards.plates = card('Most tracked buses', bars(d.buses.topPlates));
-  cards.routes = card('Most searched routes', bars(d.routes.topRoutes));
-  cards.endpoints = card('Busiest endpoints', bars(d.traffic.byEndpoint));
-
-  cards.occupancy = card('How full riders say buses are',
-    bars((d.community.occupancy || []).map((r) => ({ key: OCCUPANCY[r.level] || r.level, n: r.n }))));
-
-  cards.replacements = card('Replacements reported today',
-    (d.community.replacements || []).length
-      ? d.community.replacements.map((r) =>
-        '<div class="row"><span class="name">' + esc(r.plate) + ' → ' + esc(r.replacement)
-        + '</span><span class="n">' + r.n + '</span></div>').join('')
-      : '<div class="empty">None reported.</div>');
-
-  cards.alerts = card('Alerts', kv('Subscriptions', d.community.subscriptions)
-    + kv('Waiting to fire', d.community.pendingAlerts)
-    + kv('Sent', d.push.sent) + kv('Failed', d.push.failed) + kv('Expired', d.push.expired));
-
-  cards.tracker = card('Tracker', kv('Watching', d.tracker.watching)
-    + kv('With a live fix', d.tracker.withFixes)
-    + kv('Polls/sec', d.tracker.pollsPerSecond)
-    + kv('Upstream errors', d.tracker.errors)
-    + '<div class="kv"><span>Backing off</span><span class="pill '
-    + (d.tracker.backingOff ? 'bad">yes' : 'good">no') + '</span></div>');
-
-  // Grouped by prefix so the dashboard reads as sections rather than forty raw counter names.
-  const events = d.usage && d.usage.events || [];
-  // Length taken from the prefix itself. Passing it separately meant 'onboard:' was trimmed by
-  // nine characters instead of eight, and the card cheerfully listed "our done".
+  const p = d.people || {};
+  const ret = p.retention || {};
+  const events = (p.eventCounts) || [];
   const group = (prefix) => events
     .filter((e) => e.key.indexOf(prefix) === 0)
     .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
 
-  const p = d.people || {};
-  const ret = p.retention || {};
+  const VIEWS = {
+    overview: () => grid([
+      card('People', big(p.devices || 0,
+        (p.sessions || 0) + ' visits · ' + (p.avgSessionSec || 0) + 's average · '
+        + (p.bouncedPct || 0) + '% did nothing')),
+      card('Coming back', big((ret.returningPct || 0) + '%',
+        (ret.returning || 0) + ' of ' + (ret.total || 0) + ' had used it before')),
+      card('Requests', big(d.traffic.requests, 'API calls in range')),
+      card('Rider reports', big(d.community.reports, 'occupancy and status reports stored')),
+      card('Devices and visits per day',
+        line(p.daily || [], (r) => r.devices, 'devices')
+        + line(p.daily || [], (r) => r.sessions, 'visits')),
+      card('When the app is used (IST)', hours(clockRows(p.hours))),
+    ]),
 
-  cards.people = card('People today',
-    '<div class="big">' + (p.devices || 0) + '</div>'
-    + '<div class="muted">' + (p.sessions || 0) + ' visits · '
-    + (p.avgSessionSec || 0) + 's average · ' + (p.bouncedPct || 0) + '% left straight away</div>');
+    people: () => grid([
+      card('Devices', bars((p.platforms || []).map((r) => ({ key: r.key, n: r.devices })))),
+      card('How people arrive', bars((p.entries || []).map((r) => ({ key: pretty(r.key), n: r.n })))),
+      card('Where people start', bars((p.firstScreens || []).map((r) => ({ key: pretty(r.key), n: r.n })))),
+      card('Did they come back?', (p.cohorts || []).length
+        ? (p.cohorts).map((c) =>
+          '<div class="row"><span class="name">' + esc(c.day) + '</span>'
+          + '<span class="bar" style="width:' + Math.round((c.returned / Math.max(1, c.devices)) * 90) + 'px"></span>'
+          + '<span class="n">' + c.returned + '/' + c.devices + '</span></div>').join('')
+        : '<div class="empty">Needs more than one day.</div>'),
+      card('Phones and networks', bars([...group('perf:'), ...group('net:'),
+        ...events.filter((e) => e.key === 'screen:small' || e.key === 'screen:large')
+          .map((e) => ({ key: e.key.slice(7), n: e.n }))])),
+    ]),
 
-  cards.returning = card('Coming back',
-    '<div class="big">' + (ret.returningPct || 0) + '%</div>'
-    + '<div class="muted">' + (ret.returning || 0) + ' of ' + (ret.total || 0)
-    + ' had used it before</div>');
+    behaviour: () => grid([
+      card('Screens opened', bars(group('screen:').filter((r) => !['small', 'large'].includes(r.key)))),
+      card('What people do', bars(group('act:'))),
+      card('Onboarding', bars(group('onboard:'))),
+      card('Settings chosen', bars(group('set:'))),
+      card('Onboarding funnel', funnel(p.funnels && p.funnels.onboarding)),
+      card('Getting to an alert', funnel(p.funnels && p.funnels.alerts)),
+      card('Where the app fails people', [...group('miss:'), ...group('err:')].length
+        ? bars([...group('miss:'), ...group('err:')])
+        : '<div class="empty">Nothing failed in this range.</div>'),
+    ]) + wide(card('Every event recorded', table(
+      ['Event', 'Count', 'Devices'],
+      events.map((r) => [r.key, r.n, r.devices != null ? r.devices : '—']),
+      'events'))),
 
-  cards.growth = card('Devices per day', growth(p.daily));
-  cards.onboardFunnel = card('Onboarding funnel', funnel(p.funnels && p.funnels.onboarding));
-  cards.alertFunnel = card('Getting to an alert', funnel(p.funnels && p.funnels.alerts));
-  cards.firstScreen = card('Where people start', bars((p.firstScreens || []).map(
-    (r) => ({ key: pretty(r.key), n: r.n }))));
+    buses: () => grid([
+      card('Most tracked buses', bars(d.buses.topPlates)),
+      card('Most searched routes', bars(d.routes.topRoutes)),
+      card('Busiest endpoints', bars(d.traffic.byEndpoint)),
+      card('Observed timetable', (() => {
+        const h = d.harvest || {};
+        return kv('Harvest runs', h.runs || 0) + kv('Services read', h.trips || 0)
+          + kv('Arrival times captured', h.arrivals || 0)
+          + kv('Stored in total', d.community.arrivals) + kv('Errors', h.errors || 0);
+      })()),
+    ]) + wide(card('Bus lookups per device', table(
+      ['Bus', 'Lookups', 'Devices', 'Sessions'],
+      (p.busHistory || []).map((r) => [r.plate, r.lookups, r.devices, r.sessions]),
+      'bushist')))
+      + wide(card('Regulars — devices that keep returning to one bus', table(
+        ['Device', 'Bus', 'Lookups', 'Days'],
+        (p.regulars || []).map((r) => [r.device, r.plate, r.n, r.days]),
+        'regulars'))),
 
-  cards.hours = card('When the app is used (IST)', hours((d.usage && d.usage.byHour) || []));
-  cards.devices = card('Devices', bars((d.usage && d.usage.platforms) || []));
-  cards.screens = card('Screens opened', bars(group('screen:')));
-  cards.actions = card('What people do', bars(group('act:')));
-  cards.onboarding = card('Onboarding', bars(group('onboard:')));
-  cards.settings = card('Settings people choose', bars(group('set:')));
+    community: () => grid([
+      card('How full riders say buses are', bars((d.community.occupancy || []).map(
+        (r) => ({ key: OCCUPANCY[r.level] || r.level, n: r.n })))),
+      card('Replacements reported', (d.community.replacements || []).length
+        ? d.community.replacements.map((r) =>
+          '<div class="row"><span class="name">' + esc(r.plate) + ' → ' + esc(r.replacement)
+          + '</span><span class="n">' + r.n + '</span></div>').join('')
+        : '<div class="empty">None reported.</div>'),
+      card('Alerts', kv('Subscriptions', d.community.subscriptions)
+        + kv('Waiting to fire', d.community.pendingAlerts) + kv('Sent', d.push.sent)
+        + kv('Failed', d.push.failed) + kv('Expired', d.push.expired)),
+    ]),
 
-  cards.uptime = card('GSRTC API health', (d.uptime || []).length
-    ? (d.uptime).map((u) =>
-      '<div class="kv"><span>' + esc(u.name) + '</span><b>'
-      + u.calls + ' calls'
-      + (u.dataErrors ? ' · <span style="color:var(--bad)">' + u.dataErrors + ' bad replies</span>' : '')
-      + (u.medianMs != null ? ' · ' + u.medianMs + 'ms' : '')
-      + '</b></div>').join('')
-      + '<div class="muted" style="margin-top:8px">Bad replies are answered requests whose body '
-      + 'was not usable. A steady stream of them across every method means the credentials have '
-      + 'rotated, not that GSRTC is down.</div>'
-    : '<div class="empty">No upstream calls since restart.</div>');
+    sessions: () => wide(card('All sessions', table(
+      ['Device', 'Day', 'Started', 'Seconds', 'Events', 'Platform', 'Entry'],
+      (p.sessionList || []).map((r) => [
+        r.device, r.day,
+        new Date(r.started_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+        Math.round((r.last_at - r.started_at) / 1000), r.events,
+        r.platform + (r.standalone ? ' (installed)' : ''), pretty(r.entry || ''),
+      ]), 'sessions')))
+      + wide(card('Recent journeys', journeys(p.recent))),
 
-  cards.harvest = card('Observed timetable', (() => {
-    const h = d.harvest || {};
-    return kv('Harvest runs', h.runs || 0)
-      + kv('Services read', h.trips || 0)
-      + kv('Arrival times captured', h.arrivals || 0)
-      + kv('Stored in total', d.community.arrivals)
-      + kv('Errors', h.errors || 0)
-      + '<div class="muted" style="margin-top:8px">Real times buses reached each stop, taken '
-      + 'from services that have already run. This is what makes "usually 8 minutes late" '
-      + 'possible — the published schedule is a plan, this is what happened.</div>';
-  })());
+    health: () => grid([
+      card('GSRTC API health', (d.uptime || []).length
+        ? (d.uptime).map((u) =>
+          '<div class="kv"><span>' + esc(u.name) + '</span><b>' + u.calls + ' calls'
+          + (u.dataErrors ? ' · <span style="color:var(--bad)">' + u.dataErrors + ' bad</span>' : '')
+          + (u.medianMs != null ? ' · ' + u.medianMs + 'ms' : '') + '</b></div>').join('')
+        : '<div class="empty">No upstream calls since restart.</div>'),
+      card('Tracker', kv('Watching', d.tracker.watching) + kv('With a live fix', d.tracker.withFixes)
+        + kv('Polls/sec', d.tracker.pollsPerSecond) + kv('Upstream errors', d.tracker.errors)),
+      card('Probe', kv('Every', (d.probe && d.probe.everySec) + 's')
+        + kv('Checks', d.probe && d.probe.checks) + kv('Per day', d.probe && d.probe.perDay)),
+      card('Server', kv('Memory', d.server.memoryMb + ' MB') + kv('Cached', d.server.cacheEntries)
+        + kv('Node', d.server.node) + kv('Version', d.server.version)),
+    ]),
+  };
 
-  cards.server = card('Server', kv('Memory', d.server.memoryMb + ' MB')
-    + kv('Cached entries', d.server.cacheEntries)
-    + kv('Road geometry cached', (d.geometry && d.geometry.cached) || 0)
-    + kv('Reports stored', d.community.reports)
-    + kv('Arrivals observed', d.community.arrivals));
-
-  // Grouped rather than one long grid: twenty panels in a row is a wall, and the questions
-  // they answer are different — how many people, what they do, is anything broken.
-  cards.problems = card('Where the app fails people', (() => {
-    const misses = group('miss:');
-    const errs = group('err:');
-    const rows = [...misses, ...errs];
-    if (!rows.length) return '<div class="empty">Nothing failed today.</div>';
-    return bars(rows)
-      + '<div class="muted" style="margin-top:8px">Searches that returned nothing, and errors '
-      + 'only the device can see. This is where features come from.</div>';
-  })());
-
-  cards.perf = card('Phones and networks', (() => {
-    const rows = [...group('perf:'), ...group('net:'), ...group('screen:small'), ...group('screen:large')];
-    return rows.length ? bars(rows) : '<div class="empty">No measurements yet.</div>';
-  })());
-
-  cards.trend = card('Devices and visits per day',
-    line(p.daily || [], (r) => r.devices, 'devices peak')
-    + line(p.daily || [], (r) => r.sessions, 'visits peak'));
-
-  cards.cohorts = card('Did they come back?', (p.cohorts || []).length
-    ? (p.cohorts).map((c) =>
-      '<div class="row"><span class="name">' + esc(c.day) + '</span>'
-      + '<span class="bar" style="width:' + Math.round((c.returned / Math.max(1, c.devices)) * 90) + 'px"></span>'
-      + '<span class="n">' + c.returned + '/' + c.devices + '</span></div>').join('')
-      + '<div class="muted" style="margin-top:8px">Of the people who first used the app that '
-      + 'day, how many opened it again on a later day.</div>'
-    : '<div class="empty">Needs more than one day.</div>');
-
-  cards.entries = card('How people arrive', bars((p.entries || []).map(
-    (r) => ({ key: pretty(r.key), n: r.n }))));
-
-  cards.allEvents = card('Every event recorded', eventTable(p.eventCounts || []));
-
-  const section = (title, items) => items.filter(Boolean).length
-    ? '<h2 class="sec">' + esc(title) + '</h2><div class="grid">' + items.filter(Boolean).join('') + '</div>'
-    : '';
-  document.getElementById('sections').innerHTML = [
-    section('People', [cards.people, cards.returning, cards.trend, cards.cohorts, cards.hours, cards.devices, cards.entries]),
-    section('What they do', [cards.screens, cards.actions, cards.firstScreen, cards.settings]),
-    '<h2 class="sec">All collected data</h2><div class="grid one">' + cards.allEvents + '</div>',
-    section('Funnels', [cards.onboardFunnel, cards.alertFunnel, cards.onboarding]),
-    section('Buses and routes', [cards.lookups, cards.plates, cards.routes, cards.occupancy, cards.replacements]),
-    section('Problems', [cards.problems, cards.perf]),
-    section('Health', [cards.uptime, cards.harvest, cards.tracker, cards.alerts, cards.endpoints, cards.today, cards.server]),
-  ].join('');
-  document.getElementById('journeys').innerHTML =
-    '<h2>Recent visits</h2>' + journeys(p.recent);
+  document.getElementById('view').innerHTML = (VIEWS[view] || VIEWS.overview)();
+  document.getElementById('title').textContent =
+    document.querySelector('#nav button.on')?.textContent || 'Overview';
 }
+
+const grid = (cards) => '<div class="grid">' + cards.filter(Boolean).join('') + '</div>';
+const wide = (c) => '<div class="grid one">' + c + '</div>';
+const big = (v, sub) => '<div class="big">' + esc(v) + '</div><div class="muted">' + esc(sub) + '</div>';
+const clockRows = (rows) => (rows || []).map((r) => ({ key: String(r.hour).padStart(2, '0'), n: r.n }));
+
+/**
+ * A sortable, searchable table.
+ *
+ * Every panel above is a summary of something; this is the something. Sorting is by click on a
+ * header and filtering is live over the rows already rendered — no refetch, because the data is
+ * already here and a round trip to re-sort numbers would be theatre.
+ */
+function table(headers, rows, id) {
+  if (!rows.length) return '<div class="empty">Nothing in this range.</div>';
+  return '<input class="filter" data-filter="' + id + '" placeholder="Search…">'
+    + '<div class="tbl" id="t-' + id + '">'
+    + '<div class="tr th" style="grid-template-columns:repeat(' + headers.length + ',1fr)">'
+    + headers.map((h, i) => '<span data-sort="' + i + '">' + esc(h) + '</span>').join('')
+    + '</div>'
+    + rows.map((r) => '<div class="tr" style="grid-template-columns:repeat(' + headers.length + ',1fr)" '
+      + 'data-k="' + esc(r.join(' ').toLowerCase()) + '">'
+      + r.map((c) => '<span>' + esc(c) + '</span>').join('') + '</div>').join('')
+    + '</div>';
+}
+
+// Live search across any rendered table.
+document.addEventListener('input', (e) => {
+  const id = e.target.dataset && e.target.dataset.filter;
+  if (!id) return;
+  const q = e.target.value.trim().toLowerCase();
+  [...document.querySelectorAll('#t-' + id + ' .tr[data-k]')].forEach((row) => {
+    row.style.display = row.dataset.k.includes(q) ? '' : 'none';
+  });
+});
+
+// Click a header to sort. Numbers sort numerically, everything else alphabetically.
+document.addEventListener('click', (e) => {
+  const h = e.target.closest('[data-sort]');
+  if (!h) return;
+  const tbl = h.closest('.tbl');
+  const i = Number(h.dataset.sort);
+  const asc = tbl.dataset.asc === String(i);
+  tbl.dataset.asc = asc ? '' : String(i);
+  const rows = [...tbl.querySelectorAll('.tr[data-k]')];
+  rows.sort((a, b) => {
+    const x = a.children[i].textContent.trim();
+    const y = b.children[i].textContent.trim();
+    const nx = Number(x); const ny = Number(y);
+    const cmp = (!Number.isNaN(nx) && !Number.isNaN(ny)) ? nx - ny : x.localeCompare(y);
+    return asc ? cmp : -cmp;
+  });
+  rows.forEach((r) => tbl.appendChild(r));
+});
+
+document.getElementById('nav').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view]');
+  if (!b) return;
+  view = b.dataset.view;
+  [...document.querySelectorAll('#nav button')].forEach((x) => x.classList.toggle('on', x === b));
+  load();
+});
 
 document.getElementById('range').addEventListener('click', (e) => {
   const b = e.target.closest('[data-days]');

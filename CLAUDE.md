@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.24.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.25.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -170,13 +170,16 @@ resolved on demand and would stay a bare number on the dashboard forever.
 and retention. That makes it **pseudonymous, not anonymous** — say it that way, because
 `web/privacy.html` says it that way, and the two must not drift apart.
 
-**The line that does not move: no location, ever.** Feature history keyed to a device is
-pseudonymous; a *movement* trail is not — home plus workplace re-identifies a person with no
-name anywhere — and it is the dataset that carries real DPDP exposure for the owner. There is
-no column for it. Do not add one.
+**The line that does not move: no location, ever.** A movement trail re-identifies a person
+with no name anywhere — home plus workplace is enough. There is no column for it. Do not add one.
 
-Also never recorded: which buses a *given device* looked at (popularity is a plain daily total
-with no id attached), and any free text at all. The allowlist is the safeguard — the client
+Which buses a device looks up **is** now recorded (`act:track` with the plate in `detail`), at
+the owner's explicit and repeated direction, and `web/privacy.html` says so plainly including
+what it implies: that the data can show one install repeatedly checking a bus at a time of day.
+`detail` is validated as a plate before storage — the column is free text and the one thing that
+must never reach it is anything a rider typed.
+
+Still never recorded: any free text at all. The allowlist is the safeguard — the client
 cannot increment a counter that does not already exist server-side, so neither a bug nor a
 hostile caller can turn `/api/stat` into somewhere to store text about a person.
 

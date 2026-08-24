@@ -26,7 +26,7 @@ export const config = {
   // the unique index, so the day's total is bounded by how many *distinct* services run on the
   // chosen routes — a few hundred — however frequently the loop wakes up. A shorter interval
   // just spreads that same work out and catches each service sooner after it finishes.
-  everyMs: Math.max(2 * 60000, Number(env.HARVEST_INTERVAL_MS) || 10 * 60000),
+  everyMs: Math.max(60000, Number(env.HARVEST_INTERVAL_MS) || 2 * 60000),
   routes: Math.max(1, Number(env.HARVEST_ROUTES) || 10),
   perRun: Math.max(1, Number(env.HARVEST_PER_RUN) || 15),
   spacingMs: 1200,
@@ -56,15 +56,39 @@ function clockToMinutes(value) {
 }
 
 /**
- * The station pairs worth harvesting, taken from what people actually search.
+ * Routes that are always harvested, whatever the day's popularity looks like.
  *
- * Popularity is the right selector: an observed timetable for a route nobody travels helps
- * nobody, and the top few pairs are most of the app's use.
+ * Morbi and Rajkot in both directions: it is the corridor this app's community actually rides,
+ * and leaving it to popularity meant it could be missed on a quiet morning or straight after a
+ * restart, when the day's metrics are still empty. A timetable is only worth building if it is
+ * built every day without a gap — one missing day is a hole in every median that follows.
+ */
+const PINNED = (env.HARVEST_PINNED || '470>462,462>470')
+  .split(',').map((pair) => pair.trim().split('>'))
+  .filter(([from, to]) => /^\d+$/.test(from || '') && /^\d+$/.test(to || ''));
+
+/**
+ * The station pairs worth harvesting: the pinned corridor first, then whatever people are
+ * actually searching. Popularity is the right selector for the rest — an observed timetable
+ * for a route nobody travels helps nobody.
  */
 function topRoutes(db, limit) {
-  return db.metrics.top('route', { day: db.today(), limit })
+  const seen = new Set();
+  const out = [];
+  const add = ([from, to]) => {
+    const key = `${from}>${to}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push([from, to]);
+  };
+
+  PINNED.forEach(add);
+  db.metrics.top('route', { day: db.today(), limit: limit * 2 })
     .map((r) => String(r.key).split('>'))
-    .filter(([from, to]) => /^\d+$/.test(from) && /^\d+$/.test(to));
+    .filter(([from, to]) => /^\d+$/.test(from) && /^\d+$/.test(to))
+    .forEach(add);
+
+  return out.slice(0, Math.max(limit, PINNED.length));
 }
 
 /**
@@ -73,7 +97,7 @@ function topRoutes(db, limit) {
  * A bus still to depart has reported nothing yet, and one that left ten hours ago was harvested
  * on an earlier pass. The window keeps each run to services whose data is both complete and new.
  */
-function departedRecently(rows, { minAgo = 15, maxAgo = 600 } = {}) {
+function departedRecently(rows, { minAgo = 3, maxAgo = 900 } = {}) {
   const now = nowMinutesIST();
   return rows
     .map((row) => ({ row, at: clockToMinutes(row.ArrivalTime) }))

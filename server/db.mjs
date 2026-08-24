@@ -902,6 +902,33 @@ export const analytics = {
                  GROUP BY name ORDER BY n DESC`).all(day);
   },
 
+  /** Which buses a device looks up, and how often — the per-device history. */
+  busHistory(from, to, limit = 60) {
+    return stmt(`SELECT detail AS plate, COUNT(*) AS lookups,
+                        COUNT(DISTINCT device) AS devices, COUNT(DISTINCT session) AS sessions
+                 FROM events
+                 WHERE day BETWEEN ? AND ? AND name = 'act:track' AND detail <> ''
+                 GROUP BY detail ORDER BY lookups DESC LIMIT ?`).all(from, to, limit);
+  },
+
+  /** Devices that keep returning to the same bus — the app's actual regulars. */
+  regulars(from, to, limit = 40) {
+    return stmt(`SELECT substr(device, 1, 6) AS device, detail AS plate, COUNT(*) AS n,
+                        COUNT(DISTINCT day) AS days
+                 FROM events
+                 WHERE day BETWEEN ? AND ? AND name = 'act:track' AND detail <> ''
+                 GROUP BY device, detail HAVING n >= 2
+                 ORDER BY days DESC, n DESC LIMIT ?`).all(from, to, limit);
+  },
+
+  /** Every session, for the raw explorer — not just the most recent handful. */
+  sessionList(from, to, limit = 300) {
+    return stmt(`SELECT id, substr(device, 1, 6) AS device, started_at, last_at,
+                        platform, standalone, lang, entry, events, day
+                 FROM sessions WHERE day BETWEEN ? AND ?
+                 ORDER BY last_at DESC LIMIT ?`).all(from, to, limit);
+  },
+
   /** Everything a device ever sent. Powers the "forget this device" button. */
   forget(device) {
     const events = stmt('DELETE FROM events WHERE device = ?').run(device).changes;
