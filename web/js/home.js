@@ -17,7 +17,6 @@ import * as stats from './stats.js';
 
 const FRESH_MS = 60000;
 const AUTO_REFRESH_MS = 60000;
-const RETURN_TRIP_FROM_HOUR = 14;
 const MAX_LIVE_LOOKUPS = 6;
 
 const departures = new Map();          // directionKey -> { at, rows, error }
@@ -76,10 +75,20 @@ function startAutoRefresh() {
 }
 
 /* ------------------------------------------------------------------ direction */
-/** Which way the rider is most likely travelling right now. */
+/**
+ * A commute is shown the way it was saved, unless the rider flips it.
+ *
+ * It used to reverse itself after 14:00 on the theory that a commuter goes one way in the
+ * morning and back in the evening. That guess was wrong in two ways at once. It silently
+ * reversed a direction somebody had explicitly chosen, and it labelled the result "Return" from
+ * the clock alone — so a rider with both directions saved saw two cards, pointing opposite
+ * ways, each claiming to be the return journey. Neither claim was checked against anything.
+ *
+ * Anyone who wants the other direction can save it or tap swap; both are one action, and both
+ * are the rider's decision rather than the app's assumption.
+ */
 function activeDirection(commute) {
-  if (directionOverrides.has(commute.id)) return directionOverrides.get(commute.id);
-  return new Date().getHours() >= RETURN_TRIP_FROM_HOUR ? 'reverse' : 'forward';
+  return directionOverrides.get(commute.id) || 'forward';
 }
 
 function resolve(commute) {
@@ -208,7 +217,8 @@ function commuteSection(commutes) {
         <button class="grow commute-title" data-act="open-commute" data-id="${esc(commute.id)}">
           <span class="legs">${esc(localName(leg.fromName, leg.fromGu))}
             ${icon('arrowRight', 'i i-sm')}${esc(localName(leg.toName, leg.toGu))}</span>
-          <span class="when">${esc(leg.reversed ? t('returnTrip') : t('morningTrip'))} · ${esc(t('nextDepartures'))}</span>
+          <span class="when">${esc(t('nextDepartures'))}${
+  leg.reversed ? ` · ${esc(t('swapped'))}` : ''}</span>
         </button>
         <button class="iconbtn" data-act="flip" data-id="${esc(commute.id)}"
           title="${esc(t('otherDirection'))}" aria-label="${esc(t('otherDirection'))}">${icon('swap')}</button>

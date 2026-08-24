@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.22.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.22.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -309,8 +309,11 @@ Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not 
 - Polling paces itself (`insight.pollInterval`): quicker near your stop, slower for a parked bus,
   paused on a hidden tab, resumed on focus and on `online`.
 - Home refreshes itself every 60s while visible, and again whenever the tab regains focus.
-- Home shows the **return** direction after 14:00, labelled Morning/Return, with a one-tap flip that
-  overrides for the session without rewriting the saved commute.
+- Home shows a commute **the way it was saved**, with a one-tap swap that overrides for the
+  session. It used to reverse itself after 14:00 and label the result Morning/Return — that
+  guess silently flipped a direction the rider had chosen, and with both directions saved it
+  produced two cards pointing opposite ways, each claiming to be the return. **Do not
+  reintroduce clock-based direction guessing.**
 - The Routes list scrolls itself to the next catchable departure (today + default sort only).
 - A screen wake lock is held while actively tracking.
 - Crowd reports run on **two axes**: occupancy (an ordered 1-5 scale, reported as a median) and
