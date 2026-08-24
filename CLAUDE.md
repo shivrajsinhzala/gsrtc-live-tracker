@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.20.2**.
+Owner: the user. Started 2026-08-23. Current version: **1.20.3**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -96,9 +96,14 @@ already does. Blocked permissions get platform-specific recovery steps rather th
 - **Road geometry improves the map only, not the ETA maths yet.** `insight.locateOnRoute` still
   projects onto stop-to-stop straight lines and carries an 8 km off-route tolerance because of
   it. Feeding the road line into `progressKm` would let that tolerance shrink a lot.
-- **On-time history needs days of use before it says anything.** It stays silent below five
-  observations per stop, by design. `/api/reputation` will return `{samples: 0}` until then —
-  that is correct behaviour, not a bug.
+- **On-time history now actually records.** It was broken from the day it shipped and nobody
+  could tell: the live `arrivals` table still carried `delay_min NOT NULL` from before the
+  rename to `arrived_min`, `CREATE TABLE IF NOT EXISTS` never alters an existing table, so every
+  insert failed — and `record()` returns false rather than throwing, so it reported nothing. A
+  full day of traffic produced zero rows. The schema is rebuilt on boot when the old column is
+  found, and a non-duplicate insert failure is now logged. **This is the second time this exact
+  class of bug has bitten** (see the reports migration); any new column needs a migration, not
+  just an edit to the CREATE. It still stays silent below five observations per stop, by design.
 - **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
   owner's to generate and back up. See `twa/README.md`.
 

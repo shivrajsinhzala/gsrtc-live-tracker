@@ -160,6 +160,36 @@ function migrate() {
     );
   `);
 
+  // `arrivals` shipped with `delay_min NOT NULL`, before it was understood that the operator
+  // rewrites ETA to the actual arrival time — which makes a delay against that schedule
+  // meaningless, and the observed clock time the only thing worth storing. The column was
+  // renamed in code, but CREATE TABLE IF NOT EXISTS never alters an existing table, so every
+  // live database kept the old shape and every insert failed on the missing column.
+  //
+  // Nothing surfaced because `record()` returns false instead of throwing: on-time history had
+  // been collecting *nothing at all* since the day it shipped, while reporting no error.
+  //
+  // Rebuilt rather than ALTERed: the old NOT NULL column would reject new inserts too, and a
+  // delay cannot be converted back into an arrival time, so there is nothing to carry across.
+  if (!hasColumn('arrivals', 'arrived_min')) {
+    const lost = db.prepare('SELECT COUNT(*) AS n FROM arrivals').get().n;
+    db.exec('DROP TABLE arrivals');
+    db.exec(`
+      CREATE TABLE arrivals (
+        id            INTEGER PRIMARY KEY,
+        plate         TEXT NOT NULL,
+        route         TEXT NOT NULL DEFAULT '',
+        stop_name     TEXT NOT NULL,
+        service_day   TEXT NOT NULL,
+        arrived_min   INTEGER NOT NULL,
+        observed_at   INTEGER NOT NULL
+      );
+      CREATE INDEX arrivals_lookup ON arrivals (route, stop_name);
+      CREATE UNIQUE INDEX arrivals_once ON arrivals (plate, service_day, stop_name);
+    `);
+    if (lost) console.warn(`arrivals: rebuilt schema, discarded ${lost} unusable delay rows`);
+  }
+
   addColumn('reports', 'level', 'INTEGER');
   addColumn('reports', 'headcount', 'INTEGER');
   addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
@@ -171,6 +201,11 @@ function migrate() {
   db.exec(`UPDATE reports SET level = ${OCCUPANCY.full}  WHERE kind = 'full'  AND level IS NULL`);
   db.exec(`UPDATE reports SET level = ${OCCUPANCY.seats} WHERE kind = 'seats' AND level IS NULL`);
   db.exec("UPDATE reports SET kind = 'cancelled' WHERE kind = 'no_show'");
+}
+
+function hasColumn(table, name) {
+  return db.prepare('SELECT COUNT(*) AS n FROM pragma_table_info(?) WHERE name = ?')
+    .get(table, name).n > 0;
 }
 
 function addColumn(table, name, decl) {
@@ -256,8 +291,17 @@ export const arrivals = {
             VALUES (?, ?, ?, ?, ?, ?)`)
         .run(plate, route || '', stopName, serviceDay, Math.round(arrivedMin), Date.now());
       return true;
-    } catch {
-      return false;   // unique index hit: already recorded for this bus today
+    } catch (e) {
+      // A duplicate is the expected case — a trip is fetched many times a day and the unique
+      // index is what makes that idempotent. Anything else is a real fault, and swallowing it
+      // silently is precisely how a broken schema went unnoticed for a whole day of traffic.
+      if (!/UNIQUE|constraint/i.test(e.message || '')) {
+        console.error(JSON.stringify({
+          at: new Date().toISOString(), level: 'error',
+          msg: 'arrivals insert failed', error: e.message,
+        }));
+      }
+      return false;
     }
   },
 

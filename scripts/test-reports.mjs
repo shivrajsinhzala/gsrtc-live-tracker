@@ -195,3 +195,40 @@ test('a replacement outlives the occupancy window, because the trip does', () =>
   assert.equal(summary.replacement.plate, 'GJ-18-Z-6161',
     'while the replacement is still true and still needed');
 });
+
+test('an arrivals table from the old schema is rebuilt, not left broken', () => {
+  // The live database carried `delay_min NOT NULL` from before it was understood that the
+  // operator rewrites ETA to the actual arrival time. CREATE TABLE IF NOT EXISTS left it alone,
+  // so every insert failed on a missing column — and `record()` returns false rather than
+  // throwing, so on-time history collected nothing for a day without reporting a thing.
+  db.close();
+  const legacy = new DatabaseSync(DB_FILE);
+  legacy.exec('DROP TABLE IF EXISTS arrivals');
+  legacy.exec(`CREATE TABLE arrivals (
+    id INTEGER PRIMARY KEY, plate TEXT NOT NULL, route TEXT NOT NULL DEFAULT '',
+    stop_name TEXT NOT NULL, service_day TEXT NOT NULL,
+    delay_min INTEGER NOT NULL, observed_at INTEGER NOT NULL)`);
+  legacy.close();
+
+  db.open();
+  assert.equal(
+    db.arrivals.record({
+      plate: 'GJ-18-ZT-3196', route: 'Mangrol to Narayan Sarovar',
+      stopName: 'Keshod', serviceDay: db.today(), arrivedMin: 992,
+    }),
+    true,
+    'a write must succeed against a database that predates the rename',
+  );
+
+  // The unique index has to survive the rebuild, or every refetch of a trip would pile up
+  // duplicate observations and skew the median it exists to protect.
+  assert.equal(
+    db.arrivals.record({
+      plate: 'GJ-18-ZT-3196', route: 'Mangrol to Narayan Sarovar',
+      stopName: 'Keshod', serviceDay: db.today(), arrivedMin: 995,
+    }),
+    false,
+    'the same bus at the same stop on the same day is recorded once',
+  );
+  assert.equal(db.stats().arrivals, 1);
+});
