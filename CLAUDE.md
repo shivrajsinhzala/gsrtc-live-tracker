@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.23.2**.
+Owner: the user. Started 2026-08-23. Current version: **1.24.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -72,6 +72,20 @@ trip rather than a local `showNotification`, which would prove only that the tab
 is shown only where a notification could actually arrive, needs the subscription's own keys so
 it cannot target someone else's device, and is capped at one per endpoint per minute so our
 VAPID identity cannot be used as a relay.
+
+## The observed timetable (`server/harvest.mjs`)
+The published schedule is a plan; `arrivals` records what actually happened, because the trip
+feed reports the real time a bus reached each stop it has passed.
+
+Those observations used to be recorded **only** when a rider opened a route view, which needs
+trip context that typing a plate never provides — a full day of real traffic produced *none*.
+The harvester collects them deliberately: the routes people actually search, services that have
+already departed, once per service per day. The unique index on `arrivals` refuses a repeat, so
+running the loop more often spreads the same bounded work rather than multiplying it — the
+day's total is set by how many distinct services run, not by the interval.
+
+This is the data behind "usually 8 minutes late" and "usually crowded at this hour". Both stay
+silent below their sample thresholds by design.
 
 ## Latency — the rider's wait, not the server's
 Measured on live logs 2026-08-24: `/api/vehicle` p95 **25.8s**, max **29.9s**. The database was

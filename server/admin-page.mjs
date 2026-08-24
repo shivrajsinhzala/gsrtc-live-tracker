@@ -414,6 +414,18 @@ async function load() {
       + 'rotated, not that GSRTC is down.</div>'
     : '<div class="empty">No upstream calls since restart.</div>');
 
+  cards.harvest = card('Observed timetable', (() => {
+    const h = d.harvest || {};
+    return kv('Harvest runs', h.runs || 0)
+      + kv('Services read', h.trips || 0)
+      + kv('Arrival times captured', h.arrivals || 0)
+      + kv('Stored in total', d.community.arrivals)
+      + kv('Errors', h.errors || 0)
+      + '<div class="muted" style="margin-top:8px">Real times buses reached each stop, taken '
+      + 'from services that have already run. This is what makes "usually 8 minutes late" '
+      + 'possible — the published schedule is a plan, this is what happened.</div>';
+  })());
+
   cards.server = card('Server', kv('Memory', d.server.memoryMb + ' MB')
     + kv('Cached entries', d.server.cacheEntries)
     + kv('Road geometry cached', (d.geometry && d.geometry.cached) || 0)
@@ -465,7 +477,7 @@ async function load() {
     section('Funnels', [cards.onboardFunnel, cards.alertFunnel, cards.onboarding]),
     section('Buses and routes', [cards.lookups, cards.plates, cards.routes, cards.occupancy, cards.replacements]),
     section('Problems', [cards.problems, cards.perf]),
-    section('Health', [cards.uptime, cards.tracker, cards.alerts, cards.endpoints, cards.today, cards.server]),
+    section('Health', [cards.uptime, cards.harvest, cards.tracker, cards.alerts, cards.endpoints, cards.today, cards.server]),
   ].join('');
   document.getElementById('journeys').innerHTML =
     '<h2>Recent visits</h2>' + journeys(p.recent);

@@ -28,6 +28,7 @@ import * as geometry from './geometry.mjs';
 import * as admin from './admin.mjs';
 import * as uptime from './uptime.mjs';
 import * as probe from './probe.mjs';
+import * as harvest from './harvest.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -1162,6 +1163,7 @@ function adminStats(days = 1) {
     geometry: geometry.stats(),
     uptime: uptime.all(),
     probe: probe.stats(),
+    harvest: harvest.stats(),
   };
 }
 
@@ -1340,6 +1342,7 @@ setTimeout(housekeeping, 60000).unref();
 setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
 probe.start();
+harvest.start(db);
 // One-off, well after boot so a deploy is never a burst.
 // Wrapped, not just `.catch()`: a missing export throws *synchronously* inside the timer
 // callback, where there is no promise to catch it — which is how a refactor that dropped this
