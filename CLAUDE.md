@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.18.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.20.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -101,6 +101,26 @@ already does. Blocked permissions get platform-specific recovery steps rather th
   that is correct behaviour, not a bug.
 - **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
   owner's to generate and back up. See `twa/README.md`.
+
+## Upstream health (/api/status and the home dot)
+`server/uptime.mjs` keeps rolling per-method windows, fed from the single `call()` funnel in
+`upstream.mjs` so nothing added later can go unmeasured. The home screen shows one dot; tapping
+it opens per-service heartbeats.
+
+**A reply is not the same as a good reply.** A request for a plate that does not exist comes
+back HTTP 200 with a plain-text body, so counting parse failures as downtime meant one rider
+mistyping a bus number turned the banner red for everybody. `UpstreamError.answered` marks
+"the operator replied, just not usefully"; those count as *reachable* and are surfaced to the
+owner as `dataErrors` instead. A steady stream of those across every method is how credential
+rotation will look — not as an outage.
+
+`server/probe.mjs` fills the gaps, but **only for methods real traffic has not exercised in
+`PROBE_STALE_MS`**. A fixed round of everything on a 30s timer would add ~14k synthetic requests
+a day to an API reused without an agreement, to power a widget, during the exact hours organic
+traffic already answers the question. Probes call `gsrtc.*` directly rather than over HTTP, so
+`uptime` sees them and the usage counters never do — synthetic traffic in a usage report is a
+lie about how the app is used. `GetBusTrackerDetails_V1` is deliberately unprobed: it needs a
+TripId from a running service, so there is no cheap synthetic call.
 
 ## Analytics — pseudonymous, and the policy says so
 `web/js/stats.js` sends event names from a fixed allowlist (`STAT_EVENTS` in `proxy.mjs`) plus a

@@ -44,6 +44,7 @@ let routeDrawnFor = null;    // 'plate:nextStopIndex' — redraw only when the b
 let lastRow = null;
 let crowd = null;            // { total, occupancy, status, replacement } — what riders say
 let undoUntil = 0;           // epoch ms until which the last report can be taken back
+let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
 
 /* ------------------------------------------------------------------ setup */
@@ -275,6 +276,7 @@ export function start(nextPlate, context = null) {
     fixes = [];
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+    occupancyOpen = false;
     clearUndo();
     roadIndex = null;
 
@@ -815,6 +817,9 @@ const OCCUPANCY_STEPS = [
 ];
 
 const STATUS_STEPS = [
+  // First because it is the most common complaint: the GPS on these vehicles drifts, and a dot
+  // in the wrong village is what a rider notices before anything else.
+  ['wrong_location', 'reportWrongLocation', 'crosshair'],
   ['cancelled', 'reportCancelled', 'alert'],
   ['replaced', 'reportReplaced', 'swap'],
   ['departed', 'reportDeparted', 'arrowRight'],
@@ -825,11 +830,6 @@ const STATUS_STEPS = [
 // read as two ways to say the same thing.
 
 
-/** The occupancy rung the crowd has settled on, as an index into OCCUPANCY_STEPS. */
-function occupancyIndex() {
-  const level = crowd?.occupancy?.level;
-  return level ? level - 1 : -1;
-}
 
 const peopleSaying = (n) => (n === 1 ? t('reportedBy', { n }) : t('reportedByPlural', { n }));
 
@@ -862,50 +862,16 @@ function paintOccupancy(count) {
 }
 
 function crowdBlock() {
-  const chosen = occupancyIndex();
   const samples = crowd?.occupancy?.samples || 0;
-
-  // One signed slider: seats going spare to the left, people standing to the right, and
-  // "every seat taken, nobody up yet" in the middle. It is one axis because it is one quantity
-  // — a bus does not have spare seats and standing passengers at the same time — so a rider can
-  // drag across the whole range without first deciding which of two questions they are
-  // answering. Five buckets could never carry a number; this reports the count itself.
   const reported = crowd?.occupancy?.headcount;
   const value = Number.isInteger(reported) ? reported : 0;
-
-  const scale = `
-    <div class="occ${value > 0 ? ' standing' : ''}${reported == null ? ' unset' : ''}" id="occ">
-      <div class="occ-read">
-        <span class="occ-value" id="occ-value">${esc(headcountLabel(reported == null ? null : value))}</span>
-        ${samples ? `<span class="occ-count">${esc(t('occFrom', { n: samples }))}</span>` : ''}
-      </div>
-      <div class="occ-bar">
-        <div class="occ-track" aria-hidden="true">
-          <span class="occ-half left"></span>
-          <span class="occ-half right"></span>
-          <span class="occ-fill" id="occ-fill"></span>
-          <span class="occ-zero"></span>
-        </div>
-        <input class="occ-range" type="range"
-          min="${-SEATS_FREE_MAX}" max="${STANDING_MAX}" step="1" value="${value}"
-          aria-label="${esc(t('occupancyQ'))}" aria-valuetext="${esc(headcountLabel(value))}"
-          data-occ-range>
-      </div>
-      <div class="occ-ends" aria-hidden="true">
-        <span>${esc(t('occSeatsSide'))}</span>
-        <span class="occ-mid">${esc(t('occJustFullShort'))}</span>
-        <span>${esc(t('occStandingSide'))}</span>
-      </div>
-    </div>`;
 
   const byKind = Object.fromEntries((crowd?.status || []).map((r) => [r.kind, r.n]));
   const replacement = crowd?.replacement;
 
-  // A replacement is the only report that sends a rider somewhere else, so it gets a way to go.
   // The replacement is the only report that sends a rider somewhere else, so it is built as a
   // handover rather than a sentence: the plate is the thing they need, on its own line, with a
-  // real button under it. Run together on one line the plate got lost mid-sentence and the
-  // action read as a stray link.
+  // real button under it.
   const notices = [
     replacement ? `<div class="note warn crowd-note">
         ${icon('swap', 'i i-sm')}
@@ -915,11 +881,12 @@ function crowdBlock() {
           <span class="cn-plate num">${esc(replacement.plate)}</span>
           <button class="btn sm" data-track-plate="${esc(replacement.plate)}">${
   esc(t('replacedTrack'))}${icon('right', 'i i-sm')}</button>
-          <!-- The way a wrong claim gets cleared. Anyone standing at the stop watching the
-               original pull in can say so, and the claim goes once they outnumber it. -->
           <button class="cn-clear" data-report="restored">${esc(t('replacedClear'))}</button>
         </div>
       </div>` : '',
+    byKind.wrong_location ? `<div class="note warn crowd-note">${icon('crosshair', 'i i-sm')}
+        <div class="cn-body"><span>${esc(t('wrongLocationSaid'))}</span>
+        <span class="cn-count">${esc(peopleSaying(byKind.wrong_location))}</span></div></div>` : '',
     byKind.cancelled ? `<div class="note warn crowd-note">${icon('alert', 'i i-sm')}
         <div class="cn-body"><span>${esc(t('cancelledSaid'))}</span>
         <span class="cn-count">${esc(peopleSaying(byKind.cancelled))}</span></div></div>` : '',
@@ -947,10 +914,7 @@ function crowdBlock() {
       </div>`
     : '';
 
-  // The bar itself is drawn by paintOccupancy, which until now only ran on a drag — so a bus
-  // with a reported count showed the number but an empty track. Painting on the next frame,
-  // once this markup is in the document.
-  if (reported != null) requestAnimationFrame(() => paintOccupancy(value));
+  const scale = occupancyOpen ? openScale(value, reported, samples) : closedScale(value, reported, samples);
 
   return `<div class="crowd">
     ${standIn}
@@ -964,6 +928,61 @@ function crowdBlock() {
     `<button class="chip" data-report="${kind}">${icon(glyph, 'i i-sm')}${esc(t(label))}</button>`).join('')}
     </div>
   </div>`;
+}
+
+/**
+ * The resting state: what riders have said, and a button to say something yourself.
+ *
+ * The slider used to sit here permanently and was being dragged by accident while scrolling
+ * the card — 32 undos against 156 reports in one day, a fifth of them taken straight back. A
+ * report should be a decision, not a side effect of scrolling past one.
+ */
+function closedScale(value, reported, samples) {
+  const known = reported != null;
+  return `<div class="occ-closed">
+    <span class="occ-summary">
+      ${known
+    ? `<span class="occ-value${value > 0 ? ' standing' : ''}">${esc(headcountLabel(value))}</span>
+         ${samples ? `<span class="occ-count">${esc(t('occFrom', { n: samples }))}</span>` : ''}`
+    : `<span class="occ-ask">${esc(t('occTapToSay'))}</span>`}
+    </span>
+    <button class="btn ghost sm" data-occ-open>${icon('users', 'i i-sm')}${esc(t('occOpen'))}</button>
+  </div>`;
+}
+
+/**
+ * One signed slider: seats going spare to the left, people standing to the right, and "every
+ * seat taken, nobody up yet" in the middle. One axis because it is one quantity — a bus does
+ * not have spare seats and standing passengers at once — so it can be dragged across the whole
+ * range without first deciding which of two questions is being answered.
+ */
+function openScale(value, reported, samples) {
+  if (reported != null) requestAnimationFrame(() => paintOccupancy(value));
+  return `
+    <div class="occ${value > 0 ? ' standing' : ''}${reported == null ? ' unset' : ''}" id="occ">
+      <div class="occ-read">
+        <span class="occ-value" id="occ-value">${esc(headcountLabel(reported == null ? null : value))}</span>
+        ${samples ? `<span class="occ-count">${esc(t('occFrom', { n: samples }))}</span>` : ''}
+      </div>
+      <div class="occ-bar">
+        <div class="occ-track" aria-hidden="true">
+          <span class="occ-half left"></span>
+          <span class="occ-half right"></span>
+          <span class="occ-fill" id="occ-fill"></span>
+          <span class="occ-zero"></span>
+        </div>
+        <input class="occ-range" type="range"
+          min="${-SEATS_FREE_MAX}" max="${STANDING_MAX}" step="1" value="${value}"
+          aria-label="${esc(t('occupancyQ'))}" aria-valuetext="${esc(headcountLabel(value))}"
+          data-occ-range>
+      </div>
+      <div class="occ-ends" aria-hidden="true">
+        <span>${esc(t('occSeatsSide'))}</span>
+        <span class="occ-mid">${esc(t('occJustFullShort'))}</span>
+        <span>${esc(t('occStandingSide'))}</span>
+      </div>
+      <button class="occ-cancel" data-occ-close>${esc(t('occCancel'))}</button>
+    </div>`;
 }
 
 /**
@@ -1018,6 +1037,7 @@ async function sendReport(kind, extra = {}) {
     });
     crowd = result;
     if (result.counted) offerUndo(result.undoMs);
+    occupancyOpen = false;
     stats.track(headcountGiven ? 'act:report-occupancy' : 'act:report-status');
     toast(result.counted ? t('reportThanks') : t('reportAlready'), result.counted ? 'check' : 'info');
     render(lastRow, fixes[fixes.length - 1] || null);
@@ -1110,6 +1130,16 @@ function renderOfflineOrError(err) {
 function onStatusClick(e) {
   if (e.target.closest('[data-undo]')) return undoReport();
 
+  if (e.target.closest('[data-occ-open]')) {
+    occupancyOpen = true;
+    stats.track('act:report-open');
+    return render(lastRow, fixes[fixes.length - 1] || null);
+  }
+  if (e.target.closest('[data-occ-close]')) {
+    occupancyOpen = false;
+    return render(lastRow, fixes[fixes.length - 1] || null);
+  }
+
   const reportBtn = e.target.closest('[data-report]');
   if (reportBtn) return sendReport(reportBtn.dataset.report);
 
@@ -1131,7 +1161,7 @@ function onStatusClick(e) {
     }
     case 'share': share(); break;
     case 'alert': alerts.get(plate) ? clearAlert() : openAlertSheet(); break;
-    case 'route': emit('open-trip', { plate, trip }); break;
+    case 'route': stats.track('act:route-view'); emit('open-trip', { plate, trip }); break;
     default: break;
   }
 }
@@ -1196,6 +1226,7 @@ async function openAlertSheet() {
  * both registers the alert and re-points every ETA on this screen at their stop.
  */
 export function setStopAlert({ lat, lng, label, radiusKm = 1, index = -1 }) {
+  stats.track('act:set-stop');
   if (index >= 0) targetIndex = index;
   armAlert({ lat, lng, label, radiusKm });
 }

@@ -122,6 +122,7 @@ export const api = {
   },
 
   /* -------------------------------------------------------------- push + reports */
+  status: () => get('/api/status', { timeout: 6000 }),
   pushKey: () => get('/api/push/key', { timeout: 8000 }),
   pushSubscribe: (payload) => post('/api/push/subscribe', payload),
   pushCancel: (payload) => post('/api/push/cancel', payload),

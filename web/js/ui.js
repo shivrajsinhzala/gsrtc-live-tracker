@@ -211,12 +211,17 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
   // The wrapping field is lifted above its siblings while the list is showing, so the next
   // input down the form cannot paint over the options.
   const field = input.closest('.field');
+  // The card is clipped (`overflow: hidden`) so its rounded corners cut inner content, which
+  // also cropped this dropdown to whatever was left of the card — 177 matches showing as two.
+  // It is released only while a list is open, so the corners stay clipped the rest of the time.
+  const card = input.closest('.card');
 
   const close = () => {
     pop.innerHTML = '';
     rows = []; sel = -1;
     input.setAttribute('aria-expanded', 'false');
     field?.classList.remove('open');
+    card?.classList.remove('has-open-list');
   };
 
   const open = (list) => {
@@ -230,6 +235,7 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
     });
     input.setAttribute('aria-expanded', 'true');
     field?.classList.add('open');
+    card?.classList.add('has-open-list');
   };
 
   const highlight = () => {

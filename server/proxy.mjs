@@ -26,6 +26,8 @@ import * as push from './push.mjs';
 import * as db from './db.mjs';
 import * as geometry from './geometry.mjs';
 import * as admin from './admin.mjs';
+import * as uptime from './uptime.mjs';
+import * as probe from './probe.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -341,6 +343,16 @@ const routes = {
   }),
 
   /** What people are saying about this bus, and how it usually runs. */
+  /**
+   * Whether the operator's system is answering, for the dot on the home screen.
+   *
+   * Public on purpose: when the backend is down the app looks broken, and riders blame the app
+   * rather than the system it depends on. Being able to say "GSRTC is not responding" is the
+   * difference between a bug report and an explanation. Short TTL — a status page that is a
+   * minute stale is worse than none, because it is confidently wrong.
+   */
+  'GET /api/status': async () => ({ body: uptime.snapshot(), ttl: 15 }),
+
   'GET /api/reports': async (segments) => {
     const plate = plateParam(segments[0]);
     // `standingInFor` is the reverse link: this bus covering someone else's trip. It travels
@@ -440,6 +452,9 @@ const routes = {
     const name = textParam(raw, 'station name');
     const { data } = await cached(`sta:${name.toLowerCase()}`, TTL.stations,
       () => gsrtc.stations(name), { staleMs: STALE.stations });
+    // Autocomplete answers carry the id and the name together, so the gazetteer fills itself
+    // from traffic that was already happening — no extra call to an API we reuse on sufferance.
+    learnStations((data || []).map((r) => [r.StationId, r.StationName, r.StationNameGuj]));
     return { body: data, ttl: 3600 };
   },
 
@@ -488,6 +503,11 @@ const routes = {
     const { data } = await cached(key, TTL.timetable,
       () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
       { staleMs: STALE.timetable });
+    // No station names are learned here, however tempting the fields look. A row's
+    // FromStationName is the *trip's* origin — "Bantva" on a Bantva-to-Narayan-Sarovar service
+    // — while FromStID is the station that was *searched for*. Pairing them files the right id
+    // under the wrong name, which is how 462 briefly became Bhuj instead of Morbi. Autocomplete
+    // is the only response where the id and the name describe the same station.
     return { body: data, ttl: 60 };
   },
 
@@ -881,7 +901,7 @@ const STAT_EVENTS = new Set([
   'screen:home', 'screen:track', 'screen:routes', 'screen:nearby', 'screen:settings',
   // what people actually do
   'act:alert-on', 'act:alert-off', 'act:save', 'act:share', 'act:route-view',
-  'act:report-occupancy', 'act:report-status', 'act:report-undo',
+  'act:report-occupancy', 'act:report-status', 'act:report-undo', 'act:report-open',
   'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add',
   // onboarding, which is where people are lost or kept
   'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',
@@ -893,6 +913,7 @@ const STAT_EVENTS = new Set([
   // where riders arrive from, which says whether shared links and the install are working
   'entry:direct', 'entry:deep-link-plate', 'entry:deep-link-route', 'entry:notification',
   // features whose usage decides whether they earn their maintenance
+  'act:track-from-home',
   'act:pnr-found', 'act:pnr-missing', 'act:map-fullscreen', 'act:routes-map',
   'act:filter-service', 'act:sort-change', 'act:swap-stations', 'act:recent-tap',
   'act:support-tap', 'act:test-notification',
@@ -908,6 +929,11 @@ const IST_HOUR = new Intl.DateTimeFormat('en-GB', {
 const istHour = () => IST_HOUR.format(new Date()).padStart(2, '0');
 
 /** A client-generated id: opaque, bounded, and never interpreted. */
+/** Never let learning a name break the request that supplied it. */
+function learnStations(pairs) {
+  try { db.stations.learn(pairs); } catch { /* the gazetteer is a convenience, not a dependency */ }
+}
+
 const idish = (v) => (/^[A-Za-z0-9_-]{8,64}$/.test(String(v || '')) ? String(v) : '');
 
 /**
@@ -1007,6 +1033,22 @@ async function handleAdmin(req, res, url) {
  * There is no identifier in the database to group by, which is what keeps the app's own
  * "no tracking" promise true by construction rather than by good intentions.
  */
+/**
+ * Turns "470>462" into "Rajkot to Morbi".
+ *
+ * Falls back to the bare id for anything not yet learned, rather than hiding the row: a route
+ * nobody has autocompleted is still a route somebody searched, and dropping it would quietly
+ * understate the numbers.
+ */
+function namedRoutes(rows) {
+  const ids = rows.flatMap((r) => String(r.key).split('>'));
+  const names = db.stations.names(ids);
+  return rows.map((r) => {
+    const [from, to] = String(r.key).split('>');
+    return { ...r, key: `${names[from] || from} to ${names[to] || to}` };
+  });
+}
+
 function adminStats() {
   const day = db.today();
   return {
@@ -1030,7 +1072,7 @@ function adminStats() {
     },
     routes: {
       searchesToday: db.metrics.totalFor('route', day),
-      topRoutes: db.metrics.top('route', { day, limit: 12 }),
+      topRoutes: namedRoutes(db.metrics.top('route', { day, limit: 12 })),
     },
     people: {
       ...db.analytics.overview(day),
@@ -1070,6 +1112,8 @@ function adminStats() {
     push: push.stats(),
     tracker: tracker.stats(),
     geometry: geometry.stats(),
+    uptime: uptime.all(),
+    probe: probe.stats(),
   };
 }
 
@@ -1246,6 +1290,8 @@ function housekeeping() {
 }
 setTimeout(housekeeping, 60000).unref();
 setInterval(housekeeping, 6 * 3600 * 1000).unref();
+
+probe.start();
 
 const restored = tracker.restore();
 

@@ -250,7 +250,10 @@ svg.i-lg { width: 24px; height: 24px; }
  * below "From" would cover the list you are trying to pick from.
  */
 .field { position: relative; z-index: var(--z-field); }
-.field:focus-within, .field.open { z-index: var(--z-field-open); }
+/* Only `.open`, not `:focus-within`. A field needs to clear its siblings while it is showing a
+   list; merely being focused renders nothing that has to escape, and lifting it then painted
+   the focused field over the swap button sitting between the two, leaving half a circle. */
+.field.open { z-index: var(--z-field-open); }
 .map-wrap, .map { position: relative; z-index: var(--z-map); }
 .field > .lead {
   position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
@@ -323,6 +326,9 @@ select.input {
   border-radius: var(--r-lg); box-shadow: var(--shadow-2); overflow: hidden;
 }
 .card.pad { padding: var(--space-3); }
+/* Only while a dropdown is open. `overflow: hidden` exists so the card's rounded corners clip
+   what is inside it, but it also cropped an autocomplete list to the height of the card. */
+.card.has-open-list { overflow: visible; }
 .card.flat { box-shadow: var(--shadow-1); }
 
 .tile {
@@ -902,6 +908,111 @@ body.tour-open { overflow: hidden; }
   background: var(--accent-soft); padding: 2px 7px; border-radius: var(--r-pill);
 }
 .stop:hover .info { background: var(--surface-2); border-radius: var(--r-sm); }
+
+/* Service status.
+   Quiet when healthy on purpose — an indicator that shouts while everything is fine is one
+   people stop reading, and then it cannot tell them anything on the day it matters. */
+.status-dot {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 11px 5px 9px;
+  background: none; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--ink-3); font-size: calc(12px * var(--step)); font-weight: 600;
+  cursor: pointer;
+}
+.status-dot .sd-light {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--live-dot); flex: none;
+}
+.status-dot.degraded { color: var(--warn, #a8641c); border-color: color-mix(in srgb, var(--warn, #a8641c) 40%, transparent); }
+.status-dot.degraded .sd-light { background: var(--warn, #a8641c); }
+.status-dot.down { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+/* Only a real outage animates. Motion is the loudest thing on a screen and it is spent here on
+   the one state a rider must not miss. */
+.status-dot.down .sd-light { background: var(--danger); animation: pulse 1.6s ease-out infinite; }
+.status-dot.unknown .sd-light { background: var(--surface-3); }
+
+/* One row per service, in the shape Uptime Kuma settled on: a percentage badge, the name, and
+   the run of recent checks. The badge answers "is it reliable", the heartbeat answers "is it
+   failing right now" — and those need opposite reactions from someone deciding whether to keep
+   waiting at the stop, which is why a single average is not enough. */
+.svc-list { display: flex; flex-direction: column; }
+.svc {
+  display: flex; align-items: center; gap: 10px;
+  padding: var(--space-2) 0 4px; border-top: 1px solid var(--line-2);
+}
+.svc:first-child { border-top: 0; }
+.svc-pct {
+  flex: none; min-width: 48px; text-align: center;
+  padding: 3px 7px; border-radius: 6px;
+  font-size: calc(11.5px * var(--step)); font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--live-dot) 16%, transparent); color: var(--live-dot-ink, #12704a);
+}
+.svc-pct.degraded { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.svc-pct.down { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.svc-pct.unknown, .svc-pct.idle { background: var(--surface-2); color: var(--ink-3); }
+.svc-name {
+  flex: 1; min-width: 0; font-weight: 650; font-size: calc(13.5px * var(--step));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.beats { display: flex; gap: 2px; align-items: center; flex: none; }
+.beats i {
+  width: 4px; height: 16px; border-radius: 2px; background: var(--live-dot);
+}
+.beats i.down { background: var(--danger); }
+.beats i.idle { background: var(--surface-3); }
+.svc-meta {
+  padding-bottom: var(--space-2); padding-left: 58px;
+  font-size: calc(11px * var(--step)); color: var(--ink-3);
+}
+
+/* A one-line empty state. Home has two empty sections at once on a first run, and the
+   full-height version stacked twice pushed everything real below the fold. */
+.mini-empty {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3); flex-wrap: wrap;
+}
+.me-glyph {
+  width: 38px; height: 38px; border-radius: 11px; flex: none;
+  display: grid; place-items: center;
+  background: var(--surface-2); color: var(--ink-3);
+}
+.me-body { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 2px; }
+.me-title { font-weight: 650; font-size: calc(14px * var(--step)); }
+.me-text { font-size: calc(12.5px * var(--step)); color: var(--ink-3); line-height: 1.4; }
+
+/* The status pill sits between the search box and the first section, and needs to belong to
+   neither — without its own space it reads as an attachment to the input above it. */
+.status-dot { margin: var(--space-3) 0 var(--space-1); }
+
+/* A recent chip with its own dismiss. Removing one entry is the useful control; hiding the
+   whole row also loses the entries the rider did want. */
+.chip.removable { display: inline-flex; align-items: stretch; padding: 0; overflow: hidden; }
+.chip.removable .chip-main {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 6px 9px 13px; border: 0; background: none; color: inherit; font: inherit;
+  cursor: pointer;
+}
+.chip.removable .chip-x {
+  display: grid; place-items: center; padding: 0 10px 0 4px;
+  border: 0; background: none; color: var(--ink-3); cursor: pointer;
+}
+.chip.removable .chip-x:active { color: var(--danger); }
+
+/* Occupancy at rest: what riders said, and a button to say something. The slider only appears
+   on a deliberate tap — permanently on screen it was being dragged while scrolling past. */
+.occ-closed {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 2px;
+}
+.occ-summary { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.occ-closed .occ-value { font-size: calc(15px * var(--step)); font-weight: 700; color: var(--brand-soft-ink); }
+.occ-closed .occ-value.standing { color: var(--danger); }
+.occ-closed .occ-count { margin-left: 0; }
+.occ-cancel {
+  display: block; margin: var(--space-2) auto 0; padding: 4px 12px;
+  background: none; border: 0; color: var(--ink-3); cursor: pointer;
+  font-size: calc(12px * var(--step)); font-weight: 600;
+}
 
 /* ---------------------------------------------------------------- sheet */
 .sheet-backdrop {

@@ -324,6 +324,18 @@ async function load() {
   cards.push(card('Onboarding', bars(group('onboard:'))));
   cards.push(card('Settings people choose', bars(group('set:'))));
 
+  cards.push(card('GSRTC API health', (d.uptime || []).length
+    ? (d.uptime).map((u) =>
+      '<div class="kv"><span>' + esc(u.name) + '</span><b>'
+      + u.calls + ' calls'
+      + (u.dataErrors ? ' · <span style="color:var(--bad)">' + u.dataErrors + ' bad replies</span>' : '')
+      + (u.medianMs != null ? ' · ' + u.medianMs + 'ms' : '')
+      + '</b></div>').join('')
+      + '<div class="muted" style="margin-top:8px">Bad replies are answered requests whose body '
+      + 'was not usable. A steady stream of them across every method means the credentials have '
+      + 'rotated, not that GSRTC is down.</div>'
+    : '<div class="empty">No upstream calls since restart.</div>'));
+
   cards.push(card('Server', kv('Memory', d.server.memoryMb + ' MB')
     + kv('Cached entries', d.server.cacheEntries)
     + kv('Road geometry cached', (d.geometry && d.geometry.cached) || 0)

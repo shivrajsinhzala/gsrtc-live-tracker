@@ -15,7 +15,6 @@ import * as settings from './settings.js';
 import * as stats from './stats.js';
 import * as trip from './trip.js';
 import * as install from './install.js';
-import * as tour from './tour.js';
 
 const SCREENS = { home, track, routes, nearby, settings };
 const TABS = ['home', 'track', 'routes', 'nearby'];
@@ -73,7 +72,11 @@ function paintStaticText() {
 /* ------------------------------------------------------------------ navigation */
 function go(name, { push = true } = {}) {
   if (!SCREENS[name]) return;
-  if (name === current) { SCREENS[name].onShow?.(); return; }
+  // Re-showing the current screen still counts as a view — and crucially, the very first
+  // `go('home')` on boot lands here, because `current` already starts as 'home'. Without this
+  // the opening screen was never recorded at all, so "where people start" showed Track for
+  // everyone and Home for nobody.
+  if (name === current) { SCREENS[name].onShow?.(); stats.track(`screen:${name}`); return; }
   SCREENS[current]?.onHide?.();
   current = name;
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === `s-${name}`));
@@ -137,7 +140,7 @@ function boot() {
   registerServiceWorker();
   install.init();
   dismissSplash();
-  maybeRunTour();
+  maybeOnboard();
 }
 
 /**
@@ -160,52 +163,31 @@ function dismissSplash() {
 }
 
 /**
- * First run only, and never when arriving via a deep link — someone who followed a link to a
- * specific bus wants that bus, not an introduction.
+ * Onboarding, in the order the permissions actually work.
+ *
+ * Install first, permissions second — and only once installed. On iOS notifications simply do
+ * not exist until the app is on the home screen, so asking before that is asking for something
+ * that cannot be granted; and a browser permission is a one-shot, where a single Deny kills the
+ * API for the origin for good. Spending that one chance while the answer cannot stick is the
+ * worst possible order.
+ *
+ * The walkthrough is switched off for now. It was reaching 40 devices and only 18 finished it,
+ * with 19 explicitly skipping — a tour that more than half the people abandon is in the way,
+ * not helping. It stays replayable from Settings for anyone who wants it.
  */
-function maybeRunTour() {
-  if (tour.hasSeen()) return;
+function maybeOnboard() {
   const params = new URLSearchParams(location.search);
-  if (params.get('plate') || params.get('from')) { return; }
+  // Someone following a link to a specific bus wants that bus, not an introduction.
+  if (params.get('plate') || params.get('from')) return;
 
-  setTimeout(() => tour.start({
-    onDone: async () => {
-      // The tour has just explained why the app would want these, which is the moment to ask.
-      const permissions = await import('./permissions.js');
-      if (permissions.shouldOfferPrimer()) setTimeout(() => permissions.openPrimer(), 500);
-    },
-  }), 900);
-}
+  const installed = matchMedia('(display-mode: standalone)').matches
+    || navigator.standalone === true;
+  if (!installed) return;   // install.js owns the prompt; permissions wait for it to succeed
 
-function handleDeepLink() {
-  const params = new URLSearchParams(location.search);
-  const plate = params.get('plate');
-  // How the app was opened, decided before anything is recorded so it can label the session.
-  // A shared link that works is the difference between the app growing and not.
-  stats.init(location.hash === '#settings' && document.referrer === '' ? 'entry:notification'
-    : plate ? 'entry:deep-link-plate'
-      : params.get('from') ? 'entry:deep-link-route' : 'entry:direct');
-  const from = params.get('from'), to = params.get('to');
-  const hash = location.hash.slice(1);
-
-  if (plate) {
-    history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
-    go('track', { push: false });
-    track.start(plate);
-    return;
-  }
-  if (from && to) {
-    history.replaceState({ screen: 'routes' }, '', `${location.pathname}#routes`);
-    go('routes', { push: false });
-    routes.setStations({
-      fromId: from, fromName: params.get('fromName') || from,
-      toId: to, toName: params.get('toName') || to,
-    }, true);
-    return;
-  }
-  const start = SCREENS[hash] ? hash : 'home';
-  history.replaceState({ screen: start }, '', screenUrl(start));
-  go(start, { push: false });
+  setTimeout(async () => {
+    const permissions = await import('./permissions.js');
+    if (permissions.shouldOfferPrimer()) permissions.openPrimer();
+  }, 2500);
 }
 
 function registerServiceWorker() {

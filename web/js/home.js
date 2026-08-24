@@ -10,8 +10,10 @@ import { t, localName } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
 import {
-  $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons,
+  $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons, autocomplete,
 } from './ui.js';
+import * as status from './status.js';
+import * as stats from './stats.js';
 
 const FRESH_MS = 60000;
 const AUTO_REFRESH_MS = 60000;
@@ -27,6 +29,25 @@ let visible = false;
 
 export function init() {
   $('#home-body').addEventListener('click', onClick);
+
+  // The same track box as the Track screen. Home was previously nothing but empty-state cards
+  // for things a new rider had not done yet, while the thing they opened the app to do sat
+  // behind a tab — and the numbers said most sessions began by going straight there.
+  const plate = $('#home-plate');
+  autocomplete(plate, $('#home-plate-ac'), {
+    fetcher: (q) => api.plates(q),
+    render: (r) => `<span class="num">${esc(r.plate)}</span>`
+      + (r.depot ? `<span class="t2">${esc(r.depot)}</span>` : ''),
+    onPick: (r) => trackFromHome(r.plate),
+  });
+  $('#home-track-go').addEventListener('click', () => trackFromHome(plate.value));
+  plate.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && $('#home-plate-ac').getAttribute('aria-expanded') !== 'true') {
+      trackFromHome(plate.value);
+    }
+  });
+
+  status.init();
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && visible) refresh(false);
   });
@@ -125,15 +146,39 @@ function render() {
   ].filter(Boolean).join('');
 }
 
+/**
+ * A one-line empty state.
+ *
+ * The full-height version is right when a screen has a single empty section to explain. Home
+ * has two at once, and stacked they pushed everything real below the fold on a first run —
+ * a screen that is mostly instructions about what is missing.
+ */
+function miniEmpty(glyph, title, body, act, label, actIcon) {
+  return `<div class="card mini-empty">
+    <span class="me-glyph">${icon(glyph)}</span>
+    <span class="me-body">
+      <span class="me-title">${esc(title)}</span>
+      <span class="me-text">${esc(body)}</span>
+    </span>
+    ${act ? `<button class="btn ghost sm" data-act="${esc(act)}">${
+    icon(actIcon, 'i i-sm')}${esc(label)}</button>` : ''}
+  </div>`;
+}
+
 function commuteSection(commutes) {
+  // The header action only appears once there is a list to add to. While the section is empty
+  // the card below already carries an Add commute button, and showing both put two identical
+  // calls to action a centimetre apart.
   const header = `<div class="sec-title">${esc(t('yourCommutes'))}
-    <button class="act" data-act="add-commute">${icon('plus', 'i i-sm')}${esc(t('addCommute'))}</button></div>`;
+    ${commutes.length
+    ? `<button class="act" data-act="add-commute">${icon('plus', 'i i-sm')}${esc(t('addCommute'))}</button>`
+    : ''}</div>`;
 
   if (!commutes.length) {
-    return header + `<div class="card">${emptyState({
-      glyph: 'route', title: t('noCommutesT'), body: t('noCommutesB'),
-      action: { act: 'add-commute', label: t('addCommute'), icon: 'plus' },
-    })}</div>`;
+    // A compact row, not a full-height empty card. Two of those stacked filled a first-time
+    // home screen with nothing but placeholders for things the rider had not done yet.
+    return header + miniEmpty('route', t('noCommutesT'), t('noCommutesB'),
+      'add-commute', t('addCommute'), 'plus');
   }
 
   return header + commutes.map((commute) => {
@@ -202,9 +247,7 @@ function depRow(row) {
 function busSection(buses) {
   const header = `<div class="sec-title">${esc(t('savedBuses'))}</div>`;
   if (!buses.length) {
-    return header + `<div class="card">${emptyState({
-      glyph: 'star', title: t('noSavedT'), body: t('noSavedB'),
-    })}</div>`;
+    return header + miniEmpty('star', t('noSavedT'), t('noSavedB'));
   }
   return header + buses.map((bus) => {
     const status = statuses.get(bus.plate);
@@ -234,10 +277,18 @@ function busSection(buses) {
 function recentSection(recent, buses) {
   const list = recent.filter((r) => !buses.some((b) => b.plate === r.plate)).slice(0, 6);
   if (!list.length) return '';
+
+  // Removable one at a time rather than hidden as a block. The list fills itself in without
+  // being asked, so the useful control is "not that one" — hiding the lot also loses the
+  // entries the rider did want.
   return `<div class="sec-title">${esc(t('recent'))}</div>
     <div class="chips">${list.map((r) =>
-      `<button class="chip" data-act="track" data-plate="${esc(r.plate)}">${
-        icon('clock', 'i i-sm')}<span class="num">${esc(r.plate)}</span></button>`).join('')}</div>`;
+    `<span class="chip removable">
+       <button class="chip-main" data-act="track" data-plate="${esc(r.plate)}">${
+  icon('clock', 'i i-sm')}<span class="num">${esc(r.plate)}</span></button>
+       <button class="chip-x" data-act="forget-recent" data-plate="${esc(r.plate)}"
+         aria-label="${esc(t('removeRecent'))} ${esc(r.plate)}">${icon('x', 'i i-sm')}</button>
+     </span>`).join('')}</div>`;
 }
 
 /* ------------------------------------------------------------------ events */
@@ -245,6 +296,11 @@ function onClick(e) {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const { act, id, plate } = btn.dataset;
+
+  if (act === 'forget-recent' && plate) {
+    store.recents.removePlate(plate);
+    return render();
+  }
 
   if (act === 'track' && plate) {
     let trip = null;
@@ -272,6 +328,14 @@ function onClick(e) {
     toast(t('remove'), 'trash');
     render();
   }
+}
+
+function trackFromHome(value) {
+  const wanted = (value || '').trim();
+  if (!wanted) return;
+  stats.track('act:track-from-home');
+  $('#home-plate').value = '';
+  emit('track', wanted, null);
 }
 
 export function invalidate() { departures.clear(); statuses.clear(); }

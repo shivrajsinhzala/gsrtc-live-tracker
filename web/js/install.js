@@ -75,8 +75,8 @@ export function init() {
     deferredPrompt = null;
     hide();
     localStorage.setItem(DISMISS_KEY, String(Date.now()));
-    // The moment after installing is when the app has most earned the right to ask, and on
-    // iOS it is the first moment notifications are even available.
+    // The only place the primer is offered. Installing is the first moment notifications can
+    // be granted at all on iOS, and the moment the app has most earned the right to ask.
     const permissions = await import('./permissions.js');
     if (permissions.shouldOfferPrimer()) setTimeout(() => permissions.openPrimer(), 1200);
   });

@@ -141,6 +141,16 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS events_session ON events (session, at);
     CREATE INDEX IF NOT EXISTS events_day ON events (day, name);
 
+    /* A local gazetteer of station id to name, learned from responses that happen to carry
+       both. Station ids are what requests are made with, so without this the dashboard can
+       only report that "470>462" was popular, which tells the owner nothing. */
+    CREATE TABLE IF NOT EXISTS stations (
+      id       TEXT PRIMARY KEY,
+      name     TEXT NOT NULL,
+      name_gu  TEXT NOT NULL DEFAULT '',
+      seen_at  INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS metrics (
       day   TEXT NOT NULL,
       kind  TEXT NOT NULL,
@@ -329,7 +339,10 @@ export const OCCUPANCY = {
  * a cancelled bus has no occupancy, and a replaced one moves the answer to another plate.
  * Kept on its own axis so neither can drown out the other in a single count.
  */
-export const STATUS_KINDS = ['cancelled', 'replaced', 'departed', 'restored'];
+export const STATUS_KINDS = [
+  'wrong_location',   // the dot is not where the bus is — GPS on these vehicles is unreliable
+  'cancelled', 'replaced', 'departed', 'restored',
+];
 
 /** How long a rider may take a report back. The client counts down against the same number. */
 export const UNDO_MS = 30000;
@@ -573,6 +586,45 @@ export function replacementsToday(day = today()) {
  * difference, and the reason the privacy policy says so in those words rather than calling it
  * anonymous and hoping nobody checks.
  */
+/**
+ * Station names, learned rather than fetched.
+ *
+ * Every autocomplete result and every timetable row already carries an id alongside its name,
+ * so the mapping arrives for free on traffic that was happening anyway — no extra upstream
+ * request, which matters on an API this app reuses without an agreement.
+ */
+export const stations = {
+  learn(pairs) {
+    if (!pairs?.length) return 0;
+    const write = stmt(`INSERT INTO stations (id, name, name_gu, seen_at) VALUES (?, ?, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET
+                          name = excluded.name,
+                          name_gu = CASE WHEN excluded.name_gu <> '' THEN excluded.name_gu
+                                         ELSE stations.name_gu END,
+                          seen_at = excluded.seen_at`);
+    let n = 0;
+    for (const [id, name, nameGu] of pairs) {
+      const key = String(id ?? '').trim();
+      const label = String(name ?? '').trim();
+      if (!key || !label || label === 'N/A') continue;
+      write.run(key, label.slice(0, 80), String(nameGu ?? '').trim().slice(0, 80), Date.now());
+      n += 1;
+    }
+    return n;
+  },
+
+  /** id -> name for the ids given. Unknown ids are simply absent; callers fall back to the id. */
+  names(ids = []) {
+    const wanted = [...new Set(ids.map(String).filter(Boolean))];
+    if (!wanted.length) return {};
+    const rows = stmt(`SELECT id, name FROM stations
+                       WHERE id IN (${wanted.map(() => '?').join(',')})`).all(...wanted);
+    return Object.fromEntries(rows.map((r) => [r.id, r.name]));
+  },
+
+  count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
+};
+
 export const analytics = {
   /** Opens or refreshes a session. Called on every batch, so a long visit stays one session. */
   touch({ session, device, platform = '', standalone = false, lang = '', entry = '' }) {

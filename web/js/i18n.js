@@ -105,7 +105,11 @@ const en = {
 
   // What happened to the service.
   statusQ: 'Something happened?',
+  reportWrongLocation: 'Wrong location',
   reportCancelled: 'Never came', reportReplaced: 'Different bus', reportDeparted: 'Already left',
+  wrongLocationSaid: 'Reported as showing the wrong location',
+  occOpen: 'Tell riders how full it is', occCancel: 'Cancel',
+  removeRecent: 'Remove',
   replacedTitle: 'Which bus came instead?',
   replacedBody: 'Enter the number plate of the bus that ran this trip, so other riders can '
     + 'track the right one.',
@@ -151,7 +155,21 @@ const en = {
   privacyB: 'Your location never leaves your device except to ask the operator for nearby stations, '
     + 'and is never stored. Saved buses and commutes stay in this browser. No accounts, no ads, '
     + 'nothing sold. How you use the app is recorded against a random ID you can reset.',
-  on: 'On', off: 'Off',
+  on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
+  statusTitle: 'Service status', statusSubtitle: 'Live from GSRTC systems',
+  statusOk: 'All systems normal', statusDegraded: 'Some services are slow',
+  statusDown: 'GSRTC is not responding', statusUnknown: 'Checking…',
+  statusUptime: '{pct}% answering', statusNotChecked: 'not used recently',
+  statusChecks: '{n} recent calls',
+  statusLastOk: 'last worked {ago}',
+  statusBlurb_ok: 'Everything is answering normally. Live positions and timetables are current.',
+  statusBlurb_degraded: 'Some GSRTC services are failing or slow, so parts of the app may be '
+    + 'empty or out of date. Nothing is wrong with your connection.',
+  statusBlurb_down: 'GSRTC\u2019s system is not answering. Bus positions and timetables come from '
+    + 'them, so they cannot be shown until it recovers. This is not a problem with your phone.',
+  statusBlurb_unknown: 'Still checking.',
+  statusFootnote: 'ST Tracker shows data from GSRTC\u2019s own tracking system. When that system '
+    + 'is down there is nothing this app can do but say so.',
   statsTitle: 'Help improve the app',
   statsHint: 'Anonymous counts only — never your identity',
   statsB: 'Records which features you use, linked to a random ID for this install, so the app can '
@@ -369,7 +387,11 @@ const gu = {
   occSeatsSide: 'સીટ ખાલી', occStandingSide: 'ઊભા', occJustFullShort: 'ભરેલી',
 
   statusQ: 'કંઈ થયું?',
+  reportWrongLocation: 'ખોટું લોકેશન',
   reportCancelled: 'આવી જ નથી', reportReplaced: 'બીજી બસ', reportDeparted: 'ઉપડી ગઈ',
+  wrongLocationSaid: 'ખોટું લોકેશન બતાવે છે તેવું જણાવ્યું',
+  occOpen: 'બસ કેટલી ભરેલી છે તે જણાવો', occCancel: 'રદ કરો',
+  removeRecent: 'દૂર કરો',
   replacedTitle: 'તેના બદલે કઈ બસ આવી?',
   replacedBody: 'આ ટ્રિપ ચલાવનારી બસનો નંબર લખો, જેથી બીજા મુસાફરો સાચી બસ ટ્રેક કરી શકે.',
   replacedSave: 'બદલી નોંધાવો',
@@ -411,7 +433,21 @@ const gu = {
   privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી, અને ક્યારેય સાચવાતું નથી. '
     + 'સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, કશું વેચાતું નહીં. '
     + 'તમે એપ કેવી રીતે વાપરો છો તે એક રેન્ડમ ID સાથે નોંધાય છે, જે તમે રીસેટ કરી શકો છો.',
-  on: 'ચાલુ', off: 'બંધ',
+  on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
+  statusTitle: 'સેવા સ્થિતિ', statusSubtitle: 'GSRTC સિસ્ટમમાંથી લાઇવ',
+  statusOk: 'બધું બરાબર ચાલે છે', statusDegraded: 'કેટલીક સેવાઓ ધીમી છે',
+  statusDown: 'GSRTC જવાબ આપતું નથી', statusUnknown: 'તપાસી રહ્યા છીએ…',
+  statusUptime: '{pct}% જવાબ આપે છે', statusNotChecked: 'હમણાં વપરાયું નથી',
+  statusChecks: '{n} તાજેતરની કૉલ',
+  statusLastOk: 'છેલ્લે ચાલ્યું {ago}',
+  statusBlurb_ok: 'બધું બરાબર જવાબ આપે છે. લાઇવ લોકેશન અને સમયપત્રક અદ્યતન છે.',
+  statusBlurb_degraded: 'GSRTC ની કેટલીક સેવાઓ નિષ્ફળ કે ધીમી છે, તેથી એપના કેટલાક ભાગ ખાલી કે '
+    + 'જૂના દેખાઈ શકે. તમારા કનેક્શનમાં કોઈ વાંધો નથી.',
+  statusBlurb_down: 'GSRTC ની સિસ્ટમ જવાબ આપતી નથી. બસનું લોકેશન અને સમયપત્રક તેમની પાસેથી જ આવે '
+    + 'છે, એટલે તે ઠીક ન થાય ત્યાં સુધી બતાવી શકાય નહીં. તમારા ફોનમાં કોઈ સમસ્યા નથી.',
+  statusBlurb_unknown: 'હજુ તપાસી રહ્યા છીએ.',
+  statusFootnote: 'ST Tracker GSRTC ની પોતાની ટ્રેકિંગ સિસ્ટમનો ડેટા બતાવે છે. તે સિસ્ટમ બંધ હોય '
+    + 'ત્યારે આ એપ ફક્ત તે જણાવી શકે છે.',
   statsTitle: 'એપ સુધારવામાં મદદ કરો',
   statsHint: 'ફક્ત અનામી ગણતરી — તમારી ઓળખ ક્યારેય નહીં',
   statsB: 'તમે કઈ સુવિધા વાપરો છો તે નોંધે છે, આ ઇન્સ્ટોલ માટેની રેન્ડમ ID સાથે જોડીને, જેથી એપ સુધારી '

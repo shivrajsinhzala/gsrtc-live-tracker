@@ -12,7 +12,7 @@ const DEFAULTS = {
     theme: 'system',         // system | light | dark
     text: 'normal',          // normal | large
     refresh: 20,             // seconds between live polls
-    mapStyle: 'standard',    // see MAP_STYLES in map.js
+    mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
     stats: true,             // anonymous feature counters; see stats.js and Settings
   },
   commutes: [],              // { id, fromId, fromName, fromGu, toId, toName, toGu }
@@ -106,6 +106,11 @@ export const recents = {
     if (!plate) return;
     state.recentPlates = [{ plate, at: Date.now() },
       ...state.recentPlates.filter((r) => r.plate !== plate)].slice(0, MAX_RECENT_PLATES);
+    commit();
+  },
+  /** Drops one plate. A recents list nobody can prune is a list people stop trusting. */
+  removePlate(plate) {
+    state.recentPlates = state.recentPlates.filter((r) => r.plate !== plate);
     commit();
   },
   pushRoute(r) {

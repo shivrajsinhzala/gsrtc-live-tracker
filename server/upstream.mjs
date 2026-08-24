@@ -11,6 +11,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as uptime from './uptime.mjs';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -84,10 +85,18 @@ export function authToken(now = new Date()) {
 }
 
 export class UpstreamError extends Error {
-  constructor(message, status = 502, detail = '') {
+  /**
+   * `answered` distinguishes "the operator replied, but not with data we can use" from "the
+   * operator did not reply at all". A request for a plate that does not exist comes back HTTP
+   * 200 with a plain-text message, which is a perfectly healthy server saying no — counting it
+   * as downtime meant one rider mistyping a bus number turned the status banner red for
+   * everybody.
+   */
+  constructor(message, status = 502, detail = '', answered = false) {
     super(message);
     this.status = status;
     this.detail = detail;
+    this.answered = answered;
   }
 }
 
@@ -104,7 +113,8 @@ function unwrap(text, method) {
   } catch {
     // The service answers HTML for a bad method or an ASP.NET runtime error.
     const snippet = payload.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
-    throw new UpstreamError(`${method}: unexpected response from the operator`, 502, snippet);
+    // HTTP was fine; the body just was not JSON. The service is up.
+    throw new UpstreamError(`${method}: unexpected response from the operator`, 502, snippet, true);
   }
 }
 
@@ -139,9 +149,14 @@ async function attempt(service, method, params) {
 /** POST to the backend with one retry for transient network/5xx failures. */
 export async function call(service, method, params = {}) {
   let lastError;
+  const startedAt = Date.now();
   for (let i = 0; i <= config.retries; i += 1) {
     try {
-      return await attempt(service, method, params);
+      const result = await attempt(service, method, params);
+      // Recorded here rather than at each call site: this is the one funnel every request to
+      // the operator passes through, so nothing can be added later and quietly go unmeasured.
+      uptime.record(method, true, Date.now() - startedAt);
+      return result;
     } catch (e) {
       lastError = e instanceof UpstreamError ? e
         : new UpstreamError(e.name === 'TimeoutError' || e.name === 'AbortError'
@@ -149,6 +164,13 @@ export async function call(service, method, params = {}) {
       if (i < config.retries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
     }
   }
+  // Only after the retries are spent: a call that succeeded on the second attempt did work,
+  // and counting the first failure would show an outage riders never experienced. An answered
+  // request is recorded as reachable — the operator is up — with the content problem noted
+  // separately, because a run of those means the credentials have rotated rather than that
+  // GSRTC is offline, and those need very different responses.
+  uptime.record(method, Boolean(lastError?.answered), Date.now() - startedAt,
+    lastError?.detail || lastError?.message, { dataError: Boolean(lastError?.answered) });
   throw lastError;
 }
 

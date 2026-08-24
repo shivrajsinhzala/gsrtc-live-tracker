@@ -84,7 +84,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.18.0" />
+<link rel="stylesheet" href="styles.css?v=1.20.1" />
 </head>
 <body>
 
@@ -133,6 +133,31 @@
 
   <!-- ------------------------------------------------------------ home -->
   <section id="s-home" class="screen on" aria-label="Home">
+    <!-- The track box lives here as well as on the Track screen. Home used to be nothing but
+         empty-state cards for things a new rider had not done yet, while the one thing they
+         came to do was a tab away. -->
+    <div class="row">
+      <div class="field grow">
+        <span class="lead">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+            stroke-linecap="round" aria-hidden="true">
+            <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z"/><path d="m20.5 20.5-4.6-4.6"/>
+          </svg>
+        </span>
+        <input id="home-plate" class="input plate" type="text" autocomplete="off"
+          inputmode="latin" spellcheck="false" placeholder="E.G. GJ-18-ZT-1028"
+          aria-label="Bus number" role="combobox" aria-expanded="false"
+          aria-controls="home-plate-ac" aria-autocomplete="list" />
+        <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
+      </div>
+      <button class="btn" id="home-track-go">Track</button>
+    </div>
+
+    <button class="status-dot" id="status-dot" type="button" aria-expanded="false"
+      aria-label="Service status" hidden>
+      <span class="sd-light"></span><span class="sd-text"></span>
+    </button>
+
     <div id="home-body" class="flow"></div>
   </section>
 
@@ -297,6 +322,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
-<script type="module" src="js/app.js?v=1.18.0"></script>
+<script type="module" src="js/app.js?v=1.20.1"></script>
 </body>
 </html>
