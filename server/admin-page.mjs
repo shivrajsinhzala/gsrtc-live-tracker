@@ -282,15 +282,6 @@ function bars(rows, label = (r) => r.key) {
     + '<span class="n">' + r.n + '</span></div>').join('');
 }
 
-function spark(rows) {
-  if (!rows || !rows.length) return '';
-  const max = Math.max(...rows.map((r) => r.n), 1);
-  return '<div class="spark">' + rows.map((r) =>
-    '<i style="height:' + Math.max(2, Math.round((r.n / max) * 44)) + 'px" title="'
-    + esc(r.day + ': ' + r.n) + '"></i>').join('') + '</div>';
-}
-
-/** A 24-hour profile. Bars stay in clock order, with the busiest hour called out. */
 function hours(rows) {
   if (!rows || !rows.length) return '<div class="empty">Nothing yet in this range.</div>';
   const byHour = Object.fromEntries(rows.map((r) => [String(r.key).padStart(2, '0'), r.n]));
@@ -313,6 +304,91 @@ function hours(rows) {
     + '<span>18</span><span>23</span></div>';
   return out;
 }
+
+/**
+ * A trend line, drawn as inline SVG.
+ *
+ * No charting library: the page runs under a CSP that allows one nonced script and no external
+ * hosts, and a trend line is a polyline. Given real height, gridlines at nothing/half/peak, and
+ * a labelled date axis — a sparkline without a scale is decoration, not a reading.
+ */
+function line(rows, pick, label) {
+  const vals = (rows || []).map(pick);
+  const max = Math.max(...vals, 1);
+  const total = vals.reduce((a, b) => a + b, 0);
+
+  // A single day cannot be a trend, and a flat segment between two points would imply one.
+  if (vals.length < 2) {
+    return '<div class="chart-head"><span>' + esc(label) + '</span><b>' + (vals[0] || 0) + '</b></div>'
+      + '<div class="empty">One day so far — a trend needs at least two.</div>';
+  }
+
+  const w = 300; const h = 110; const pad = 4;
+  const x = (i) => (i / (vals.length - 1)) * w;
+  const y = (v) => h - pad - (v / max) * (h - pad * 2);
+  const pts = vals.map((v, i) => x(i) + ',' + y(v)).join(' ');
+  const gridLines = [0, 0.5, 1].map((q) =>
+    '<line class="grid-line" x1="0" y1="' + y(max * q) + '" x2="' + w + '" y2="' + y(max * q) + '"/>').join('');
+  const dots = vals.map((v, i) =>
+    '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="2.5"/>').join('');
+
+  return '<div class="chart-wrap">'
+    + '<div class="chart-head"><span>' + esc(label) + ' · ' + total + ' total</span>'
+    + '<b>peak ' + max + '</b></div>'
+    + '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">'
+    + '<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0%" stop-color="#5b8def" stop-opacity=".34"/>'
+    + '<stop offset="100%" stop-color="#5b8def" stop-opacity="0"/></linearGradient></defs>'
+    + gridLines
+    + '<polygon class="area" points="0,' + h + ' ' + pts + ' ' + w + ',' + h + '"/>'
+    + '<polyline class="line" points="' + pts + '"/>' + dots
+    + '</svg>'
+    + '<div class="chart-axis"><span>' + esc(rows[0].day) + '</span>'
+    + '<span>' + esc(rows[rows.length - 1].day) + '</span></div></div>';
+}
+
+/** A funnel: how many devices reached each step, and what fell away between them. */
+function funnel(steps) {
+  if (!steps || !steps.length) return '<div class="empty">Nothing yet in this range.</div>';
+  const top = steps[0].devices || 1;
+  return steps.map((s, i) => {
+    const pct = Math.round((s.devices / top) * 100);
+    const prev = i ? steps[i - 1].devices : s.devices;
+    const drop = prev && i ? prev - s.devices : 0;
+    return '<div class="step"><div class="step-top"><span>' + esc(s.label) + '</span>'
+      + '<b>' + s.devices + '</b></div>'
+      + '<div class="step-bar"><i style="width:' + pct + '%"></i></div>'
+      + (drop > 0 ? '<div class="step-drop">-' + drop + ' here</div>' : '')
+      + '</div>';
+  }).join('');
+}
+
+const PREFIXES = ['screen:', 'act:', 'onboard:', 'set:', 'app:', 'entry:', 'err:', 'miss:',
+  'perf:', 'net:', 'dwell:'];
+/** Strips the category prefix so a card reads as labels rather than as raw counter names. */
+function pretty(name) {
+  for (const p of PREFIXES) if (name.indexOf(p) === 0) return name.slice(p.length).replace(/-/g, ' ');
+  return name;
+}
+
+/** One visit, as the path actually taken through the app. */
+function journeys(rows) {
+  if (!rows || !rows.length) return '<div class="empty">No visits recorded yet.</div>';
+  return rows.map((s) => {
+    const when = new Date(s.last_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const path = (s.path || []).map((e) =>
+      '<span class="hop">' + esc(pretty(e.name)) + (e.detail ? ' ' + esc(e.detail) : '') + '</span>')
+      .join('<span class="arr">›</span>');
+    return '<div class="jrn"><div class="jrn-head">'
+      + '<span class="tag">' + esc(s.device) + '</span>'
+      + '<span class="muted">' + esc(when) + ' · ' + s.durationSec + 's · '
+      + esc(s.platform || '?') + (s.standalone ? ' · installed' : '') + '</span></div>'
+      + '<div class="hops">' + (path || '<span class="muted">no steps</span>') + '</div></div>';
+  }).join('');
+}
+
+let days = 1;
+let view = 'overview';
 
 async function load() {
   const res = await fetch('/admin/stats?days=' + days);

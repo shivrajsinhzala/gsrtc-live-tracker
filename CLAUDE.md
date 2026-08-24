@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.25.1**.
+Owner: the user. Started 2026-08-23. Current version: **1.25.2**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -210,6 +210,12 @@ there is no user table to read and none was added. `db.metrics` is keyed on the 
 for* — a plate, a route, an endpoint — never on who asked, so there is no identifier to join on.
 Adding one would mean editing the privacy text on the way past; if that ever happens, it must be
 a deliberate, visible decision. Do not quietly add per-user anything here.
+
+**`node --check` cannot see the dashboard's script** — it lives inside a template literal, so
+the checker validates a string. Three separate refactors deleted helper functions while their
+call sites stayed, and each time the page rendered a sidebar with an empty body and only a
+browser console explained why. `scripts/test-admin-page.mjs` parses the script out and checks
+it properly; run it after touching that file.
 
 The page is served from `server/admin-page.mjs`, outside the PWA: it is the owner's tool and has
 no business being precached, translated or shipped to thousands of phones. It is the one page
