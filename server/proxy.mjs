@@ -267,6 +267,11 @@ const TTL = {
 // How long past the TTL a cached copy may still be served while it refreshes behind the
 // scenes. Only for data whose staleness a rider would never notice.
 const STALE = {
+  // A bus position a minute old, served instantly, beats a fresh one after a thirty-second
+  // wait — especially since the client polls again shortly and the map already animates
+  // between fixes. Without this every caller queued behind a slow upstream call.
+  vehicle: 60 * 1000,
+  trip: 2 * 60 * 1000,
   timetable: 10 * 60 * 1000,
   nearby: 30 * 60 * 1000,
   stations: 24 * 3600 * 1000,
@@ -326,7 +331,8 @@ const routes = {
       return { body: { vehicle: tracked.row, track: trackPayload(tracked) }, ttl: 5 };
     }
 
-    const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle, () => gsrtc.vehicleStatus(plate, date));
+    const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle,
+      () => gsrtc.vehicleStatus(plate, date), { staleMs: STALE.vehicle });
     const row = Array.isArray(data) ? data[0] || null : null;
     return { body: { vehicle: row, track: tracked ? trackPayload(tracked) : null }, ttl: 5 };
   },
@@ -536,7 +542,8 @@ const routes = {
     // history becomes meaningless.
     const route = String(query.get('route') || '').trim().slice(0, 120);
     const key = `trip:${tripId}:${status}:${start}`;
-    const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }));
+    const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
+      { staleMs: STALE.trip });
     // Free history: this response already says when the bus reached each stop it has passed.
     if (plate && route) recordArrivals(plate, route, data);
     // And free station names. A trip names every stop on its route with the same ids the

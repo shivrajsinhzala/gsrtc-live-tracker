@@ -170,8 +170,16 @@ export function closeSheet() {
 export function isSheetOpen() { return $('#sheet-backdrop').classList.contains('on'); }
 
 /* ------------------------------------------------------------------ states */
+/**
+ * Placeholder rows while something loads.
+ *
+ * Wrapped in a container that owns the gap between them. As bare siblings they sat flush
+ * against each other, and two large rounded blocks touching read as one broken shape rather
+ * than as two rows waiting to arrive.
+ */
 export function skeletons(n = 3) {
-  return Array.from({ length: n }, () => '<div class="skel tile-skel"></div>').join('');
+  return `<div class="skel-stack">${
+    Array.from({ length: n }, () => '<div class="skel tile-skel"></div>').join('')}</div>`;
 }
 
 export function emptyState({ glyph = 'info', title, body, action }) {

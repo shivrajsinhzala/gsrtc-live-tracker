@@ -42,7 +42,10 @@ export const config = {
   deviceId: env.GSRTC_DEVICE_ID || '0123456789abcdef',
   // Presence is checked upstream but the value is not validated.
   amnexAuth: env.GSRTC_AMNEX_AUTH || 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20ifQ.sig',
-  timeoutMs: Number(env.UPSTREAM_TIMEOUT_MS || 15000),
+  // Nine seconds, not fifteen. A live bus position refreshes every twenty seconds anyway, so a
+  // request still running after nine has already missed its own window — and the rider is left
+  // staring at a spinner for something that will be asked again shortly regardless.
+  timeoutMs: Number(env.UPSTREAM_TIMEOUT_MS || 9000),
   retries: Number(env.UPSTREAM_RETRIES || 1),
 };
 
@@ -158,9 +161,16 @@ export async function call(service, method, params = {}) {
       uptime.record(method, true, Date.now() - startedAt);
       return result;
     } catch (e) {
+      const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
       lastError = e instanceof UpstreamError ? e
-        : new UpstreamError(e.name === 'TimeoutError' || e.name === 'AbortError'
+        : new UpstreamError(timedOut
           ? `${method}: operator timed out` : `${method}: ${e.message}`, 504);
+
+      // A timeout is never retried. Retrying one means waiting the whole budget twice — that is
+      // how a 15s timeout became a 30s wait for the rider — and it adds load to a backend that
+      // has just demonstrated it is struggling. A dropped connection is different: that is
+      // worth one more go.
+      if (timedOut) break;
       if (i < config.retries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
     }
   }

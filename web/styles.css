@@ -1117,7 +1117,10 @@ body.tour-open { overflow: hidden; }
   animation: shimmer 1.2s infinite;
 }
 @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-.skel.tile-skel { height: 68px; }
+.skel-stack { display: grid; gap: var(--space-2); }
+/* Matched to a real departure row, so the layout does not jump when the data lands — a
+   placeholder taller than the thing it stands in for is its own small lie. */
+.skel.tile-skel { height: 52px; border-radius: var(--r); }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: var(--z-toast);

@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.23.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.23.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -72,6 +72,23 @@ trip rather than a local `showNotification`, which would prove only that the tab
 is shown only where a notification could actually arrive, needs the subscription's own keys so
 it cannot target someone else's device, and is capped at one per endpoint per minute so our
 VAPID identity cannot be used as a relay.
+
+## Latency — the rider's wait, not the server's
+Measured on live logs 2026-08-24: `/api/vehicle` p95 **25.8s**, max **29.9s**. The database was
+748 KB and the tracker idle at 0.33 polls/s — it was never our load. `UPSTREAM_TIMEOUT_MS` was
+15s and a timeout was retried, so the worst case was 15 + 0.4 + 15 = 30.4s, which is exactly
+where max sat.
+
+Two rules now, and both matter:
+1. **A timeout is never retried.** Retrying one waits the whole budget twice and adds load to a
+   backend that has just shown it is struggling. A dropped connection still gets one more go.
+2. **`vehicle` and `trip` serve stale.** A position a minute old, returned instantly, beats a
+   fresh one after a thirty-second wait — the client polls again shortly and the map animates
+   between fixes anyway. Without `STALE.vehicle` every caller queued behind one slow upstream
+   call.
+
+The timeout is 9s: a live position refreshes every 20s, so a request still running after nine
+has already missed its own window.
 
 ## Capacity — measured, not guessed (2026-08-23)
 The instance is `VM.Standard.E2.1.Micro`: **1 OCPU / 1 GB, a fixed shape that cannot be
