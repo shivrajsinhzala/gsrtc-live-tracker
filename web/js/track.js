@@ -370,7 +370,7 @@ async function poll() {
 /** What other riders are saying. Never let this failing affect the position display. */
 async function refreshCrowd(forPlate) {
   try {
-    const data = await api.reports(forPlate);
+    const data = await api.reports(forPlate, clean(lastRow?.RouteName));
     if (forPlate !== plate) return;
     const changed = JSON.stringify(data) !== JSON.stringify(crowd);
     crowd = data;
@@ -500,6 +500,21 @@ const formatMinutes = (m) => (m <= 0 ? t('arrivingNow')
  * Only the stop behind and the stop ahead get a standing label. Labelling all thirty would bury
  * the map in text, and almost none of it would be near the bus.
  */
+const AT_STOP_KM = 0.25;   // close enough that the bus is at the stand, not passing it
+
+/** The stop the bus is currently standing at, or null. */
+function stopAtNow() {
+  const pos = fixes[fixes.length - 1];
+  if (!pos || !stops.length) return null;
+  let best = null;
+  for (const s of stops) {
+    if (s.lat == null || s.lng == null) continue;
+    const km = haversineKm(pos, { lat: s.lat, lng: s.lng });
+    if (km <= AT_STOP_KM && (!best || km < best.km)) best = { stop: s, km };
+  }
+  return best?.stop || null;
+}
+
 function drawRoute() {
   if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
   if (!map || !stops.length) return;
@@ -522,9 +537,11 @@ function drawRoute() {
       .addTo(group);
   }
 
+  const here = stopAtNow();
   placed.forEach((s) => {
     const done = nextIdx >= 0 && s.index < nextIdx;
-    const marker = L.marker([s.lat, s.lng], { icon: stopIcon(done) });
+    const at = here && here.index === s.index;
+    const marker = L.marker([s.lat, s.lng], { icon: stopIcon(done, { at }) });
     const name = localName(clean(s.name), clean(s.nameGu));
     if (!name) return;
 
@@ -565,6 +582,13 @@ function maybeDrawRoute() {
  * and so gets no stop pins. This is the one label that is always available.
  */
 function busLabel(row) {
+  // Standing at a stop is different information from heading to one, and it is the answer to
+  // the question a waiting rider is actually asking.
+  const here = stopAtNow();
+  if (here) {
+    const name = localName(clean(here.name), clean(here.nameGu));
+    if (name) return `${plate} · ${t('atStop', { stop: shorten(name, 14) })}`;
+  }
   const next = clean(row?.NextLocation);
   return next ? `${plate} → ${shorten(next, 16)}` : plate;
 }
@@ -940,7 +964,16 @@ function crowdBlock() {
  */
 function closedScale(value, reported, samples) {
   const known = reported != null;
+  // What this service is usually like at this hour, which is the more useful number when
+  // nobody has reported *this* bus yet — and the one that lets someone pick a later service.
+  const usually = crowd?.usually;
+  const typical = usually
+    ? `<span class="occ-usually">${icon('clock', 'i i-sm')}${esc(t('usuallyAt', {
+      what: headcountLabel(usually.headcount), n: usually.samples,
+    }))}</span>`
+    : '';
   return `<div class="occ-closed">
+    ${typical}
     <span class="occ-summary">
       ${known
     ? `<span class="occ-value${value > 0 ? ' standing' : ''}">${esc(headcountLabel(value))}</span>

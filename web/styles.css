@@ -478,6 +478,14 @@ select.input {
   box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
 }
 .stop-pin.done { border-color: var(--ink-3); }
+/* The stop the bus is standing at. Larger and filled, with a ring, so it reads as "the bus is
+   here" at a glance rather than as one more dot on a line of dots. */
+.stop-pin.at {
+  width: 20px; height: 20px; border-width: 4px;
+  border-color: var(--live-dot); background: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--live-dot) 28%, transparent),
+              0 1px 5px rgba(0, 0, 0, .35);
+}
 .me-pin {
   width: 16px; height: 16px; border-radius: 50%; background: #2b7fff;
   border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(43, 127, 255, .25);
@@ -984,6 +992,15 @@ body.tour-open { overflow: hidden; }
    neither — without its own space it reads as an attachment to the input above it. */
 .status-dot { margin: var(--space-3) 0 var(--space-1); }
 
+/* The buses this phone keeps returning to. Weightier than a recent chip, because it is an
+   answer rather than a history entry. */
+.chip.strong { border-color: color-mix(in srgb, var(--brand) 30%, transparent); font-weight: 700; }
+.chip.strong .chip-n {
+  margin-left: 2px; padding: 1px 6px; border-radius: 999px;
+  background: var(--brand-soft); color: var(--brand-soft-ink);
+  font-size: calc(10.5px * var(--step)); font-weight: 700;
+}
+
 /* A recent chip with its own dismiss. Removing one entry is the useful control; hiding the
    whole row also loses the entries the rider did want. */
 .chip.removable { display: inline-flex; align-items: stretch; padding: 0; overflow: hidden; }
@@ -1005,6 +1022,13 @@ body.tour-open { overflow: hidden; }
   margin-top: 2px;
 }
 .occ-summary { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+/* What this service is usually like at this hour. Sits above the live figure because it is the
+   one that survives nobody having reported this particular bus yet. */
+.occ-usually {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  margin-bottom: var(--space-2);
+  font-size: calc(12.5px * var(--step)); color: var(--ink-2);
+}
 .occ-closed .occ-value { font-size: calc(15px * var(--step)); font-weight: 700; color: var(--brand-soft-ink); }
 .occ-closed .occ-value.standing { color: var(--danger); }
 .occ-closed .occ-count { margin-left: 0; }

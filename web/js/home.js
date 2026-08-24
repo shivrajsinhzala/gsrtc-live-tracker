@@ -140,6 +140,7 @@ async function loadStatus(plate) {
 /* ------------------------------------------------------------------ render */
 function render() {
   $('#home-body').innerHTML = [
+    frequentSection(store.recents.frequentPlates()),
     commuteSection(store.commutes.list()),
     busSection(store.buses.list()),
     recentSection(store.recents.plates(), store.buses.list()),
@@ -163,6 +164,23 @@ function miniEmpty(glyph, title, body, act, label, actIcon) {
     ${act ? `<button class="btn ghost sm" data-act="${esc(act)}">${
     icon(actIcon, 'i i-sm')}${esc(label)}</button>` : ''}
   </div>`;
+}
+
+/**
+ * The buses this phone keeps coming back to, above everything else.
+ *
+ * Five plates account for nearly half of all lookups in the app, and `act:save` was going
+ * unused — people were typing the same number in every morning instead. This needs no server
+ * data and no saving: the phone already knows, from its own history.
+ */
+function frequentSection(frequent) {
+  if (!frequent.length) return '';
+  return `<div class="sec-title">${esc(t('yourBuses'))}</div>
+    <div class="chips">${frequent.map((r) =>
+    `<button class="chip strong" data-act="track" data-plate="${esc(r.plate)}">
+       ${icon('bus', 'i i-sm')}<span class="num">${esc(r.plate)}</span>
+       <span class="chip-n">${r.count}\u00d7</span>
+     </button>`).join('')}</div>`;
 }
 
 function commuteSection(commutes) {
@@ -275,7 +293,10 @@ function busSection(buses) {
 }
 
 function recentSection(recent, buses) {
-  const list = recent.filter((r) => !buses.some((b) => b.plate === r.plate)).slice(0, 6);
+  const frequent = new Set(store.recents.frequentPlates().map((r) => r.plate));
+  const list = recent
+    .filter((r) => !buses.some((b) => b.plate === r.plate) && !frequent.has(r.plate))
+    .slice(0, 6);
   if (!list.length) return '';
 
   // Removable one at a time rather than hidden as a block. The list fills itself in without

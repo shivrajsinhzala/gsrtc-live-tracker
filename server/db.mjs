@@ -607,6 +607,34 @@ export const metrics = {
   },
 };
 
+/**
+ * How full this route usually is around this hour, from what riders have reported.
+ *
+ * Keyed on route and hour rather than on a bus: a commuter choosing between the 08:00 and the
+ * 08:40 wants to know about the *service at that time*, and any given plate runs a different
+ * turn each day. Reported as a median for the same reason arrival times are — one person
+ * boarding at the single worst moment should not define the hour.
+ *
+ * Stays silent below `minSamples`. "Usually packed" from two sightings is a guess wearing a
+ * fact's coat, and being wrong here sends someone to a bus they did not need to avoid.
+ */
+export function crowdingFor(route, hour, { minSamples = 4, days = 30 } = {}) {
+  if (!route) return null;
+  const counts = stmt(`SELECT headcount FROM reports
+                       WHERE route = ? AND headcount IS NOT NULL
+                         AND created_at > ?
+                         AND CAST(strftime('%H', datetime(created_at/1000, 'unixepoch',
+                             '+5 hours', '+30 minutes')) AS INTEGER) = ?
+                       ORDER BY headcount`)
+    .all(route, Date.now() - days * 86400000, Number(hour)).map((r) => r.headcount);
+  if (counts.length < minSamples) return null;
+  return {
+    samples: counts.length,
+    headcount: counts[Math.floor(counts.length / 2)],
+    hour: Number(hour),
+  };
+}
+
 /** Occupancy reported across the whole fleet today, as a distribution rather than per bus. */
 export function occupancyToday(day = today()) {
   return stmt(`SELECT level, COUNT(*) AS n FROM reports

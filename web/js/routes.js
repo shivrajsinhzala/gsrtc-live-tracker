@@ -16,7 +16,7 @@ import {
 const PAGE_SIZE = 80;
 
 let serviceTypes = [];
-let filter = { type: '0', runningOnly: false, sort: 'time' };
+let filter = { type: '0', runningOnly: false, departedOnly: false, sort: 'time' };
 let results = [];
 let totalPages = 1;
 let page = 1;
@@ -153,6 +153,11 @@ function renderFilters() {
       ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
     <button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
       ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>
+    <!-- Buses that have left the origin are still catchable further down the route, and
+         someone boarding from a later stop has no other way to find the plate. They were in
+         the list all along, sorted to the very bottom, which is the same as not being there. -->
+    <button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
+      ${icon('clock', 'i i-sm')}${esc(t('alreadyLeft'))}</button>
     ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
       ${esc(t(label))}</button>`).join('')}
     ${types.slice(0, 10).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"
@@ -177,12 +182,23 @@ function departureRank(row) {
   // Sorting the signed minutes directly puts the *most* past bus on top — at 2pm the 4:45am
   // service (-590) sorted above one that left ten minutes ago. Anything already gone belongs
   // below everything you can still catch, most recently departed first.
+  // While filtering to departed buses the whole list is in the past, so the ordinary rule
+  // (push everything gone to the bottom) would order them oldest-first. Most recently gone is
+  // the one still within reach.
+  if (filter.departedOnly) return -when.minutes;
   return when.minutes >= -10 ? when.minutes : 100000 - when.minutes;
 }
+
+const hasDeparted = (row) => {
+  const when = untilDeparture(row.ArrivalTime);
+  return Boolean(when) && when.minutes < 0;
+};
 
 function visibleRows() {
   let rows = results.slice();
   if (filter.runningOnly) rows = rows.filter(isRunning);
+  // Only meaningful for today; on another date nothing has "already left".
+  if (filter.departedOnly && lastQuery?.date === ymd()) rows = rows.filter(hasDeparted);
   const by = {
     time: (a, b) => departureRank(a) - departureRank(b),
     running: (a, b) => (isRunning(b) - isRunning(a)) || (departureRank(a) - departureRank(b)),
@@ -292,6 +308,10 @@ function onFilterClick(e) {
   if (!chip) return;
   if (chip.dataset.view) return setView(chip.dataset.view);
   if (chip.hasAttribute('data-running')) filter.runningOnly = !filter.runningOnly;
+  else if (chip.hasAttribute('data-departed')) {
+    filter.departedOnly = !filter.departedOnly;
+    if (filter.departedOnly) stats.track('act:show-departed');
+  }
   else if (chip.dataset.sort) filter.sort = chip.dataset.sort;
   else if (chip.dataset.type != null) {
     filter.type = chip.dataset.type;

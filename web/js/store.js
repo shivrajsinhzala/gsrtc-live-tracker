@@ -104,9 +104,25 @@ export const recents = {
   routes: () => state.recentRoutes,
   pushPlate(plate) {
     if (!plate) return;
-    state.recentPlates = [{ plate, at: Date.now() },
+    const previous = state.recentPlates.find((r) => r.plate === plate);
+    state.recentPlates = [{ plate, at: Date.now(), count: (previous?.count || 0) + 1 },
       ...state.recentPlates.filter((r) => r.plate !== plate)].slice(0, MAX_RECENT_PLATES);
     commit();
+  },
+
+  /**
+   * The buses this device keeps coming back to.
+   *
+   * Nearly half of all lookups in the app are the same handful of plates, and people were
+   * re-typing them daily — so the phone already knows the answer. Kept entirely on-device:
+   * "which buses does this person follow" is a commute and a timetable, and the server has no
+   * business holding it just to save someone a few keystrokes.
+   */
+  frequentPlates(min = 2, limit = 4) {
+    return state.recentPlates
+      .filter((r) => (r.count || 0) >= min)
+      .sort((a, b) => (b.count || 0) - (a.count || 0) || b.at - a.at)
+      .slice(0, limit);
   },
   /** Drops one plate. A recents list nobody can prune is a list people stop trusting. */
   removePlate(plate) {

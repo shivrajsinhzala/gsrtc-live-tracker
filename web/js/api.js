@@ -133,7 +133,10 @@ export const api = {
 
   /** Tell the server what this bus is actually like right now. */
   report: (payload) => post('/api/report', payload),
-  reports: (plate) => get(`/api/reports/${q(plate)}`, { timeout: 8000 }),
+  reports: (plate, route) => get(
+    `/api/reports/${q(plate)}${route ? `?route=${encodeURIComponent(route)}` : ''}`,
+    { timeout: 8000 },
+  ),
 
   /** How a service usually runs at a stop; `{ samples: 0 }` when there is not enough data. */
   reputation: (route, stop) =>

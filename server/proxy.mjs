@@ -359,12 +359,20 @@ const routes = {
     return { body: uptime.snapshot(), ttl: 15 };
   },
 
-  'GET /api/reports': async (segments) => {
+  'GET /api/reports': async (segments, query) => {
     const plate = plateParam(segments[0]);
     // `standingInFor` is the reverse link: this bus covering someone else's trip. It travels
     // with the same payload so the client never has to ask a second question to know it.
+    // `usually` answers a different question from the live reports: not "how full is this bus
+    // now" but "how full is this service at this hour, normally" — which is what someone
+    // choosing between the 08:00 and the 08:40 actually needs.
+    const route = String(query.get('route') || '').trim().slice(0, 120);
     return {
-      body: { ...db.reports.recentFor(plate), standingInFor: db.reports.replacementFor(plate) },
+      body: {
+        ...db.reports.recentFor(plate),
+        standingInFor: db.reports.replacementFor(plate),
+        usually: route ? db.crowdingFor(route, istHour()) : null,
+      },
       ttl: 20,
     };
   },
@@ -495,6 +503,7 @@ const routes = {
     const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}`;
     const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
       { staleMs: STALE.nearby });
+    learnStations((data || []).map((r) => [r.StationId, r.StationName, r.StationNameGuj]));
     return { body: data, ttl: 120 };
   },
 
@@ -530,6 +539,12 @@ const routes = {
     const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }));
     // Free history: this response already says when the bus reached each stop it has passed.
     if (plate && route) recordArrivals(plate, route, data);
+    // And free station names. A trip names every stop on its route with the same ids the
+    // station list uses — verified against Rajkot 470, Morbi 462 and Tankara 1702 — so this
+    // fills the gazetteer far faster than autocomplete alone, which only ever learns the
+    // stations somebody happened to type. Unlike the timetable rows, these ids and names do
+    // describe the same place.
+    learnStations((data || []).map((r) => [r.LocationId, r.LocationName, r.LocationNameGuj]));
     return { body: data, ttl: 10 };
   },
 
@@ -919,7 +934,7 @@ const STAT_EVENTS = new Set([
   // where riders arrive from, which says whether shared links and the install are working
   'entry:direct', 'entry:deep-link-plate', 'entry:deep-link-route', 'entry:notification',
   // features whose usage decides whether they earn their maintenance
-  'act:track-from-home',
+  'act:track-from-home', 'act:show-departed',
   'act:pnr-found', 'act:pnr-missing', 'act:map-fullscreen', 'act:routes-map',
   'act:filter-service', 'act:sort-change', 'act:swap-stations', 'act:recent-tap',
   'act:support-tap', 'act:test-notification',

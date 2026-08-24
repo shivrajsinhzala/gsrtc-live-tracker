@@ -156,6 +156,10 @@ const en = {
     + 'and is never stored. Saved buses and commutes stay in this browser. No accounts, no ads, '
     + 'nothing sold. How you use the app is recorded against a random ID you can reset.',
   on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
+  yourBuses: 'Your buses',
+  atStop: 'at {stop}',
+  usuallyAt: 'Usually {what} at this hour · from {n} reports',
+  alreadyLeft: 'Already left', departedHint: 'Buses that left the origin — still catchable further along',
   statusTitle: 'Service status', statusSubtitle: 'Live from GSRTC systems',
   statusOk: 'All systems normal', statusDegraded: 'Some services are slow',
   statusDown: 'GSRTC is not responding', statusUnknown: 'Checking…',
@@ -434,6 +438,10 @@ const gu = {
     + 'સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, કશું વેચાતું નહીં. '
     + 'તમે એપ કેવી રીતે વાપરો છો તે એક રેન્ડમ ID સાથે નોંધાય છે, જે તમે રીસેટ કરી શકો છો.',
   on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
+  yourBuses: 'તમારી બસ',
+  atStop: '{stop} પર',
+  usuallyAt: 'આ સમયે સામાન્ય રીતે {what} · {n} રિપોર્ટ પરથી',
+  alreadyLeft: 'ઉપડી ગયેલી', departedHint: 'મૂળ સ્ટેશનેથી ઉપડી ગયેલી બસ — આગળના સ્ટોપથી પકડી શકાય',
   statusTitle: 'સેવા સ્થિતિ', statusSubtitle: 'GSRTC સિસ્ટમમાંથી લાઇવ',
   statusOk: 'બધું બરાબર ચાલે છે', statusDegraded: 'કેટલીક સેવાઓ ધીમી છે',
   statusDown: 'GSRTC જવાબ આપતું નથી', statusUnknown: 'તપાસી રહ્યા છીએ…',

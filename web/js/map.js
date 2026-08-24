@@ -122,9 +122,17 @@ export const busIcon = (label = '') => L.divIcon({
   ...(label ? {} : {}),
 });
 
-export const stopIcon = (done) => L.divIcon({
-  className: '', html: `<div class="stop-pin${done ? ' done' : ''}"></div>`,
-  iconSize: [12, 12], iconAnchor: [6, 6], tooltipAnchor: [0, -8],
+/**
+ * A stop on the route. `at` marks the one the bus is standing at right now, which is the single
+ * most useful thing the map can say — "it is sitting at Tankara" answers a waiting rider's
+ * question in a way a moving dot between two villages never does.
+ */
+export const stopIcon = (done, { at = false } = {}) => L.divIcon({
+  className: '',
+  html: `<div class="stop-pin${done ? ' done' : ''}${at ? ' at' : ''}"></div>`,
+  iconSize: at ? [20, 20] : [12, 12],
+  iconAnchor: at ? [10, 10] : [6, 6],
+  tooltipAnchor: [0, at ? -12 : -8],
 });
 
 export const meIcon = () => L.divIcon({
