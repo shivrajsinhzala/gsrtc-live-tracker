@@ -1341,7 +1341,13 @@ setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
 probe.start();
 // One-off, well after boot so a deploy is never a burst.
-setTimeout(() => probe.warmStations(db).catch(() => {}), 45000).unref();
+// Wrapped, not just `.catch()`: a missing export throws *synchronously* inside the timer
+// callback, where there is no promise to catch it — which is how a refactor that dropped this
+// function turned into an uncaught exception firing every 45 seconds in production.
+setTimeout(() => {
+  try { probe.warmStations(db)?.catch?.(() => {}); }
+  catch (e) { log('warn', 'station warm failed to start', { message: e.message }); }
+}, 45000).unref();
 
 const restored = tracker.restore();
 

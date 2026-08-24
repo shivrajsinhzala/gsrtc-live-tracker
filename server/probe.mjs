@@ -105,6 +105,41 @@ export function refreshNow() {
 /** The trip id goes stale as services finish; re-find it every few minutes. */
 setInterval(() => { liveTrip = null; }, 10 * 60 * 1000).unref();
 
+/**
+ * Fills the station gazetteer, so ids resolve to names everywhere.
+ *
+ * The operator's station list can only be searched by *name*, never by id — so an id arriving
+ * through a saved commute or a shared link cannot be looked up on demand, and would stay a bare
+ * number on the dashboard forever. Matching is by prefix (verified: "Tank" finds Tankal,
+ * "ankara" finds nothing), so sweeping a-z reaches every station whose name starts with a
+ * letter — about nineteen thousand of them.
+ *
+ * The threshold is deliberately close to that full total. A complete sweep takes a minute, and
+ * every deploy restarts the process, so partial runs are the normal failure — treating 7,000
+ * names as "done" is how station 8526 stayed unnamed through several attempts.
+ */
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('');
+
+export async function warmStations(db, { minKnown = 15000 } = {}) {
+  if (!config.enabled) return;
+  try {
+    if (db.stations.count() >= minKnown) return;
+  } catch { return; }
+
+  const before = db.stations.count();
+  for (const letter of ALPHABET) {
+    try {
+      const rows = await gsrtc.stations(letter);
+      db.stations.learn((rows || []).map((r) => [r.StationId, r.StationName, r.StationNameGuj]));
+    } catch { /* a letter with no matches is not a failure worth abandoning the rest for */ }
+    await sleep(2000);
+  }
+  console.log(JSON.stringify({
+    at: new Date().toISOString(), level: 'info', msg: 'station gazetteer warmed',
+    before, after: db.stations.count(),
+  }));
+}
+
 export function start() {
   if (!config.enabled || timer) return;
   // Not immediately on boot: a deploy restarts the process, and probing every method the moment
