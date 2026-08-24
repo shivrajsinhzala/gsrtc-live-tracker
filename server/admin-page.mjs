@@ -15,133 +15,178 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
 
 const SHELL_CSS = `
   :root {
-    --bg: #0e1626; --card: #16203247; --line: #24334d; --ink: #e8eef9; --ink-2: #93a3bf;
-    --brand: #5b8def; --good: #34c98a; --warn: #f0a340; --bad: #ef6a5e;
+    --bg: #0b1220; --panel: #131d2f; --panel-2: #182338; --line: #253552;
+    --ink: #eaf0fb; --ink-2: #93a3bf; --ink-3: #6b7b98;
+    --brand: #5b8def; --brand-2: #8ab0f7; --good: #34c98a; --warn: #f0a340; --bad: #ef6a5e;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink); padding: 22px 18px 60px;
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  /* Sidebar layout. Twenty panels on one scroll is a wall however it is grouped; splitting by
-     the question being asked means each screen holds one idea. */
+
+  /* Sidebar layout. Splitting by the question being asked means each screen holds one idea,
+     rather than twenty panels competing on a single scroll. */
   .app { display: flex; min-height: 100vh; }
   .side {
-    width: 208px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
-    display: flex; flex-direction: column; gap: 4px;
-    padding: 20px 12px; border-right: 1px solid var(--line); background: #121b2b;
+    width: 232px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
+    display: flex; flex-direction: column;
+    padding: 22px 14px; border-right: 1px solid var(--line); background: var(--panel);
   }
-  .brand { font-weight: 700; font-size: 15px; padding: 0 10px 14px; letter-spacing: -.2px; }
-  #nav { display: flex; flex-direction: column; gap: 2px; }
+  .brand {
+    font-weight: 700; font-size: 16px; padding: 0 10px 18px; letter-spacing: -.3px;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .brand::before {
+    content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--good);
+    box-shadow: 0 0 0 4px rgba(52, 201, 138, .16);
+  }
+  #nav { display: flex; flex-direction: column; gap: 3px; }
   #nav button {
-    text-align: left; border: 0; background: none; color: var(--ink-2);
-    padding: 9px 10px; border-radius: 8px; font-size: 13.5px; width: 100%;
+    text-align: left; border: 0; background: none; color: var(--ink-2); cursor: pointer;
+    padding: 10px 12px; border-radius: 9px; font: inherit; font-size: 14px; width: 100%;
+    transition: background .12s, color .12s;
   }
-  #nav button:hover { background: #18233a; color: var(--ink); }
+  #nav button:hover { background: var(--panel-2); color: var(--ink); }
   #nav button.on { background: var(--brand); color: #08111f; font-weight: 650; }
-  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
-  .signout { width: 100%; }
-  .main { flex: 1; min-width: 0; padding: 22px 22px 60px; }
-  @media (max-width: 760px) {
-    .app { flex-direction: column; }
-    .side { width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); }
-    #nav { flex-direction: row; flex-wrap: wrap; }
-    #nav button { width: auto; }
+  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .signout {
+    width: 100%; padding: 10px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 13.5px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2);
   }
-  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-  header h1 { font-size: 20px; margin: 0; letter-spacing: -.3px; }
-  h1 { font-size: 19px; margin: 0; letter-spacing: -.2px; }
+  .signout:hover { color: var(--ink); }
+
+  .main { flex: 1; min-width: 0; padding: 26px 28px 80px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  header h1 { font-size: 24px; margin: 0; letter-spacing: -.5px; font-weight: 700; }
   .muted { color: var(--ink-2); font-size: 13px; }
-  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+
+  .range { display: flex; gap: 3px; background: var(--panel-2); padding: 4px; border-radius: 10px; }
+  .range button {
+    flex: 1; padding: 7px 4px; font: inherit; font-size: 12.5px; cursor: pointer;
+    border: 0; background: none; color: var(--ink-2); border-radius: 7px;
+  }
+  .range button.on { background: var(--brand); color: #08111f; font-weight: 700; }
+
+  /* Wider minimum than before: a panel narrower than about 340px cannot hold a label, a bar and
+     a number on one line without truncating something. */
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .grid.one { grid-template-columns: 1fr; margin-top: 16px; }
   .card {
-    background: #162032; border: 1px solid var(--line); border-radius: 14px; padding: 16px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px;
   }
   .card h2 {
-    font-size: 11.5px; text-transform: uppercase; letter-spacing: .8px;
-    color: var(--ink-2); margin: 0 0 12px;
+    font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--ink-2); margin: 0 0 14px; font-weight: 700;
   }
-  .kv { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 14px; }
-  .kv + .kv { border-top: 1px solid #1e2a40; }
+  .big {
+    font-size: 40px; font-weight: 700; letter-spacing: -1.4px; line-height: 1.05;
+    font-variant-numeric: tabular-nums; margin-bottom: 4px;
+  }
+
+  .kv { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; font-size: 14px; }
+  .kv + .kv { border-top: 1px solid var(--panel-2); }
+  .kv span { color: var(--ink-2); }
   .kv b { font-weight: 650; font-variant-numeric: tabular-nums; }
-  .big { font-size: 30px; font-weight: 700; letter-spacing: -.6px; font-variant-numeric: tabular-nums; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 13.5px; }
+
+  .row { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 13.5px; }
+  .row + .row { border-top: 1px solid var(--panel-2); }
   .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bar { height: 6px; border-radius: 3px; background: var(--brand); min-width: 3px; }
-  .n { color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
-  .empty { color: var(--ink-2); font-size: 13px; padding: 6px 0; }
-  .pill { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+  .bar { height: 8px; border-radius: 4px; background: var(--brand); min-width: 4px; flex: none; }
+  .n { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; font-weight: 650; }
+  .empty { color: var(--ink-3); font-size: 13.5px; padding: 18px 0; text-align: center; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; }
   .pill.good { background: #143a2b; color: var(--good); }
   .pill.bad { background: #3a1a17; color: var(--bad); }
-  button {
-    font: inherit; padding: 9px 15px; border-radius: 10px; cursor: pointer;
-    border: 1px solid var(--line); background: #1c2841; color: var(--ink);
+
+  /* Charts. Given real height and a labelled axis — a 40px sparkline with no scale is
+     decoration, not a reading. */
+  .chart-wrap { margin-bottom: 6px; }
+  .chart-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 12px; color: var(--ink-2); margin-bottom: 6px;
   }
-  .note {
-    margin-top: 22px; padding: 13px 15px; border-radius: 12px;
-    background: #131d2e; border: 1px solid var(--line); color: var(--ink-2); font-size: 13px;
-  }
-  .spark { display: flex; align-items: flex-end; gap: 3px; height: 44px; margin-top: 4px; }
-  .spark i { flex: 1; background: var(--brand); border-radius: 2px; opacity: .85; min-height: 2px; }
-  .hours { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
-  .hours i { flex: 1; background: #33477010; border-radius: 2px; background: #2f4470; min-height: 2px; }
-  .hours i.peak { background: var(--brand); }
-  .card.wide { margin-top: 14px; }
-  h2.sec {
-    font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-2);
-    margin: 26px 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--line);
-  }
-  h2.sec:first-child { margin-top: 4px; }
-  .grid.one { grid-template-columns: 1fr; }
-  .range { display: flex; gap: 4px; background: #131d2e; padding: 3px; border-radius: 10px; }
-  .range { justify-content: space-between; }
-  .range button { flex: 1; padding: 6px 4px; font-size: 12px; border: 0; background: none; border-radius: 7px; }
-  .range button.on { background: var(--brand); color: #08111f; font-weight: 650; }
-  .chart { width: 100%; height: 54px; display: block; }
-  .chart .area { fill: rgba(91, 141, 239, .16); }
-  .chart .line { fill: none; stroke: var(--brand); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  .chart-head b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .chart { width: 100%; height: 120px; display: block; overflow: visible; }
+  .chart .grid-line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .chart .area { fill: url(#g1); }
+  .chart .line { fill: none; stroke: var(--brand); stroke-width: 2; vector-effect: non-scaling-stroke;
+    stroke-linejoin: round; stroke-linecap: round; }
+  .chart .dot { fill: var(--brand); }
   .chart-axis {
-    display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-2);
-    margin: 3px 0 12px;
+    display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3);
+    margin: 6px 0 16px;
   }
+
+  .hours { display: flex; align-items: flex-end; gap: 3px; height: 110px; }
+  .hours i {
+    flex: 1; background: var(--panel-2); border-radius: 3px 3px 0 0; min-height: 3px;
+    transition: background .12s;
+  }
+  .hours i.peak { background: var(--brand); }
+  .hours i.busy { background: #3a5c9e; }
+  .hours-axis {
+    display: flex; justify-content: space-between; margin-top: 7px;
+    font-size: 11px; color: var(--ink-3);
+  }
+
+  /* Funnels */
+  .step { margin-bottom: 14px; }
+  .step-top { display: flex; justify-content: space-between; font-size: 13.5px; }
+  .step-top b { font-variant-numeric: tabular-nums; }
+  .step-bar { height: 9px; border-radius: 5px; background: var(--panel-2); margin-top: 6px; overflow: hidden; }
+  .step-bar i { display: block; height: 100%; background: var(--brand); border-radius: 5px; }
+  .step-drop { font-size: 11.5px; color: var(--bad); margin-top: 4px; }
+
+  /* Tables */
   .filter {
-    width: 100%; padding: 9px 12px; margin-bottom: 10px; font: inherit; font-size: 13px;
-    border-radius: 9px; border: 1px solid var(--line); background: #0f1828; color: var(--ink);
+    width: 100%; padding: 11px 14px; margin-bottom: 12px; font: inherit; font-size: 13.5px;
+    border-radius: 10px; border: 1px solid var(--line); background: #0e1728; color: var(--ink);
   }
-  .tbl { max-height: 460px; overflow: auto; }
+  .filter:focus { outline: none; border-color: var(--brand); }
+  .tbl { max-height: 520px; overflow: auto; }
   .tr {
-    display: grid; gap: 10px; align-items: center;
-    padding: 6px 0; border-bottom: 1px solid #1a2437; font-size: 13px;
+    display: grid; gap: 14px; align-items: center;
+    padding: 9px 4px; border-bottom: 1px solid var(--panel-2); font-size: 13.5px;
   }
-  .tr.th { color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; }
+  .tr.th {
+    color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .8px;
+    position: sticky; top: 0; background: var(--panel); z-index: 1; font-weight: 700;
+  }
   .tr.th span { cursor: pointer; user-select: none; }
   .tr.th span:hover { color: var(--ink); }
   .tr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tr .k { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  .tr .v { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
-  .tr .v i { height: 5px; border-radius: 3px; background: var(--brand); min-width: 2px; }
-  .step { margin-bottom: 11px; }
-  .step-top { display: flex; justify-content: space-between; font-size: 13.5px; }
-  .step-top b { font-variant-numeric: tabular-nums; }
-  .step-bar { height: 7px; border-radius: 4px; background: #1e2a40; margin-top: 4px; overflow: hidden; }
-  .step-bar i { display: block; height: 100%; background: var(--brand); border-radius: 4px; }
-  .step-drop { font-size: 11px; color: var(--bad); margin-top: 3px; }
-  .jrn { padding: 11px 0; border-top: 1px solid #1e2a40; }
+  .tr:not(.th):hover { background: var(--panel-2); }
+
+  /* Journeys */
+  .jrn { padding: 14px 0; border-top: 1px solid var(--panel-2); }
   .jrn:first-of-type { border-top: 0; }
-  .jrn-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+  .jrn-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
   .tag {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
-    background: #1c2841; padding: 2px 7px; border-radius: 6px; color: var(--ink-2);
+    background: var(--panel-2); padding: 3px 9px; border-radius: 7px; color: var(--brand-2);
   }
-  .hops { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .hops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .hop {
-    font-size: 12px; background: #16233a; border: 1px solid var(--line);
-    padding: 2px 8px; border-radius: 999px; color: var(--ink-2); white-space: nowrap;
+    font-size: 12px; background: var(--panel-2); border: 1px solid var(--line);
+    padding: 3px 10px; border-radius: 999px; color: var(--ink-2); white-space: nowrap;
   }
-  .arr { color: var(--ink-2); opacity: .5; }
-  .hours-axis {
-    display: flex; justify-content: space-between; margin-top: 5px;
-    font-size: 10.5px; color: var(--ink-2);
+  .arr { color: var(--ink-3); }
+
+  .note {
+    margin-top: 24px; padding: 16px 18px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px;
+  }
+
+  @media (max-width: 860px) {
+    .app { flex-direction: column; }
+    .side { width: auto; height: auto; position: static; border-right: 0;
+      border-bottom: 1px solid var(--line); }
+    #nav { flex-direction: row; flex-wrap: wrap; }
+    #nav button { width: auto; }
+    .main { padding: 20px 16px 60px; }
   }
 `;
 
@@ -247,116 +292,27 @@ function spark(rows) {
 
 /** A 24-hour profile. Bars stay in clock order, with the busiest hour called out. */
 function hours(rows) {
-  if (!rows || !rows.length) return '<div class="empty">Nothing yet today.</div>';
-  const byHour = Object.fromEntries(rows.map((r) => [r.key, r.n]));
+  if (!rows || !rows.length) return '<div class="empty">Nothing yet in this range.</div>';
+  const byHour = Object.fromEntries(rows.map((r) => [String(r.key).padStart(2, '0'), r.n]));
   const max = Math.max(...rows.map((r) => r.n), 1);
   const peak = rows.reduce((a, b) => (b.n > a.n ? b : a));
-  let out = '<div class="hours">';
+  const total = rows.reduce((a, b) => a + b.n, 0);
+
+  let out = '<div class="chart-head"><span>' + total + ' events</span><b>busiest '
+    + esc(String(peak.key).padStart(2, '0')) + ':00</b></div><div class="hours">';
   for (let h = 0; h < 24; h += 1) {
     const key = String(h).padStart(2, '0');
     const n = byHour[key] || 0;
-    out += '<i style="height:' + Math.max(2, Math.round((n / max) * 46)) + 'px" title="'
-      + esc(key + ':00 — ' + n) + '"' + (n === max && n > 0 ? ' class="peak"' : '') + '></i>';
+    // Three tiers rather than a gradient: quiet, busy, and the peak. A commuter day has two
+    // humps and the point is to see them, not to grade every hour against every other.
+    const cls = n === max && n > 0 ? ' class="peak"' : (n > max * 0.4 ? ' class="busy"' : '');
+    out += '<i' + cls + ' style="height:' + Math.max(3, Math.round((n / max) * 110)) + 'px" title="'
+      + esc(key + ':00 — ' + n) + '"></i>';
   }
   out += '</div><div class="hours-axis"><span>00</span><span>06</span><span>12</span>'
-    + '<span>18</span><span>23</span></div>'
-    + '<div class="muted">busiest ' + esc(peak.key) + ':00</div>';
+    + '<span>18</span><span>23</span></div>';
   return out;
 }
-
-/** A funnel: how many devices reached each step, and what fell away between them. */
-function funnel(steps) {
-  if (!steps || !steps.length) return '<div class="empty">Nothing yet today.</div>';
-  const top = steps[0].devices || 1;
-  return steps.map((s, i) => {
-    const pct = Math.round((s.devices / top) * 100);
-    const prev = i ? steps[i - 1].devices : s.devices;
-    const drop = prev && i ? prev - s.devices : 0;
-    return '<div class="step"><div class="step-top"><span>' + esc(s.label) + '</span>'
-      + '<b>' + s.devices + '</b></div>'
-      + '<div class="step-bar"><i style="width:' + pct + '%"></i></div>'
-      + (drop > 0 ? '<div class="step-drop">-' + drop + ' here</div>' : '')
-      + '</div>';
-  }).join('');
-}
-
-/** Distinct devices per day — the only growth curve that means anything. */
-function growth(rows) {
-  if (!rows || !rows.length) return '<div class="empty">Nothing yet.</div>';
-  const max = Math.max(...rows.map((r) => r.devices), 1);
-  return '<div class="spark">' + rows.map((r) =>
-    '<i style="height:' + Math.max(2, Math.round((r.devices / max) * 44)) + 'px" title="'
-    + esc(r.day + ': ' + r.devices + ' devices, ' + r.sessions + ' visits') + '"></i>').join('')
-    + '</div><div class="muted">' + esc(rows[0].day) + ' to ' + esc(rows[rows.length - 1].day)
-    + '</div>';
-}
-
-const SHORT = {
-  'screen:': '', 'act:': '', 'onboard:': '', 'set:': '', 'app:': '', 'entry:': '', 'err:': '',
-};
-const pretty = (name) => {
-  for (const p of Object.keys(SHORT)) if (name.indexOf(p) === 0) return name.slice(p.length).replace(/-/g, ' ');
-  return name;
-};
-
-/** One visit, as the path actually taken through the app. */
-function journeys(rows) {
-  if (!rows || !rows.length) return '<div class="empty">No visits recorded yet.</div>';
-  return rows.map((s) => {
-    const when = new Date(s.last_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    const path = (s.path || []).map((e) =>
-      '<span class="hop">' + esc(pretty(e.name)) + (e.detail ? ' ' + esc(e.detail) : '') + '</span>')
-      .join('<span class="arr">&rsaquo;</span>');
-    return '<div class="jrn"><div class="jrn-head">'
-      + '<span class="tag">' + esc(s.device) + '</span>'
-      + '<span class="muted">' + esc(when) + ' · ' + s.durationSec + 's · '
-      + esc(s.platform || '?') + (s.standalone ? ' · installed' : '') + '</span></div>'
-      + '<div class="hops">' + (path || '<span class="muted">no steps</span>') + '</div></div>';
-  }).join('');
-}
-
-/**
- * A line chart, drawn as inline SVG.
- *
- * No charting library: the page runs under a CSP that permits one nonced script and no external
- * hosts, and a trend line is a polyline. Pulling in a CDN bundle would mean loosening the policy
- * for the one page that most needs it tight.
- */
-function line(rows, pick, label) {
-  if (!rows || rows.length < 2) return '<div class="empty">Not enough days yet.</div>';
-  const vals = rows.map(pick);
-  const max = Math.max(...vals, 1);
-  const w = 100, h = 40;
-  // Concatenation, not template literals: this whole script lives inside the page's own
-  // template literal, so an inner placeholder would be evaluated at module load, not here.
-  const pts = vals.map((v, i) =>
-    ((i / (vals.length - 1)) * w) + ',' + (h - (v / max) * h)).join(' ');
-  const area = '0,' + h + ' ' + pts + ' ' + w + ',' + h;
-  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">'
-    + '<polygon points="' + area + '" class="area"/>'
-    + '<polyline points="' + pts + '" class="line"/></svg>'
-    + '<div class="chart-axis"><span>' + esc(rows[0].day) + '</span>'
-    + '<span>' + max + ' ' + esc(label) + '</span>'
-    + '<span>' + esc(rows[rows.length - 1].day) + '</span></div>';
-}
-
-/** Every recorded event, searchable — the raw data behind every other panel on the page. */
-function eventTable(rows) {
-  if (!rows || !rows.length) return '<div class="empty">Nothing recorded in this range.</div>';
-  const max = Math.max(...rows.map((r) => r.n));
-  return '<input class="filter" id="evfilter" placeholder="Filter events…">'
-    + '<div class="tbl" id="evtable">'
-    + '<div class="tr th"><span>Event</span><span>Count</span><span>Devices</span></div>'
-    + rows.map((r) =>
-      '<div class="tr" data-k="' + esc(r.key) + '">'
-      + '<span class="k">' + esc(r.key) + '</span>'
-      + '<span class="v"><i style="width:' + Math.round((r.n / max) * 60) + 'px"></i>' + r.n + '</span>'
-      + '<span class="v">' + (r.devices != null ? r.devices : '—') + '</span></div>').join('')
-    + '</div>';
-}
-
-let days = 1;
-let view = 'overview';
 
 async function load() {
   const res = await fetch('/admin/stats?days=' + days);
