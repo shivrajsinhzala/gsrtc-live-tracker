@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.22.1**.
+Owner: the user. Started 2026-08-23. Current version: **1.23.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -119,13 +119,19 @@ mistyping a bus number turned the banner red for everybody. `UpstreamError.answe
 owner as `dataErrors` instead. A steady stream of those across every method is how credential
 rotation will look — not as an outage.
 
-`server/probe.mjs` fills the gaps, but **only for methods real traffic has not exercised in
-`PROBE_STALE_MS`**. A fixed round of everything on a 30s timer would add ~14k synthetic requests
-a day to an API reused without an agreement, to power a widget, during the exact hours organic
-traffic already answers the question. Probes call `gsrtc.*` directly rather than over HTTP, so
-`uptime` sees them and the usage counters never do — synthetic traffic in a usage report is a
-lie about how the app is used. `GetBusTrackerDetails_V1` is deliberately unprobed: it needs a
-TripId from a running service, so there is no cheap synthetic call.
+`server/probe.mjs` probes **every headline method every cycle**, whether or not organic traffic
+has touched it. An earlier version skipped anything real requests had already exercised, which
+halved the cost and produced a panel reading "100%" off a single sample — an uptime figure only
+means something when the sampling rate is constant. Roughly six requests a minute, spaced, never
+parallel. `GetBusTrackerDetails_V1` needs a live TripId, so the probe finds one from a timetable
+once per cycle and reuses it.
+
+Probes call `gsrtc.*` directly rather than over HTTP, so `uptime` sees them and the usage
+counters never do — synthetic traffic in a usage report is a lie about how the app is used.
+
+`probe.warmStations()` sweeps the alphabet once on a near-empty gazetteer. The station list can
+only be searched by *name*, so an id arriving via a saved commute or a shared link can never be
+resolved on demand and would stay a bare number on the dashboard forever.
 
 ## Analytics — pseudonymous, and the policy says so
 `web/js/stats.js` sends event names from a fixed allowlist (`STAT_EVENTS` in `proxy.mjs`) plus a

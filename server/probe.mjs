@@ -1,17 +1,20 @@
 /**
- * Active health checks, so the status page can answer at 3am as well as at rush hour.
+ * Active health checks on a steady cadence.
  *
- * **Only what real traffic has not already exercised.** A fixed round of every endpoint on a
- * timer would add roughly fourteen thousand synthetic requests a day to an API this app reuses
- * without an agreement, purely to power a widget — and during the hours anyone is looking at
- * the status, organic traffic has already answered the question for free. So a probe fires only
- * for a method nothing has called recently, which means it is close to silent by day and does
- * the work at night when the app is idle.
+ * Every headline method is probed every cycle, whether or not real traffic has touched it. An
+ * earlier version skipped anything organic requests had already exercised, which halved the
+ * request cost — and produced a status panel reading "100%" from a single sample. An uptime
+ * figure is only meaningful when the sampling rate is constant: percentages built on one call
+ * for one service and forty for another are not comparable, and a run of green bars means
+ * nothing if the gaps between them are hours.
  *
- * Probes deliberately do not go through the HTTP layer: they call the upstream client directly,
- * so they are recorded by `uptime` (which is the point) and are invisible to the request
- * counters, the plate popularity tallies and the per-device analytics (which is also the point
- * — synthetic traffic in a usage report is a lie about how the app is used).
+ * The cost is roughly six requests a minute against an API that serves a state's bus network,
+ * which is a rounding error next to the official app's own traffic. Requests are spaced rather
+ * than fired in parallel, so it never arrives as a burst.
+ *
+ * Probes call the upstream client directly rather than over HTTP, so `uptime` records them and
+ * the usage counters never do — synthetic traffic in a usage report is a lie about how the app
+ * is used.
  */
 
 import { gsrtc, ymd } from './upstream.mjs';
@@ -22,9 +25,7 @@ const env = process.env;
 export const config = {
   enabled: env.PROBE_ENABLED !== '0',
   everyMs: Math.max(30000, Number(env.PROBE_INTERVAL_MS) || 60000),
-  // A method called organically inside this window needs no probe: real traffic just proved it.
-  staleMs: Math.max(45000, Number(env.PROBE_STALE_MS) || 2 * 60 * 1000),
-  spacingMs: 1500,
+  spacingMs: 1200,
 };
 
 /**
@@ -43,9 +44,13 @@ const CHECKS = [
   // the app's own numbers, so this is a query the operator serves constantly anyway.
   ['Page_GetSourceDestinationWiseBusList_V1',
     () => gsrtc.timetable({ from: '470', to: '462', date: ymd(), pageSize: '1' })],
-  // GetBusTrackerDetails_V1 is deliberately absent: it needs a TripId from a service that is
-  // actually running, so there is no cheap synthetic call. It reports on organic traffic only,
-  // and shows as "not used recently" the rest of the time, which is the honest answer.
+  // Route-and-stops, using whichever service is running right now. Without this the panel
+  // showed it as never checked, which is the one row a rider is most likely to care about.
+  ['GetBusTrackerDetails_V1', async () => {
+    const trip = liveTrip || await findLiveTrip();
+    if (!trip) return null;   // nothing running at this hour is not a fault
+    return gsrtc.tripDetails({ tripId: trip.tripId, status: '1', start: trip.start });
+  }],
 ];
 
 let timer = null;
@@ -57,15 +62,12 @@ async function tick() {
   if (running) return;
   running = true;
   try {
-    const seen = Object.fromEntries(uptime.all().map((s) => [s.id, s.lastOkAt || s.lastFailAt || 0]));
-    const stale = CHECKS.filter(([method]) => Date.now() - (seen[method] || 0) > config.staleMs);
-
-    for (const [, run] of stale) {
+    for (const [, run] of CHECKS) {
       // Errors are the observation, not a failure of the probe — `call()` has already recorded
       // the outcome by the time it throws.
       await run().catch(() => {});
-      // Spaced out rather than fired together: a burst of parallel requests is the shape of
-      // traffic that gets an unofficial client noticed.
+      // Spaced rather than fired together: a burst of parallel requests is the shape of traffic
+      // that gets an unofficial client noticed.
       await sleep(config.spacingMs);
     }
   } finally {
@@ -74,17 +76,34 @@ async function tick() {
 }
 
 /**
- * Refreshes anything stale, without making the caller wait.
- *
- * Called when someone actually opens the status panel, which is the one moment the answer has
- * to be current. The periodic timer keeps things warm; this closes the gap between "the last
- * check was a minute ago" and "somebody is looking right now". It returns immediately — a
- * status page that hangs while it probes a backend that is down is the worst of both.
+ * Route-and-stops needs a TripId from a service that is actually running, so it cannot be
+ * probed with a fixed argument. The id is found once per cycle from a timetable the app queries
+ * constantly anyway, then reused — so monitoring it costs one extra request, not two.
  */
-export function refreshIfStale() {
+let liveTrip = null;
+
+async function findLiveTrip() {
+  const rows = await gsrtc.timetable({ from: '470', to: '462', date: ymd(), pageSize: '40' });
+  const running_ = (rows || []).find((r) => /run/i.test(String(r.BusRunningStatus || '')));
+  liveTrip = running_
+    ? { tripId: running_.TripId, start: running_.ArrivalTimeAtBoarding }
+    : null;
+  return liveTrip;
+}
+
+/**
+ * Runs a cycle now, without making the caller wait.
+ *
+ * Called when someone opens the status panel — the one moment the answer has to be current, and
+ * the worst moment to block on a backend that may be the very thing failing.
+ */
+export function refreshNow() {
   if (!config.enabled) return;
   tick().catch(() => {});
 }
+
+/** The trip id goes stale as services finish; re-find it every few minutes. */
+setInterval(() => { liveTrip = null; }, 10 * 60 * 1000).unref();
 
 export function start() {
   if (!config.enabled || timer) return;
@@ -103,6 +122,6 @@ export function stop() {
 export const stats = () => ({
   enabled: config.enabled,
   everySec: Math.round(config.everyMs / 1000),
-  staleAfterSec: Math.round(config.staleMs / 1000),
   checks: CHECKS.length,
+  perDay: Math.round((86400 / (config.everyMs / 1000)) * CHECKS.length),
 });

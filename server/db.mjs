@@ -698,6 +698,93 @@ export const stations = {
 };
 
 export const analytics = {
+  /**
+   * Everything below accepts a day *range* rather than a single day.
+   *
+   * A dashboard that can only show today cannot answer the questions worth asking — whether
+   * last week was better, whether a change helped, whether Tuesdays are different. The range
+   * is inclusive at both ends and defaults to today, so existing callers are unaffected.
+   */
+  range(days = 1) {
+    const to = today();
+    const from = new Date(Date.now() - (days - 1) * 86400000)
+      .toISOString().slice(0, 10);
+    return { from, to };
+  },
+
+  overviewRange(from, to) {
+    const s = stmt(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT device) AS devices,
+                           COALESCE(SUM(events), 0) AS events,
+                           COALESCE(AVG(last_at - started_at), 0) AS avgMs
+                    FROM sessions WHERE day BETWEEN ? AND ?`).get(from, to);
+    const bounced = stmt(`SELECT COUNT(*) AS n FROM (
+                            SELECT s.id, SUM(CASE
+                              WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
+                              THEN 0 ELSE 1 END) AS acted
+                            FROM sessions s LEFT JOIN events e ON e.session = s.id
+                            WHERE s.day BETWEEN ? AND ? GROUP BY s.id
+                          ) WHERE acted = 0`).get(from, to).n;
+    return {
+      sessions: s.sessions,
+      devices: s.devices,
+      events: s.events,
+      avgSessionSec: Math.round(s.avgMs / 1000),
+      bouncedPct: s.sessions ? Math.round((bounced / s.sessions) * 100) : 0,
+    };
+  },
+
+  eventsRange(from, to, limit = 200) {
+    return stmt(`SELECT name AS key, COUNT(*) AS n, COUNT(DISTINCT device) AS devices
+                 FROM events WHERE day BETWEEN ? AND ?
+                 GROUP BY name ORDER BY n DESC LIMIT ?`).all(from, to, limit);
+  },
+
+  hoursRange(from, to) {
+    return stmt(`SELECT CAST(strftime('%H', datetime(at/1000, 'unixepoch',
+                          '+5 hours', '+30 minutes')) AS INTEGER) AS hour,
+                        COUNT(*) AS n, COUNT(DISTINCT device) AS devices
+                 FROM events WHERE day BETWEEN ? AND ?
+                 GROUP BY hour ORDER BY hour`).all(from, to);
+  },
+
+  platformsRange(from, to) {
+    return stmt(`SELECT platform AS key, COUNT(*) AS n, COUNT(DISTINCT device) AS devices
+                 FROM sessions WHERE day BETWEEN ? AND ? AND platform <> ''
+                 GROUP BY platform ORDER BY n DESC`).all(from, to);
+  },
+
+  entriesRange(from, to) {
+    return stmt(`SELECT entry AS key, COUNT(*) AS n FROM sessions
+                 WHERE day BETWEEN ? AND ? AND entry <> ''
+                 GROUP BY entry ORDER BY n DESC`).all(from, to);
+  },
+
+  funnelRange(steps, from, to) {
+    return steps.map(([label, name]) => ({
+      label,
+      devices: stmt(`SELECT COUNT(DISTINCT device) AS n FROM events
+                     WHERE day BETWEEN ? AND ? AND name = ?`).get(from, to, name).n,
+    }));
+  },
+
+  /** Retention by cohort day: of the devices first seen on day D, how many came back later. */
+  cohorts(days = 14) {
+    const first = stmt(`SELECT device, MIN(day) AS firstDay FROM sessions GROUP BY device`).all();
+    const byDay = new Map();
+    for (const r of first) {
+      const bucket = byDay.get(r.firstDay) || { day: r.firstDay, devices: 0, returned: 0 };
+      bucket.devices += 1;
+      byDay.set(r.firstDay, bucket);
+    }
+    for (const [day, bucket] of byDay) {
+      bucket.returned = stmt(`SELECT COUNT(DISTINCT s.device) AS n FROM sessions s
+                              WHERE s.day > ? AND s.device IN (
+                                SELECT device FROM sessions GROUP BY device HAVING MIN(day) = ?
+                              )`).get(day, day).n;
+    }
+    return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-days);
+  },
+
   /** Opens or refreshes a session. Called on every batch, so a long visit stays one session. */
   touch({ session, device, platform = '', standalone = false, lang = '', entry = '' }) {
     const now = Date.now();

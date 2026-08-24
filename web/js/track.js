@@ -105,6 +105,13 @@ export function init() {
   $('#map-fabs').addEventListener('click', onStatusClick);
   $('#track-status').addEventListener('click', onStatusClick);
   $('#track-chips').addEventListener('click', (e) => {
+    // Dismiss is checked first: it sits inside the chip, so a plain [data-plate] lookup would
+    // match the surrounding button and start tracking the bus being removed.
+    const forget = e.target.closest('[data-forget-recent]');
+    if (forget) {
+      store.recents.removePlate(forget.dataset.forgetRecent);
+      return renderChips();
+    }
     const chip = e.target.closest('[data-plate]');
     if (chip) start(chip.dataset.plate);
   });
@@ -689,9 +696,18 @@ function renderChips() {
     ...saved.map((b) => ({ plate: b.plate, saved: true })),
     ...recent.map((r) => ({ plate: r.plate, saved: false })),
   ];
-  $('#track-chips').innerHTML = items.map((i) =>
-    `<button class="chip${i.plate === plate ? ' on' : ''}" data-plate="${esc(i.plate)}">${
-      i.saved ? iconFilled('star', 'i i-sm') : icon('clock', 'i i-sm')}<span class="num">${esc(i.plate)}</span></button>`).join('');
+  // Recents get a dismiss here too. Home has had one since the list started filling itself in
+  // without being asked, and the same row on this screen offering no way out was simply an
+  // oversight. A saved bus keeps no dismiss — that one was deliberate, and the star removes it.
+  $('#track-chips').innerHTML = items.map((i) => (i.saved
+    ? `<button class="chip${i.plate === plate ? ' on' : ''}" data-plate="${esc(i.plate)}">${
+      iconFilled('star', 'i i-sm')}<span class="num">${esc(i.plate)}</span></button>`
+    : `<span class="chip removable${i.plate === plate ? ' on' : ''}">
+         <button class="chip-main" data-plate="${esc(i.plate)}">${
+  icon('clock', 'i i-sm')}<span class="num">${esc(i.plate)}</span></button>
+         <button class="chip-x" data-forget-recent="${esc(i.plate)}"
+           aria-label="${esc(t('removeRecent'))} ${esc(i.plate)}">${icon('x', 'i i-sm')}</button>
+       </span>`)).join('');
 }
 
 /** The three headline numbers, chosen by what we can actually answer right now. */

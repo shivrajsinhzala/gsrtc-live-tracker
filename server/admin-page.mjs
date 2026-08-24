@@ -67,6 +67,30 @@ const SHELL_CSS = `
     margin: 26px 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--line);
   }
   h2.sec:first-child { margin-top: 4px; }
+  .grid.one { grid-template-columns: 1fr; }
+  .range { display: flex; gap: 4px; background: #131d2e; padding: 3px; border-radius: 10px; }
+  .range button { padding: 6px 11px; font-size: 12.5px; border: 0; background: none; border-radius: 7px; }
+  .range button.on { background: var(--brand); color: #08111f; font-weight: 650; }
+  .chart { width: 100%; height: 54px; display: block; }
+  .chart .area { fill: rgba(91, 141, 239, .16); }
+  .chart .line { fill: none; stroke: var(--brand); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  .chart-axis {
+    display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-2);
+    margin: 3px 0 12px;
+  }
+  .filter {
+    width: 100%; padding: 9px 12px; margin-bottom: 10px; font: inherit; font-size: 13px;
+    border-radius: 9px; border: 1px solid var(--line); background: #0f1828; color: var(--ink);
+  }
+  .tbl { max-height: 460px; overflow: auto; }
+  .tr {
+    display: grid; grid-template-columns: 1fr 110px 80px; gap: 10px; align-items: center;
+    padding: 6px 0; border-bottom: 1px solid #1a2437; font-size: 13px;
+  }
+  .tr.th { color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; }
+  .tr .k { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .tr .v { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+  .tr .v i { height: 5px; border-radius: 3px; background: var(--brand); min-width: 2px; }
   .step { margin-bottom: 11px; }
   .step-top { display: flex; justify-content: space-between; font-size: 13.5px; }
   .step-top b { font-variant-numeric: tabular-nums; }
@@ -144,6 +168,12 @@ export function adminPage(nonce) {
     <h1>ST Tracker</h1>
     <span class="muted" id="stamp">loading…</span>
     <span style="flex:1"></span>
+    <div class="range" id="range">
+      <button data-days="1" class="on">Today</button>
+      <button data-days="7">7 days</button>
+      <button data-days="30">30 days</button>
+      <button data-days="90">90 days</button>
+    </div>
     <button id="out">Sign out</button>
   </header>
   <div id="sections"></div>
@@ -253,13 +283,56 @@ function journeys(rows) {
   }).join('');
 }
 
+/**
+ * A line chart, drawn as inline SVG.
+ *
+ * No charting library: the page runs under a CSP that permits one nonced script and no external
+ * hosts, and a trend line is a polyline. Pulling in a CDN bundle would mean loosening the policy
+ * for the one page that most needs it tight.
+ */
+function line(rows, pick, label) {
+  if (!rows || rows.length < 2) return '<div class="empty">Not enough days yet.</div>';
+  const vals = rows.map(pick);
+  const max = Math.max(...vals, 1);
+  const w = 100, h = 40;
+  // Concatenation, not template literals: this whole script lives inside the page's own
+  // template literal, so an inner placeholder would be evaluated at module load, not here.
+  const pts = vals.map((v, i) =>
+    ((i / (vals.length - 1)) * w) + ',' + (h - (v / max) * h)).join(' ');
+  const area = '0,' + h + ' ' + pts + ' ' + w + ',' + h;
+  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">'
+    + '<polygon points="' + area + '" class="area"/>'
+    + '<polyline points="' + pts + '" class="line"/></svg>'
+    + '<div class="chart-axis"><span>' + esc(rows[0].day) + '</span>'
+    + '<span>' + max + ' ' + esc(label) + '</span>'
+    + '<span>' + esc(rows[rows.length - 1].day) + '</span></div>';
+}
+
+/** Every recorded event, searchable — the raw data behind every other panel on the page. */
+function eventTable(rows) {
+  if (!rows || !rows.length) return '<div class="empty">Nothing recorded in this range.</div>';
+  const max = Math.max(...rows.map((r) => r.n));
+  return '<input class="filter" id="evfilter" placeholder="Filter events…">'
+    + '<div class="tbl" id="evtable">'
+    + '<div class="tr th"><span>Event</span><span>Count</span><span>Devices</span></div>'
+    + rows.map((r) =>
+      '<div class="tr" data-k="' + esc(r.key) + '">'
+      + '<span class="k">' + esc(r.key) + '</span>'
+      + '<span class="v"><i style="width:' + Math.round((r.n / max) * 60) + 'px"></i>' + r.n + '</span>'
+      + '<span class="v">' + (r.devices != null ? r.devices : '—') + '</span></div>').join('')
+    + '</div>';
+}
+
+let days = 1;
+
 async function load() {
-  const res = await fetch('/admin/stats');
+  const res = await fetch('/admin/stats?days=' + days);
   if (res.status === 401) return location.replace('/admin');
   const d = await res.json();
 
   document.getElementById('stamp').textContent =
-    d.day + ' · up ' + Math.floor(d.server.uptimeSec / 3600) + 'h · v' + d.server.version;
+    (d.range.days === 1 ? d.range.to : d.range.from + ' to ' + d.range.to)
+    + ' · up ' + Math.floor(d.server.uptimeSec / 3600) + 'h · v' + d.server.version;
 
   const cards = {};
 
@@ -364,12 +437,31 @@ async function load() {
     return rows.length ? bars(rows) : '<div class="empty">No measurements yet.</div>';
   })());
 
+  cards.trend = card('Devices and visits per day',
+    line(p.daily || [], (r) => r.devices, 'devices peak')
+    + line(p.daily || [], (r) => r.sessions, 'visits peak'));
+
+  cards.cohorts = card('Did they come back?', (p.cohorts || []).length
+    ? (p.cohorts).map((c) =>
+      '<div class="row"><span class="name">' + esc(c.day) + '</span>'
+      + '<span class="bar" style="width:' + Math.round((c.returned / Math.max(1, c.devices)) * 90) + 'px"></span>'
+      + '<span class="n">' + c.returned + '/' + c.devices + '</span></div>').join('')
+      + '<div class="muted" style="margin-top:8px">Of the people who first used the app that '
+      + 'day, how many opened it again on a later day.</div>'
+    : '<div class="empty">Needs more than one day.</div>');
+
+  cards.entries = card('How people arrive', bars((p.entries || []).map(
+    (r) => ({ key: pretty(r.key), n: r.n }))));
+
+  cards.allEvents = card('Every event recorded', eventTable(p.eventCounts || []));
+
   const section = (title, items) => items.filter(Boolean).length
     ? '<h2 class="sec">' + esc(title) + '</h2><div class="grid">' + items.filter(Boolean).join('') + '</div>'
     : '';
   document.getElementById('sections').innerHTML = [
-    section('People', [cards.people, cards.returning, cards.growth, cards.hours, cards.devices]),
+    section('People', [cards.people, cards.returning, cards.trend, cards.cohorts, cards.hours, cards.devices, cards.entries]),
     section('What they do', [cards.screens, cards.actions, cards.firstScreen, cards.settings]),
+    '<h2 class="sec">All collected data</h2><div class="grid one">' + cards.allEvents + '</div>',
     section('Funnels', [cards.onboardFunnel, cards.alertFunnel, cards.onboarding]),
     section('Buses and routes', [cards.lookups, cards.plates, cards.routes, cards.occupancy, cards.replacements]),
     section('Problems', [cards.problems, cards.perf]),
@@ -378,6 +470,23 @@ async function load() {
   document.getElementById('journeys').innerHTML =
     '<h2>Recent visits</h2>' + journeys(p.recent);
 }
+
+document.getElementById('range').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-days]');
+  if (!b) return;
+  days = Number(b.dataset.days);
+  [...document.querySelectorAll('#range button')].forEach((x) => x.classList.toggle('on', x === b));
+  load();
+});
+
+// The event filter is live, and applies to the table already rendered rather than refetching.
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'evfilter') return;
+  const q = e.target.value.trim().toLowerCase();
+  [...document.querySelectorAll('#evtable .tr[data-k]')].forEach((row) => {
+    row.style.display = row.dataset.k.toLowerCase().includes(q) ? '' : 'none';
+  });
+});
 
 document.getElementById('out').addEventListener('click', async () => {
   await fetch('/admin/logout', { method: 'POST' });

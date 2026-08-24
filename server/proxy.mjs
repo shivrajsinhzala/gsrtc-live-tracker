@@ -352,10 +352,10 @@ const routes = {
    * minute stale is worse than none, because it is confidently wrong.
    */
   'GET /api/status': async () => {
-    // Kick a refresh for anything stale, but answer from what is already known. Someone opening
+    // Kick a fresh cycle, but answer from what is already known. Someone opening
     // this panel is the one moment the answer must be current — and also the worst moment to
     // make them wait on a backend that may be the very thing not responding.
-    probe.refreshIfStale();
+    probe.refreshNow();
     return { body: uptime.snapshot(), ttl: 15 };
   },
 
@@ -1053,7 +1053,8 @@ async function handleAdmin(req, res, url) {
 
   if (url.pathname === '/admin/stats') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
-    return send(req, res, 200, adminStats(), { 'cache-control': 'no-store' });
+    const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 1));
+    return send(req, res, 200, adminStats(days), { 'cache-control': 'no-store' });
   }
 
   if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
@@ -1083,10 +1084,12 @@ function namedRoutes(rows) {
   });
 }
 
-function adminStats() {
+function adminStats(days = 1) {
   const day = db.today();
+  const { from, to } = db.analytics.range(days);
   return {
     day,
+    range: { from, to, days },
     server: {
       version: PKG.version,
       uptimeSec: Math.round((Date.now() - STARTED) / 1000),
@@ -1109,26 +1112,30 @@ function adminStats() {
       topRoutes: namedRoutes(db.metrics.top('route', { day, limit: 12 })),
     },
     people: {
-      ...db.analytics.overview(day),
+      ...db.analytics.overviewRange(from, to),
       retention: db.analytics.retention(day),
-      daily: db.analytics.daily(21),
+      cohorts: db.analytics.cohorts(14),
+      daily: db.analytics.daily(30),
+      hours: db.analytics.hoursRange(from, to),
+      platforms: db.analytics.platformsRange(from, to),
+      entries: db.analytics.entriesRange(from, to),
       firstScreens: db.analytics.firstScreens(day),
-      recent: db.analytics.recentSessions(10),
-      eventCounts: db.analytics.eventCounts(day, 50),
+      recent: db.analytics.recentSessions(25),
+      eventCounts: db.analytics.eventsRange(from, to, 200),
       funnels: {
-        onboarding: db.analytics.funnel([
+        onboarding: db.analytics.funnelRange([
           ['Opened the app', 'app:browser'],
           ['Saw the walkthrough', 'onboard:tour-start'],
           ['Finished it', 'onboard:tour-done'],
           ['Saw the permission ask', 'onboard:primer-shown'],
           ['Installed', 'onboard:install-accepted'],
-        ], day),
-        alerts: db.analytics.funnel([
+        ], from, to),
+        alerts: db.analytics.funnelRange([
           ['Opened Track', 'screen:track'],
           ['Viewed a route', 'act:route-view'],
           ['Chose a stop', 'act:set-stop'],
           ['Set an alert', 'act:alert-on'],
-        ], day),
+        ], from, to),
       },
     },
     usage: {
@@ -1326,6 +1333,8 @@ setTimeout(housekeeping, 60000).unref();
 setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
 probe.start();
+// One-off, well after boot so a deploy is never a burst.
+setTimeout(() => probe.warmStations(db).catch(() => {}), 45000).unref();
 
 const restored = tracker.restore();
 

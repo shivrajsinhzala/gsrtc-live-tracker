@@ -11,8 +11,10 @@
  * process that just started genuinely does not know yet.
  */
 
-const WINDOW = 40;           // samples kept per method
-const STALE_MS = 15 * 60 * 1000;
+// At one probe a minute this is a rolling hour, which is the span an uptime figure should
+// cover: long enough to survive a single blip, short enough to still mean "right now".
+const WINDOW = 60;           // samples kept per method
+const STALE_MS = 6 * 60 * 1000;   // six missed probes is a fault, not a quiet patch
 
 /** Method name to something a rider could read. Unknown methods fall back to the raw name. */
 const LABELS = {
@@ -62,8 +64,9 @@ function stateOf(s) {
   const latest = s.samples[s.samples.length - 1];
   if (latest === 0 && failures >= 3) return 'down';
   if (failures > 0) return 'degraded';
-  // A method nobody has called in a while cannot be claimed as healthy on old evidence.
-  if (Date.now() - s.lastOkAt > STALE_MS) return 'idle';
+  // Every method is probed on a fixed cadence now, so a long gap since the last success means
+  // the probe itself is failing to complete — which is a fault, not idleness.
+  if (Date.now() - s.lastOkAt > STALE_MS) return 'degraded';
   return 'ok';
 }
 
