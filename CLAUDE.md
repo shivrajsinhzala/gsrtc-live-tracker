@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.43.1**.
+Owner: the user. Started 2026-08-23. Current version: **1.44.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -98,7 +98,29 @@ cursor meant nothing. It looked like it was working because the total kept risin
 Coordinates are validated on the way in: the operator sends `"0"`, `""` and `"N/A"` for stops it
 has no position for, and a literal 0,0 is in the Atlantic.
 
-## Google Maps: priced, declined (2026-08-25)
+## Google Geocoding: enabled at the owner's direction, against Google's terms
+`server/geocode.mjs` fills in stand positions the operator's feed has not reached. **It breaches
+Google Maps Platform terms on two clauses** — geocoding results must be displayed on a Google
+map (this app renders CARTO), and the lat/lng values must not be cached beyond a short window
+(this app keeps a permanent shared gazetteer). The owner was told twice and chose to proceed; it
+is their key and their billing account, and the realistic consequence is Google revoking the key.
+
+Because of that, three things are structural and must not be quietly removed:
+- **Off unless `GOOGLE_GEOCODING_KEY` is set.** Nothing here runs by accident.
+- **Everything it writes is tagged `source = 'google'`**, so `db.stations.forgetSource('google')`
+  removes all of it in one statement. Positions from the operator's own trip feed are tagged
+  `operator` and survive that — those are ours to keep.
+- **`GEOCODE_DAILY_CAP` is enforced from the database, not memory**, because the process
+  restarts on every deploy and an in-memory counter hands out a fresh allowance each time. Every
+  attempt stamps `geocode_tried_at` whether or not it resolved: a name Google cannot place would
+  otherwise return to the top of the queue on every run and be billed again each time.
+
+**The operator's trip feed is still the better source and should stay primary.** It gives the
+exact stop the buses use; a geocoder returns its best guess at a village centre, which is a
+different point and sometimes a different village. Checked before building this: OSM has only
+**422** bus nodes and **3,045** named places in Gujarat, so it was not a viable substitute.
+
+## Google Maps basemap: priced, declined (2026-08-25)
 Asked for and costed. Google **removed the $200/month credit on 1 March 2025**; it is now 10,000
 free map loads a month, then **$7 per 1,000**. Against measured traffic (474 track views + 89
 nearby + route/trip maps ≈ 600+ loads/day) that is **~$56/month now and ~$266/month at 200 daily

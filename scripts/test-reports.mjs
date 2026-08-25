@@ -220,6 +220,35 @@ test('a replacement outlives the occupancy window, because the trip does', () =>
     'while the replacement is still true and still needed');
 });
 
+test('a geocoded station is never paid for twice, and can be forgotten wholesale', () => {
+  db.open();
+  db.stations.learn([['G1', 'Rai', '', null, null]]);
+  db.stations.learn([['G2', 'Un', '', null, null]]);
+  db.stations.learn([['G3', 'Wankaner', '', 22.60415, 70.94342]]);
+
+  const first = db.stations.unplaced(10).map((r) => r.id);
+  assert.ok(first.includes('G1') && first.includes('G2'), 'unplaced stations are offered');
+  assert.ok(!first.includes('G3'), 'a station we already have a position for is not');
+
+  // Google finds nothing for G1. It must not come back to the top of the queue tomorrow.
+  db.stations.markGeocodeTried('G1');
+  assert.ok(!db.stations.unplaced(10).map((r) => r.id).includes('G1'),
+    'a name that could not be resolved is not asked about again — that is a billed request');
+
+  // G2 resolves, and is stamped with where it came from.
+  db.stations.markGeocodeTried('G2');
+  db.stations.learn([['G2', 'Un', '', 22.5, 71.0]], 'google');
+  const bySource = Object.fromEntries(db.stations.bySource().map((r) => [r.source, r.n]));
+  assert.equal(bySource.google, 1);
+  assert.ok(bySource.operator >= 1, "the operator's own positions are counted separately");
+
+  // The escape hatch: licensed data goes, ours stays.
+  db.stations.forgetSource('google');
+  const after = Object.fromEntries(db.stations.bySource().map((r) => [r.source, r.n]));
+  assert.equal(after.google, undefined, 'every Google-derived position is gone');
+  assert.ok(after.operator >= 1, 'and nothing learned from the operator went with it');
+});
+
 test('the harvester can tell which buses it has already read today', () => {
   db.open();
   const day = '2026-08-30';

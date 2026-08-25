@@ -29,6 +29,7 @@ import * as admin from './admin.mjs';
 import * as uptime from './uptime.mjs';
 import * as probe from './probe.mjs';
 import * as harvest from './harvest.mjs';
+import * as geocode from './geocode.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -334,6 +335,7 @@ const healthBody = () => ({
   // Whether the observed timetable is still being built is an operational question, and it has
   // already stopped silently twice.
   harvest: harvest.stats(),
+  geocode: geocode.stats(),
 });
 
 const routes = {
@@ -1443,6 +1445,7 @@ setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
 probe.start();
 harvest.start(db);
+geocode.start(db);
 // One-off, well after boot so a deploy is never a burst.
 // Wrapped, not just `.catch()`: a missing export throws *synchronously* inside the timer
 // callback, where there is no promise to catch it — which is how a refactor that dropped this

@@ -214,6 +214,14 @@ function migrate() {
   // cannot do this job: `learn()` refreshes `seen_at` every time a station is re-seen, so the
   // list it was counting into reshuffled under it, revisiting some and skipping others.
   addColumn('stations', 'explored_at', 'INTEGER');
+  // Where a coordinate came from. Kept because the sources have different licences: the
+  // operator's own trip feed is ours to keep, Google's is not, and if that data ever has to go
+  // it must be one delete rather than a forensic exercise.
+  addColumn('stations', 'source', "TEXT NOT NULL DEFAULT 'operator'");
+  // When the geocoder last tried this station, whether or not it found anything. Without it a
+  // name the geocoder cannot resolve is asked about again on every run, for ever — which for a
+  // billed API is not a bug that stays small.
+  addColumn('stations', 'geocode_tried_at', 'INTEGER');
 
   addColumn('arrivals', 'sched_min', 'INTEGER NOT NULL DEFAULT -1');
   // After the column exists, never in the CREATE block: on a database that predates it, an index
@@ -809,10 +817,10 @@ export function replacementsToday(day = today()) {
  * request, which matters on an API this app reuses without an agreement.
  */
 export const stations = {
-  learn(pairs) {
+  learn(pairs, source = 'operator') {
     if (!pairs?.length) return 0;
-    const write = stmt(`INSERT INTO stations (id, name, name_gu, lat, lng, seen_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
+    const write = stmt(`INSERT INTO stations (id, name, name_gu, lat, lng, seen_at, source)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(id) DO UPDATE SET
                           name = excluded.name,
                           name_gu = CASE WHEN excluded.name_gu <> '' THEN excluded.name_gu
@@ -820,6 +828,9 @@ export const stations = {
                           -- A source that carries no coordinates must not erase one we have.
                           lat = COALESCE(excluded.lat, stations.lat),
                           lng = COALESCE(excluded.lng, stations.lng),
+                          -- Only claim a new source when this call actually supplied a position.
+                          source = CASE WHEN excluded.lat IS NOT NULL THEN excluded.source
+                                        ELSE stations.source END,
                           seen_at = excluded.seen_at`);
     let n = 0;
     for (const [id, name, nameGu, lat, lng] of pairs) {
@@ -827,7 +838,7 @@ export const stations = {
       const label = String(name ?? '').trim();
       if (!key || !label || label === 'N/A') continue;
       write.run(key, label.slice(0, 80), String(nameGu ?? '').trim().slice(0, 80),
-        validCoord(lat, 24.8, 20.0), validCoord(lng, 74.6, 68.1), Date.now());
+        validCoord(lat, 24.8, 20.0), validCoord(lng, 74.6, 68.1), Date.now(), source);
       n += 1;
     }
     return n;
@@ -890,6 +901,36 @@ export const stations = {
       COUNT(*) AS located,
       SUM(CASE WHEN explored_at IS NOT NULL THEN 1 ELSE 0 END) AS explored
     FROM stations WHERE lat IS NOT NULL`).get(),
+
+  /**
+   * Stations still missing a position and not yet tried, for the geocoder to work through.
+   *
+   * Plain names first — the operator writes minor stops as "Kothariya (Wankaner)", so an
+   * unbracketed name is usually the town itself, which is both likelier to resolve and likelier
+   * to be the one a rider searched for.
+   */
+  unplaced(limit = 50, { retryAfterMs = 30 * 86400000 } = {}) {
+    return stmt(`SELECT id, name FROM stations
+                 WHERE lat IS NULL
+                   AND (geocode_tried_at IS NULL OR geocode_tried_at < ?)
+                 ORDER BY (name LIKE '%(%') ASC, LENGTH(name) ASC, id ASC LIMIT ?`)
+      .all(Date.now() - retryAfterMs, limit);
+  },
+
+  /** Records an attempt, so a name that cannot be resolved is not paid for twice. */
+  markGeocodeTried(id) {
+    stmt('UPDATE stations SET geocode_tried_at = ? WHERE id = ?').run(Date.now(), id);
+  },
+
+  /** How many positions came from each source. */
+  bySource: () => stmt(`SELECT source, COUNT(*) AS n FROM stations
+                        WHERE lat IS NOT NULL GROUP BY source`).all(),
+
+  /** Removes every position from one source. The escape hatch for licensed data. */
+  forgetSource(source) {
+    return stmt(`UPDATE stations SET lat = NULL, lng = NULL, source = 'operator'
+                 WHERE source = ?`).run(source).changes;
+  },
 
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
   located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
