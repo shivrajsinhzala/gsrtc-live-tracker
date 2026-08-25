@@ -16,6 +16,7 @@ const en = {
   addCommute: 'Add commute',
   noCommutesT: 'Set up your daily trip',
   noCommutesB: 'Save the route you take every day and the next departures show up here the moment you open the app.',
+  routesIntroB: 'Pick where you are starting from and where you are going, and every bus between them shows up here with its departure time.',
   noSavedT: 'No saved buses yet',
   noSavedB: 'Star a bus while tracking it and it will be one tap away from here.',
   nextDepartures: 'Next departures',
@@ -161,7 +162,7 @@ const en = {
   swapped: 'Swapped',
   atStop: 'at {stop}',
   usuallyAt: 'Usually {what} at this hour · from {n} reports',
-  alreadyLeft: 'Already left', departedHint: 'Buses that left the origin — still catchable further along',
+  filterDeparted: 'Already left', departedHint: 'Buses that left the origin — still catchable further along',
   statusTitle: 'Service status', statusSubtitle: 'Live from GSRTC systems',
   statusOk: 'All systems normal', statusDegraded: 'Some services are slow',
   statusDown: 'GSRTC is not responding', statusUnknown: 'Checking…',
@@ -284,7 +285,6 @@ const en = {
   pravasiHelpdesk: 'Refund & grievance helpdesk',
   pickupPoints: 'Pickup points sequence',
   feedback: 'GSRTC passenger feedback',
-  search: 'Search',
   searchDepot: 'Search depot, division, or pincode',
 
   // system
@@ -310,6 +310,7 @@ const gu = {
   addCommute: 'મુસાફરી ઉમેરો',
   noCommutesT: 'તમારી રોજની મુસાફરી સેટ કરો',
   noCommutesB: 'તમે રોજ જે રૂટ પર જાવ છો તે સાચવો — એપ ખોલતાં જ આગળની બસો અહીં દેખાશે.',
+  routesIntroB: 'તમે ક્યાંથી નીકળો છો અને ક્યાં જવાનું છે તે પસંદ કરો — વચ્ચેની દરેક બસ તેના ઉપડવાના સમય સાથે અહીં દેખાશે.',
   noSavedT: 'હજી કોઈ બસ સાચવેલી નથી',
   noSavedB: 'ટ્રેક કરતી વખતે બસને સ્ટાર કરો, પછી તે અહીંથી એક ટેપમાં મળી જશે.',
   nextDepartures: 'આગળની બસો',
@@ -445,7 +446,7 @@ const gu = {
   swapped: 'ઉલટાવેલું',
   atStop: '{stop} પર',
   usuallyAt: 'આ સમયે સામાન્ય રીતે {what} · {n} રિપોર્ટ પરથી',
-  alreadyLeft: 'ઉપડી ગયેલી', departedHint: 'મૂળ સ્ટેશનેથી ઉપડી ગયેલી બસ — આગળના સ્ટોપથી પકડી શકાય',
+  filterDeparted: 'ઉપડી ગયેલી', departedHint: 'મૂળ સ્ટેશનેથી ઉપડી ગયેલી બસ — આગળના સ્ટોપથી પકડી શકાય',
   statusTitle: 'સેવા સ્થિતિ', statusSubtitle: 'GSRTC સિસ્ટમમાંથી લાઇવ',
   statusOk: 'બધું બરાબર ચાલે છે', statusDegraded: 'કેટલીક સેવાઓ ધીમી છે',
   statusDown: 'GSRTC જવાબ આપતું નથી', statusUnknown: 'તપાસી રહ્યા છીએ…',
@@ -566,7 +567,6 @@ const gu = {
   pravasiHelpdesk: 'પ્રવાસી ફરિયાદ હેલ્પડેસ્ક',
   pickupPoints: 'પિકઅપ પોઇન્ટ્સ લિસ્ટ',
   feedback: 'મુસાફર પ્રતિસાદ',
-  search: 'શોધો',
   searchDepot: 'ડેપો, ડિવિઝન કે પિનકોડ શોધો',
 
   // system

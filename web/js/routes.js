@@ -142,22 +142,28 @@ function renderIdle(keep = false) {
         <span class="t2">${esc(t('nextDepartures'))}</span></span>
         <span class="end">${icon('right', 'i i-sm')}</span>
       </button>`).join('')
-    : emptyState({ glyph: 'route', title: t('navRoutes'), body: t('noCommutesB') });
+    : emptyState({ glyph: 'route', title: t('navRoutes'), body: t('routesIntroB') });
 }
 
 function renderFilters() {
-  const sorts = [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']];
-  const types = [{ ServiceTypeID: '0', ServiceTypeName: t('all') }, ...serviceTypes.filter((s) => s.ServiceTypeID !== '0')];
+  // Sorting and service-type chips are about a result list, so they wait for one. Sixteen of
+  // them scrolled across an empty screen, offering to reorder and filter nothing — and pushed
+  // the two that *do* work on an empty screen out past the edge.
+  const hasResults = results.length > 0;
+  const sorts = hasResults ? [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']] : [];
+  const types = hasResults
+    ? [{ ServiceTypeID: '0', ServiceTypeName: t('all') }, ...serviceTypes.filter((s) => s.ServiceTypeID !== '0')]
+    : [];
   $('#routes-filters').innerHTML = `
     <button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
       ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
-    <button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
-      ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>
+    ${hasResults ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
+      ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>` : ''}
     <!-- Buses that have left the origin are still catchable further down the route, and
          someone boarding from a later stop has no other way to find the plate. They were in
          the list all along, sorted to the very bottom, which is the same as not being there. -->
-    <button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
-      ${icon('clock', 'i i-sm')}${esc(t('alreadyLeft'))}</button>
+    ${hasResults ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
+      ${icon('clock', 'i i-sm')}${esc(t('filterDeparted'))}</button>` : ''}
     ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
       ${esc(t(label))}</button>`).join('')}
     ${types.slice(0, 10).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"

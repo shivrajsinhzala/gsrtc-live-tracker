@@ -1012,6 +1012,9 @@ body.tour-open { overflow: hidden; }
 .chip.removable .chip-x {
   display: grid; place-items: center; padding: 0 10px 0 4px;
   border: 0; background: none; color: var(--ink-3); cursor: pointer;
+  /* A thumb needs the full target here, because the other half of this chip starts tracking a
+     bus: at 30px the two actions were close enough that a miss forgot the bus instead. */
+  min-width: var(--tap);
 }
 .chip.removable .chip-x:active { color: var(--danger); }
 
@@ -1174,7 +1177,13 @@ body.tour-open { overflow: hidden; }
 }
 .install-card .ib-steps svg { color: var(--brand); }
 .install-card .btn { margin-top: var(--space-2); }
-.install-card .ib-close { flex: none; width: 34px; height: 34px; margin: -4px -6px 0 0; }
+.install-card .ib-close {
+  flex: none; width: 34px; height: 34px; margin: -4px -6px 0 0; position: relative;
+}
+/* Stays 34px to sit properly in the banner's corner, but takes taps across the full 44. It is
+   the only control in that corner, so the overflow cannot steal one from anything else — and a
+   stray dismiss costs the rider the install prompt for the next three weeks. */
+.install-card .ib-close::after { content: ''; position: absolute; inset: -5px; }
 
 .offline-bar {
   position: fixed; left: 0; right: 0; top: 0; z-index: var(--z-offline);
