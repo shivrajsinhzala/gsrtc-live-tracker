@@ -1,119 +1,55 @@
-// ST Tracker v2 (beta) — home screen only, for now.
-//
-// Deliberately honest about what the raw upstream gives us: a single position fixes, and
-// Status/NextLocation/ETA are almost always "N/A" in practice (v1 learned this the hard way —
-// see insight.js). So the hero shows a real, derivable number — speed from two consecutive
-// fixes — rather than inventing an ETA the data can't support.
+import { icon } from './icons.js';
+import { render as renderHome } from './screens/home.js';
+import { render as renderTrack } from './screens/track.js';
+import { render as renderRoutes } from './screens/routes.js';
+import { render as renderNearby } from './screens/nearby.js';
+import { render as renderSettings, applyTheme } from './screens/settings.js';
+import { store } from './store.js';
 
-const POLL_MS = 15000;
-const fixes = []; // { lat, lng, at }
-let timer = null;
-
-const el = {
-  status: document.getElementById('hero-status'),
-  plate: document.getElementById('hero-plate'),
-  etaNum: document.getElementById('hero-eta-num'),
-  etaUnit: document.getElementById('hero-eta-unit'),
-  sub: document.getElementById('hero-sub'),
-  input: document.getElementById('plate-input'),
-  trackBtn: document.getElementById('track-btn'),
+const SCREENS = {
+  home: renderHome,
+  track: renderTrack,
+  routes: renderRoutes,
+  nearby: renderNearby,
+  you: renderSettings,
 };
 
-function haversineKm(a, b) {
-  const R = 6371;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const s = Math.sin(dLat / 2) ** 2
-    + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
+const screenEl = document.getElementById('screen');
+const tabs = [...document.querySelectorAll('.tab')];
+let unmount = null;
+
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [name, qs] = raw.split('?');
+  const params = {};
+  if (qs) new URLSearchParams(qs).forEach((v, k) => { params[k] = v; });
+  return { name: SCREENS[name] ? name : 'home', params };
 }
 
-function setChip(tone, text) {
-  el.status.dataset.tone = tone;
-  el.status.textContent = text;
+function navigate(name, params = {}) {
+  const qs = new URLSearchParams(params).toString();
+  location.hash = `/${name}${qs ? `?${qs}` : ''}`;
 }
 
-function render() {
-  if (!fixes.length) return;
-  const last = fixes[fixes.length - 1];
-  const ageS = Math.round((Date.now() - last.at) / 1000);
-
-  if (fixes.length >= 2) {
-    const prev = fixes[fixes.length - 2];
-    const km = haversineKm(prev, last);
-    const hrs = (last.at - prev.at) / 3600000;
-    const kmh = hrs > 0 ? km / hrs : 0;
-    if (kmh < 3) {
-      el.etaNum.textContent = '0';
-      el.etaUnit.textContent = 'km/h · stopped';
-    } else {
-      el.etaNum.textContent = String(Math.round(kmh));
-      el.etaUnit.textContent = 'km/h';
-    }
-  } else {
-    el.etaNum.textContent = '—';
-    el.etaUnit.textContent = 'reading speed…';
-  }
-
-  setChip(ageS < 40 ? 'good' : 'warn', ageS < 40 ? 'LIVE' : `${ageS}s old`);
-  el.sub.textContent = `${last.lat.toFixed(4)}, ${last.lng.toFixed(4)} · updated ${ageS}s ago`;
+function mount() {
+  const { name, params } = parseHash();
+  if (typeof unmount === 'function') unmount();
+  screenEl.innerHTML = '';
+  const result = SCREENS[name](screenEl, params, navigate);
+  unmount = typeof result === 'function' ? result : null;
+  tabs.forEach((t) => t.classList.toggle('is-active', t.dataset.tab === name));
+  window.scrollTo(0, 0);
 }
 
-async function poll(plate) {
-  try {
-    const res = await fetch(`/api/vehicle?plate=${encodeURIComponent(plate)}`);
-    if (res.status === 404) {
-      setChip('bad', 'NOT RUNNING');
-      el.etaNum.textContent = '--';
-      el.etaUnit.textContent = '';
-      el.sub.textContent = 'This plate has no active trip right now';
-      return;
-    }
-    if (!res.ok) {
-      setChip('warn', 'UNAVAILABLE');
-      el.sub.textContent = 'The operator is not responding right now';
-      return;
-    }
-    const data = await res.json();
-    if (!isFinite(data.lat) || !isFinite(data.lng)) return;
-    fixes.push({ lat: data.lat, lng: data.lng, at: Date.now() });
-    if (fixes.length > 6) fixes.shift();
-    render();
-  } catch {
-    setChip('warn', 'OFFLINE');
-    el.sub.textContent = 'Can\'t reach the server';
-  }
-}
-
-function track(plate) {
-  plate = plate.trim().toUpperCase();
-  if (!plate) return;
-  fixes.length = 0;
-  el.plate.textContent = plate;
-  setChip('warn', 'LOADING');
-  el.etaNum.textContent = '--';
-  el.etaUnit.textContent = '';
-  el.sub.textContent = 'Fetching position…';
-  clearInterval(timer);
-  poll(plate);
-  timer = setInterval(() => poll(plate), POLL_MS);
-}
-
-el.trackBtn.addEventListener('click', () => track(el.input.value));
-el.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') track(el.input.value); });
-
-document.querySelectorAll('.tile, .tab').forEach((node) => {
-  node.addEventListener('click', () => {
-    const name = node.dataset.tile || node.dataset.tab;
-    if (name === 'track') return el.input.focus();
-    if (name === 'home') return;
-    // Everything else is a stub in this first slice — a real placeholder beats a dead button.
-    alert(`${name[0].toUpperCase()}${name.slice(1)} is coming soon in the beta.`);
-  });
+tabs.forEach((btn) => {
+  const iconSlot = btn.querySelector('.tab-icon');
+  iconSlot.innerHTML = icon(btn.dataset.tab === 'you' ? 'you' : btn.dataset.tab, 22);
+  btn.addEventListener('click', () => navigate(btn.dataset.tab));
 });
 
-track(el.input.value);
+window.addEventListener('hashchange', mount);
+applyTheme(store.get('theme', 'auto'));
+mount();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

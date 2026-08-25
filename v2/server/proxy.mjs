@@ -20,6 +20,18 @@ import { fileURLToPath } from 'node:url';
 // anything from v2, so this dependency only ever points one way.
 import { gsrtc, ymd, UpstreamError } from '../../server/upstream.mjs';
 
+// A tiny TTL cache so typing in an autocomplete field doesn't fire a fresh upstream call per
+// keystroke. Deliberately not v1's cache module — that one is tuned for a rate-limited public
+// deployment; this beta has no traffic to protect from yet, so a plain Map is enough.
+const cache = new Map(); // key -> { at, data }
+async function cached(key, ttlMs, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.data;
+  const data = await fn();
+  cache.set(key, { at: Date.now(), data });
+  return data;
+}
+
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = path.join(ROOT, '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -84,6 +96,51 @@ async function api(req, res, pathname, query) {
     } catch (e) {
       const status = e instanceof UpstreamError && e.answered ? 404 : 502;
       return json(res, status, { error: status === 404 ? 'not running' : 'upstream unavailable' });
+    }
+  }
+
+  if (pathname === '/api/stations') {
+    const q = String(query.get('q') || '').trim();
+    if (q.length < 2) return json(res, 200, []);
+    try {
+      const rows = await cached(`st:${q.toLowerCase()}`, 60000, () => gsrtc.stations(q));
+      return json(res, 200, (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.StationId, name: r.StationName, nameGu: r.StationNameGuj || '', city: r.CityName || '',
+      })));
+    } catch {
+      return json(res, 502, { error: 'upstream unavailable' });
+    }
+  }
+
+  if (pathname === '/api/nearby') {
+    const lat = parseFloat(query.get('lat')), lng = parseFloat(query.get('lng'));
+    if (!isFinite(lat) || !isFinite(lng)) return json(res, 400, { error: 'bad coordinates' });
+    try {
+      const rows = await cached(`nb:${lat.toFixed(3)}:${lng.toFixed(3)}`, 60000,
+        () => gsrtc.nearbyStations(lat, lng));
+      return json(res, 200, (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.StationId, name: r.StationName, nameGu: r.StationNameGuj || '',
+        lat: parseFloat(r.Center_Lat), lng: parseFloat(r.Center_Lon), distanceKm: parseFloat(r.Distance),
+      })));
+    } catch {
+      return json(res, 502, { error: 'upstream unavailable' });
+    }
+  }
+
+  if (pathname === '/api/timetable') {
+    const from = String(query.get('from') || '').trim();
+    const to = String(query.get('to') || '').trim();
+    if (!/^\d+$/.test(from) || !/^\d+$/.test(to)) return json(res, 400, { error: 'bad station id' });
+    try {
+      const rows = await cached(`tt:${from}:${to}:${ymd()}`, 30000,
+        () => gsrtc.timetable({ from, to, date: ymd(), pageSize: '80' }));
+      return json(res, 200, (Array.isArray(rows) ? rows : []).map((r) => ({
+        plate: r.BusNo || '', route: r.RouteName || '', departure: r.ArrivalTime || '',
+        running: /run|progress|track/i.test(String(r.BusRunningStatus || '')),
+        tripId: r.TripId || null, arrivalTimeAtBoarding: r.ArrivalTimeAtBoarding || '',
+      })));
+    } catch {
+      return json(res, 502, { error: 'upstream unavailable' });
     }
   }
 
