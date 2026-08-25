@@ -611,8 +611,40 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
 const OCCUPANCY = { 1: 'Many seats', 2: 'Some seats', 3: 'Standing', 4: 'Crowded', 5: 'Cannot board' };
 const PREFIXES = ['screen:', 'act:', 'onboard:', 'set:', 'app:', 'entry:', 'err:', 'miss:', 'perf:', 'net:', 'dwell:'];
 
+const HASH_ALIASES = {
+  overview: 'overview',
+  realtime: 'health',
+  health: 'health',
+  traffic: 'apilogs',
+  apilogs: 'apilogs',
+  people: 'people',
+  devices: 'people',
+  sessions: 'sessions',
+  buses: 'buses',
+  corridor: 'buses',
+  community: 'community',
+  alerts: 'community',
+  stations: 'stations',
+  userflows: 'userflows',
+  riderdemand: 'riderdemand',
+  userlocations: 'riderdemand',
+  gpstracks: 'gpstracks',
+  searchintel: 'searchintel',
+  sqlstudio: 'sqlstudio',
+  sql: 'sqlstudio',
+  rawdata: 'rawdata',
+  telemetry: 'rawdata',
+  probes: 'apilogs',
+  settings: 'health',
+};
+
+function getActiveViewKey() {
+  const h = (location.hash || '').replace(/^#/, '').toLowerCase().trim();
+  return HASH_ALIASES[h] || (HASH_ALIASES[view] || view || 'overview');
+}
+
 let days = 1;
-let view = 'overview';
+let view = (location.hash || '').replace(/^#/, '').toLowerCase().trim() || 'overview';
 let autoRefresh = true;
 let refreshTimer = null;
 let lastData = null;
@@ -1143,37 +1175,19 @@ async function saveBroadcastBanner() {
   if (res.ok) alert('Broadcast banner updated successfully!');
 }
 
-async function load() {
-  const btn = document.getElementById('btn-refresh');
-  if (btn) btn.classList.add('spinning');
+function renderCurrentView() {
+  if (!lastData) return;
+  const d = lastData;
+  const p = d.people || {};
+  const ret = p.retention || {};
+  const events = (p.eventCounts) || [];
+  const group = (prefix) => events
+    .filter((e) => e.key.indexOf(prefix) === 0)
+    .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
 
-  try {
-    const res = await fetch('/admin/stats?days=' + days);
-    if (res.status === 401) return location.replace('/admin');
-    const d = await res.json();
-    lastData = d;
+  const activeKey = getActiveViewKey();
 
-    document.getElementById('stamp').textContent =
-      (d.range.days === 1 ? d.range.to + ' (Today)' : (d.range.days === 0 || d.range.isAll ? 'All Time (' + d.range.from + ' to ' + d.range.to + ')' : d.range.from + ' to ' + d.range.to))
-      + ' · Uptime: ' + Math.floor(d.server.uptimeSec / 3600) + 'h ' + Math.floor((d.server.uptimeSec % 3600) / 60) + 'm'
-      + ' · Node ' + d.server.node;
-
-    document.getElementById('side-ver').textContent = 'v' + d.server.version;
-    document.getElementById('side-mem').textContent = d.server.memoryMb + ' MB RSS';
-    document.getElementById('side-up').textContent = Math.floor(d.server.uptimeSec / 3600) + 'h up';
-
-    const p = d.people || {};
-    const ret = p.retention || {};
-    const events = (p.eventCounts) || [];
-    const group = (prefix) => events
-      .filter((e) => e.key.indexOf(prefix) === 0)
-      .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
-
-    document.getElementById('cnt-watching').textContent = d.tracker?.watching || 0;
-    document.getElementById('cnt-sessions').textContent = p.sessions || 0;
-    document.getElementById('cnt-apilogs').textContent = d.apiLogs?.total || 0;
-
-    const VIEWS = {
+  const VIEWS = {
       overview: () => {
         return '<div class="grid kpis">'
           + card('Live Active Fleet', big(d.tracker?.watching || 0, (d.tracker?.withFixes || 0) + ' with GPS fix · ' + (d.tracker?.pollsPerSecond || 0) + ' polls/sec'))
@@ -1561,20 +1575,50 @@ async function load() {
       },
     };
 
-    document.getElementById('view').innerHTML = (VIEWS[view] || VIEWS.overview)();
+    document.getElementById('view').innerHTML = (VIEWS[activeKey] || VIEWS.overview)();
+    document.querySelectorAll('#nav button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.view === activeKey);
+    });
     document.getElementById('title').textContent =
       document.querySelector('#nav button.on')?.textContent.trim() || 'Overview';
 
-    if (view === 'overview' || view === 'health') {
+    if (activeKey === 'overview' || activeKey === 'health') {
       initAdminFleetMap(d.buses?.activeWatched || []);
-    } else if (view === 'riderdemand') {
+    } else if (activeKey === 'riderdemand') {
       initAdminHeatmap(d.telemetry?.userLocationsHeatmap || []);
-    } else if (view === 'rawdata') {
+    } else if (activeKey === 'rawdata') {
       loadRawTable(activeRawTable, rawPage);
     } else {
       destroyAdminMap();
       destroyAdminGpsMap();
     }
+}
+
+async function load() {
+  const btn = document.getElementById('btn-refresh');
+  if (btn) btn.classList.add('spinning');
+
+  try {
+    const res = await fetch('/admin/stats?days=' + days);
+    if (res.status === 401) return location.replace('/admin');
+    const d = await res.json();
+    lastData = d;
+
+    document.getElementById('stamp').textContent =
+      (d.range.days === 1 ? d.range.to + ' (Today)' : (d.range.days === 0 || d.range.isAll ? 'All Time (' + d.range.from + ' to ' + d.range.to + ')' : d.range.from + ' to ' + d.range.to))
+      + ' · Uptime: ' + Math.floor(d.server.uptimeSec / 3600) + 'h ' + Math.floor((d.server.uptimeSec % 3600) / 60) + 'm'
+      + ' · Node ' + d.server.node;
+
+    document.getElementById('side-ver').textContent = 'v' + d.server.version;
+    document.getElementById('side-mem').textContent = d.server.memoryMb + ' MB RSS';
+    document.getElementById('side-up').textContent = Math.floor(d.server.uptimeSec / 3600) + 'h up';
+
+    const p = d.people || {};
+    document.getElementById('cnt-watching').textContent = d.tracker?.watching || 0;
+    document.getElementById('cnt-sessions').textContent = p.sessions || 0;
+    document.getElementById('cnt-apilogs').textContent = d.apiLogs?.total || 0;
+
+    renderCurrentView();
   } catch (err) {
     console.error('Failed to load admin stats:', err);
   } finally {
@@ -1947,8 +1991,16 @@ document.getElementById('nav').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view]');
   if (!b) return;
   view = b.dataset.view;
-  document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x === b));
-  load();
+  location.hash = view;
+  if (lastData) renderCurrentView();
+  else load();
+});
+
+// Hash change listener (Back/Forward / Direct links)
+window.addEventListener('hashchange', () => {
+  view = getActiveViewKey();
+  if (lastData) renderCurrentView();
+  else load();
 });
 
 // Time range click
