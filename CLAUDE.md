@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.42.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.42.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -389,6 +389,20 @@ Methods in use (shapes in `docs/API_RESEARCH.md`):
 - `TransistService.asmx/GetBusServiceTypeList` → service classes
 - `TransistService.asmx/GetNearByDepotList_V1` {Lattitude, Longitude} → nearby stations
 - `TransistService.asmx/GetBusTrackerDetails_V1` {TripId, TripStatus, TripStartTime} → route + stops + live
+
+**The operator says "no" in plain text, not JSON — and one of those messages lies.**
+`unwrap()` handles this; do not undo it. Bodies of `NO BUS AVAILABLE`, `NO DATA FOUND` and
+`NO DATA AVAILABLE` are empty results, not faults — there were **1,215** of them in one day's
+logs, every one shown to a rider as "the bus operator's service is not responding · HTTP 502".
+
+**`INVALID AUTHENTICATION.` does not mean the credentials are wrong.** It is what
+`GetVehicleCurrentStatus_V1` returns for a bus that is **not currently running**. Verified live:
+a running plate answered 200 with a position in the same second that two idle plates got this
+string on the same credentials, and all 273 occurrences in the logs were that one method. A
+genuinely rejected token fails *every* method at once — which is the test to apply before ever
+believing this string again. It is mapped to a 404 ("that bus is not running") for the vehicle
+method only, and left loud everywhere else, because if the credentials really do rotate this is
+the string that will say so.
 
 **Two gotchas, both cost real debugging time:**
 1. `GetBusTrackerDetails_V1` is on **TransistService**, not TrackingService (earlier versions of these
