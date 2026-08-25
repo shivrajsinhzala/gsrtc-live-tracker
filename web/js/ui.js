@@ -194,11 +194,18 @@ export function emptyState({ glyph = 'info', title, body, action }) {
 
 export function errorState(err, retryAct = 'retry') {
   const kind = err?.kind;
-  const msg = kind === 'network' ? t('errNetwork') : kind === 'upstream' ? t('errUpstream') : t('errGeneric');
+  // 404 is not a fault, it is an answer: the thing asked for is not there. Saying "something
+  // went wrong" and quoting a method name at someone who typed a plate of a parked bus is both
+  // alarming and useless.
+  const notFound = err?.status === 404;
+  const msg = notFound ? t('errNotRunning')
+    : kind === 'network' ? t('errNetwork')
+      : kind === 'upstream' ? t('errUpstream') : t('errGeneric');
+  const detail = notFound ? t('errNotRunningB') : (err?.message || '');
   return `<div class="empty">
-    <div class="glyph">${icon('alert', 'i i-lg')}</div>
+    <div class="glyph">${icon(notFound ? 'bus' : 'alert', 'i i-lg')}</div>
     <div class="t1">${esc(msg)}</div>
-    <div class="t2">${esc(err?.message || '')}</div>
+    <div class="t2">${esc(detail)}</div>
     <button class="btn ghost" data-act="${esc(retryAct)}">${icon('refresh', 'i i-sm')}${esc(t('retry'))}</button>
   </div>`;
 }

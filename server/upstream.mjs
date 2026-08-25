@@ -112,6 +112,24 @@ export class UpstreamError extends Error {
  */
 const EMPTY_ANSWERS = /^(NO (BUS|DATA|RECORD|RESULT)S?\s*(AVAILABLE|FOUND|EXIST)?\.?)$/i;
 
+/**
+ * "INVALID AUTHENTICATION." — which does not mean what it says.
+ *
+ * The operator returns this when asked for a vehicle that is not running, not just one that
+ * does not exist. Verified live: a running plate answered 200 with a position in the same
+ * second that two idle plates got this string, on the same credentials. All 273 occurrences in
+ * the logs were this one method; a genuinely rejected token would fail every method at once.
+ *
+ * So for a vehicle lookup it is "no such bus running", and riders were being shown "the bus
+ * operator's service is not responding" for typing a plate that is parked.
+ *
+ * It is deliberately **not** swallowed for any other method. If the credentials really do
+ * rotate, this is the string that will say so, and it must stay loud everywhere else — the
+ * dashboard's `dataErrors` counter exists to catch exactly that.
+ */
+const NOT_RUNNING = /^INVALID AUTHENTICATION\.?$/i;
+const VEHICLE_METHOD = 'GetVehicleCurrentStatus_V1';
+
 /** Strips the ASMX <string>…</string> envelope and parses the JSON inside it. */
 function unwrap(text, method) {
   const inner = text
@@ -131,6 +149,9 @@ function unwrap(text, method) {
     // this route". An empty list is the truthful answer and the screens already know how to
     // show it.
     if (EMPTY_ANSWERS.test(snippet)) return [];
+    if (method === VEHICLE_METHOD && NOT_RUNNING.test(snippet)) {
+      throw new UpstreamError(`${method}: that bus is not running`, 404, snippet, true);
+    }
     // HTTP was fine; the body just was not JSON. The service is up.
     throw new UpstreamError(`${method}: unexpected response from the operator`, 502, snippet, true);
   }
