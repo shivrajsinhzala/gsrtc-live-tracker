@@ -276,6 +276,16 @@ export function onShow() {
 export function onHide() { stopPolling(); releaseWakeLock(); }
 
 /** Entry point used by every other screen. */
+/**
+ * Whether a bus is being watched right now.
+ *
+ * Used by the update path: a new build should not reload the page out from under someone
+ * following their bus across the map. It waits until they have left the screen.
+ */
+export function isActive() {
+  return Boolean(plate && timer);
+}
+
 export function start(nextPlate, context = null) {
   const next = normalise(nextPlate);
   if (!next) return;

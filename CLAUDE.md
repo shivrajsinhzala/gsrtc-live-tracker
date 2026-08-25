@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.26.3**.
+Owner: the user. Started 2026-08-23. Current version: **1.26.4**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -163,6 +163,58 @@ counters never do — synthetic traffic in a usage report is a lie about how the
 `probe.warmStations()` sweeps the alphabet once on a near-empty gazetteer. The station list can
 only be searched by *name*, so an id arriving via a saved commute or a shared link can never be
 resolved on demand and would stay a bare number on the dashboard forever.
+
+## Who a rider is (and why it is not their IP)
+Every request arrives at Node through nginx, and until 2026-08-25 `TRUST_PROXY` was never set on
+the live host — so `clientIp()` fell through to the socket address and **every rider in the
+country was `127.0.0.1`**. That was not only a rate-limit problem:
+
+- **Crowd reports were keyed on a hash of that address**, so all riders were one person. The
+  first to report a bus blocked everyone else for an hour, and the 30-second undo withdrew
+  whichever report was most recent, whoever had made it. Reports now carry `store.reporterId()`
+  — a random id the app keeps locally, sent in the body. Deliberately **not** the analytics
+  device id: riders can switch that off and reset it, and reporting has to survive both. It is
+  forgeable and that is fine — the per-hour rule is a guard against double-reporting, not a
+  security boundary, and the token bucket is what bounds abuse. Missing id falls back to the IP,
+  so an older client still works.
+- **The rate limiter was one shared 600 rpm bucket** for the whole user base. It had not bitten
+  (zero 429s in the logs) but it is an outage for everyone at once, not a slowdown.
+
+Two things make the IP real, and **both** are needed:
+1. `TRUST_PROXY=1` in `.env` — nginx was already sending `X-Real-IP` and `X-Forwarded-For`; the
+   server was ignoring them.
+2. `scripts/nginx-realip.sh` — Cloudflare proxies this site, so nginx's `$remote_addr` is an edge
+   address and every rider behind one edge still looks identical. The realip module rewrites it
+   from `CF-Connecting-IP`, but **only for requests that genuinely came from Cloudflare**: the
+   origin IP is public and directly reachable, so trusting that header unconditionally would let
+   anyone pick their own address. Re-run the script when Cloudflare publishes new ranges.
+
+`clientIp()` prefers `X-Real-IP` over `X-Forwarded-For`. The latter is a list any caller may
+prepend to, and reading its first entry is exactly how a client-controlled header becomes a
+rate-limit identity.
+
+## Translations: two dictionaries, hundreds of lines apart
+`scripts/test-i18n.mjs` checks `en` and `gu` against each other. It exists because a **duplicate
+key is silent and the later one wins**, and that had already shipped: `alreadyLeft` was defined
+once as `'left {n} min ago'` and again ninety lines later as the filter chip's `'Already left'`,
+so every departed bus in the timetable showed a bare "Already left" with the minutes thrown away
+— which defeats the entire point of showing departed buses, since six minutes ago is catchable
+at the next stop and eighty is not. Adding a string means editing two objects; missing the second
+is invisible because `t()` falls back to English.
+
+## One upstream timeout does not fit every method
+`UPSTREAM_TIMEOUT_MS` is 9s because **live positions** refresh every 20s — a request still
+running after nine has missed its own window and another is along shortly. That reasoning does
+not transfer. A timetable has no successor: the rider pressed "Find buses" and is waiting on that
+one answer. A full page of eighty services on a busy corridor measures 8.3s warm and **19.7s
+cold**, so the app's own default query was returning **504 to riders**. `SLOW_METHODS` in
+`upstream.mjs` gives that one method 25s. Check the shape of the request before assuming the
+default budget suits it.
+
+## Known, not ours
+Cloudflare injects its own analytics beacon into every page, and the CSP (`script-src 'self'`)
+blocks it — so it logs a console error on every load and collects nothing. The fix is to turn
+Cloudflare Web Analytics **off in the Cloudflare dashboard**; do not widen the CSP to admit it.
 
 ## Analytics — pseudonymous, and the policy says so
 `web/js/stats.js` sends event names from a fixed allowlist (`STAT_EVENTS` in `proxy.mjs`) plus a

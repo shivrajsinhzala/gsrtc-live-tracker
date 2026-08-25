@@ -232,16 +232,62 @@ function maybeOnboard() {
   }, 2500);
 }
 
+/**
+ * Keeping every rider on the current build.
+ *
+ * Three things have to be true, and only the first two are ours.
+ *
+ * **The script URL has to change.** `sw.js` is fetched by the browser like any other file, and
+ * Cloudflare rewrites our `no-cache` to `max-age=14400` on the way out — so a browser will sit
+ * on a four-hour-old service worker and never learn there is a new one. `index.html` is still
+ * served `no-cache`, and it points at `js/app.js?v=<version>`, so the *app* updates promptly on
+ * a release; it is the worker that goes stale. Registering it under the same version stamp makes
+ * every release a new URL, which is a guaranteed update check rather than a cached miss.
+ *
+ * **Something has to ask.** Browsers only check for a new worker on navigation, and an installed
+ * PWA that is never fully closed may not navigate for days. So we ask on the way back in, which
+ * is when a commuter opens it for the evening bus.
+ *
+ * **And the page has to actually reload**, because `skipWaiting()` means the new worker takes
+ * over a page still running the old code. Not mid-journey though: someone watching their bus
+ * approach should not have the screen pulled out from under them, so it waits for them to leave
+ * and come back, and offers the toast in the meantime.
+ */
+const SW_VERSION = new URL(import.meta.url).searchParams.get('v') || '';
+const UPDATE_CHECK_MS = 15 * 60 * 1000;
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  navigator.serviceWorker.register('sw.js').then((reg) => {
+  const url = SW_VERSION ? `sw.js?v=${encodeURIComponent(SW_VERSION)}` : 'sw.js';
+
+  navigator.serviceWorker.register(url).then((reg) => {
+    let pending = false;
+    let lastCheck = Date.now();
+
+    const applyWhenSafe = () => {
+      if (!pending) return;
+      // A reload during tracking loses the rider their live map for no reason they asked for.
+      if (track.isActive?.()) return;
+      pending = false;
+      location.reload();
+    };
+
     reg.addEventListener('updatefound', () => {
       const sw = reg.installing;
       sw?.addEventListener('statechange', () => {
         if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+          pending = true;
           toast(t('updateReady'), 'refresh');
         }
       });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      applyWhenSafe();
+      if (Date.now() - lastCheck < UPDATE_CHECK_MS) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => { /* offline, or the check was throttled — try again later */ });
     });
   }).catch(() => { /* offline support is a bonus, never a blocker */ });
 }
