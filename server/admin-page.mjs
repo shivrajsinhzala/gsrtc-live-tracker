@@ -1417,14 +1417,23 @@ async function load() {
       },
 
       gpstracks: () => {
+        const topBuses = (d.buses?.activeWatched || d.buses?.topPlates || []).slice(0, 8).map((b) => b.plate || b.key).filter(Boolean);
+        const quickButtons = topBuses.length
+          ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center">'
+            + '<span class="muted small">Quick Pick:</span>'
+            + topBuses.map((p) => '<button class="btn-sm" onclick="document.getElementById(\\'gps-plate-input\\').value=\\'' + esc(p) + '\\';loadGpsTrail(\\'' + esc(p) + '\\')">' + esc(p) + '</button>').join('')
+            + '</div>'
+          : '';
+
         return '<div class="card" style="margin-bottom:16px">'
           + '<h2 style="margin:0 0 6px">Historical Bus GPS Movement Breadcrumbs</h2>'
           + '<div class="muted" style="margin-bottom:12px">Search historical GPS coordinates, speeds, and timestamps recorded for any vehicle in SQLite (Total saved: ' + (d.telemetry?.busPositionsCount || 0) + ')</div>'
+          + quickButtons
           + '<div style="display:flex;gap:8px;max-width:500px;margin-bottom:16px">'
-          + '<input class="probe-input" id="gps-plate-input" placeholder="e.g. GJ-18-ZT-1028" value="' + esc(d.buses?.topPlates?.[0]?.key || 'GJ-18-ZT-1028') + '" style="flex:1">'
+          + '<input class="probe-input" id="gps-plate-input" placeholder="e.g. GJ-18-ZT-1028 or 8580" value="' + esc(topBuses[0] || 'GJ-18-ZT-1028') + '" style="flex:1" onkeydown="if(event.key===\\'Enter\\')loadGpsTrail()">'
           + '<button class="btn-sm active" onclick="loadGpsTrail()">Load GPS Trail</button>'
           + '</div>'
-          + '<div id="admin-gps-trail-map" style="height:380px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;margin-bottom:14px;display:none;"></div>'
+          + '<div id="admin-gps-trail-map" style="height:420px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;margin-bottom:14px;display:none;"></div>'
           + '<div id="gps-results-area"><div class="empty">Enter a bus plate and click Load GPS Trail.</div></div>'
           + '</div>';
       },
@@ -1630,10 +1639,14 @@ function drawGpsTrailMap(rows) {
   if (!el || typeof L === 'undefined') return;
   el.style.display = 'block';
 
+  const firstValid = rows.find((r) => r.lat && r.lng);
+  const initialCenter = firstValid ? [firstValid.lat, firstValid.lng] : [22.4, 71.8];
+  const initialZoom = firstValid ? 13 : 7;
+
   adminGpsMapInstance = L.map(el, {
     zoomControl: true,
     attributionControl: false,
-  }).setView([22.4, 71.8], 7);
+  }).setView(initialCenter, initialZoom);
 
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     maxZoom: 18,
@@ -1646,9 +1659,9 @@ function drawGpsTrailMap(rows) {
     latLngs.push([r.lat, r.lng]);
     const isStart = idx === rows.length - 1;
     const isLatest = idx === 0;
-    if (isStart || isLatest || idx % 5 === 0) {
+    if (isStart || isLatest || idx % 5 === 0 || rows.length <= 10) {
       const col = isLatest ? '#10b981' : (isStart ? '#38bdf8' : '#a855f7');
-      const size = (isLatest || isStart) ? 12 : 8;
+      const size = (isLatest || isStart) ? 14 : 9;
       const html = '<div style="background:' + col + ';width:' + size + 'px;height:' + size + 'px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 8px ' + col + '"></div>';
       const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
       const marker = L.marker([r.lat, r.lng], { icon: markerIcon }).addTo(adminGpsMapInstance);
@@ -1660,10 +1673,12 @@ function drawGpsTrailMap(rows) {
   });
 
   if (latLngs.length > 1) {
-    L.polyline(latLngs, { color: '#38bdf8', weight: 3.5, opacity: 0.8, dashArray: '6, 6' }).addTo(adminGpsMapInstance);
+    L.polyline(latLngs, { color: '#38bdf8', weight: 3.5, opacity: 0.85, dashArray: '6, 6' }).addTo(adminGpsMapInstance);
     try { adminGpsMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 14 }); } catch {}
+  } else if (latLngs.length === 1) {
+    adminGpsMapInstance.setView(latLngs[0], 13);
   }
-  setTimeout(() => { try { adminGpsMapInstance?.invalidateSize(); } catch {} }, 100);
+  setTimeout(() => { try { adminGpsMapInstance?.invalidateSize(); } catch {} }, 150);
 }
 
 function renderRadarMap(buses) {
@@ -1683,24 +1698,62 @@ async function loadGpsTrail(plate) {
   const targetPlate = plate || document.getElementById('gps-plate-input')?.value || '';
   if (!targetPlate) return alert('Please enter a bus plate number.');
   const area = document.getElementById('gps-results-area');
-  if (area) area.innerHTML = '<div class="empty">Loading GPS trail for ' + esc(targetPlate) + '…</div>';
+  if (area) area.innerHTML = '<div class="empty">Loading GPS trail for <b>' + esc(targetPlate) + '</b>…</div>';
   try {
+    const cleanPlate = targetPlate.trim().toUpperCase();
+    const cleanAlphanum = cleanPlate.replace(/[^A-Z0-9]/g, '');
     const res = await fetch('/admin/sql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        query: "SELECT id, plate, lat, lng, speed, heading, next_stop, datetime(at/1000, 'unixepoch', '+5 hours', '+30 minutes') AS ist_time FROM bus_positions WHERE plate LIKE '%" + targetPlate.replace(/[^A-Za-z0-9-]/g, '') + "%' ORDER BY at DESC LIMIT 100",
+        query: "SELECT id, plate, lat, lng, speed, heading, next_stop, datetime(at/1000, 'unixepoch', '+5 hours', '+30 minutes') AS ist_time FROM bus_positions WHERE UPPER(plate) LIKE '%" + cleanPlate + "%' OR REPLACE(REPLACE(UPPER(plate), '-', ''), ' ', '') LIKE '%" + cleanAlphanum + "%' ORDER BY at DESC LIMIT 100",
       }),
     });
     const data = await res.json();
-    if (!data.success || !data.rows || !data.rows.length) {
-      if (area) area.innerHTML = '<div class="empty">No historical GPS coordinate points found for plate ' + esc(targetPlate) + '.</div>';
+    let rows = data.rows || [];
+
+    // If no historical points in SQLite yet, query live telemetry from GSRTC
+    if (!rows.length) {
+      if (area) area.innerHTML = '<div class="empty">No historical points in database. Fetching live GPS telemetry for <b>' + esc(cleanPlate) + '</b> from GSRTC…</div>';
+      try {
+        const probeRes = await fetch('/admin/probe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: 'plate', plate: cleanPlate }),
+        });
+        const probeData = await probeRes.json();
+        if (probeData.ok && probeData.response && probeData.response.length) {
+          const liveRow = probeData.response[0];
+          const lat = parseFloat(liveRow.Latitude);
+          const lng = parseFloat(liveRow.Longitude);
+          if (isFinite(lat) && isFinite(lng)) {
+            rows = [{
+              id: 'live',
+              plate: cleanPlate,
+              lat,
+              lng,
+              speed: parseFloat(liveRow.Speed) || 0,
+              heading: parseFloat(liveRow.Heading) || 0,
+              next_stop: liveRow.NextLocation || liveRow.LastBusStation || 'Live Now',
+              ist_time: new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' (Live GSRTC Fix)',
+            }];
+          }
+        }
+      } catch {}
+    }
+
+    if (!rows.length) {
+      if (area) area.innerHTML = '<div class="empty">No GPS coordinate points found for plate <b>' + esc(targetPlate) + '</b> (not currently active or tracked).</div>';
+      destroyAdminGpsMap();
+      const el = document.getElementById('admin-gps-trail-map');
+      if (el) el.style.display = 'none';
       return;
     }
-    drawGpsTrailMap(data.rows);
-    let html = '<div style="margin-bottom:8px;font-size:12px;color:var(--ink-3)">Found <b>' + data.rows.length + '</b> recorded coordinate points in ' + data.ms + 'ms:</div>';
+
+    drawGpsTrailMap(rows);
+    let html = '<div style="margin-bottom:8px;font-size:12px;color:var(--ink-3)">Found <b>' + rows.length + '</b> coordinate point' + (rows.length === 1 ? '' : 's') + ':</div>';
     html += '<table class="upstream-table"><thead><tr><th>Time (IST)</th><th>Plate</th><th>Coordinates</th><th>Speed</th><th>Heading</th><th>Next Stop</th></tr></thead><tbody>';
-    data.rows.forEach((r) => {
+    rows.forEach((r) => {
       html += '<tr>'
         + '<td><span class="badge neutral">' + esc(r.ist_time) + '</span></td>'
         + '<td><b>' + esc(r.plate) + '</b></td>'
@@ -1713,7 +1766,7 @@ async function loadGpsTrail(plate) {
     html += '</tbody></table>';
     if (area) area.innerHTML = html;
   } catch (err) {
-    if (area) area.innerHTML = '<div class="empty" style="color:var(--alert)">Failed to fetch GPS trail: ' + esc(err.message) + '</div>';
+    if (area) area.innerHTML = '<div class="empty" style="color:var(--bad)">Failed to load GPS trail: ' + esc(err.message) + '</div>';
   }
 }
 
