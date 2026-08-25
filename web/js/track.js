@@ -98,11 +98,7 @@ export function init() {
     if (btn) openTicketSheet(btn.dataset.pnr);
   });
 
-  $('#map-fabs').innerHTML = `
-    <button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
-      aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>
-    <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
-      aria-label="${esc(t('fromYou'))}">${icon('navigation')}</button>`;
+  renderFabs();
   $('#map-fabs').addEventListener('click', onStatusClick);
   $('#track-status').addEventListener('click', onStatusClick);
   $('#track-chips').addEventListener('click', (e) => {
@@ -292,6 +288,7 @@ export function start(nextPlate, context = null) {
   if (!next) return;
   if (next !== plate) {
     fixes = [];
+    renderFabs();   // a new bus has no position yet, so nothing to recentre on
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
     occupancyOpen = false;
@@ -422,6 +419,7 @@ function adoptServerFixes(serverFixes) {
   const newest = serverFixes[serverFixes.length - 1]?.at ?? 0;
   const ours = fixes.filter((f) => f.at > newest);
   fixes = [...serverFixes, ...ours].slice(-TRAIL_MAX);
+  renderFabs();
 }
 
 /**
@@ -452,7 +450,7 @@ function handleRow(row) {
   if (hasFix) {
     pos = { lat, lng };
     const prev = fixes[fixes.length - 1];
-    if (!prev || haversineKm(prev, pos) > 0.002) fixes.push({ ...pos, at: Date.now() });
+    if (!prev || haversineKm(prev, pos) > 0.002) { fixes.push({ ...pos, at: Date.now() }); renderFabs(); }
     if (fixes.length > TRAIL_MAX) fixes.shift();
     store.lastSeen.put(plate, { lat, lng, row });
     alerts.check(plate, pos);
@@ -643,6 +641,28 @@ function drawBus(pos, row) {
   // standing at that stop is actually asking.
   markStandsNearBus(map, L.latLng(pos.lat, pos.lng));
   maybeDrawRoute();
+}
+
+/**
+ * The map's two buttons, drawn for the state the map is actually in.
+ *
+ * "Recentre on the bus" was rendered once at start-up and never again, so it sat there before a
+ * plate had been entered, and while a bus was parked or its trip had finished — every one of
+ * those a guaranteed no-op, because `recentre()` returns immediately without a fix. A control
+ * that cannot do anything should not be on screen; a rider pressing it twice and getting
+ * nothing has no way to tell a dead button from a broken app.
+ *
+ * "Show me" stays: it works whether or not a bus is being tracked.
+ */
+function renderFabs() {
+  const el = $('#map-fabs');
+  if (!el) return;
+  const hasFix = fixes.length > 0;
+  el.innerHTML = `
+    ${hasFix ? `<button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
+      aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>` : ''}
+    <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
+      aria-label="${esc(t('fromYou'))}">${icon('navigation')}</button>`;
 }
 
 function recentre() {
