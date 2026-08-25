@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.32.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.32.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -482,12 +482,33 @@ and neither runs an engine.
 - Motion is one shared vocabulary near the end of `styles.css` (things rise in, pressed things
   give slightly), all of it collapsing under the `prefers-reduced-motion` block — which also
   has to stop infinite animations, not just shorten them.
-- The map basemap is a rider setting (`mapStyle`): standard / detailed / satellite, all keyless
-  raster sources. Tile layers are built in exactly one function (`map.paint`), so a style
-  applies to all four map screens by construction. **Never add Google's tile URLs to
-  `MAP_STYLES`** — their terms only permit that data through Google's own APIs, so real Google
-  support means a second rendering engine, not a URL. `tile.openstreetmap.org` is likewise
-  barred by OSM's own tile policy for a distributed app.
+- The map basemap is a rider setting (`mapStyle`): **standard / detailed / satellite**, all
+  keyless raster sources, with **detailed** the default. Tile layers are built in exactly one
+  function (`map.paint`), so a style applies to all map screens by construction. **Never add
+  Google's tile URLs to `MAP_STYLES`** — their terms only permit that data through Google's own
+  APIs, so real Google support means a second rendering engine, not a URL.
+  `tile.openstreetmap.org` is likewise barred by OSM's own tile policy for a distributed app.
+
+  A fourth style ("Roads", Esri World_Topo) existed only because it wrote road names out. It is
+  gone: Voyager names roads as you zoom in, which is where a rider needs them.
+
+  **Do not add Esri's `World_Transportation` label layer over a light basemap.** It was tried as
+  a way of writing road names onto every style and it looks awful — it is drawn for dark
+  satellite imagery, so over Voyager it renders as purple-haloed text fighting everything
+  underneath, duplicating labels Voyager already draws. `paint()` still stacks overlays, and
+  satellite still needs one: imagery carries no names at all.
+- **Bus stands are drawn on the track, route and trip maps** (`map.showBusStands`), from zoom 11
+  in — further out they pile into an unreadable smear and the viewport covers half the state.
+  The layer remembers the area it has fetched, because the track map recentres on the bus every
+  twenty seconds and would otherwise re-ask on each one.
+
+  Their coordinates cost the operator nothing: every trip response carries `LocationLat`/
+  `LocationLong` for its stops and the nearby-depot response carries `Center_Lat`/`Center_Lon` —
+  both were being discarded, which is why the app knew 19,024 stand names and could place 39 of
+  them. `probe.warmStandCoordinates()` fills the rest by sweeping a grid, because the nearby call
+  is the only method that answers "what is around here" and there is no way to ask for a
+  station's position by id. Coordinates are validated before storage: the operator sends "0", ""
+  and "N/A" for stops it has no position for, and a literal 0,0 is in the Atlantic.
 - The bus's map label names where it is going (`plate → NextLocation`), because raster tiles
   carry almost no village names at tracking zoom in rural Gujarat. When a stop list is loaded
   the route is drawn too, with standing labels on just the stop behind and the stop ahead.
