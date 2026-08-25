@@ -3,7 +3,7 @@
 
 import { api } from './api.js';
 import { icon } from './icons.js';
-import { t, localName, getLang } from './i18n.js';
+import { t, localName, getLang, occupancyLabel } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
 import * as stats from './stats.js';
@@ -23,6 +23,7 @@ let page = 1;
 let lastQuery = null;
 let busy = false;
 let view = 'list';   // 'list' | 'map'
+let crowd = {};      // plate -> what riders have said, for the rows on screen
 
 export function init() {
   stationField('#from', '#from-ac');
@@ -106,7 +107,7 @@ async function search({ reset = false } = {}) {
   if (!from || !to) return toast(t('pickBoth'), 'alert');
   if (busy) return;
 
-  if (reset) { page = 1; results = []; }
+  if (reset) { page = 1; results = []; crowd = {}; }
   busy = true;
   const container = $('#routes-results');
   if (reset) container.innerHTML = skeletons(4);
@@ -122,6 +123,10 @@ async function search({ reset = false } = {}) {
     });
     if (view === 'map') routemap.open({ from, to, date: lastQuery.date });
     else renderResults();
+    // After the list is on screen, never before it: this is an extra on top of the departures,
+    // and the departures must not wait on it. Called from here rather than from renderResults,
+    // which it calls back into.
+    loadCrowd();
   } catch (e) {
     if (view !== 'map') container.innerHTML = errorState(e, 'search');
   } finally {
@@ -275,6 +280,42 @@ function scrollToNextDeparture(rows, container) {
  * The right column answers "should I run for it" — the clock time plus how long that is
  * from right now, which is the number people actually act on.
  */
+/**
+ * What riders have said about this bus, on the line where the bus is chosen.
+ *
+ * Crowd reports used to be visible only after you had already picked a bus and opened it, which
+ * is one screen too late — the question "which of these do I get on" is answered here. Silent
+ * when nobody has said anything, because an absent report and an empty bus are not the same.
+ */
+function crowdChip(plate) {
+  const c = crowd[plate];
+  if (!c) return '';
+  const cancelled = c.status?.cancelled;
+  const replaced = c.status?.replaced;
+  // Not running at all outranks how full it is: there is no point knowing a cancelled bus
+  // had seats.
+  if (cancelled) return `<span class="crowd-chip gone">${esc(t('reportCancelled'))}</span> · `;
+  if (replaced) return `<span class="crowd-chip gone">${esc(t('reportReplaced'))}</span> · `;
+  const label = occupancyLabel(c.level);
+  if (!label) return '';
+  return `<span class="crowd-chip lvl-${Number(c.level)}">${esc(label)}</span> · `;
+}
+
+/**
+ * Asks once for every bus on screen. Failure is silent by design — the departure list is the
+ * point of the screen and it must not depend on an extra we are adding to it.
+ */
+async function loadCrowd() {
+  const plates = [...new Set(results.map((r) => clean(r.BusNo)).filter(Boolean))];
+  if (!plates.length) return;
+  try {
+    const next = await api.crowd(plates);
+    if (!Object.keys(next || {}).length) return;
+    crowd = next;
+    if (view !== 'map') renderResults();
+  } catch { /* the list is already on screen and stays there */ }
+}
+
 function rowHtml(row, i) {
   const running = isRunning(row);
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
@@ -296,6 +337,7 @@ function rowHtml(row, i) {
         ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
       </span>
       <span class="meta">
+        ${crowdChip(clean(row.BusNo))}
         ${running ? `<span class="meta-live">${esc(t('running'))}</span> · ` : ''}
         ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span> · ` : ''}
         ${esc(facts)}</span>

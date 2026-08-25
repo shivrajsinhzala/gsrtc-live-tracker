@@ -588,6 +588,21 @@ export function setLang(l) {
 }
 export function getLang() { return lang; }
 
+/**
+ * The occupancy scale, lowest to highest, as translation keys.
+ *
+ * Lives here because more than one screen names these levels now — the reporting control in
+ * Track and the departure list in Routes — and two copies of an ordered scale drift the moment
+ * a level is added in the middle.
+ */
+export const OCCUPANCY_KEYS = ['occEmpty', 'occSeats', 'occStanding', 'occCrowded', 'occFull'];
+
+/** A stored level (1-5) as a short phrase, or '' for a level nobody has reported. */
+export function occupancyLabel(level) {
+  const key = OCCUPANCY_KEYS[Number(level) - 1];
+  return key ? t(key) : '';
+}
+
 /** t('minsAgo', {n: 3}) */
 export function t(key, vars) {
   let s = (TABLES[lang] && TABLES[lang][key]) ?? en[key] ?? key;

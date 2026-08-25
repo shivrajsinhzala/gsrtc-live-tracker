@@ -452,6 +452,24 @@ const routes = {
     return { body: db.arrivals.reputation(route, stop, schedMin) || { samples: 0 }, ttl: 600 };
   },
 
+  /**
+   * What riders have said about a page full of buses.
+   *
+   * Crowd reports were only ever visible once you had already chosen a bus and opened it. The
+   * choosing is where they matter: a rider scanning departures wants to know that the 08:10 is
+   * packed and the 08:25 has seats *before* picking one.
+   */
+  'GET /api/crowd': async (_segments, query) => {
+    const plates = String(query.get('plates') || '')
+      .split(',').map((p) => p.trim().toUpperCase()).filter(Boolean)
+      .filter((p) => PLATE_RE.test(p))
+      .slice(0, 120);
+    if (!plates.length) return { body: {}, ttl: 30 };
+    // Short TTL on purpose: this is the one endpoint whose whole value is being current, and it
+    // is answered from our own database, so it costs the operator nothing.
+    return { body: db.reports.summaryFor(plates), ttl: 30 };
+  },
+
   'GET /api/live': async (_segments, query) => {
     const from = idParam(query.get('from'), 'from');
     const to = idParam(query.get('to'), 'to');

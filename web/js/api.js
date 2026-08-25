@@ -150,6 +150,9 @@ export const api = {
   },
 
   /** Typical arrival times for every stop on a route we have enough data for. */
+  /** What riders have said about a whole page of buses, in one call. */
+  crowd: (plates) => get(`/api/crowd?plates=${q((plates || []).join(','))}`, { timeout: 6000 }),
+
   routeReputation: (route, start) =>
     get(`/api/reputation?route=${q(route)}&start=${q(start || '')}`, { timeout: 8000 }),
 

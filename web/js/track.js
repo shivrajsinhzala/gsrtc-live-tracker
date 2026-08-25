@@ -8,7 +8,7 @@
 
 import { api, ApiError } from './api.js';
 import { icon, iconFilled } from './icons.js';
-import { t, localName } from './i18n.js';
+import { t, localName, OCCUPANCY_KEYS } from './i18n.js';
 import * as store from './store.js';
 import * as alerts from './alerts.js';
 import * as push from './push.js';
@@ -860,13 +860,11 @@ function headcountLabel(count) {
   return t('occStandingN', { n: count });
 }
 
-const OCCUPANCY_STEPS = [
-  ['empty', 'occEmpty', 'occEmptyHint'],
-  ['seats', 'occSeats', 'occSeatsHint'],
-  ['standing', 'occStanding', 'occStandingHint'],
-  ['crowded', 'occCrowded', 'occCrowdedHint'],
-  ['full', 'occFull', 'occFullHint'],
-];
+// Kinds pair with the shared scale in i18n.js by position, so a level added in the middle
+// cannot end up meaning one thing here and another in the departure list.
+const OCCUPANCY_KINDS = ['empty', 'seats', 'standing', 'crowded', 'full'];
+const OCCUPANCY_STEPS = OCCUPANCY_KINDS.map((kind, i) =>
+  [kind, OCCUPANCY_KEYS[i], `${OCCUPANCY_KEYS[i]}Hint`]);
 
 const STATUS_STEPS = [
   // First because it is the most common complaint: the GPS on these vehicles drifts, and a dot

@@ -499,6 +499,58 @@ export const reports = {
    * Occupancy is a median, as with arrival times: one person boarding at the single packed
    * moment should not permanently mark an empty bus as full.
    */
+  /**
+   * What riders have said about many buses at once.
+   *
+   * A timetable page lists eighty services, and `recentFor` costs four queries a bus — so the
+   * only way crowd reports reach the list people actually choose from is to ask once. Returns
+   * only what a list row can show: how full, and whether it is running at all.
+   *
+   * Absent plates are absent rather than empty, so the caller can tell "nobody has said
+   * anything" from "somebody said it is empty" — those mean opposite things to a rider.
+   */
+  summaryFor(plates, { withinMs = 90 * 60 * 1000, serviceDay = today() } = {}) {
+    const wanted = [...new Set((plates || []).map(String).filter(Boolean))];
+    if (!wanted.length) return {};
+    const since = Date.now() - withinMs;
+    const list = JSON.stringify(wanted);
+
+    const out = {};
+    const bucket = (plate) => (out[plate] ||= {});
+
+    const levels = new Map();
+    for (const r of stmt(`SELECT plate, level FROM reports
+                          WHERE plate IN (SELECT value FROM json_each(?))
+                            AND created_at > ? AND level IS NOT NULL
+                          ORDER BY plate, level`).all(list, since)) {
+      if (!levels.has(r.plate)) levels.set(r.plate, []);
+      levels.get(r.plate).push(r.level);
+    }
+    for (const [plate, values] of levels) {
+      // The median, for the same reason a single bus's report is a median: one person counting
+      // the worst moment of a journey must not become the number everyone else plans around.
+      bucket(plate).level = values[Math.floor(values.length / 2)];
+      bucket(plate).reports = values.length;
+    }
+
+    for (const r of stmt(`SELECT plate, kind, COUNT(*) AS n FROM reports
+                          WHERE plate IN (SELECT value FROM json_each(?))
+                            AND service_day = ? AND level IS NULL
+                          GROUP BY plate, kind`).all(list, serviceDay)) {
+      const b = bucket(r.plate);
+      b.status = { ...(b.status || {}), [r.kind]: r.n };
+    }
+
+    // A replacement claim only stands while more riders assert it than deny it.
+    for (const [plate, b] of Object.entries(out)) {
+      const k = b.status || {};
+      if ((k.replaced || 0) <= (k.restored || 0)) delete k.replaced;
+      if (!Object.keys(k).length) delete b.status;
+      if (!Object.keys(b).length) delete out[plate];
+    }
+    return out;
+  },
+
   recentFor(plate, { withinMs = 90 * 60 * 1000, serviceDay = today() } = {}) {
     const since = Date.now() - withinMs;
 

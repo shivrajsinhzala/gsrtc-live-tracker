@@ -1018,6 +1018,19 @@ body.tour-open { overflow: hidden; }
 }
 .chip.removable .chip-x:active { color: var(--danger); }
 
+/* What riders said, on the departure list. Deliberately quiet — it sits on the meta line among
+   service type and duration, and shouting would make every row look like a warning. */
+.crowd-chip {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 999px;
+  font-size: calc(10.5px * var(--step)); font-weight: 650;
+  background: var(--surface-2); color: var(--ink-2);
+}
+.crowd-chip.lvl-1, .crowd-chip.lvl-2 { background: var(--live-soft); color: var(--live); }
+.crowd-chip.lvl-3 { background: var(--warn-soft); color: var(--warn); }
+.crowd-chip.lvl-4, .crowd-chip.lvl-5 { background: var(--danger-soft); color: var(--danger); }
+.crowd-chip.gone { background: var(--danger-soft); color: var(--danger); }
+
 /* Occupancy at rest: what riders said, and a button to say something. The slider only appears
    on a deliberate tap — permanently on screen it was being dragged while scrolling past. */
 .occ-closed {
