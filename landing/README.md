@@ -25,15 +25,25 @@ the product it is selling reads as a different product.
   follow the switch.
 - **Structured data**: `WebApplication`, `FAQPage` and `WebSite` blocks. The FAQ block is what
   Google lifts into rich results, which is most of the ranking value on the page.
-- **The app screens are markup, not screenshots.** They stay sharp at any size, weigh nothing,
-  follow the reader's theme, and cannot go stale the way a picture of last month's build does.
-  To use real screenshots instead, replace each `.shot-frame` with
-  `<img src="screens/track.png" width="..." height="..." loading="lazy" alt="...">` — keep the
-  `width`/`height` so the page does not jump while they load.
+- **The app screens are real captures of the live app**, taken by `node scripts/shoot.mjs`.
+  Each is shot twice, light and dark, and the page serves whichever matches the reader — the
+  `<source media>` handles the system preference with no JavaScript, and `applyTheme` rewrites
+  the `srcset` when the toggle is used. Inside a `<picture>` a matching `<source>` always beats
+  the `<img src>`, so rewriting the img alone does nothing; that is the bug this note exists to
+  stop being reintroduced.
+  WebP only, at 560x1204 — the PNGs were 1.5MB for the set and WebP is 216KB, of which one
+  theme's ~108KB is ever fetched. **Re-run the script whenever the app's look changes**; that is
+  the standing cost of using photographs of software rather than drawings of it.
 - **Reveal animations only hide content once JavaScript has run** (`.js .reveal`). A page that
   hides its own text when a script fails is worse than a page with no animation.
 - **Theme has three states**, not two: auto, light, dark. Someone who has never chosen should
   follow their phone at dusk; someone who has chosen should be obeyed.
+
+## Releasing a change
+
+`styles.css` and `app.js` carry a `?v=` stamp in `index.html`. **Bump it when you change
+either**, or a visitor with the old file cached gets new markup against an old stylesheet —
+which is exactly how the theme-swap looked broken while it was in fact fixed.
 
 ## Deploy
 

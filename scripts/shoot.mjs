@@ -127,8 +127,25 @@ async function main() {
       width: 400, height: 860, deviceScaleFactor: 2, mobile: true,
     });
 
+    for (const theme of ['light', 'dark']) {
     for (const shot of SHOTS) {
       const url = APP + shot.path(plate);
+      await send('Page.navigate', { url });
+      await sleep(1200);
+
+      // The app keeps its theme in localStorage, so it has to be set and the page reloaded —
+      // both editions are captured because the landing page swaps them on the reader's own
+      // preference, and a dark screenshot on a light page is the seam this avoids.
+      await send('Runtime.evaluate', {
+        expression: `
+          try {
+            const k = 'st.tracker.v1';
+            const st = JSON.parse(localStorage.getItem(k) || '{}');
+            st.settings = { ...(st.settings || {}), theme: '${theme}' };
+            localStorage.setItem(k, JSON.stringify(st));
+          } catch {}
+        `,
+      });
       await send('Page.navigate', { url });
       await sleep(1500);
 
@@ -152,10 +169,11 @@ async function main() {
       await sleep(400);
 
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      const file = path.join(OUT, `${shot.name}.png`);
+      const file = path.join(OUT, `${shot.name}-${theme}.png`);
       await fs.writeFile(file, Buffer.from(data, 'base64'));
       const { size } = await fs.stat(file);
-      console.log(`  ${shot.name}.png  ${Math.round(size / 1024)} KB`);
+      console.log(`  ${shot.name}-${theme}.png  ${Math.round(size / 1024)} KB`);
+    }
     }
 
     cdp.close();

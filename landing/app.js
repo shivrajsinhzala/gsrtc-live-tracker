@@ -177,9 +177,22 @@ function applyTheme(mode) {
   if (mode === 'auto') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', mode);
 
-  // Keeps the browser chrome in step with the page on mobile.
   const dark = mode === 'dark'
     || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+  // The <source media> in the markup follows the *system*, which is correct with no JavaScript
+  // and wrong the moment someone uses the toggle: a light page would keep showing the dark
+  // screenshots. Inside a <picture> a matching <source> always beats the <img src>, so the
+  // source is what has to be rewritten — setting `img.src` alone changes nothing at all.
+  const want = dark ? 'dark' : 'light';
+  document.querySelectorAll('.shot picture').forEach((pic) => {
+    const src = pic.querySelector('source');
+    const img = pic.querySelector('img');
+    if (src) src.srcset = src.srcset.replace(/-(light|dark)\.webp/, `-${want}.webp`);
+    if (img) img.src = img.src.replace(/-(light|dark)\.webp/, `-${want}.webp`);
+  });
+
+  // Keeps the browser chrome in step with the page on mobile.
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
   const meta = document.createElement('meta');
   meta.name = 'theme-color';
