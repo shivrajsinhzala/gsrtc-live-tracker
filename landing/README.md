@@ -7,6 +7,16 @@ Intended host: **https://gsrtc.shivrajsinh.in** — that hostname is baked into 
 change it in those five places or the SEO works against you**: a canonical pointing at a domain
 you do not serve tells Google to index the wrong URL.
 
+## It shares the app's design tokens
+
+`:root` in `styles.css` is a copy of the app's palette from `web/styles.css` — same navy
+(`#1b3c77`), same surfaces, same ink, same radii, same font stack, same background wash, and the
+same dark palette. Verified token-for-token: 29 shared light tokens and 23 dark, none differing.
+There are no hard-coded colours anywhere below the token block.
+
+**If the app's palette changes, copy it here too.** A marketing page in different colours from
+the product it is selling reads as a different product.
+
 ## Why it is built the way it is
 
 - **The Gujarati edition has its own URL** (`?lang=gu`). Language held only in `localStorage` is
