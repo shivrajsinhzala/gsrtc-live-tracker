@@ -365,7 +365,13 @@ select.input {
 .tile .meta-premium { color: var(--accent); font-weight: 650; }
 .tile .meta {
   font-size: calc(12.5px * var(--step)); color: var(--ink-2); margin-top: 3px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* Wraps rather than truncates. On a 375px screen this line has about 150px and wants nearly
+     300 — so a rider was shown "Express · 1h 3…" and never the duration, the distance or the
+     seat count at all. Two short lines beat one cut in half, and it keeps the crowd chip from
+     buying its place at the expense of the facts beside it.
+     Left inline rather than made a flex row: the separators are bare text nodes, and each one
+     would become its own flex item with its own gap. */
+  white-space: normal; overflow-wrap: anywhere;
 }
 .tile .end { text-align: right; align-items: center; }
 .tile .end .small { margin-top: 2px; }
