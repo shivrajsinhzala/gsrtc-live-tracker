@@ -461,6 +461,11 @@ const routes = {
    * already making — so drawing every stand on every map costs the operator nothing at all.
    */
   'GET /api/stops': async (_segments, query) => {
+    // By id, for "where is this station" — the autocomplete knows names and ids but carries no
+    // coordinates, and there is no upstream call that resolves one by id.
+    const ids = String(query.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (ids.length) return { body: db.stations.positions(ids), ttl: 3600 };
+
     const num = (k, min, max) => {
       const v = parseFloat(query.get(k));
       return Number.isFinite(v) && v >= min && v <= max ? v : null;

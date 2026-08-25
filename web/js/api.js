@@ -150,6 +150,9 @@ export const api = {
   },
 
   /** Typical arrival times for every stop on a route we have enough data for. */
+  /** Where particular stations are. Absent from the reply means we have not learned it yet. */
+  stopPositions: (ids) => get(`/api/stops?ids=${q((ids || []).join(','))}`, { timeout: 6000 }),
+
   /** Bus stands inside a map viewport. Answered from our own gazetteer, never the operator. */
   stops: ({ south, west, north, east }) =>
     get(`/api/stops?south=${south}&west=${west}&north=${north}&east=${east}`, { timeout: 6000 }),

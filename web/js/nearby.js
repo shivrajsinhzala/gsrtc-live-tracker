@@ -118,18 +118,62 @@ function wireSearch() {
   autocomplete(input, pop, {
     fetcher: (q) => api.stations(q),
     render: (r) => esc(localName(clean(r.StationName), clean(r.StationNameGuj))),
-    // The same place tapping one of the nearby tiles goes: Routes, with this station already
-    // filled in as the origin. A search that led somewhere else would be a second way of doing
-    // the same thing, differently.
-    onPick: (r) => emit('set-stations', {
-      fromId: r.StationId,
-      fromName: clean(r.StationName),
-      fromGu: clean(r.StationNameGuj),
-    }, false),
+    onPick: (r) => showStation(r),
   });
 }
 
-function render() {
+/**
+ * Puts a searched-for station on the map, rather than jumping to its timetable.
+ *
+ * This is the Nearby screen, so the question a search here asks is "where is that" — and the
+ * answer is a map with the place on it and what else is around it. Sending the rider to a
+ * departure list instead answered a question they did not ask and left the screen behind.
+ *
+ * The autocomplete carries names and ids but no coordinates, and the operator has no call that
+ * resolves one by id, so the position comes from the gazetteer this app builds for itself.
+ * Where a station is not in it yet, say so plainly and offer the departures — which is genuinely
+ * the only thing left to offer.
+ */
+async function showStation(row) {
+  const id = String(row.StationId || '');
+  const name = localName(clean(row.StationName), clean(row.StationNameGuj));
+  const body = $('#nearby-body');
+  body.innerHTML = `<div class="note">${icon('crosshair', 'i i-sm')}<div>${esc(t('locating'))}</div></div>`;
+
+  let at = null;
+  try {
+    at = (await api.stopPositions([id]))?.[0] || null;
+  } catch { /* treated the same as not knowing */ }
+
+  if (!at) {
+    $('#nearby-title').textContent = t('nearbyT');
+    body.innerHTML = emptyState({
+      glyph: 'compass',
+      title: t('stationUnplaced', { name }),
+      body: t('stationUnplacedB'),
+    }) + `<button class="btn block" data-act="departures" data-id="${esc(id)}"
+        data-name="${esc(clean(row.StationName))}" data-gu="${esc(clean(row.StationNameGuj))}">
+        ${icon('route', 'i i-sm')}${esc(t('seeDepartures'))}</button>`
+      + searchFallback();
+    wireSearch();
+    return;
+  }
+
+  // Everything around it, so the screen still answers "what can I catch here" — the same shape
+  // as the rider's own location, centred somewhere else.
+  me = { lat: at.lat, lng: at.lng, label: name };
+  try {
+    stations = (await api.nearby(at.lat.toFixed(5), at.lng.toFixed(5)))
+      .filter((s) => clean(s.StationName))
+      .sort((a, b) => parseFloat(a.Distance) - parseFloat(b.Distance))
+      .slice(0, 30);
+  } catch {
+    stations = [];
+  }
+  render({ around: name });
+}
+
+function render({ around = '' } = {}) {
   if (!stations.length) {
     $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') })
       + searchFallback();
@@ -137,7 +181,10 @@ function render() {
     return;
   }
   // The screen already has a heading; repeating it here just pushed the list down.
-  $('#nearby-title').textContent = t('stationsFound', { n: stations.length });
+  // Named when the map is centred somewhere the rider is not, so "near" is never ambiguous.
+  $('#nearby-title').textContent = around
+    ? t('stationsNear', { name: around })
+    : t('stationsFound', { n: stations.length });
   $('#nearby-body').innerHTML = `
     <div id="nearby-map" class="map map-inline"></div>
     ${stations.map((s, i) => {
@@ -170,7 +217,12 @@ function drawMap() {
   // change can repaint them, and removing one behind its back leaves a dead reference there.
   destroyMap(map);
   map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
-  L.marker([me.lat, me.lng], { icon: meIcon(), zIndexOffset: 500 }).addTo(map);
+  // A searched station is a place, not the rider — a "you are here" dot sitting on Wankaner
+  // when you are in Rajkot is simply wrong.
+  const centre = L.marker([me.lat, me.lng], {
+    icon: me.label ? stopIcon(false, { at: true }) : meIcon(), zIndexOffset: 500,
+  }).addTo(map);
+  if (me.label) centre.bindTooltip(esc(me.label), { permanent: true, direction: 'top', className: 'map-tip' });
   const pts = [[me.lat, me.lng]];
   stations.slice(0, 15).forEach((s) => {
     const lat = parseFloat(s.Center_Lat), lng = parseFloat(s.Center_Lon);
@@ -187,6 +239,13 @@ function onClick(e) {
   const btn = e.target.closest('[data-act]');
   const act = btn?.dataset.act;
   if (act === 'locate' || act === 'retry') return run();
+
+  // Offered only when we cannot place a station on the map; it is the one useful thing left.
+  if (act === 'departures') {
+    return emit('set-stations', {
+      fromId: btn.dataset.id, fromName: btn.dataset.name, fromGu: btn.dataset.gu,
+    }, false);
+  }
 
   if (act === 'maps') {
     const s = stations[+btn.dataset.i];

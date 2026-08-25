@@ -844,6 +844,16 @@ export const stations = {
     return Object.fromEntries(rows.map((r) => [r.id, r.name]));
   },
 
+  /** Where these particular stations are, for the ones we have learned. Absent ids are absent,
+   *  so a caller can tell "not known yet" from "at 0,0". */
+  positions(ids = []) {
+    const wanted = [...new Set(ids.map(String).filter(Boolean))].slice(0, 50);
+    if (!wanted.length) return [];
+    return stmt(`SELECT id, name, name_gu AS nameGu, lat, lng FROM stations
+                 WHERE lat IS NOT NULL AND id IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(wanted));
+  },
+
   /** Bus stands inside a viewport, for drawing on a map. Capped so a zoomed-out map cannot ask
    *  for the whole state. */
   inBox({ south, west, north, east }, limit = 300) {
