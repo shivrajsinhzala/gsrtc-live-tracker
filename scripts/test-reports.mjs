@@ -389,4 +389,14 @@ test('apiLogs records client and upstream traffic and calculates statistics', ()
   assert.equal(typeof dbInfo.sizeKb, 'number');
   assert.equal(Array.isArray(dbInfo.tables), true);
   assert.equal(dbInfo.tables.some((t) => t.name === 'api_logs'), true);
+
+  const sqlRes = db.executeSql('SELECT * FROM api_logs LIMIT 5');
+  assert.equal(sqlRes.success, true);
+  assert.equal(Array.isArray(sqlRes.rows), true);
+  assert.equal(typeof sqlRes.ms, 'number');
+
+  const blockedWrite = db.executeSql('DROP TABLE api_logs');
+  assert.equal(blockedWrite.success, false);
+  assert.equal(blockedWrite.error.includes('prohibited') || blockedWrite.error.includes('allowed'), true);
 });
+

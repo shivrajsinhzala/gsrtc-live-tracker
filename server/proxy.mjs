@@ -1179,6 +1179,75 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, db.databaseInfo(), { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/sql' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    const result = db.executeSql(body?.query, body?.limit || 200);
+    return send(req, res, 200, result, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/probe' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    const started = Date.now();
+    try {
+      let service = body?.service || 'Service.asmx';
+      let method = body?.method || 'Page_GetVehicleDetails';
+      let params = body?.params || {};
+
+      if (body?.target === 'plate') {
+        service = 'Service.asmx';
+        method = 'Page_GetVehicleDetails';
+        params = { BusPlateNumber: String(body.plate || '').trim() };
+      } else if (body?.target === 'timetable') {
+        service = 'Service.asmx';
+        method = 'Page_GetSourceDestinationWiseBusList_V1';
+        params = {
+          SourceStationID: String(body.from || '464'),
+          DestinationStationID: String(body.to || '470'),
+          Date: body.date || db.today(),
+          IsDirect: 0,
+          ServiceType: 0,
+        };
+      }
+
+      const resText = await upstream.call(service, method, params);
+      const ms = Date.now() - started;
+      return send(req, res, 200, {
+        ok: true,
+        ms,
+        service,
+        method,
+        params,
+        response: resText,
+      }, { 'cache-control': 'no-store' });
+    } catch (err) {
+      return send(req, res, 200, {
+        ok: false,
+        ms: Date.now() - started,
+        error: err.message,
+      }, { 'cache-control': 'no-store' });
+    }
+  }
+
+  if (url.pathname === '/admin/banner') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    if (req.method === 'POST') {
+      const body = await readJson(req).catch(() => null);
+      db.state.set('broadcast_banner', JSON.stringify({
+        enabled: Boolean(body?.enabled),
+        message: String(body?.message || '').trim(),
+        type: body?.type || 'info',
+        updatedAt: Date.now(),
+      }));
+      return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
+    }
+    const raw = db.state.get('broadcast_banner');
+    let banner = { enabled: false, message: '', type: 'info' };
+    try { if (raw) banner = JSON.parse(raw); } catch { /* ignore */ }
+    return send(req, res, 200, banner, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
   return sendHtml(req, res, 200, authed ? adminPage(nonce) : adminLogin(nonce), nonce);
 }

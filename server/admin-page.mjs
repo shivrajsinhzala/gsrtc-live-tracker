@@ -1,7 +1,8 @@
 /**
- * The owner's dashboard: comprehensive monitoring, telemetry, journey explorer, API traffic inspector, and raw data inspection.
+ * The owner's dashboard: comprehensive monitoring, telemetry, journey explorer, API traffic inspector,
+ * interactive SQL studio, live fleet radar map, and system broadcast manager.
  *
- * Designed with Cloudflare, Alpine IQ, and Dispense aesthetic and controls.
+ * Designed with Cloudflare, Alpine IQ, and Dispense aesthetics and controls.
  * Uses a per-response CSP nonce for security.
  */
 
@@ -351,6 +352,37 @@ const SHELL_CSS = `
   .db-tab:hover { background: var(--panel-hover); color: var(--ink); }
   .db-tab.active { background: var(--brand-bg); color: var(--brand); border-color: rgba(56, 189, 248, 0.35); }
 
+  /* SQL Studio Area */
+  .sql-box {
+    width: 100%; height: 110px; padding: 12px; font-family: var(--font-mono); font-size: 13px;
+    background: #070c16; border: 1px solid var(--line); border-radius: 8px; color: #bae6fd;
+    margin-bottom: 10px; resize: vertical;
+  }
+  .sql-box:focus { outline: none; border-color: var(--brand); }
+  .sql-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preset-btn {
+    padding: 4px 9px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--ink-2); font-size: 11.5px; cursor: pointer; transition: all .12s;
+  }
+  .preset-btn:hover { background: var(--panel-hover); color: var(--ink); border-color: var(--line-bright); }
+
+  /* API Probe box */
+  .probe-box {
+    background: #090f1b; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px;
+  }
+  .probe-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .probe-input {
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: #070b12;
+    color: var(--ink); font-size: 13px; font-family: var(--font-mono); min-width: 200px;
+  }
+  .probe-input:focus { outline: none; border-color: var(--brand); }
+
+  /* Radar map container */
+  .radar-map-wrap {
+    height: 380px; width: 100%; border-radius: 10px; border: 1px solid var(--line);
+    position: relative; overflow: hidden; background: #080e18;
+  }
+
   /* Cohort Matrix */
   .cohort-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
   .cohort-grid th { text-align: left; padding: 6px 8px; color: var(--ink-3); font-size: 11px; }
@@ -449,11 +481,11 @@ export function adminPage(nonce) {
         <span class="nav-left"><span class="nav-icon">📊</span> Overview</span>
       </button>
       <button data-view="health">
-        <span class="nav-left"><span class="nav-icon">⚡</span> Telemetry &amp; Health</span>
+        <span class="nav-left"><span class="nav-icon">⚡</span> Telemetry &amp; Radar</span>
         <span class="nav-count" id="cnt-watching">0</span>
       </button>
       <button data-view="apilogs">
-        <span class="nav-left"><span class="nav-icon">🌐</span> API Traffic &amp; Responses</span>
+        <span class="nav-left"><span class="nav-icon">🌐</span> API Traffic &amp; Probe</span>
         <span class="nav-count" id="cnt-apilogs">0</span>
       </button>
       <button data-view="people">
@@ -474,6 +506,9 @@ export function adminPage(nonce) {
       </button>
       <button data-view="behaviour">
         <span class="nav-left"><span class="nav-icon">📜</span> Event Stream &amp; Errors</span>
+      </button>
+      <button data-view="sqlstudio">
+        <span class="nav-left"><span class="nav-icon">💻</span> SQL Query Studio</span>
       </button>
       <button data-view="rawdata">
         <span class="nav-left"><span class="nav-icon">📦</span> All Data Explorer</span>
@@ -893,6 +928,84 @@ function sortRawTable(col) {
   loadRawTable(activeRawTable, 1);
 }
 
+async function runSqlQuery(presetSql) {
+  const query = presetSql || document.getElementById('sql-input')?.value;
+  if (!query) return;
+  if (presetSql && document.getElementById('sql-input')) {
+    document.getElementById('sql-input').value = presetSql;
+  }
+  const resultArea = document.getElementById('sql-result-area');
+  if (resultArea) resultArea.innerHTML = '<div class="empty">Executing query…</div>';
+
+  const res = await fetch('/admin/sql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query }),
+  });
+  const data = await res.json();
+
+  if (!data.success) {
+    resultArea.innerHTML = '<div class="badge bad" style="padding:10px;font-size:13px;width:100%">⚠️ SQL Error: ' + esc(data.error) + '</div>';
+    return;
+  }
+
+  if (!data.rows.length) {
+    resultArea.innerHTML = '<div class="empty">Query returned 0 rows (' + data.ms + ' ms).</div>';
+    return;
+  }
+
+  const cols = data.columns || [];
+  const colTemplate = 'repeat(' + Math.min(cols.length, 8) + ', minmax(120px, 1fr))';
+  const csvData = cols.join(',') + '\\n' + data.rows.map((r) => cols.map((c) => '"' + String(r[c] ?? '').replace(/"/g, '""') + '"').join(',')).join('\\n');
+
+  resultArea.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<span class="badge good">Returned ' + data.total + ' rows in ' + data.ms + ' ms' + (data.truncated ? ' (capped at 200)' : '') + '</span>'
+    + '<button class="btn-sm" onclick="downloadCsv(\\'sql-export\\')">📥 Export Query Results to CSV</button>'
+    + '</div>'
+    + '<div class="tbl-container"><div class="tbl" id="t-sql-export" data-csv="' + esc(csvData) + '" style="max-height:480px">'
+    + '<div class="tr th" style="grid-template-columns:' + colTemplate + '">'
+    + cols.map((c) => '<span>' + esc(c) + '</span>').join('')
+    + '</div>'
+    + data.rows.map((r) => '<div class="tr" style="grid-template-columns:' + colTemplate + '">'
+      + cols.map((c) => '<span>' + esc(r[c] ?? 'null') + '</span>').join('') + '</div>').join('')
+    + '</div></div>';
+}
+
+async function sendApiProbe() {
+  const plate = document.getElementById('probe-plate')?.value.trim();
+  const resArea = document.getElementById('probe-result');
+  if (!plate || !resArea) return;
+  resArea.innerHTML = '<div class="empty">Sending probe to GSRTC upstream ASMX…</div>';
+
+  const res = await fetch('/admin/probe', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ target: 'plate', plate }),
+  });
+  const data = await res.json();
+
+  if (!data.ok) {
+    resArea.innerHTML = '<div class="badge bad" style="padding:10px;font-size:13px;width:100%">⚠️ Upstream Probe Failed: ' + esc(data.error) + ' (' + data.ms + ' ms)</div>';
+    return;
+  }
+
+  resArea.innerHTML = '<div class="badge good" style="padding:8px 12px;font-size:12.5px;margin-bottom:8px">⚡ Upstream 200 OK in ' + data.ms + ' ms</div>'
+    + '<div class="code-box">' + esc(typeof data.response === 'object' ? JSON.stringify(data.response, null, 2) : data.response) + '</div>';
+}
+
+async function saveBroadcastBanner() {
+  const enabled = document.getElementById('banner-enabled')?.checked;
+  const message = document.getElementById('banner-msg')?.value.trim();
+  const type = document.getElementById('banner-type')?.value;
+
+  const res = await fetch('/admin/banner', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled, message, type }),
+  });
+  if (res.ok) alert('Broadcast banner updated successfully!');
+}
+
 async function load() {
   const btn = document.getElementById('btn-refresh');
   if (btn) btn.classList.add('spinning');
@@ -939,6 +1052,7 @@ async function load() {
               + line(p.daily || [], (r) => r.sessions, 'Total Visits')),
             card('24-Hour Passenger Traffic Curve (IST)', hours(clockRows(p.hours))),
           ])
+          + wide(card('Live Gujarat Fleet Radar Map', renderRadarMap(d.buses?.activeWatched || [])))
           + grid([
             card('Top Tracked Buses Today', bars(d.buses?.topPlates || [], (r) => r.key)),
             card('Busiest Route Corridors', bars(d.routes?.topRoutes || [], (r) => r.key)),
@@ -955,6 +1069,7 @@ async function load() {
           + card('Tracker Polling', big(d.tracker?.pollsPerSecond || 0, 'Polls per second (' + (d.tracker?.errors || 0) + ' upstream errors)'))
           + card('Server Memory', big(d.server?.memoryMb + ' MB', 'Node RSS · ' + d.server?.cacheEntries + ' cache entries'))
           + '</div>'
+          + wide(card('Gujarat Fleet Live Telemetry Radar Map', renderRadarMap(d.buses?.activeWatched || [])))
           + wide(card('GSRTC ASMX Upstream API Endpoint Matrix', renderUpstreamTable(d.uptime || [])))
           + wide(card('Active Watched Fleet in Memory', renderWatchedFleetTable(d.buses?.activeWatched || [])))
           + grid([
@@ -986,7 +1101,16 @@ async function load() {
           + card('Error Rate', big(d.apiLogs?.errors || 0, 'Failed (HTTP 4xx / 5xx)'))
           + card('Avg Latency', big((d.apiLogs?.avgMs || 0) + ' ms', 'Average response time'))
           + '</div>'
-          + wide(card('Live API Traffic & Response Inspector (Click any row to view full payload)', table(
+          + '<div class="card" style="margin-bottom:16px">'
+          + '<h2 style="margin:0 0 6px">⚡ Live GSRTC Upstream API Tester &amp; Probe</h2>'
+          + '<div class="probe-box">'
+          + '<div class="probe-form">'
+          + '<input class="probe-input" id="probe-plate" placeholder="Registration Plate (e.g. GJ-18-ZT-1028)" value="GJ-18-ZT-1028">'
+          + '<button class="btn-sm active" onclick="sendApiProbe()">🚀 Send Live Probe to GSRTC</button>'
+          + '</div>'
+          + '<div id="probe-result" style="margin-top:12px"></div>'
+          + '</div></div>'
+          + wide(card('Live API Traffic & Response Inspector (Click any row to inspect)', table(
             ['Type', 'Time IST', 'Method', 'Endpoint', 'Status', 'Duration', 'Client IP', 'Response'],
             logs.map((l) => [
               l.type === 'upstream_asmx' ? '<span class="badge purple">Upstream ASMX</span>' : '<span class="badge brand">Client API</span>',
@@ -1007,6 +1131,26 @@ async function load() {
               colTemplate: '120px 90px 75px 1fr 80px 80px 110px 140px',
             }
           )));
+      },
+
+      sqlstudio: () => {
+        return '<div class="card" style="margin-bottom:16px">'
+          + '<h2 style="margin:0 0 4px">💻 Interactive SQL Studio &amp; Data Query Engine</h2>'
+          + '<div class="muted" style="margin-bottom:12px">Execute secure read-only SQL queries directly against SQLite database</div>'
+          + '<div class="sql-presets">'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT route, COUNT(*) as observations, AVG(delay_min) as avg_delay FROM arrivals GROUP BY route ORDER BY observations DESC LIMIT 10\\')">⏱️ Top Bus Corridors &amp; Delays</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT device, COUNT(DISTINCT day) as days_active, COUNT(*) as total_events FROM events GROUP BY device HAVING days_active >= 2 ORDER BY total_events DESC LIMIT 15\\')">👥 Power Commuters</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT endpoint, status, COUNT(*) as calls, AVG(duration_ms) as avg_ms FROM api_logs GROUP BY endpoint, status ORDER BY calls DESC LIMIT 15\\')">🌐 API Performance Matrix</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT plate, level, COUNT(*) as reports FROM reports GROUP BY plate, level ORDER BY reports DESC LIMIT 15\\')">🚌 Crowded Bus Occupancy</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT * FROM api_logs WHERE status >= 400 ORDER BY id DESC LIMIT 20\\')">🚨 Recent Error Logs</button>'
+          + '</div>'
+          + '<textarea class="sql-box" id="sql-input" placeholder="Enter SQL query (e.g. SELECT * FROM api_logs ORDER BY id DESC LIMIT 50)">SELECT * FROM api_logs ORDER BY id DESC LIMIT 50</textarea>'
+          + '<div style="display:flex;gap:8px;margin-bottom:16px">'
+          + '<button class="btn-sm active" onclick="runSqlQuery()">▶ Run Query</button>'
+          + '<button class="btn-sm" onclick="document.getElementById(\\'sql-input\\').value=\\'\\'">Clear</button>'
+          + '</div>'
+          + '<div id="sql-result-area"><div class="empty">Click "Run Query" or choose a preset to inspect results.</div></div>'
+          + '</div>';
       },
 
       people: () => {
@@ -1103,6 +1247,13 @@ async function load() {
             + kv('Successfully Sent', d.push?.sent || 0)
             + kv('Failed Delivery', d.push?.failed || 0)
             + kv('Expired Subscriptions', d.push?.expired || 0)),
+          card('Broadcast Announcement Banner', '<div style="display:flex;flex-direction:column;gap:8px">'
+            + '<div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="banner-enabled"> <label for="banner-enabled"><b>Enable global banner alert</b></label></div>'
+            + '<input class="probe-input" id="banner-msg" placeholder="e.g. GSRTC tracking server maintenance tonight" style="width:100%">'
+            + '<div style="display:flex;gap:8px">'
+            + '<select id="banner-type" class="probe-input" style="min-width:120px"><option value="info">Info (Blue)</option><option value="warn">Warning (Yellow)</option><option value="alert">Alert (Red)</option></select>'
+            + '<button class="btn-sm active" onclick="saveBroadcastBanner()">Save Banner</button>'
+            + '</div></div>'),
         ]);
       },
 
@@ -1172,6 +1323,45 @@ async function load() {
   } finally {
     if (btn) btn.classList.remove('spinning');
   }
+}
+
+function renderRadarMap(buses) {
+  const withCoords = (buses || []).filter((b) => b.lat && b.lng);
+  if (!withCoords.length) {
+    return '<div class="radar-map-wrap" style="display:grid;place-items:center"><div class="empty">No live vehicle GPS coordinates currently reporting.</div></div>';
+  }
+
+  // Generate interactive SVG radar map covering Gujarat (lat 20.0-24.8, lng 68.5-74.5)
+  const minLat = 20.1; const maxLat = 24.7;
+  const minLng = 68.6; const maxLng = 74.4;
+  const w = 760; const h = 340;
+
+  const toX = (lng) => Math.round(((lng - minLng) / (maxLng - minLng)) * w);
+  const toY = (lat) => Math.round((1 - (lat - minLat) / (maxLat - minLat)) * h);
+
+  const pins = withCoords.map((b) => {
+    const x = toX(b.lng);
+    const y = toY(b.lat);
+    const speed = b.speed || 0;
+    const col = speed > 35 ? '#10b981' : (speed > 5 ? '#38bdf8' : '#f59e0b');
+    return '<g style="cursor:pointer" onclick="inspectPlate(\\'' + esc(b.plate) + '\\')">'
+      + '<circle cx="' + x + '" cy="' + y + '" r="6" fill="' + col + '" stroke="#070b12" stroke-width="2">'
+      + '<animate attributeName="r" values="5;7;5" dur="2s" repeatCount="indefinite"/>'
+      + '</circle>'
+      + '<text x="' + (x + 9) + '" y="' + (y + 4) + '" fill="#f8fafc" font-size="11" font-family="monospace" font-weight="bold">'
+      + esc(b.plate) + ' (' + speed + 'k)' + '</text>'
+      + '</g>';
+  }).join('');
+
+  return '<div class="radar-map-wrap">'
+    + '<svg width="100%" height="100%" viewBox="0 0 ' + w + ' ' + h + '" style="background:#09101d">'
+    + '<defs><pattern id="radar-grid" width="40" height="40" patternUnits="userSpaceOnUse">'
+    + '<path d="M 40 0 L 0 0 0 40" fill="none" stroke="#16243b" stroke-width="1"/>'
+    + '</pattern></defs>'
+    + '<rect width="100%" height="100%" fill="url(#radar-grid)"/>'
+    + pins
+    + '<text x="14" y="24" fill="#64748b" font-size="12" font-family="monospace">📍 Live Gujarat Fleet Radar (' + withCoords.length + ' active buses)</text>'
+    + '</svg></div>';
 }
 
 function switchRawTable(tableName) {

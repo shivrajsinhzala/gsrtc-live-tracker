@@ -1377,6 +1377,44 @@ export function queryTable(name, { page = 1, limit = 50, search = '', sortBy = '
   };
 }
 
+export function executeSql(rawSql, maxRows = 200) {
+  open();
+  const trimmed = String(rawSql || '').trim().replace(/;+$/, '');
+  if (!trimmed) {
+    return { success: false, error: 'Empty SQL query.' };
+  }
+  const firstWord = trimmed.split(/\s+/)[0].toUpperCase();
+  if (!['SELECT', 'EXPLAIN', 'WITH', 'PRAGMA'].includes(firstWord)) {
+    return { success: false, error: 'Only read-only queries (SELECT, WITH, EXPLAIN, PRAGMA) are allowed in SQL studio.' };
+  }
+  if (/(\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|VACUUM|REINDEX|TRUNCATE)\b)/i.test(trimmed)) {
+    return { success: false, error: 'Write operations are strictly prohibited.' };
+  }
+
+  const start = process.hrtime.bigint();
+  try {
+    const safeLimit = Math.min(500, Math.max(1, Number(maxRows) || 200));
+    const rows = stmt(trimmed).all();
+    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
+    const cappedRows = rows.slice(0, safeLimit);
+    const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+    return {
+      success: true,
+      columns,
+      rows: cappedRows,
+      total: rows.length,
+      ms: Math.round(durationMs * 100) / 100,
+      truncated: rows.length > safeLimit,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err.message,
+      ms: Number(process.hrtime.bigint() - start) / 1e6,
+    };
+  }
+}
+
 export function stats() {
   try {
     return {
