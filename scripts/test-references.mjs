@@ -14,9 +14,14 @@
  * **What it will not catch.** It is scope-blind: a name bound anywhere in a file counts as
  * available everywhere in it. That is deliberate — real scope analysis needs a parser — but it
  * means a call to a missing `located()` slips through while a parameter named `located` exists
- * elsewhere in the same file, which is precisely how that one shipped. The browser boot check
- * in `scripts/qa-live.mjs` is the backstop for those: it loads the app and fails on any console
- * error, which is scope-accurate because it is the actual engine.
+ * elsewhere in the same file, which is precisely how that one shipped.
+ *
+ * **There is no automated backstop for those.** Nothing here runs a browser engine, so the only
+ * thing that catches a scope-accurate boot failure is loading the deployed site and reading the
+ * console — which is a release step, not a test. It is written down in CLAUDE.md because skipping
+ * it once took the app down for thirteen hours across a morning commute, and the crash also
+ * disabled the analytics that would have reported it. See `test-imports.mjs` for the other half:
+ * an import of an export that no longer exists.
  */
 
 import test from 'node:test';

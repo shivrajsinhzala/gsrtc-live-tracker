@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.26.5**.
+Owner: the user. Started 2026-08-23. Current version: **1.26.6**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -405,6 +405,23 @@ npm run icons                   # regenerate PNG icon set from web/icons/icon.sv
 2. `web/index.html` → bump `?v=` on `styles.css` and `js/app.js`.
 3. `package.json` → bump `version`; `/api/health` reports it and Settings shows it.
 Add any new `web/js/*.js` module to `SHELL_FILES` in `web/sw.js` or it will not be precached.
+
+### Verify the deploy in a browser. Every time.
+`npm run check` and `npm run smoke` both pass while the app is completely broken, because neither
+loads the browser modules: `node --check` parses one file at a time, the tests never import
+`web/js/*`, and smoke only exercises the API. A `ReferenceError` in `boot()` looks like nothing —
+the page renders and the features simply never start.
+
+**This is not hypothetical.** A batch shipped at 22:09 IST on 2026-08-24 deleted `handleDeepLink`
+and `located` while their callers stayed. The app was dead for **13.5 hours**, straight through
+the 06:00–09:00 morning commute — 116 sessions the previous day, **zero** that morning. And
+because `stats.init()` is called *inside* `handleDeepLink`, the crash silently disabled the
+analytics that would have shown it: the dashboard reported no traffic rather than an outage.
+
+So after every deploy: open the live site, confirm the console is clean (bar Cloudflare's blocked
+beacon), and confirm a session is being recorded. `scripts/test-references.mjs` and
+`scripts/test-imports.mjs` catch most of this class now, but the first is scope-blind by design
+and neither runs an engine.
 
 ## Automatic behaviour (deliberate — do not "simplify" these away)
 - Polling paces itself (`insight.pollInterval`): quicker near your stop, slower for a parked bus,
