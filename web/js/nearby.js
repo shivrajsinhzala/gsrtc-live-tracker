@@ -7,7 +7,7 @@ import { t, localName } from './i18n.js';
 import { emit } from './events.js';
 import { location } from './store.js';
 import {
-  $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons,
+  $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons, autocomplete,
 } from './ui.js';
 import { createMap, destroyMap, meIcon, stopIcon, fit } from './map.js';
 
@@ -40,7 +40,8 @@ function renderIdle() {
   $('#nearby-title').textContent = t('nearbyT');
   $('#nearby-body').innerHTML = emptyState({
     glyph: 'compass', title: t('nearbyT'), body: t('nearbyEmptyB'),
-  });
+  }) + searchFallback();
+  wireSearch();
 }
 
 async function run() {
@@ -50,8 +51,9 @@ async function run() {
   try {
     me = await locate();
     location.set(me);
-  } catch {
-    body.innerHTML = emptyState({ glyph: 'alert', title: t('locDenied'), body: t('locDeniedB') });
+  } catch (e) {
+    body.innerHTML = locationProblem(e) + searchFallback();
+    wireSearch();
     return;
   }
   try {
@@ -65,9 +67,70 @@ async function run() {
   }
 }
 
+/**
+ * Why the location failed, which decides what to tell the rider to do.
+ *
+ * These were all one message before — "permission denied" — which is wrong advice for two of
+ * the three, and the frustrating one: the browser has permission, the phone's location is
+ * switched off, and the app kept telling them to check a browser setting that was already
+ * correct. `getCurrentPosition` distinguishes them (1 denied, 2 unavailable, 3 timed out); the
+ * permission gate throws its own 'denied' before that.
+ */
+function locationProblem(e) {
+  if (e?.message === 'denied' || e?.code === 1) {
+    return emptyState({ glyph: 'alert', title: t('locDenied'), body: t('locDeniedB') });
+  }
+  if (e?.code === 3) {
+    return emptyState({ glyph: 'clock', title: t('locSlow'), body: t('locSlowB') });
+  }
+  // Code 2, and anything unrecognised: the device could not produce a position. Telling someone
+  // to switch location on is useful whether or not that is the exact cause; telling them their
+  // permission is denied when it is granted is not.
+  return emptyState({ glyph: 'compass', title: t('locOff'), body: t('locOffB') });
+}
+
+/**
+ * A way through for anyone who cannot or will not share a location.
+ *
+ * Nearby was a dead end without it: no position, no stations, nothing else to try. Most of the
+ * gazetteer is reachable by name, and someone who knows the station they want should not have
+ * to hand over their whereabouts to look it up.
+ */
+function searchFallback() {
+  return `<div class="sec-title">${esc(t('nearbySearch'))}</div>
+    <div class="field" id="nearby-field">
+      <span class="fi">${icon('search', 'i i-sm')}</span>
+      <input id="nearby-q" type="search" autocomplete="off" placeholder="${esc(t('nearbySearchPh'))}"
+        aria-label="${esc(t('nearbySearchPh'))}" />
+      <div class="pop" id="nearby-pop" hidden></div>
+    </div>`;
+}
+
+/** Wires the fallback search, once its markup is on screen. */
+function wireSearch() {
+  const input = $('#nearby-q');
+  const pop = $('#nearby-pop');
+  if (!input || !pop || input._stWired) return;
+  input._stWired = true;
+  autocomplete(input, pop, {
+    fetcher: (q) => api.stations(q),
+    render: (r) => esc(localName(clean(r.StationName), clean(r.StationNameGuj))),
+    // The same place tapping one of the nearby tiles goes: Routes, with this station already
+    // filled in as the origin. A search that led somewhere else would be a second way of doing
+    // the same thing, differently.
+    onPick: (r) => emit('set-stations', {
+      fromId: r.StationId,
+      fromName: clean(r.StationName),
+      fromGu: clean(r.StationNameGuj),
+    }, false),
+  });
+}
+
 function render() {
   if (!stations.length) {
-    $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') });
+    $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') })
+      + searchFallback();
+    wireSearch();
     return;
   }
   // The screen already has a heading; repeating it here just pushed the list down.
@@ -93,6 +156,10 @@ function render() {
       </div>`;
     }).join('')}`;
   drawMap();
+  // Kept on screen alongside the results: someone may still want a station that is not one of
+  // the thirty nearest.
+  $('#nearby-body').insertAdjacentHTML('beforeend', searchFallback());
+  wireSearch();
 }
 
 function drawMap() {
