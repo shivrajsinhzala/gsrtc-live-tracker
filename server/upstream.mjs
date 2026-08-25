@@ -103,6 +103,15 @@ export class UpstreamError extends Error {
   }
 }
 
+/**
+ * The operator's ways of saying "nothing here".
+ *
+ * Observed live, in these exact words: NO DATA FOUND, NO BUS AVAILABLE, NO DATA AVAILABLE.
+ * Anchored rather than merely contained, so a genuine error page that happens to mention data
+ * is not silently swallowed as an empty result.
+ */
+const EMPTY_ANSWERS = /^(NO (BUS|DATA|RECORD|RESULT)S?\s*(AVAILABLE|FOUND|EXIST)?\.?)$/i;
+
 /** Strips the ASMX <string>…</string> envelope and parses the JSON inside it. */
 function unwrap(text, method) {
   const inner = text
@@ -116,6 +125,12 @@ function unwrap(text, method) {
   } catch {
     // The service answers HTML for a bad method or an ASP.NET runtime error.
     const snippet = payload.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    // ...but it also answers a plain sentence, in capitals, to mean "nothing to return". That
+    // is an empty result, not a fault, and treating it as one told riders "the bus operator's
+    // service is not responding" more than a thousand times for what was really "no buses on
+    // this route". An empty list is the truthful answer and the screens already know how to
+    // show it.
+    if (EMPTY_ANSWERS.test(snippet)) return [];
     // HTTP was fine; the body just was not JSON. The service is up.
     throw new UpstreamError(`${method}: unexpected response from the operator`, 502, snippet, true);
   }
