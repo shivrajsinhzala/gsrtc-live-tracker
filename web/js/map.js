@@ -3,7 +3,7 @@
 
 import { icon } from './icons.js';
 import { esc } from './ui.js';
-import { localName } from './i18n.js';
+import { localName, t } from './i18n.js';
 import { api } from './api.js';
 import * as store from './store.js';
 
@@ -204,6 +204,7 @@ export function showBusStands(map) {
             direction: 'top', className: 'map-tip stand-tip', offset: [0, -3],
           })
           .addTo(layer);
+        marker._stName = localName(stop.name, stop.nameGu);
         drawn.set(stop.id, marker);
         if (busAt) applyNear(marker);
       }
@@ -225,7 +226,12 @@ export function showBusStands(map) {
     // question a rider at that stop is asking. Elsewhere it stays a dot until tapped.
     const tip = marker.getTooltip();
     if (tip && tip.options.permanent !== !!near) {
-      const text = tip.getContent();
+      // "At Tankara" while the bus is there, the bare name otherwise. The basemap already
+      // writes the town's name a few pixels away, so repeating it read as a duplicate label
+      // rather than as a statement about the bus.
+      const text = near
+        ? esc(t('atStand', { name: marker._stName }))
+        : esc(marker._stName);
       marker.unbindTooltip();
       marker.bindTooltip(text, {
         permanent: !!near,
