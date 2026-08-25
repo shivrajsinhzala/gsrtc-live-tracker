@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.36.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.36.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -72,6 +72,43 @@ trip rather than a local `showNotification`, which would prove only that the tab
 is shown only where a notification could actually arrive, needs the subscription's own keys so
 it cannot target someone else's device, and is capped at one per endpoint per minute so our
 VAPID identity cannot be used as a relay.
+
+## Placing the bus stands (three sources, only two reach a village)
+The gazetteer holds ~19,000 station **names** from autocomplete and timetables. Placing them on a
+map needs coordinates, and they come from three places:
+
+1. **The nearby-depot call** (`probe.warmStandCoordinates`) sweeps a grid over Gujarat, ~13 km
+   cells to match that call's reach. **Measured ceiling: about 500 places, at 9 a minute.** It
+   answers with *depots* and will never return a village stop however long it runs — which is why
+   Wankaner could not appear this way. Resumable: the cursor is in `state`, because at three
+   minutes' delay and an hour's runtime every deploy restarted it and it never once finished.
+2. **The trip feed**, which geocodes every stop on a line (~7 each). The harvester fetches
+   hundreds of trips an hour and was discarding their `LocationLat`/`LocationLong` while keeping
+   the arrival times — the data to place thousands of stands passed through the process every two
+   minutes and went in the bin.
+3. **Route exploration** (`harvest.explorePairs`), which exists because (2) only ever visited the
+   same ten routes. It pairs geocoded stations that are geographic neighbours and asks the
+   timetable for a service between them; the trip that comes back places the villages in between.
+
+**The explorer claims its anchors** (`stations.explored_at`) rather than counting into the list
+with an OFFSET. `learn()` refreshes `seen_at` on every re-sighting, so an ordering by discovery
+time reshuffled between batches — some stations were explored repeatedly, others never, and the
+cursor meant nothing. It looked like it was working because the total kept rising.
+
+Coordinates are validated on the way in: the operator sends `"0"`, `""` and `"N/A"` for stops it
+has no position for, and a literal 0,0 is in the Atlantic.
+
+## Google Maps: priced, declined (2026-08-25)
+Asked for and costed. Google **removed the $200/month credit on 1 March 2025**; it is now 10,000
+free map loads a month, then **$7 per 1,000**. Against measured traffic (474 track views + 89
+nearby + route/trip maps ≈ 600+ loads/day) that is **~$56/month now and ~$266/month at 200 daily
+users** — real money for an app whose only income is a Buy Me a Coffee link. It would also break
+`script-src 'self'` and put a large external dependency into a no-build PWA.
+
+And it would not solve the actual problem: **Google does not carry GSRTC's stop list**, so the
+app's own stand layer is needed either way. Google buys better village and road labels, nothing
+more. The owner's decision was to keep improving our own data. Do not reopen this without new
+numbers.
 
 ## The observed timetable (`server/harvest.mjs`)
 The published schedule is a plan; `arrivals` records what actually happened, because the trip
