@@ -171,12 +171,19 @@ a { color: inherit; }
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; gap: .7rem;
   padding: .7rem clamp(1rem, 4vw, 2rem);
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
-  backdrop-filter: saturate(1.4) blur(12px);
+  /* Nothing at rest. A translucent panel laid over the hero's glow met it along a hard line
+     across the full width — the page looked cropped rather than continuous. The bar only
+     acquires a surface once there is content behind it to separate from. */
+  background: transparent;
   border-bottom: 1px solid transparent;
-  transition: border-color var(--mid) var(--ease), background var(--mid) var(--ease);
+  transition: border-color var(--mid) var(--ease), background var(--mid) var(--ease),
+              backdrop-filter var(--mid) var(--ease);
 }
-.bar.stuck { border-bottom-color: var(--line); }
+.bar.stuck {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom-color: var(--line);
+}
 .brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-size: .95rem; }
 .brand b { display: block; font-weight: 750; letter-spacing: -.01em; }
 .brand small { display: none; color: var(--ink-3); font-size: .76rem; }
@@ -207,7 +214,7 @@ a { color: inherit; }
   /* Bleeds vertically only. Pulling it past the left and right edges made the *document*
      37px wider than the viewport — `overflow-x: hidden` on body does not stop the root
      scrolling, and a decorative glow that lets the whole page slide sideways is a bad trade. */
-  content: ''; position: absolute; inset: -20% 0 30%;
+  content: ''; position: absolute; inset: -60% 0 30%;
   background: radial-gradient(60% 60% at 25% 30%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 70%);
   pointer-events: none; z-index: -1;
 }
@@ -314,6 +321,17 @@ a { color: inherit; }
   transition: transform var(--mid) var(--ease), box-shadow var(--mid) var(--ease),
               border-color var(--mid) var(--ease);
 }
+/* Sized off the tap scale so it reads as the same family of object as the app's row glyphs. */
+.card-icon {
+  display: grid; place-items: center;
+  width: var(--tap); height: var(--tap); margin-bottom: 1rem;
+  background: var(--brand-soft); color: var(--brand-soft-ink);
+  border-radius: var(--r-sm);
+}
+.card-icon svg { width: 22px; height: 22px; }
+.card:hover .card-icon { background: var(--brand); color: var(--brand-ink); }
+.card-icon { transition: background var(--mid) var(--ease), color var(--mid) var(--ease); }
+
 .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-2); border-color: color-mix(in srgb, var(--brand) 35%, var(--line)); }
 .card p { margin: 0; font-size: .95rem; }
 
@@ -416,86 +434,147 @@ a { color: inherit; }
 }
 
 /* ------------------------------------------------------------------ screens */
-.screens { display: grid; gap: 1.6rem; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-.shot { margin: 0; }
-.shot-frame {
-  border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px;
-  background: var(--surface); box-shadow: var(--shadow-2);
+.screens {
+  display: grid; gap: 1.8rem;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  align-items: start;
+}
+/* A column each, so every caption sits on the same line however tall its screen is. Left to
+   themselves the three cards took their own heights and the captions stepped down the page. */
+.shot { margin: 0; display: flex; flex-direction: column; height: 100%; }
+
+.device {
+  /* Capped, and centred in its column. Left to fill a single-column layout it stretched to the
+     full width and the "phone" became a 370x740 slab — the point of the frame is that it reads
+     as a handset at a glance, which it stops doing once it is bigger than one. */
+  width: 100%; max-width: 258px; margin-inline: auto;
+  aspect-ratio: 9 / 18;
+  padding: 8px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  box-shadow: var(--shadow-2);
   transition: transform var(--mid) var(--ease), box-shadow var(--mid) var(--ease);
 }
-.shot:hover .shot-frame { transform: translateY(-5px); box-shadow: var(--shadow-3); }
-.shot figcaption { margin-top: .9rem; color: var(--ink-2); font-size: .9rem; }
+.shot:hover .device { transform: translateY(-6px); box-shadow: var(--shadow-3); }
+.shot figcaption { margin-top: 1rem; color: var(--ink-2); font-size: .9rem; }
 
-/* The interface, rebuilt in markup rather than pasted in as a picture: it stays sharp at any
-   size, weighs nothing, follows the reader's own theme, and cannot go stale the way a
-   screenshot of last month's build does. */
+/* The interface rebuilt in markup rather than pasted in as a picture: sharp at any size, no
+   image weight, it follows the reader's theme, and it cannot go stale the way a screenshot of
+   last month's build does. */
 .ui {
-  background: var(--bg); border-radius: 12px; overflow: hidden;
-  font-size: .74rem; display: grid; gap: 1px;
+  height: 100%; border-radius: 19px; overflow: hidden;
+  background: var(--bg);
+  display: grid; grid-template-rows: auto 1fr auto;
+  font-size: 8.5px; line-height: 1.4;
 }
-.ui-top {
-  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-  padding: .6rem .7rem; background: var(--surface); font-weight: 700;
+.ui-head {
+  display: flex; align-items: center; gap: 5px;
+  padding: 7px 9px; background: var(--surface); border-bottom: 1px solid var(--line);
+  font-size: 9px;
 }
-.ui-plate { letter-spacing: .02em; }
-.ui-badge {
-  background: var(--live-soft); color: var(--live); border-radius: 999px;
-  padding: .1rem .5rem; font-size: .66rem; font-weight: 700;
+.ui-logo {
+  width: 13px; height: 13px; border-radius: 4px;
+  background: var(--brand); flex: none;
 }
-.ui-badge.muted { background: var(--surface-2); color: var(--ink-3); }
+.ui-body { padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.ui-title { font-weight: 700; font-size: 9px; }
+
+.ui-field {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 999px;
+  font-weight: 650; letter-spacing: .02em;
+}
+.ui-field.sm { padding: 5px 8px; }
+.ui-go {
+  background: var(--brand); color: var(--brand-ink);
+  padding: 2px 7px; border-radius: 999px; font-size: 7.5px; font-weight: 700;
+}
+
+.ui-chips { display: flex; gap: 4px; overflow: hidden; }
+.ui-chips span {
+  padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); font-size: 7.5px; font-weight: 650; white-space: nowrap;
+}
+.ui-chips span.on { background: var(--brand); color: var(--brand-ink); border-color: transparent; }
 
 .ui-map {
-  position: relative; height: 132px; background: var(--surface-2);
+  position: relative; flex: 1 1 auto; min-height: 62px;
+  border-radius: 10px; overflow: hidden;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.ui-map.tall { min-height: 96px; }
+.ui-grid {
+  position: absolute; inset: 0;
   background-image: linear-gradient(var(--line) 1px, transparent 1px),
                     linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 26px 26px;
+  background-size: 18px 18px; opacity: .7;
 }
-.ui-map.small { height: 96px; }
-.ui-road {
-  position: absolute; left: 12%; right: 12%; top: 62%; height: 5px;
-  background: var(--brand); opacity: .5; border-radius: 4px; transform: rotate(-14deg);
+.ui-route {
+  position: absolute; left: 16%; right: 16%; top: 52%; height: 4px;
+  background: var(--brand); opacity: .55; border-radius: 4px; transform: rotate(-19deg);
 }
 .ui-bus {
-  position: absolute; left: 44%; top: 52%; width: 18px; height: 18px;
-  background: var(--brand); border: 3px solid var(--surface); border-radius: 50%;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 22%, transparent);
-}
-.ui-label {
-  position: absolute; left: 50%; top: 22%; transform: translateX(-50%);
-  background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
-  padding: .15rem .45rem; font-size: .62rem; font-weight: 700; white-space: nowrap;
+  position: absolute; left: 46%; top: 46%; width: 13px; height: 13px;
+  background: var(--brand); border: 2.5px solid var(--surface); border-radius: 50%;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 20%, transparent);
 }
 .ui-me {
-  position: absolute; left: 48%; top: 46%; width: 13px; height: 13px;
-  background: var(--brand); border: 3px solid var(--surface); border-radius: 50%;
+  position: absolute; left: 47%; top: 48%; width: 11px; height: 11px;
+  background: var(--brand); border: 2.5px solid var(--surface); border-radius: 50%;
 }
 .ui-stand {
-  position: absolute; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--surface); border: 2.5px solid var(--ink-2);
+  position: absolute; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink-3);
+}
+.ui-label {
+  position: absolute; left: 50%; top: 16%; transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 2px 5px; font-size: 7.5px; font-weight: 700; white-space: nowrap;
 }
 
-.ui-stats {
-  display: grid; grid-template-columns: repeat(3, 1fr); text-align: center;
-  padding: .6rem .3rem; background: var(--surface);
+.ui-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.ui-cardtop {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 9px;
 }
-.ui-stats b { display: block; font-size: .8rem; }
-.ui-stats small { color: var(--ink-3); font-size: .6rem; }
+.ui-badge {
+  background: var(--live-soft); color: var(--live);
+  border-radius: 999px; padding: 1px 6px; font-size: 7.5px; font-weight: 700;
+}
+.ui-stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; padding: 6px 2px; }
+.ui-stats b { display: block; font-size: 8.5px; }
+.ui-stats small { color: var(--ink-3); font-size: 7px; }
 
-.ui-list { list-style: none; margin: 0; padding: 0; background: var(--surface); }
+.ui-list {
+  list-style: none; margin: 0; padding: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  overflow: hidden;
+}
 .ui-list li {
-  display: flex; align-items: center; gap: .4rem;
-  padding: .55rem .7rem; border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 8px; border-top: 1px solid var(--line);
 }
 .ui-list li:first-child { border-top: 0; }
-.ui-num { font-weight: 700; letter-spacing: .01em; }
-.ui-muted { color: var(--ink-3); }
+.ui-list li > span { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ui-list b { font-weight: 700; letter-spacing: .01em; }
 .ui-list em { margin-left: auto; font-style: normal; font-weight: 700; }
+.ui-dim { color: var(--ink-3); font-style: normal; }
 .ui-chip {
-  border-radius: 999px; padding: .06rem .42rem; font-size: .6rem; font-weight: 700;
+  font-style: normal; border-radius: 999px;
+  padding: 1px 5px; font-size: 7px; font-weight: 700; white-space: nowrap;
 }
 .ui-chip.full, .ui-chip.gone { background: var(--danger-soft); color: var(--danger); }
 .ui-chip.ok { background: var(--live-soft); color: var(--live); }
 
+.ui-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  padding: 6px 0; background: var(--surface); border-top: 1px solid var(--line);
+  text-align: center; color: var(--ink-3); font-size: 7.5px; font-weight: 650;
+}
+.ui-tabs .on { color: var(--brand); }
+
 @media (prefers-reduced-motion: reduce) {
-  .shot:hover .shot-frame { transform: none; }
+  .shot:hover .device { transform: none; }
 }

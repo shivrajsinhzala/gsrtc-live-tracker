@@ -181,6 +181,12 @@ const AT_STAND_M = 700;
  */
 const SAME_PLACE_M = 250;
 
+/**
+ * Below this, a stand and the bus are drawing at the same pixel, so only one of them may speak.
+ * Generous, because the operator's fix drifts and a bus pulled into a stand is not at its pin.
+ */
+const TOO_CLOSE_TO_LABEL_M = 180;
+
 export function showBusStands(map) {
   if (map._stStands) return map;
   const layer = L.layerGroup().addTo(map);
@@ -252,30 +258,37 @@ export function showBusStands(map) {
 
   /** Marks one stand according to how far it is from the bus right now. */
   const applyNear = (marker) => {
-    const near = busAt && map.distance(marker.getLatLng(), busAt) <= AT_STAND_M;
+    const d = busAt ? map.distance(marker.getLatLng(), busAt) : Infinity;
+    // Sitting on top of the bus, the stand's own label has nowhere to go that is not already
+    // occupied — below its pin lands exactly where the bus's label is, because the two markers
+    // are the same point. The bus label already names the stop it is at, so the stand keeps its
+    // highlight and gives up the words.
+    const onTopOfBus = d <= TOO_CLOSE_TO_LABEL_M;
+    const near = d <= AT_STAND_M;
     const el = marker.getElement()?.querySelector('.stand-pin');
     if (el) el.classList.toggle('near', !!near);
     // The name is worth saying out loud at the moment the bus reaches it — that is the whole
     // question a rider at that stop is asking. Elsewhere it stays a dot until tapped.
+    const wantLabel = near && !onTopOfBus;
     const tip = marker.getTooltip();
-    if (tip && tip.options.permanent !== !!near) {
+    if (tip && tip.options.permanent !== wantLabel) {
       // "At Tankara" while the bus is there, the bare name otherwise. The basemap already
       // writes the town's name a few pixels away, so repeating it read as a duplicate label
       // rather than as a statement about the bus.
-      const text = near
+      const text = wantLabel
         ? esc(t('atStand', { name: marker._stName }))
         : esc(marker._stName);
       marker.unbindTooltip();
       marker.bindTooltip(text, {
-        permanent: !!near,
+        permanent: wantLabel,
         // Below the pin while the bus is here, above it otherwise. The bus carries its own
         // label directly above its marker, and at eight metres apart the two land on the same
         // pixel — the stand's name was rendering straight through "plate → next stop".
-        direction: near ? 'bottom' : 'top',
-        offset: near ? [0, 6] : [0, -3],
+        direction: wantLabel ? 'bottom' : 'top',
+        offset: wantLabel ? [0, 6] : [0, -3],
         className: `map-tip stand-tip${near ? ' near' : ''}`,
       });
-      if (near) marker.openTooltip();
+      if (wantLabel) marker.openTooltip();
     }
   };
 

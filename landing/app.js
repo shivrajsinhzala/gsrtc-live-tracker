@@ -257,6 +257,30 @@ function initCounters() {
   nums.forEach((n) => io.observe(n));
 }
 
+/* ------------------------------------------------------------------ faq */
+
+/**
+ * One answer open at a time.
+ *
+ * `<details name="faq">` does this natively in current browsers and keeps working with no
+ * JavaScript at all, which is why the markup carries it. This closes the others for the
+ * browsers that do not support the attribute yet — without it every answer stays open and the
+ * section becomes a wall of text.
+ */
+function initFaq() {
+  const items = [...document.querySelectorAll('.faq details')];
+  if (!items.length) return;
+  const supportsNative = 'name' in document.createElement('details');
+  if (supportsNative) return;
+
+  items.forEach((d) => {
+    d.addEventListener('toggle', () => {
+      if (!d.open) return;
+      items.forEach((other) => { if (other !== d) other.open = false; });
+    });
+  });
+}
+
 /* ------------------------------------------------------------------ plate */
 
 function initPlateForm() {
@@ -298,6 +322,7 @@ const boot = () => {
   initReveals();
   initCounters();
   initPlateForm();
+  initFaq();
 };
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

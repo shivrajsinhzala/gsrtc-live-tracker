@@ -127,26 +127,32 @@
 
   <div class="cards">
     <article class="card reveal">
+      <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10.5" r="2.6"/><path d="M20 10.5c0 5.8-8 11.5-8 11.5s-8-5.7-8-11.5a8 8 0 1 1 16 0z"/></svg></span>
       <h3 data-i18n="f1H">Live location by number plate</h3>
       <p data-i18n="f1P">Enter the plate written on the bus. You get its position on the map, the stop it just passed, the one it is heading to, its speed, and how far it is from you.</p>
     </article>
     <article class="card reveal">
+      <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.4 6H14a4 4 0 0 1 0 8h-4a4 4 0 0 0 0 8h5.6"/></svg></span>
       <h3 data-i18n="f2H">The whole route, stop by stop</h3>
       <p data-i18n="f2P">See every stop on the line with the time the bus actually reached each one, which stops are behind it, and which are still ahead.</p>
     </article>
     <article class="card reveal">
+      <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.3l3.4 2"/></svg></span>
       <h3 data-i18n="f3H">Timetables between any two stations</h3>
       <p data-i18n="f3P">Search Ahmedabad to Rajkot, Rajkot to Morbi, or any pair of the 19,026 stations. Filter by service type, sort by departure or journey time, and see buses that have already left in case you are boarding further along.</p>
     </article>
     <article class="card reveal">
+      <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 5.2-2 6.5-2 6.5h16s-2-1.3-2-6.5z"/><path d="M13.7 19a2 2 0 0 1-3.4 0"/></svg></span>
       <h3 data-i18n="f4H">Alerts before it reaches you</h3>
       <p data-i18n="f4P">Pick the stop you are waiting at. Your phone tells you when the bus is close, so you can stay inside until it is worth walking out.</p>
     </article>
     <article class="card reveal">
+      <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-1.8a3.4 3.4 0 0 0-3.4-3.4H6.4A3.4 3.4 0 0 0 3 18.2V20"/><circle cx="9.5" cy="7.4" r="3.4"/><path d="M21 20v-1.8a3.4 3.4 0 0 0-2.6-3.3M15.6 4.2a3.4 3.4 0 0 1 0 6.4"/></svg></span>
       <h3 data-i18n="f5H">How full the bus is</h3>
       <p data-i18n="f5P">Riders report whether there are seats, whether people are standing, and whether a bus never came or was replaced. You see it on the departure list before you choose which one to wait for.</p>
     </article>
     <article class="card reveal">
+      <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1a12 12 0 0 1 10 3.2M5 8.3a12 12 0 0 1 2.3-1.7M2.5 11.7a9 9 0 0 1 3-2M8.5 15a5 5 0 0 1 6.2-.6"/><path d="M12 19.5h.01"/></svg></span>
       <h3 data-i18n="f6H">Works when the signal does not</h3>
       <p data-i18n="f6P">Install it to your home screen and it opens full screen, starts instantly, and still shows the last position it knew when you go through a dead patch.</p>
     </article>
@@ -159,52 +165,75 @@
 
   <div class="screens">
     <figure class="shot reveal">
-      <div class="shot-frame">
+      <div class="device">
         <div class="ui">
-          <div class="ui-top"><span class="ui-plate">GJ-18-ZT-1028</span><span class="ui-badge">Live</span></div>
-          <div class="ui-map">
-            <span class="ui-road"></span>
-            <span class="ui-bus"></span>
-            <span class="ui-label">GJ-18-ZT-1028 → Tankara</span>
+          <header class="ui-head"><span class="ui-logo"></span><b>ST Tracker</b></header>
+          <div class="ui-body">
+            <div class="ui-field">GJ-18-ZT-1028<span class="ui-go">Track</span></div>
+            <div class="ui-map">
+              <span class="ui-grid"></span>
+              <span class="ui-route"></span>
+              <span class="ui-label">GJ-18-ZT-1028 → Tankara</span>
+              <span class="ui-bus"></span>
+              <span class="ui-stand" style="left:22%;top:74%"></span>
+              <span class="ui-stand" style="left:78%;top:26%"></span>
+            </div>
+            <div class="ui-card">
+              <div class="ui-cardtop"><b>GJ-18-ZT-1028</b><span class="ui-badge">Live</span></div>
+              <div class="ui-stats">
+                <div><b>4 min</b><small>next stop</small></div>
+                <div><b>on time</b><small>running</small></div>
+                <div><b>2.1 km</b><small>from you</small></div>
+              </div>
+            </div>
           </div>
-          <div class="ui-stats">
-            <div><b>4 min</b><small>next stop</small></div>
-            <div><b>on time</b><small>running</small></div>
-            <div><b>2.1 km</b><small>from you</small></div>
-          </div>
+          <nav class="ui-tabs"><span>Home</span><span class="on">Track</span><span>Routes</span><span>Nearby</span></nav>
         </div>
       </div>
       <figcaption data-i18n="shot1">Track — where the bus is, and when it reaches you</figcaption>
     </figure>
 
     <figure class="shot reveal">
-      <div class="shot-frame">
+      <div class="device">
         <div class="ui">
-          <div class="ui-top"><span class="ui-plate">Rajkot → Morbi</span><span class="ui-badge muted">52</span></div>
-          <ul class="ui-list">
-            <li><span class="ui-num">GJ-18-ZT-1331</span><span class="ui-chip full">Cannot board</span><em>12:00</em></li>
-            <li><span class="ui-num">GJ-18-ZT-1231</span><span class="ui-chip gone">Never came</span><em>12:10</em></li>
-            <li><span class="ui-num">GJ-18-Z-8636</span><span class="ui-chip ok">Seats free</span><em>12:30</em></li>
-            <li><span class="ui-num">GJ-27-TG-1847</span><span class="ui-muted">Express</span><em>12:45</em></li>
-          </ul>
+          <header class="ui-head"><span class="ui-logo"></span><b>ST Tracker</b></header>
+          <div class="ui-body">
+            <div class="ui-field sm">Rajkot</div>
+            <div class="ui-field sm">Morbi<span class="ui-go">Find</span></div>
+            <div class="ui-chips"><span class="on">Running now</span><span>Already left</span><span>Express</span></div>
+            <ul class="ui-list">
+              <li><span><b>GJ-18-ZT-1331</b><i class="ui-chip full">Cannot board</i></span><em>12:00</em></li>
+              <li><span><b>GJ-18-ZT-1231</b><i class="ui-chip gone">Never came</i></span><em>12:10</em></li>
+              <li><span><b>GJ-18-Z-8636</b><i class="ui-chip ok">Seats free</i></span><em>12:30</em></li>
+              <li><span><b>GJ-27-TG-1847</b><i class="ui-dim">Express</i></span><em>12:45</em></li>
+            </ul>
+          </div>
+          <nav class="ui-tabs"><span>Home</span><span>Track</span><span class="on">Routes</span><span>Nearby</span></nav>
         </div>
       </div>
       <figcaption data-i18n="shot2">Routes — every departure, and how full each one is</figcaption>
     </figure>
 
     <figure class="shot reveal">
-      <div class="shot-frame">
+      <div class="device">
         <div class="ui">
-          <div class="ui-top"><span class="ui-plate">Stations near you</span></div>
-          <div class="ui-map small">
-            <span class="ui-me"></span>
-            <span class="ui-stand" style="left:28%;top:34%"></span>
-            <span class="ui-stand" style="left:68%;top:56%"></span>
+          <header class="ui-head"><span class="ui-logo"></span><b>ST Tracker</b></header>
+          <div class="ui-body">
+            <div class="ui-title">Stations near you</div>
+            <div class="ui-map tall">
+              <span class="ui-grid"></span>
+              <span class="ui-me"></span>
+              <span class="ui-stand" style="left:26%;top:30%"></span>
+              <span class="ui-stand" style="left:70%;top:62%"></span>
+              <span class="ui-stand" style="left:44%;top:80%"></span>
+            </div>
+            <ul class="ui-list">
+              <li><span><b>Morbi Old Bus Stand</b></span><em>0.8 km</em></li>
+              <li><span><b>Tankara</b></span><em>14 km</em></li>
+              <li><span><b>Wankaner</b></span><em>22 km</em></li>
+            </ul>
           </div>
-          <ul class="ui-list">
-            <li><span class="ui-num">Morbi Old Bus Stand</span><em>0.8 km</em></li>
-            <li><span class="ui-num">Tankara</span><em>14 km</em></li>
-          </ul>
+          <nav class="ui-tabs"><span>Home</span><span>Track</span><span>Routes</span><span class="on">Nearby</span></nav>
         </div>
       </div>
       <figcaption data-i18n="shot3">Nearby — the stops around you, on the map</figcaption>
@@ -243,17 +272,17 @@
   <div class="wrap section narrow">
     <h2 data-i18n="faqH">Questions people ask</h2>
     <div class="faq">
-      <details class="reveal"><summary data-i18n="q1">Is this the official GSRTC app?</summary>
+      <details class="reveal" name="faq"><summary data-i18n="q1">Is this the official GSRTC app?</summary>
         <p data-i18n="a1">No. ST Tracker is an independent tool built for Gujarat ST commuters. It shows the same live bus positions the operator publishes, in a form that is quicker to read at a bus stop. It is not affiliated with GSRTC.</p></details>
-      <details class="reveal"><summary data-i18n="q2">How accurate is the live location?</summary>
+      <details class="reveal" name="faq"><summary data-i18n="q2">How accurate is the live location?</summary>
         <p data-i18n="a2">Positions come from the GPS unit on the bus itself, refreshed every few seconds while the bus is on a trip. Arrival estimates are worked out from that position against the timetable, and the app stays silent rather than showing a number it cannot support.</p></details>
-      <details class="reveal"><summary data-i18n="q3">Why can I not find my bus?</summary>
+      <details class="reveal" name="faq"><summary data-i18n="q3">Why can I not find my bus?</summary>
         <p data-i18n="a3">The operator only reports a position while a bus is actually running a trip. A bus parked at the depot, or one that finished its run, will not appear until it sets off again.</p></details>
-      <details class="reveal"><summary data-i18n="q4">Does it work on iPhone?</summary>
+      <details class="reveal" name="faq"><summary data-i18n="q4">Does it work on iPhone?</summary>
         <p data-i18n="a4">Yes. Open it in Safari, tap Share, then Add to Home Screen. It then runs full screen like an installed app. Arrival notifications on iPhone need it installed to the home screen first.</p></details>
-      <details class="reveal"><summary data-i18n="q5">Is it free?</summary>
+      <details class="reveal" name="faq"><summary data-i18n="q5">Is it free?</summary>
         <p data-i18n="a5">Yes, and there are no adverts, no subscription and no account. It is run as a public utility for Gujarat commuters.</p></details>
-      <details class="reveal"><summary data-i18n="q6">Is it available in Gujarati?</summary>
+      <details class="reveal" name="faq"><summary data-i18n="q6">Is it available in Gujarati?</summary>
         <p data-i18n="a6">Yes. The whole app and this page are available in Gujarati, including station and route names where the operator provides them.</p></details>
     </div>
   </div>
