@@ -13,8 +13,8 @@ import vm from 'node:vm';
 import { adminPage, adminLogin } from '../server/admin-page.mjs';
 
 const scriptOf = (html) => {
-  const open = html.indexOf('>', html.indexOf('<script'));
-  return html.slice(open + 1, html.indexOf('</script>', open));
+  const match = html.match(/<script nonce="[^"]*">([\s\S]*?)<\/script>/);
+  return match ? match[1] : '';
 };
 
 test('the dashboard script parses', () => {

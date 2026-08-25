@@ -392,6 +392,38 @@ const SHELL_CSS = `
     text-align: center; display: inline-block; min-width: 36px;
   }
 
+  /* Leaflet Overrides */
+  .leaflet-container {
+    background: #09101d !important;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  }
+  .admin-map-tooltip, .leaflet-tooltip {
+    background: #0d1424 !important;
+    color: #f8fafc !important;
+    border: 1px solid #2d436b !important;
+    border-radius: 8px !important;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5) !important;
+  }
+  .leaflet-tooltip-top:before { border-top-color: #2d436b !important; }
+  .leaflet-tooltip-bottom:before { border-bottom-color: #2d436b !important; }
+  .leaflet-bar {
+    border: 1px solid var(--line-bright) !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4) !important;
+    border-radius: 8px !important;
+    overflow: hidden;
+  }
+  .leaflet-bar a {
+    background-color: #15223c !important;
+    border-bottom: 1px solid #1e2e4a !important;
+    color: #f8fafc !important;
+  }
+  .leaflet-bar a:hover {
+    background-color: #1c2c4d !important;
+    color: var(--brand) !important;
+  }
+
   @media (max-width: 900px) {
     .app { flex-direction: column; }
     .side { width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -466,6 +498,8 @@ export function adminPage(nonce) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>ST Tracker — Admin</title>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/leaflet.js"></script>
 <style nonce="${nonce}">${SHELL_CSS}</style></head><body>
 <div class="app">
   <aside class="side">
@@ -1345,6 +1379,7 @@ async function load() {
           + '<input class="probe-input" id="gps-plate-input" placeholder="e.g. GJ-18-ZT-1028" value="' + esc(d.buses?.topPlates?.[0]?.key || 'GJ-18-ZT-1028') + '" style="flex:1">'
           + '<button class="btn-sm active" onclick="loadGpsTrail()">Load GPS Trail</button>'
           + '</div>'
+          + '<div id="admin-gps-trail-map" style="height:380px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;margin-bottom:14px;display:none;"></div>'
           + '<div id="gps-results-area"><div class="empty">Enter a bus plate and click Load GPS Trail.</div></div>'
           + '</div>';
       },
@@ -1422,8 +1457,15 @@ async function load() {
     document.getElementById('title').textContent =
       document.querySelector('#nav button.on')?.textContent.trim() || 'Overview';
 
-    if (view === 'rawdata') {
+    if (view === 'overview' || view === 'health') {
+      initAdminFleetMap(d.buses?.activeWatched || []);
+    } else if (view === 'riderdemand') {
+      initAdminHeatmap(d.telemetry?.userLocationsHeatmap || []);
+    } else if (view === 'rawdata') {
       loadRawTable(activeRawTable, rawPage);
+    } else {
+      destroyAdminMap();
+      destroyAdminGpsMap();
     }
   } catch (err) {
     console.error('Failed to load admin stats:', err);
@@ -1432,77 +1474,156 @@ async function load() {
   }
 }
 
-function renderRadarMap(buses) {
-  const withCoords = (buses || []).filter((b) => b.lat && b.lng);
-  if (!withCoords.length) {
-    return '<div class="radar-map-wrap" style="display:grid;place-items:center"><div class="empty">No live vehicle GPS coordinates currently reporting.</div></div>';
+let adminMapInstance = null;
+let adminGpsMapInstance = null;
+
+function destroyAdminMap() {
+  if (adminMapInstance) {
+    try { adminMapInstance.remove(); } catch {}
+    adminMapInstance = null;
   }
+}
 
-  // Generate interactive SVG radar map covering Gujarat (lat 20.0-24.8, lng 68.5-74.5)
-  const minLat = 20.1; const maxLat = 24.7;
-  const minLng = 68.6; const maxLng = 74.4;
-  const w = 760; const h = 340;
+function destroyAdminGpsMap() {
+  if (adminGpsMapInstance) {
+    try { adminGpsMapInstance.remove(); } catch {}
+    adminGpsMapInstance = null;
+  }
+}
 
-  const toX = (lng) => Math.round(((lng - minLng) / (maxLng - minLng)) * w);
-  const toY = (lat) => Math.round((1 - (lat - minLat) / (maxLat - minLat)) * h);
+function initAdminFleetMap(buses) {
+  destroyAdminMap();
+  const el = document.getElementById('admin-fleet-map');
+  if (!el || typeof L === 'undefined') return;
 
-  const pins = withCoords.map((b) => {
-    const x = toX(b.lng);
-    const y = toY(b.lat);
+  adminMapInstance = L.map(el, {
+    zoomControl: true,
+    attributionControl: false,
+  }).setView([22.4, 71.8], 7);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18,
+    subdomains: 'abcd',
+  }).addTo(adminMapInstance);
+
+  const coords = [];
+  (buses || []).forEach((b) => {
+    if (!b.lat || !b.lng) return;
+    coords.push([b.lat, b.lng]);
     const speed = b.speed || 0;
     const col = speed > 35 ? '#10b981' : (speed > 5 ? '#38bdf8' : '#f59e0b');
-    return '<g style="cursor:pointer" onclick="inspectPlate(\\'' + esc(b.plate) + '\\')">'
-      + '<circle cx="' + x + '" cy="' + y + '" r="6" fill="' + col + '" stroke="#070b12" stroke-width="2">'
-      + '<animate attributeName="r" values="5;7;5" dur="2s" repeatCount="indefinite"/>'
-      + '</circle>'
-      + '<text x="' + (x + 9) + '" y="' + (y + 4) + '" fill="#f8fafc" font-size="11" font-family="monospace" font-weight="bold">'
-      + esc(b.plate) + ' (' + speed + 'k)' + '</text>'
-      + '</g>';
-  }).join('');
 
-  return '<div class="radar-map-wrap">'
-    + '<svg width="100%" height="100%" viewBox="0 0 ' + w + ' ' + h + '" style="background:#09101d">'
-    + '<defs><pattern id="radar-grid" width="40" height="40" patternUnits="userSpaceOnUse">'
-    + '<path d="M 40 0 L 0 0 0 40" fill="none" stroke="#16243b" stroke-width="1"/>'
-    + '</pattern></defs>'
-    + '<rect width="100%" height="100%" fill="url(#radar-grid)"/>'
-    + pins
-    + '<text x="14" y="24" fill="#64748b" font-size="12" font-family="monospace">📍 Live Gujarat Fleet Radar (' + withCoords.length + ' active buses)</text>'
-    + '</svg></div>';
+    const html = '<div style="background:' + col + ';width:14px;height:14px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 10px ' + col + '"></div>';
+    const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [14, 14], iconAnchor: [7, 7] });
+
+    const marker = L.marker([b.lat, b.lng], { icon: markerIcon }).addTo(adminMapInstance);
+    marker.bindTooltip('<b>' + esc(b.plate) + '</b><br>' + speed + ' km/h · ' + esc(b.nextStop || 'Running'), {
+      direction: 'top',
+      className: 'admin-map-tooltip',
+    });
+    marker.on('click', () => inspectPlate(b.plate));
+  });
+
+  if (coords.length > 1) {
+    try { adminMapInstance.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12 }); } catch {}
+  }
+  setTimeout(() => { try { adminMapInstance?.invalidateSize(); } catch {} }, 100);
+}
+
+function initAdminHeatmap(points) {
+  destroyAdminMap();
+  const el = document.getElementById('admin-demand-map');
+  if (!el || typeof L === 'undefined') return;
+
+  adminMapInstance = L.map(el, {
+    zoomControl: true,
+    attributionControl: false,
+  }).setView([22.4, 71.8], 7);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18,
+    subdomains: 'abcd',
+  }).addTo(adminMapInstance);
+
+  const coords = [];
+  (points || []).forEach((pt) => {
+    if (!pt.lat || !pt.lng) return;
+    coords.push([pt.lat, pt.lng]);
+    const r = Math.min(32, Math.max(8, Math.round(Math.sqrt(pt.count || 1) * 7)));
+
+    const circle = L.circleMarker([pt.lat, pt.lng], {
+      radius: r,
+      fillColor: '#f43f5e',
+      fillOpacity: 0.5,
+      color: '#fb7185',
+      weight: 2,
+    }).addTo(adminMapInstance);
+
+    circle.bindTooltip('<b>' + esc(pt.city || 'Station') + '</b><br>' + pt.count + ' rider searches<br><span style="font-size:10px;color:#94a3b8">' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + '</span>', {
+      direction: 'top',
+      className: 'admin-map-tooltip',
+    });
+  });
+
+  if (coords.length > 1) {
+    try { adminMapInstance.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12 }); } catch {}
+  }
+  setTimeout(() => { try { adminMapInstance?.invalidateSize(); } catch {} }, 100);
+}
+
+function drawGpsTrailMap(rows) {
+  destroyAdminGpsMap();
+  const el = document.getElementById('admin-gps-trail-map');
+  if (!el || typeof L === 'undefined') return;
+  el.style.display = 'block';
+
+  adminGpsMapInstance = L.map(el, {
+    zoomControl: true,
+    attributionControl: false,
+  }).setView([22.4, 71.8], 7);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18,
+    subdomains: 'abcd',
+  }).addTo(adminGpsMapInstance);
+
+  const latLngs = [];
+  rows.forEach((r, idx) => {
+    if (!r.lat || !r.lng) return;
+    latLngs.push([r.lat, r.lng]);
+    const isStart = idx === rows.length - 1;
+    const isLatest = idx === 0;
+    if (isStart || isLatest || idx % 5 === 0) {
+      const col = isLatest ? '#10b981' : (isStart ? '#38bdf8' : '#a855f7');
+      const size = (isLatest || isStart) ? 12 : 8;
+      const html = '<div style="background:' + col + ';width:' + size + 'px;height:' + size + 'px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 8px ' + col + '"></div>';
+      const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+      const marker = L.marker([r.lat, r.lng], { icon: markerIcon }).addTo(adminGpsMapInstance);
+      marker.bindTooltip((isLatest ? '<b>Latest Fix:</b> ' : (isStart ? '<b>Start:</b> ' : '')) + esc(r.ist_time) + '<br>' + r.speed + ' km/h · ' + esc(r.next_stop || '—'), {
+        direction: 'top',
+        className: 'admin-map-tooltip',
+      });
+    }
+  });
+
+  if (latLngs.length > 1) {
+    L.polyline(latLngs, { color: '#38bdf8', weight: 3.5, opacity: 0.8, dashArray: '6, 6' }).addTo(adminGpsMapInstance);
+    try { adminGpsMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 14 }); } catch {}
+  }
+  setTimeout(() => { try { adminGpsMapInstance?.invalidateSize(); } catch {} }, 100);
+}
+
+function renderRadarMap(buses) {
+  const withCoords = (buses || []).filter((b) => b.lat && b.lng);
+  return '<div id="admin-fleet-map" style="height:440px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;">'
+    + (!withCoords.length ? '<div style="display:grid;place-items:center;height:100%"><div class="empty">No live vehicle GPS coordinates currently reporting.</div></div>' : '')
+    + '</div>';
 }
 
 function renderUserLocationsMap(points) {
-  if (!points || !points.length) {
-    return '<div class="radar-map-wrap" style="display:grid;place-items:center"><div class="empty">No rider geographic search coordinates recorded yet.</div></div>';
-  }
-  const minLat = 20.1; const maxLat = 24.7;
-  const minLng = 68.6; const maxLng = 74.4;
-  const w = 760; const h = 340;
-  const toX = (lng) => Math.round(((lng - minLng) / (maxLng - minLng)) * w);
-  const toY = (lat) => Math.round((1 - (lat - minLat) / (maxLat - minLat)) * h);
-
-  const circles = points.map((pt) => {
-    const x = toX(pt.lng);
-    const y = toY(pt.lat);
-    const r = Math.min(24, Math.max(8, Math.round(Math.sqrt(pt.count || 1) * 6)));
-    return '<g>'
-      + '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#f43f5e" fill-opacity="0.4" stroke="#f43f5e" stroke-width="1.5">'
-      + '<animate attributeName="r" values="' + r + ';' + (r + 4) + ';' + r + '" dur="3s" repeatCount="indefinite"/>'
-      + '</circle>'
-      + '<text x="' + (x + r + 4) + '" y="' + (y + 4) + '" fill="#f8fafc" font-size="10" font-family="monospace">'
-      + esc(pt.city || (pt.lat + ',' + pt.lng)) + ' (' + pt.count + ')' + '</text>'
-      + '</g>';
-  }).join('');
-
-  return '<div class="radar-map-wrap">'
-    + '<svg width="100%" height="100%" viewBox="0 0 ' + w + ' ' + h + '" style="background:#09101d">'
-    + '<defs><pattern id="geo-grid" width="40" height="40" patternUnits="userSpaceOnUse">'
-    + '<path d="M 40 0 L 0 0 0 40" fill="none" stroke="#16243b" stroke-width="1"/>'
-    + '</pattern></defs>'
-    + '<rect width="100%" height="100%" fill="url(#geo-grid)"/>'
-    + circles
-    + '<text x="14" y="24" fill="#64748b" font-size="12" font-family="monospace">📍 Passenger Geographic Heatmap (' + points.length + ' clusters)</text>'
-    + '</svg></div>';
+  return '<div id="admin-demand-map" style="height:480px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;">'
+    + (!points || !points.length ? '<div style="display:grid;place-items:center;height:100%"><div class="empty">No rider geographic search coordinates recorded yet.</div></div>' : '')
+    + '</div>';
 }
 
 async function loadGpsTrail(plate) {
@@ -1523,6 +1644,7 @@ async function loadGpsTrail(plate) {
       if (area) area.innerHTML = '<div class="empty">No historical GPS coordinate points found for plate ' + esc(targetPlate) + '.</div>';
       return;
     }
+    drawGpsTrailMap(data.rows);
     let html = '<div style="margin-bottom:8px;font-size:12px;color:var(--ink-3)">Found <b>' + data.rows.length + '</b> recorded coordinate points in ' + data.ms + 'ms:</div>';
     html += '<table class="upstream-table"><thead><tr><th>Time (IST)</th><th>Plate</th><th>Coordinates</th><th>Speed</th><th>Heading</th><th>Next Stop</th></tr></thead><tbody>';
     data.rows.forEach((r) => {
