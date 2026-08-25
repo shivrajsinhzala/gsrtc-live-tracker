@@ -55,6 +55,14 @@
     <a href="#faq">FAQ</a>
   </nav>
   <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
     <div class="lang" role="group" aria-label="Language">
       <button type="button" data-lang="en" aria-pressed="true">EN</button>
       <button type="button" data-lang="gu" aria-pressed="false" lang="gu">ગુજરાતી</button>
@@ -142,6 +150,65 @@
       <h3 data-i18n="f6H">Works when the signal does not</h3>
       <p data-i18n="f6P">Install it to your home screen and it opens full screen, starts instantly, and still shows the last position it knew when you go through a dead patch.</p>
     </article>
+  </div>
+</section>
+
+<section id="screens" class="wrap section">
+  <h2 data-i18n="screensH">What it looks like</h2>
+  <p class="sub" data-i18n="screensSub">Three screens do most of the work. Everything below is the real interface, in the theme you are reading this in.</p>
+
+  <div class="screens">
+    <figure class="shot reveal">
+      <div class="shot-frame">
+        <div class="ui">
+          <div class="ui-top"><span class="ui-plate">GJ-18-ZT-1028</span><span class="ui-badge">Live</span></div>
+          <div class="ui-map">
+            <span class="ui-road"></span>
+            <span class="ui-bus"></span>
+            <span class="ui-label">GJ-18-ZT-1028 → Tankara</span>
+          </div>
+          <div class="ui-stats">
+            <div><b>4 min</b><small>next stop</small></div>
+            <div><b>on time</b><small>running</small></div>
+            <div><b>2.1 km</b><small>from you</small></div>
+          </div>
+        </div>
+      </div>
+      <figcaption data-i18n="shot1">Track — where the bus is, and when it reaches you</figcaption>
+    </figure>
+
+    <figure class="shot reveal">
+      <div class="shot-frame">
+        <div class="ui">
+          <div class="ui-top"><span class="ui-plate">Rajkot → Morbi</span><span class="ui-badge muted">52</span></div>
+          <ul class="ui-list">
+            <li><span class="ui-num">GJ-18-ZT-1331</span><span class="ui-chip full">Cannot board</span><em>12:00</em></li>
+            <li><span class="ui-num">GJ-18-ZT-1231</span><span class="ui-chip gone">Never came</span><em>12:10</em></li>
+            <li><span class="ui-num">GJ-18-Z-8636</span><span class="ui-chip ok">Seats free</span><em>12:30</em></li>
+            <li><span class="ui-num">GJ-27-TG-1847</span><span class="ui-muted">Express</span><em>12:45</em></li>
+          </ul>
+        </div>
+      </div>
+      <figcaption data-i18n="shot2">Routes — every departure, and how full each one is</figcaption>
+    </figure>
+
+    <figure class="shot reveal">
+      <div class="shot-frame">
+        <div class="ui">
+          <div class="ui-top"><span class="ui-plate">Stations near you</span></div>
+          <div class="ui-map small">
+            <span class="ui-me"></span>
+            <span class="ui-stand" style="left:28%;top:34%"></span>
+            <span class="ui-stand" style="left:68%;top:56%"></span>
+          </div>
+          <ul class="ui-list">
+            <li><span class="ui-num">Morbi Old Bus Stand</span><em>0.8 km</em></li>
+            <li><span class="ui-num">Tankara</span><em>14 km</em></li>
+          </ul>
+        </div>
+      </div>
+      <figcaption data-i18n="shot3">Nearby — the stops around you, on the map</figcaption>
+    </figure>
   </div>
 </section>
 
