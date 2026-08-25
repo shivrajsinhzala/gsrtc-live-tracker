@@ -315,39 +315,31 @@ const STALE = {
 /** endpoint -> last test push, so the test button cannot be used as a relay. */
 const testCooldown = new Map();
 
-const routes = {
-  'GET /health': async () => ({
-    body: {
-      status: 'ok',
-      version: PKG.version,
-      uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
-      upstream: new URL(upstreamConfig.host).host,
-      cacheEntries: cache.map.size,
-      tracker: tracker.stats(),
-      push: push.stats(),
-      data: db.stats(),
-      geometry: geometry.stats(),
-      // Visible here, not only on the owner dashboard: whether the observed timetable is still
-      // being built is an operational question, and it has already failed silently twice.
-      harvest: harvest.stats(),
-    },
-    ttl: 0,
-  }),
+/**
+ * What both health endpoints report.
+ *
+ * `/health` and `/api/health` served two hand-kept copies of this object, and a copy drifts the
+ * moment one of them is edited — adding the harvester counters reached only one of the two.
+ */
+const healthBody = () => ({
+  status: 'ok',
+  version: PKG.version,
+  uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
+  upstream: new URL(upstreamConfig.host).host,
+  cacheEntries: cache.map.size,
+  tracker: tracker.stats(),
+  push: push.stats(),
+  data: db.stats(),
+  geometry: geometry.stats(),
+  // Whether the observed timetable is still being built is an operational question, and it has
+  // already stopped silently twice.
+  harvest: harvest.stats(),
+});
 
-  'GET /api/health': async () => ({
-    body: {
-      status: 'ok',
-      version: PKG.version,
-      uptimeSeconds: Math.round((Date.now() - STARTED) / 1000),
-      upstream: new URL(upstreamConfig.host).host,
-      cacheEntries: cache.map.size,
-      tracker: tracker.stats(),
-      push: push.stats(),
-      data: db.stats(),
-      geometry: geometry.stats(),
-    },
-    ttl: 0,
-  }),
+const routes = {
+  'GET /health': async () => ({ body: healthBody(), ttl: 0 }),
+
+  'GET /api/health': async () => ({ body: healthBody(), ttl: 0 }),
 
   /**
    * Live status for one plate, plus everything the tracker has already observed about it.

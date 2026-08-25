@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  
+  <title>ST Tracker — Live Gujarat ST Bus Tracking & Timetables</title>
+  <meta name="description" content="Track Gujarat ST (GSRTC) buses live on an interactive map. Real-time GPS location, stop ETAs, delays, and official schedules. 100% Free, No Ads, No Logins." />
+  <meta name="keywords" content="GSRTC live tracker, Gujarat ST bus tracking, ST bus live location, GSRTC timetable, ST bus plate tracker, Gujarat State Road Transport Corporation" />
+  <meta name="author" content="Shivrajsinh Zala" />
+  <meta name="theme-color" content="#1B3C77" />
+  <meta name="color-scheme" content="light dark" />
+
+  <!-- Open Graph / WhatsApp -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://tracker.shivrajsinh.in" />
+  <meta property="og:title" content="ST Tracker — Live Gujarat ST Bus Tracking" />
+  <meta property="og:description" content="Real-time GPS tracking for Gujarat ST buses. Watch buses move live on the map with accurate stop arrival ETAs and delays. 100% Free." />
+  <meta property="og:image" content="icons/icon-512.png" />
+
+  <!-- Favicon & Touch Icons -->
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+  <!-- Google Fonts: Plus Jakarta Sans + Noto Sans Gujarati -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="vendor/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Top Announcement Bar -->
+  <aside class="announcement-bar" aria-label="Announcement">
+    <div class="container announcement-inner">
+      <span class="pulse-dot"></span>
+      <p id="announcement-text">
+        <strong>Live GSRTC Network:</strong> Connecting directly to Gujarat ST real-time telemetry servers.
+      </p>
+      <a href="https://tracker.shivrajsinh.in" class="announcement-link" target="_blank" rel="noopener">
+        <span data-i18n="launchTracker">Open Live App</span> &rarr;
+      </a>
+    </div>
+  </aside>
+
+  <!-- Navigation Header -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand-logo" aria-label="ST Tracker Home">
+        <div class="logo-icon-wrap">
+          <img src="icons/icon.svg" width="36" height="36" alt="ST Tracker logo" class="logo-img" />
+          <span class="live-status-dot" id="header-live-dot" title="Network Connected"></span>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">ST Tracker</span>
+          <span class="brand-tag">GSRTC LIVE</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" id="nav-menu" aria-label="Main Navigation">
+        <a href="#live-radar" class="nav-link" data-i18n="navLiveRadar">Live Radar Map</a>
+        <a href="#quick-track" class="nav-link" data-i18n="navQuickTrack">Track & Search</a>
+        <a href="#features" class="nav-link" data-i18n="navFeatures">Features</a>
+        <a href="#compare" class="nav-link" data-i18n="navCompare">Why ST Tracker</a>
+        <a href="#install" class="nav-link" data-i18n="navInstall">Install PWA</a>
+        <a href="#faq" class="nav-link" data-i18n="navFAQ">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <!-- Language Switcher -->
+        <div class="lang-switch" role="group" aria-label="Language selector">
+          <button type="button" class="lang-btn active" id="lang-en" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" id="lang-gu" data-lang="gu" aria-pressed="false">ગુજરાતી</button>
+        </div>
+
+        <!-- Theme Toggle -->
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle light/dark theme" title="Toggle Theme">
+          <svg class="theme-icon sun-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg class="theme-icon moon-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <!-- Primary CTA Launch App -->
+        <a href="https://tracker.shivrajsinh.in" class="btn btn-primary btn-header" target="_blank" rel="noopener">
+          <span data-i18n="launchApp">Launch App</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17l10-10M17 17V7H7"/></svg>
+        </a>
+
+        <!-- Mobile Menu Toggle -->
+        <button type="button" class="mobile-toggle" id="mobile-toggle" aria-expanded="false" aria-controls="nav-menu" aria-label="Toggle navigation menu">
+          <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO SECTION -->
+  <section class="hero-section" id="hero">
+    <div class="hero-bg-shapes" aria-hidden="true">
+      <div class="shape shape-1"></div>
+      <div class="shape shape-2"></div>
+    </div>
+
+    <div class="container hero-container">
+      <div class="hero-content">
+        <div class="badge-pill hero-badge">
+          <span class="live-indicator"><span class="ping"></span><span class="dot"></span></span>
+          <span data-i18n="heroBadge">Real-Time GPS Tracking Active Across Gujarat</span>
+        </div>
+
+        <h1 class="hero-headline" data-i18n="heroHeadline">
+          Live Tracking for Every <span class="highlight">Gujarat ST Bus</span> on the Road.
+        </h1>
+
+        <p class="hero-subtext" data-i18n="heroSubtext">
+          Watch buses moving live on an interactive map. Accurate arrival ETAs, delay detection, whole route timelines, and timetables. 100% Free, Zero Ads, No Account.
+        </p>
+
+        <!-- CTA Buttons -->
+        <div class="hero-cta-group">
+          <a href="https://tracker.shivrajsinh.in" class="btn btn-hero-primary" target="_blank" rel="noopener">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 17V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9M2.5 12h19M8 6.5v5.5M16 6.5v5.5M4 17h16M6.5 20.5a1.8 1.8 0 1 0 0-3.5 1.8 1.8 0 0 0 0 3.5zM17.5 20.5a1.8 1.8 0 1 0 0-3.5 1.8 1.8 0 0 0 0 3.5z"/>
+            </svg>
+            <span data-i18n="heroCtaPrimary">Open Full Live Tracker</span>
+          </a>
+
+          <a href="#quick-track" class="btn btn-hero-secondary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <span data-i18n="heroCtaSecondary">Search Bus / Route</span>
+          </a>
+        </div>
+
+        <!-- Trust Badges -->
+        <div class="hero-feature-pills">
+          <div class="pill-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span data-i18n="pillNoAds">100% Free & No Ads</span>
+          </div>
+          <div class="pill-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span data-i18n="pillNoLogin">No Account Required</span>
+          </div>
+          <div class="pill-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span data-i18n="pillBilingual">English + ગુજરાતી</span>
+          </div>
+          <div class="pill-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span data-i18n="pillPWA">Install on Mobile (PWA)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero Real-Time Radar Preview -->
+      <div class="hero-radar-preview">
+        <div class="radar-card">
+          <div class="radar-card-header">
+            <div class="radar-title-group">
+              <span class="live-dot-pulse"></span>
+              <div>
+                <strong data-i18n="liveRadarHeading">Active Fleet Radar</strong>
+                <span class="radar-subtitle" id="hero-radar-subtitle">Fetching active buses on Gujarat corridors...</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-refresh-radar" id="btn-refresh-hero-radar" title="Refresh Live GPS">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <!-- Real Interactive Leaflet Mini Radar -->
+          <div id="hero-live-map" class="hero-map-container" aria-label="Live Gujarat ST Bus Map">
+            <div class="map-loading-overlay" id="hero-map-loader">
+              <div class="spinner"></div>
+              <span>Connecting to live GSRTC GPS feed...</span>
+            </div>
+          </div>
+
+          <div class="radar-card-footer">
+            <div class="radar-stat-pill">
+              <span class="stat-num" id="hero-buses-count">--</span>
+              <span class="stat-label" data-i18n="busesActiveNow">Buses Live on Route</span>
+            </div>
+            <div class="radar-stat-pill">
+              <span class="stat-num live-green" id="hero-health-status">Online</span>
+              <span class="stat-label" data-i18n="serverStatusLabel">Telemetry Gateway</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVE SEARCH & VEHICLE TRACKER SECTION (100% REAL DATA) -->
+  <section class="quick-track-section" id="quick-track">
+    <div class="container">
+      <div class="track-card">
+        <div class="track-header">
+          <div>
+            <h2 data-i18n="quickTrackTitle">Track Any Bus or Search Timetables</h2>
+            <p data-i18n="quickTrackSubtitle">Directly queries live telemetry from on-board GPS trackers across Gujarat</p>
+          </div>
+          <!-- Tabs -->
+          <div class="search-tabs" role="tablist">
+            <button type="button" class="tab-btn active" role="tab" id="tab-plate" aria-selected="true" aria-controls="panel-plate" data-tab="plate" data-i18n="tabTrackPlate">
+              Track by Plate
+            </button>
+            <button type="button" class="tab-btn" role="tab" id="tab-route" aria-selected="false" aria-controls="panel-route" data-tab="route" data-i18n="tabSearchRoute">
+              Search Route Schedule
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. Plate Search Panel -->
+        <div class="tab-panel active" id="panel-plate" role="tabpanel" aria-labelledby="tab-plate">
+          <form class="search-form" id="plate-search-form">
+            <div class="input-group">
+              <label for="plate-input" class="sr-only">Bus Number Plate</label>
+              <div class="input-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9M2.5 12h19M8 6.5v5.5M16 6.5v5.5M4 17h16M6.5 20.5a1.8 1.8 0 1 0 0-3.5 1.8 1.8 0 0 0 0 3.5zM17.5 20.5a1.8 1.8 0 1 0 0-3.5 1.8 1.8 0 0 0 0 3.5z"/></svg>
+              </div>
+              <input type="text" id="plate-input" class="search-input" placeholder="Enter plate (e.g. GJ-18-Z-9844 or GJ-18-ZT-2582)" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-search" id="btn-plate-submit">
+              <span data-i18n="btnFetchGps">Fetch Live GPS</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+          </form>
+
+          <!-- Real Active Buses Chips -->
+          <div class="quick-samples">
+            <span class="samples-label" data-i18n="activeBusesLabel">Buses running right now (click to track):</span>
+            <div class="sample-chips" id="active-plates-chips">
+              <button type="button" class="chip active-chip" data-plate="GJ-18-Z-9844">GJ-18-Z-9844 (Porbandar - Morbi)</button>
+              <button type="button" class="chip active-chip" data-plate="GJ-18-ZT-2582">GJ-18-ZT-2582 (Veraval - Bhuj)</button>
+              <button type="button" class="chip active-chip" data-plate="GJ-18-ZT-3509">GJ-18-ZT-3509 (Somnath - Mundra)</button>
+              <button type="button" class="chip active-chip" data-plate="GJ-18-ZT-1187">GJ-18-ZT-1187 (Porbandar - Bhuj)</button>
+            </div>
+          </div>
+
+          <!-- Real-Time Vehicle Result Card Container -->
+          <div class="live-result-container" id="vehicle-result-card" hidden>
+            <div class="vehicle-card">
+              <div class="v-card-header">
+                <div>
+                  <div class="v-plate-title" id="res-plate">--</div>
+                  <div class="v-route-name" id="res-route">--</div>
+                </div>
+                <div class="v-status-tag on-trip" id="res-status">On Trip</div>
+              </div>
+
+              <div class="v-metrics-grid">
+                <div class="v-metric-box">
+                  <span class="v-lbl">Next Stop</span>
+                  <span class="v-val live-blue" id="res-next-stop">--</span>
+                </div>
+                <div class="v-metric-box">
+                  <span class="v-lbl">Estimated Arrival (ETA)</span>
+                  <span class="v-val live-green" id="res-eta">--</span>
+                </div>
+                <div class="v-metric-box">
+                  <span class="v-lbl">Last Station Passed</span>
+                  <span class="v-val" id="res-last-stop">--</span>
+                </div>
+                <div class="v-metric-box">
+                  <span class="v-lbl">Trip Departure Time</span>
+                  <span class="v-val" id="res-dep-time">--</span>
+                </div>
+              </div>
+
+              <div class="v-coordinates-row">
+                <span class="coord-tag" id="res-coords">GPS: --, --</span>
+                <span class="time-tag" id="res-updated-at">Updated: Just now</span>
+              </div>
+
+              <div class="v-action-row">
+                <a href="#" class="btn btn-primary btn-sm" id="btn-open-full-app" target="_blank" rel="noopener">
+                  <span data-i18n="openInFullApp">Open Live Track in Full App</span> &rarr;
+                </a>
+                <button type="button" class="btn btn-hero-secondary btn-sm" id="btn-center-map">
+                  <span>Show On Map Above</span> &uarr;
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Vehicle Loading / Error State -->
+          <div class="v-state-msg" id="vehicle-state-msg" hidden></div>
+        </div>
+
+        <!-- 2. Route Timetable Panel (Real Station Autocomplete & Timetables) -->
+        <div class="tab-panel" id="panel-route" role="tabpanel" aria-labelledby="tab-route" hidden>
+          <form class="search-form route-form" id="route-search-form">
+            <div class="route-input-row">
+              <!-- From Station Autocomplete -->
+              <div class="input-group autocomplete-group">
+                <label for="from-station-input" class="sr-only">From Station</label>
+                <div class="input-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+                </div>
+                <input type="text" id="from-station-input" class="search-input" placeholder="From Station (e.g. Ahmedabad)" value="Ahmedabad" data-station-id="470" autocomplete="off" required />
+                <div class="autocomplete-dropdown" id="from-dropdown" hidden></div>
+              </div>
+
+              <!-- Swap Button -->
+              <div class="route-swap-btn-wrap">
+                <button type="button" class="btn-swap" id="btn-swap-stations" title="Swap Stations" aria-label="Swap Stations">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+                </button>
+              </div>
+
+              <!-- To Station Autocomplete -->
+              <div class="input-group autocomplete-group">
+                <label for="to-station-input" class="sr-only">To Station</label>
+                <div class="input-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                </div>
+                <input type="text" id="to-station-input" class="search-input" placeholder="To Station (e.g. Rajkot)" value="Rajkot" data-station-id="462" autocomplete="off" required />
+                <div class="autocomplete-dropdown" id="to-dropdown" hidden></div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-search" id="btn-route-submit">
+              <span data-i18n="btnSearchTimetable">Search Timetable</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+          </form>
+
+          <!-- Popular Corridors -->
+          <div class="quick-samples">
+            <span class="samples-label" data-i18n="corridorsLabel">Popular corridors:</span>
+            <div class="sample-chips">
+              <button type="button" class="chip route-chip" data-from-id="470" data-from-name="Ahmedabad" data-to-id="462" data-to-name="Rajkot">Ahmedabad &harr; Rajkot</button>
+              <button type="button" class="chip route-chip" data-from-id="470" data-from-name="Ahmedabad" data-to-id="458" data-to-name="Vadodara">Ahmedabad &harr; Vadodara</button>
+              <button type="button" class="chip route-chip" data-from-id="458" data-from-name="Vadodara" data-to-id="457" data-to-name="Surat">Vadodara &harr; Surat</button>
+              <button type="button" class="chip route-chip" data-from-id="470" data-from-name="Ahmedabad" data-to-id="482" data-to-name="Gandhinagar">Ahmedabad &harr; Gandhinagar</button>
+            </div>
+          </div>
+
+          <!-- Real Timetable Results Table -->
+          <div class="timetable-results-container" id="timetable-results-card" hidden>
+            <div class="tt-header-bar">
+              <div class="tt-corridor-title" id="tt-corridor-title">Ahmedabad &rarr; Rajkot</div>
+              <div class="tt-count" id="tt-count">Loading departures...</div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="tt-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Departure</th>
+                    <th scope="col">Bus Number</th>
+                    <th scope="col">Service Class</th>
+                    <th scope="col">Route</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="tt-table-body">
+                  <!-- Real rows rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="v-state-msg" id="route-state-msg" hidden></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXPANDED REAL-TIME RADAR MAP SECTION -->
+  <section class="live-radar-section" id="live-radar">
+    <div class="container">
+      <div class="section-header text-center">
+        <div class="badge-pill" data-i18n="radarBadge">Interactive Highway Radar</div>
+        <h2 class="section-title" data-i18n="radarTitle">Real-Time Bus Radar on Gujarat Corridors</h2>
+        <p class="section-subtitle" data-i18n="radarSubtitle">
+          Live GPS feeds from Gujarat ST buses running between major cities right now. Click any bus marker to view its live status.
+        </p>
+
+        <!-- Corridor Switcher -->
+        <div class="radar-corridor-tabs">
+          <button type="button" class="radar-tab active" data-from="470" data-to="462">Ahmedabad &harr; Rajkot</button>
+          <button type="button" class="radar-tab" data-from="470" data-to="458">Ahmedabad &harr; Vadodara</button>
+          <button type="button" class="radar-tab" data-from="458" data-to="457">Vadodara &harr; Surat</button>
+          <button type="button" class="radar-tab" data-from="470" data-to="490">Ahmedabad &harr; Bhavnagar</button>
+        </div>
+      </div>
+
+      <div class="big-radar-wrapper">
+        <div id="big-live-map" class="big-map-container" aria-label="Gujarat ST Bus Live Radar">
+          <div class="map-loading-overlay" id="big-map-loader">
+            <div class="spinner"></div>
+            <span>Fetching live GPS bus locations...</span>
+          </div>
+        </div>
+
+        <div class="radar-sidebar-card">
+          <h3 data-i18n="radarSidebarTitle">Active Buses on Selected Corridor</h3>
+          <p class="radar-sidebar-sub" id="radar-sidebar-sub">Showing real-time positions</p>
+          <div class="radar-bus-list" id="radar-bus-list">
+            <!-- Active bus items rendered here -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES SECTION -->
+  <section class="features-section" id="features">
+    <div class="container">
+      <div class="section-header text-center">
+        <div class="badge-pill" data-i18n="featuresBadge">Built For Daily Commuters</div>
+        <h2 class="section-title" data-i18n="featuresTitle">Everything You Need to Never Miss a Bus</h2>
+        <p class="section-subtitle" data-i18n="featuresSubtitle">
+          Engineered for Gujarat commuters — real-time intelligence, zero ads, no battery drain, and instant access.
+        </p>
+      </div>
+
+      <div class="features-grid">
+        <!-- Feature 1: Live GPS -->
+        <article class="feature-card">
+          <div class="feature-icon icon-blue">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="m16.2 7.8-2.1 6.4-6.4 2.1 2.1-6.4z"/></svg>
+          </div>
+          <h3 data-i18n="feat1Title">Live GPS & Movement Intelligence</h3>
+          <p data-i18n="feat1Desc">
+            Watch buses move live on Leaflet maps. See smoothed real-time speed, whether the bus is moving or halted, time spent at current stop, and complete session trail.
+          </p>
+          <ul class="feature-checklist">
+            <li>Smoothed median velocity filter</li>
+            <li>Stationary vs Highway movement detection</li>
+            <li>No Google Map / OSM tile rate caps</li>
+          </ul>
+        </article>
+
+        <!-- Feature 2: Smart ETA -->
+        <article class="feature-card">
+          <div class="feature-icon icon-emerald">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          </div>
+          <h3 data-i18n="feat2Title">Accurate Stop ETAs & Delays</h3>
+          <p data-i18n="feat2Desc">
+            Mathematical ETA calculations derived from official timetables and live progress. Transparent confidence scoring ensures you only see numbers the data supports.
+          </p>
+          <ul class="feature-checklist">
+            <li>Live delay calculation against schedule</li>
+            <li>Overnight schedule wrap-around handling</li>
+            <li>Confidence indicators on all estimates</li>
+          </ul>
+        </article>
+
+        <!-- Feature 3: Whole Route Stop Timeline -->
+        <article class="feature-card">
+          <div class="feature-icon icon-saffron">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/></svg>
+          </div>
+          <h3 data-i18n="feat3Title">Whole Route Stop Timelines</h3>
+          <p data-i18n="feat3Desc">
+            Detailed stop-by-stop route sheets with exact scheduled vs actual arrival times, passed stops dimmed out, and live bus position snapped to actual road curves.
+          </p>
+          <ul class="feature-checklist">
+            <li>Real road geometry curves (OSRM caching)</li>
+            <li>Passed vs upcoming stop tracking</li>
+            <li>Pick any stop to view custom arrival time</li>
+          </ul>
+        </article>
+
+        <!-- Feature 4: Web Push Alerts -->
+        <article class="feature-card">
+          <div class="feature-icon icon-purple">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          </div>
+          <h3 data-i18n="feat4Title">Arrival & Proximity Push Alerts</h3>
+          <p data-i18n="feat4Desc">
+            Set an alert for your stop or a radius (1 km, 2 km, 5 km). Get Web Push notifications right to your device as the bus approaches—even when the browser tab is closed.
+          </p>
+          <ul class="feature-checklist">
+            <li>RFC 8291 encrypted Web Push</li>
+            <li>Screen Wake Lock while tracking</li>
+            <li>Demand-driven background poller</li>
+          </ul>
+        </article>
+
+        <!-- Feature 5: Intercity Timetable -->
+        <article class="feature-card">
+          <div class="feature-icon icon-cyan">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </div>
+          <h3 data-i18n="feat5Title">Smart Timetables & Live Radar</h3>
+          <p data-i18n="feat5Desc">
+            Find every service between two stations. Filter by Express, Gurjarnagri, Sleeper, or AC. See all active buses running on that corridor simultaneously on one live map.
+          </p>
+          <ul class="feature-checklist">
+            <li>Auto-scrolls to next catchable departure</li>
+            <li>Filter running-only vs scheduled</li>
+            <li>Multi-bus live route map radar</li>
+          </ul>
+        </article>
+
+        <!-- Feature 6: 100+ Depot Helpline Directory -->
+        <article class="feature-card">
+          <div class="feature-icon icon-rose">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+          </div>
+          <h3 data-i18n="feat6Title">Nearby Stations & Helpline Directory</h3>
+          <p data-i18n="feat6Desc">
+            Instantly discover bus depots near your physical location with direct distance, directions, and direct phone contact numbers for 100+ GSRTC depots statewide.
+          </p>
+          <ul class="feature-checklist">
+            <li>Sort depots by distance from GPS</li>
+            <li>1-tap call to inquiry desk</li>
+            <li>Direct Google Maps directions link</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPARISON TABLE SECTION -->
+  <section class="compare-section" id="compare">
+    <div class="container">
+      <div class="section-header text-center">
+        <div class="badge-pill" data-i18n="compareBadge">Why ST Tracker</div>
+        <h2 class="section-title" data-i18n="compareTitle">Better Than the Alternatives</h2>
+        <p class="section-subtitle" data-i18n="compareSubtitle">
+          Compare ST Tracker with official portals and generic bus apps.
+        </p>
+      </div>
+
+      <div class="table-responsive">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col" class="highlight-col">ST Tracker (PWA)</th>
+              <th scope="col">Official GSRTC App</th>
+              <th scope="col">Bus Stand Boards</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Real-Time Live GPS</th>
+              <td class="highlight-col"><span class="check-yes">&check; Live Map + Speed</span></td>
+              <td><span class="check-partial">&sim; Lagged / Raw GPS</span></td>
+              <td><span class="check-no">&cross; None</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Accurate Arrival ETA & Delay</th>
+              <td class="highlight-col"><span class="check-yes">&check; Mathematically computed</span></td>
+              <td><span class="check-partial">&sim; Static estimate</span></td>
+              <td><span class="check-no">&cross; Scheduled only</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Advertisements</th>
+              <td class="highlight-col"><span class="check-yes">&check; 100% Zero Ads</span></td>
+              <td><span class="check-no">&cross; Full screen ads & banners</span></td>
+              <td><span class="check-yes">&check; N/A</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Login / Account Needed</th>
+              <td class="highlight-col"><span class="check-yes">&check; None (Instant access)</span></td>
+              <td><span class="check-no">&cross; Phone / OTP Login</span></td>
+              <td><span class="check-yes">&check; None</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Web Push Proximity Alerts</th>
+              <td class="highlight-col"><span class="check-yes">&check; Yes (Stop & Radius alerts)</span></td>
+              <td><span class="check-no">&cross; No push alerts</span></td>
+              <td><span class="check-no">&cross; None</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Bilingual (English + ગુજરાતી)</th>
+              <td class="highlight-col"><span class="check-yes">&check; 100% Full UI + Stations</span></td>
+              <td><span class="check-partial">&sim; Partial</span></td>
+              <td><span class="check-yes">&check; Gujarati & English</span></td>
+            </tr>
+            <tr>
+              <th scope="row">App Size & Load Speed</th>
+              <td class="highlight-col"><span class="check-yes">&check; &lt; 0.5s (Lightweight PWA)</span></td>
+              <td><span class="check-no">&cross; 45 MB APK download</span></td>
+              <td><span class="check-no">&cross; Physical presence</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Privacy & Tracking</th>
+              <td class="highlight-col"><span class="check-yes">&check; 100% Device Private</span></td>
+              <td><span class="check-no">&cross; Phone tracking & analytics</span></td>
+              <td><span class="check-yes">&check; Private</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PWA INSTALL GUIDE SECTION -->
+  <section class="install-section" id="install">
+    <div class="container">
+      <div class="install-wrapper">
+        <div class="install-info">
+          <div class="badge-pill" data-i18n="installBadge">Progressive Web App</div>
+          <h2 data-i18n="installTitle">Install ST Tracker On Any Device</h2>
+          <p data-i18n="installSubtitle">
+            No Play Store or App Store required. Works natively on Android, iPhone (iOS), Mac, Windows, and Linux. Takes almost 0 MB storage.
+          </p>
+
+          <!-- Device Install Switch Tabs -->
+          <div class="install-tabs" role="tablist">
+            <button type="button" class="i-tab active" data-target="guide-android" role="tab" aria-selected="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.551 0 .9993.4482.9993.9993.0001.5511-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.411 13.8533 8.1 12 8.1s-3.5902.311-5.1368.8497L4.8409 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3432-4.1021-2.6889-7.5743-6.1185-9.4396"/></svg>
+              Android
+            </button>
+            <button type="button" class="i-tab" data-target="guide-ios" role="tab" aria-selected="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.85c.66-.8 1.11-1.92.99-3.04-.96.04-2.12.64-2.8 1.44-.6.69-1.12 1.83-1 2.93 1.08.08 2.15-.53 2.81-1.33z"/></svg>
+              iPhone / iOS
+            </button>
+            <button type="button" class="i-tab" data-target="guide-desktop" role="tab" aria-selected="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+              PC / Mac
+            </button>
+          </div>
+
+          <!-- Guide Contents -->
+          <div class="guide-content active" id="guide-android">
+            <ol class="install-steps-list">
+              <li>Open <strong>tracker.shivrajsinh.in</strong> in Google Chrome on your Android phone.</li>
+              <li>Tap the <strong>"Install App"</strong> banner or tap the 3 dots (&vellip;) in top right.</li>
+              <li>Select <strong>"Install application"</strong> or <strong>"Add to Home screen"</strong>.</li>
+              <li>ST Tracker will appear as a standalone app with its own icon on your launcher!</li>
+            </ol>
+          </div>
+
+          <div class="guide-content" id="guide-ios" hidden>
+            <ol class="install-steps-list">
+              <li>Open <strong>tracker.shivrajsinh.in</strong> in <strong>Safari</strong> on your iPhone.</li>
+              <li>Tap the <strong>Share</strong> button (box with upward arrow <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>) in the bottom bar.</li>
+              <li>Scroll down and tap <strong>"Add to Home Screen"</strong> (<span style="font-weight:700;">+</span>).</li>
+              <li>Tap <strong>"Add"</strong> in the top-right corner. It will now launch full-screen like a native app!</li>
+            </ol>
+          </div>
+
+          <div class="guide-content" id="guide-desktop" hidden>
+            <ol class="install-steps-list">
+              <li>Open <strong>tracker.shivrajsinh.in</strong> in Chrome, Edge, or Brave on your computer.</li>
+              <li>Click the <strong>Install</strong> icon in the address bar (right side of URL).</li>
+              <li>Click <strong>"Install"</strong> to launch ST Tracker in a distraction-free window.</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- PWA Visual Icon & Card -->
+        <div class="install-visual">
+          <div class="app-card-preview">
+            <img src="icons/icon-192.png" width="96" height="96" alt="ST Tracker App Icon" class="pwa-app-icon" />
+            <div class="app-info">
+              <h3>ST Tracker</h3>
+              <p>GSRTC Live Gujarat Bus Tracker</p>
+              <div class="app-rating">
+                <span class="stars">&starf;&starf;&starf;&starf;&starf;</span>
+                <span class="rating-txt">Commuter Approved</span>
+              </div>
+            </div>
+            <a href="https://tracker.shivrajsinh.in" class="btn btn-primary btn-block" target="_blank" rel="noopener">
+              <span data-i18n="installDirect">Open App in Browser</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ SECTION -->
+  <section class="faq-section" id="faq">
+    <div class="container">
+      <div class="section-header text-center">
+        <div class="badge-pill" data-i18n="faqBadge">Questions & Answers</div>
+        <h2 class="section-title" data-i18n="faqTitle">Frequently Asked Questions</h2>
+        <p class="section-subtitle" data-i18n="faqSubtitle">Everything you need to know about ST Tracker and how it operates.</p>
+      </div>
+
+      <div class="faq-accordion">
+        <div class="faq-item">
+          <button type="button" class="faq-question" aria-expanded="false">
+            <span>Is ST Tracker an official GSRTC application?</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="faq-answer">
+            <p>
+              ST Tracker is an independent, community-driven, public-interest live tracking tool created for Gujarat ST commuters. It connects to Gujarat State Road Transport Corporation live systems to provide clean, fast, and accessible bus tracking without ads or logins.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button type="button" class="faq-question" aria-expanded="false">
+            <span>How accurate are the live bus location and stop arrival ETAs?</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="faq-answer">
+            <p>
+              Bus locations are updated directly from on-board GPS trackers. Our derivation engine analyzes live velocity, movement trends, highway road geometry, and published timetables to calculate estimated arrival times with confidence indicators.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button type="button" class="faq-question" aria-expanded="false">
+            <span>How do Arrival and Proximity Alerts work?</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="faq-answer">
+            <p>
+              You can select your destination or boarding stop and choose a notification radius (e.g. 2 km or 5 km). When your bus crosses that perimeter, our Web Push notification service sends a high-priority alert to your phone so you know exactly when to walk to the stand.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button type="button" class="faq-question" aria-expanded="false">
+            <span>Does it work on iPhone (iOS)?</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="faq-answer">
+            <p>
+              Yes! Open <strong>tracker.shivrajsinh.in</strong> in Safari, tap the Share icon, and choose <strong>"Add to Home Screen"</strong>. It installs as a full standalone app with offline caching and native app behavior.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button type="button" class="faq-question" aria-expanded="false">
+            <span>Is my personal location or private data recorded?</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="faq-answer">
+            <p>
+              <strong>Never.</strong> Your device's physical GPS location never leaves your phone and is never stored on our servers. All your saved commutes and favorite buses are kept strictly in your device's local storage.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button type="button" class="faq-question" aria-expanded="false">
+            <span>Is ST Tracker completely free?</span>
+            <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="faq-answer">
+            <p>
+              Yes, 100% free with zero advertisements, zero subscriptions, and zero paywalls. It is built as an open utility for the public.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA BANNER -->
+  <section class="cta-banner-section">
+    <div class="container">
+      <div class="cta-banner-card">
+        <div class="cta-banner-content">
+          <h2 data-i18n="ctaBannerTitle">Ready to Track Your Next Gujarat ST Bus?</h2>
+          <p data-i18n="ctaBannerSubtitle">
+            Join thousands of daily commuters across Gujarat tracking buses effortlessly.
+          </p>
+          <div class="cta-btn-row">
+            <a href="https://tracker.shivrajsinh.in" class="btn btn-hero-primary" target="_blank" rel="noopener">
+              <span data-i18n="ctaBannerBtn">Open Live Tracker Now</span> &rarr;
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container footer-container">
+      <div class="footer-brand-col">
+        <div class="footer-logo">
+          <img src="icons/icon.svg" width="32" height="32" alt="ST Tracker logo" />
+          <span>ST Tracker</span>
+        </div>
+        <p class="footer-desc" data-i18n="footerDesc">
+          Live tracking and timetable companion for Gujarat ST (GSRTC) buses. Built for daily commuters with real-time GPS, ETA intelligence, and zero ads.
+        </p>
+        <div class="footer-status">
+          <span class="pulse-dot"></span>
+          <span>System Status: <a href="https://tracker.shivrajsinh.in/api/health" target="_blank" rel="noopener" class="status-link" id="footer-status-txt">Operational</a></span>
+        </div>
+      </div>
+
+      <div class="footer-links-col">
+        <h4 data-i18n="footerColApp">App Navigation</h4>
+        <ul>
+          <li><a href="https://tracker.shivrajsinh.in" target="_blank" rel="noopener">Live Bus Tracker</a></li>
+          <li><a href="https://tracker.shivrajsinh.in/#routes" target="_blank" rel="noopener">Route Timetables</a></li>
+          <li><a href="https://tracker.shivrajsinh.in/#nearby" target="_blank" rel="noopener">Nearby Bus Stands</a></li>
+          <li><a href="https://tracker.shivrajsinh.in/#settings" target="_blank" rel="noopener">App Settings</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <h4 data-i18n="footerColResources">Resources</h4>
+        <ul>
+          <li><a href="#live-radar">Live Radar Map</a></li>
+          <li><a href="#quick-track">Track by Plate</a></li>
+          <li><a href="#install">Install PWA Guide</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="https://tracker.shivrajsinh.in/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <h4 data-i18n="footerColAbout">About & Disclaimer</h4>
+        <p class="footer-disclaimer">
+          Telemetry data provided via GSRTC tracking services. Not an official GSRTC app. Built by <a href="https://shivrajsinh.in" target="_blank" rel="noopener">Shivrajsinh Zala</a>.
+        </p>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <div class="container footer-bottom-inner">
+        <p>&copy; 2026 ST Tracker. Open & Free for Gujarat Commuters.</p>
+        <p>Made with pride in Gujarat &bull; <a href="https://tracker.shivrajsinh.in/admin" target="_blank" rel="noopener">Owner Admin</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Leaflet Map JS -->
+  <script src="vendor/leaflet.js"></script>
+  <!-- Landing Page Engine -->
+  <script src="app.js"></script>
+</body>
+</html>

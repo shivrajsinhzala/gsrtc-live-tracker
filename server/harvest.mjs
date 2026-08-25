@@ -124,10 +124,10 @@ function departedRecently(rows, { minAgo = 3, maxAgo = 900 } = {}) {
     .map(({ row }) => row);
 }
 
-async function harvestRoute(db, from, to, { pinned = false } = {}) {
+async function harvestRoute(db, from, to, { pinned = false, running_ = null } = {}) {
   const rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '80' });
 
-  if (pinned) watchRunning(rows || []);
+  if (pinned && running_) collectRunning(rows || [], running_);
 
   // Ask the database what it already has before asking the operator for it again. Without this
   // the same fifteen recently-departed services were re-fetched every couple of minutes, their
@@ -181,18 +181,13 @@ async function harvestRoute(db, from, to, { pinned = false } = {}) {
  *
  * The plates come out of a timetable already being fetched, so this adds no request of its own.
  */
-function watchRunning(rows) {
-  if (!config.trackPinned || !config.trackMax) return;
-  const plates = [];
+function collectRunning(rows, into) {
+  if (!config.trackPinned) return;
   for (const row of rows) {
+    if (into.size >= config.trackMax) return;
     if (!/run|progress|track/i.test(String(row.BusRunningStatus || ''))) continue;
     const plate = String(row.BusNo || '').trim().toUpperCase();
-    if (plate && !plates.includes(plate)) plates.push(plate);
-    if (plates.length >= config.trackMax) break;
-  }
-  if (plates.length) {
-    tracker.watch(plates);
-    counters.watched = plates.length;
+    if (plate) into.add(plate);
   }
 }
 
@@ -202,13 +197,20 @@ async function tick(db) {
   counters.runs += 1;
   try {
     const pinnedKeys = new Set(PINNED.map(([f, t]) => `${f}>${t}`));
+    // One set for the whole cycle: trackMax is a total budget, and applying it per route let
+    // two pinned directions spend it twice over.
+    const running_ = new Set();
     for (const [from, to] of topRoutes(db, config.routes)) {
       try {
-        await harvestRoute(db, from, to, { pinned: pinnedKeys.has(`${from}>${to}`) });
+        await harvestRoute(db, from, to, { pinned: pinnedKeys.has(`${from}>${to}`), running_ });
       } catch {
         counters.errors += 1;
       }
       await sleep(config.spacingMs);
+    }
+    if (running_.size) {
+      tracker.watch([...running_]);
+      counters.watched = running_.size;
     }
   } finally {
     running = false;
