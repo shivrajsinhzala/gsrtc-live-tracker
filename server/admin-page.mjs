@@ -1,10 +1,6 @@
-/**
- * The owner's dashboard: comprehensive monitoring, telemetry, journey explorer, API traffic inspector,
- * interactive SQL studio, live fleet radar map, and system broadcast manager.
- *
- * Designed with Cloudflare, Alpine IQ, and Dispense aesthetics and controls.
- * Uses a per-response CSP nonce for security.
- */
+import fs from 'node:fs';
+
+const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -508,7 +504,7 @@ export function adminPage(nonce) {
         <span class="brand-dot"></span>
         <span>ST Tracker</span>
       </div>
-      <span class="brand-tag" id="side-ver">v1.46</span>
+      <span class="brand-tag" id="side-ver">v${PKG.version}</span>
     </div>
     <nav id="nav">
       <button data-view="overview" class="on">
@@ -908,25 +904,43 @@ function inspectApiLog(logJson) {
   openDrawer((l.method || 'GET') + ' ' + l.endpoint, 'HTTP ' + l.status + ' · ' + l.duration_ms + 'ms', html);
 }
 
-function inspectRawRow(tableName, rowJson) {
-  const row = JSON.parse(rowJson);
-  let html = '<div class="code-box">' + esc(JSON.stringify(row, null, 2)) + '</div>'
-    + '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');alert(\\'Copied row JSON\\')">📋 Copy JSON Object</button></div>';
-  openDrawer(tableName + ' record', 'Row ID: ' + (row.id || row.key || 'N/A'), html);
+let currentRawRows = [];
+
+function inspectRawRowByIndex(tableName, idx) {
+  const row = currentRawRows[idx];
+  if (!row) return;
+  const entries = Object.entries(row);
+  let html = '<table class="upstream-table" style="margin-bottom:14px"><thead><tr><th style="width:140px">Column</th><th>Value</th></tr></thead><tbody>';
+  entries.forEach(([k, v]) => {
+    let display = v === null ? '<span style="color:var(--ink-3)">null</span>' : esc(String(v));
+    if (typeof v === 'number' && (k.includes('at') || k.includes('time') || k.includes('created')) && v > 1600000000000) {
+      display += ' <span class="badge neutral" style="font-size:10.5px">' + new Date(v).toISOString().replace('T', ' ').slice(0, 19) + '</span>';
+    }
+    html += '<tr><td><b>' + esc(k) + '</b></td><td><pre style="margin:0;font-family:var(--font-mono);font-size:11.5px;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word">' + display + '</pre></td></tr>';
+  });
+  html += '</tbody></table>'
+    + '<div><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');alert(\\'Copied JSON\\')">📋 Copy Full Row JSON</button></div>';
+  openDrawer(tableName + ' record', 'Row ID: ' + (row.id || row.key || '#' + (idx + 1)), html);
 }
 
 async function loadRawTable(tableName, page = 1) {
   activeRawTable = tableName;
   rawPage = page;
-  const res = await fetch('/admin/table?name=' + encodeURIComponent(tableName) + '&page=' + rawPage + '&limit=' + rawLimit + '&search=' + encodeURIComponent(rawSearch) + '&sort=' + encodeURIComponent(rawSort) + '&order=' + encodeURIComponent(rawOrder));
-  if (!res.ok) return;
-  const data = await res.json();
-
   const container = document.getElementById('raw-table-area');
+  if (container) container.innerHTML = '<div class="empty">Loading ' + esc(tableName) + ' data…</div>';
+
+  const res = await fetch('/admin/raw/' + encodeURIComponent(tableName) + '?page=' + rawPage + '&limit=' + rawLimit + '&search=' + encodeURIComponent(rawSearch) + '&sort=' + encodeURIComponent(rawSort) + '&order=' + encodeURIComponent(rawOrder));
+  if (!res.ok) {
+    if (container) container.innerHTML = '<div class="empty" style="color:var(--bad)">Failed to load table: ' + res.status + '</div>';
+    return;
+  }
+  const data = await res.json();
   if (!container) return;
 
+  currentRawRows = data.rows || [];
+
   if (!data.rows || !data.rows.length) {
-    container.innerHTML = '<div class="empty">No rows found in table ' + esc(tableName) + ' matching search.</div>';
+    container.innerHTML = '<div class="empty">No rows found in table <b>' + esc(tableName) + '</b>' + (rawSearch ? ' matching "' + esc(rawSearch) + '"' : '') + '.</div>';
     return;
   }
 
@@ -940,7 +954,7 @@ async function loadRawTable(tableName, page = 1) {
     return String(val);
   }));
 
-  const colTemplate = 'repeat(' + Math.min(cols.length, 8) + ', minmax(110px, 1fr))';
+  const colTemplate = 'repeat(' + Math.min(cols.length, 8) + ', minmax(120px, 1fr))';
 
   let paginationHtml = '<div class="tbl-foot">'
     + '<span>Showing ' + ((data.page - 1) * data.limit + 1) + ' - ' + Math.min(data.total, data.page * data.limit) + ' of ' + data.total + ' rows</span>'
@@ -956,7 +970,7 @@ async function loadRawTable(tableName, page = 1) {
     + '</div>'
     + data.rows.map((rawRow, idx) => {
       const displayCells = rows[idx];
-      return '<div class="tr clickable" style="grid-template-columns:' + colTemplate + '" onclick="inspectRawRow(\\'' + tableName + '\\', ' + esc(JSON.stringify(JSON.stringify(rawRow))) + ')">'
+      return '<div class="tr clickable" style="grid-template-columns:' + colTemplate + '" onclick="inspectRawRowByIndex(\\'' + tableName + '\\', ' + idx + ')">'
         + displayCells.map((c) => '<span>' + (c.startsWith('<') ? c : esc(c)) + '</span>').join('') + '</div>';
     }).join('')
     + '</div>' + paginationHtml + '</div>';
@@ -970,6 +984,36 @@ function sortRawTable(col) {
     rawOrder = 'DESC';
   }
   loadRawTable(activeRawTable, 1);
+}
+
+function searchRawTable(val) {
+  rawSearch = String(val || '').trim();
+  rawPage = 1;
+  loadRawTable(activeRawTable, 1);
+}
+
+async function exportActiveTableJson() {
+  const res = await fetch('/admin/raw/' + encodeURIComponent(activeRawTable) + '?page=1&limit=500&search=' + encodeURIComponent(rawSearch));
+  if (!res.ok) return alert('Failed to export table');
+  const data = await res.json();
+  const blob = new Blob([JSON.stringify(data.rows, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = activeRawTable + '-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+}
+
+async function exportActiveTableCsv() {
+  const res = await fetch('/admin/raw/' + encodeURIComponent(activeRawTable) + '?page=1&limit=500&search=' + encodeURIComponent(rawSearch));
+  if (!res.ok) return alert('Failed to export table');
+  const data = await res.json();
+  const cols = data.columns || [];
+  const csv = cols.join(',') + '\\n' + (data.rows || []).map((r) => cols.map((c) => '"' + String(r[c] ?? '').replace(/"/g, '""') + '"').join(',')).join('\\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = activeRawTable + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
 }
 
 async function runSqlQuery(presetSql) {
@@ -1442,11 +1486,19 @@ async function load() {
         ];
         return '<div class="card" style="margin-bottom:16px">'
           + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">'
-          + '<div><h2 style="margin:0 0 4px">SQLite Database &amp; Complete Data Inspector</h2><div class="muted">Query, search and export all 17 SQLite tables</div></div>'
-          + '<button class="btn-sm" onclick="exportFullSnapshot()">📦 Download Complete Database Snapshot (JSON)</button>'
+          + '<div><h2 style="margin:0 0 4px">SQLite Database &amp; Complete Data Inspector</h2><div class="muted">Query, search, browse and export all 17 SQLite tables in real-time</div></div>'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+          + '<button class="btn-sm" onclick="exportActiveTableJson()">📦 Export ' + esc(activeRawTable) + ' (JSON)</button>'
+          + '<button class="btn-sm" onclick="exportActiveTableCsv()">📊 Export ' + esc(activeRawTable) + ' (CSV)</button>'
+          + '<button class="btn-sm active" onclick="exportFullSnapshot()">💾 Full DB Snapshot</button>'
+          + '</div>'
           + '</div>'
           + '<div class="db-tabs" id="raw-db-tabs">'
           + tables.map((t) => '<button class="db-tab' + (t === activeRawTable ? ' active' : '') + '" onclick="switchRawTable(\\'' + t + '\\')">' + esc(t) + '</button>').join('')
+          + '</div>'
+          + '<div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap">'
+          + '<input class="probe-input" id="raw-search-input" placeholder="Search across all columns in ' + esc(activeRawTable) + '…" value="' + esc(rawSearch) + '" oninput="searchRawTable(this.value)" style="flex:1;min-width:260px">'
+          + (rawSearch ? '<button class="btn-sm" onclick="searchRawTable(\\'\\')">Clear</button>' : '')
           + '</div>'
           + '<div id="raw-table-area"><div class="empty">Loading table data…</div></div>'
           + '</div>';

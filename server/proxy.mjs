@@ -1221,9 +1221,10 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, adminStats(days), { 'cache-control': 'no-store' });
   }
 
-  if (url.pathname === '/admin/table') {
+  if (url.pathname.startsWith('/admin/raw/') || url.pathname === '/admin/raw' || url.pathname === '/admin/table') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
-    const name = url.searchParams.get('name') || 'sessions';
+    const match = url.pathname.match(/^\/admin\/raw\/([A-Za-z0-9_]+)/);
+    const name = match ? match[1] : (url.searchParams.get('name') || 'bus_positions');
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
     const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 50));
     const search = url.searchParams.get('search') || '';
