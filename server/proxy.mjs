@@ -1182,11 +1182,12 @@ const sendHtml = (req, res, status, html, nonce) => sendBuffer(req, res, status,
     "form-action 'self'",
     "object-src 'none'",
     `script-src 'self' 'nonce-${nonce}'`,
+    "script-src-attr 'unsafe-inline'",
     `style-src 'self' 'nonce-${nonce}'`,
     // A nonce covers <style> blocks but not inline style attributes, and the bars size
     // themselves with one. Scoped to attributes only, so a <style> block still needs the nonce.
     "style-src-attr 'unsafe-inline'",
-    "img-src 'self' data: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org",
+    "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org https://unpkg.com",
     "connect-src 'self' https://*.basemaps.cartocdn.com",
   ].join('; '),
 });
