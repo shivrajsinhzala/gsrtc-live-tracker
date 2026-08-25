@@ -371,7 +371,8 @@ select.input {
      buying its place at the expense of the facts beside it.
      Left inline rather than made a flex row: the separators are bare text nodes, and each one
      would become its own flex item with its own gap. */
-  white-space: normal; overflow-wrap: anywhere;
+  /* Normal wrapping, no forced mid-word breaks — those split "56 seats" across two lines. */
+  white-space: normal;
 }
 .tile .end { text-align: right; align-items: center; }
 .tile .end .small { margin-top: 2px; }

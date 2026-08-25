@@ -9,7 +9,7 @@ import { emit } from './events.js';
 import * as stats from './stats.js';
 import * as routemap from './routemap.js';
 import {
-  $, esc, clean, distance, duration, timeToMinutes, untilDeparture, ymd,
+  $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
   toast, autocomplete, emptyState, errorState, skeletons,
 } from './ui.js';
 
@@ -319,12 +319,11 @@ async function loadCrowd() {
 function rowHtml(row, i) {
   const running = isRunning(row);
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
-  const km = parseFloat(row.SchDistance || row.Distance);
-  const facts = [
-    duration(row.SchDuration),
-    isFinite(km) ? distance(km) : '',
-    row.Capacity ? `${row.Capacity} ${t('seats')}` : '',
-  ].filter(Boolean).join(' · ');
+  // Journey time only. Distance and seat count were pushing this line past twice the width it
+  // has on a phone, and neither answers the question being asked while scanning departures —
+  // which is how full the bus is, what class it is, and how long it takes. Both are still on
+  // the bus's own screen, one tap away.
+  const facts = duration(row.SchDuration);
   const when = untilDeparture(row.ArrivalTime);
 
   // The plate owns line one. Status is a dot beside it and a word on the meta line —
