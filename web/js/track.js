@@ -678,10 +678,23 @@ async function showMe() {
     store.location.set(myPos);
     drawMe();
     const last = fixes[fixes.length - 1];
-    if (last) fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
-    render(lastRow, fixes[fixes.length - 1] || null);
-  } catch {
-    toast(t('locDenied'), 'alert');
+    if (last) {
+      fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
+    } else {
+      // With no bus to frame against, centre on the rider. Without this the button drew a
+      // marker that was already on screen and moved nothing — pressing it did visibly nothing,
+      // which is indistinguishable from a broken control.
+      map._stUserMoved = true;   // they asked to look here; do not drag them back to the bus
+      map.setView([myPos.lat, myPos.lng], Math.max(map.getZoom(), 14), { animate: true });
+    }
+    // Only refresh the bus card if there is a bus. Finding your own location says nothing
+    // about a bus, and repainting from a null row is what produced the false error.
+    if (plate) render(lastRow, fixes[fixes.length - 1] || null);
+  } catch (e) {
+    // Not all failures are a refusal. Telling someone their permission is denied when it is
+    // granted and the phone's location is simply switched off sends them to the wrong setting.
+    const denied = e?.message === 'denied' || e?.code === 1;
+    toast(denied ? t('locDenied') : t('locOff'), 'alert');
   }
 }
 
@@ -822,9 +835,14 @@ function render(row, pos) {
   const el = $('#track-status');
 
   if (!row) {
-    el.innerHTML = head('idle') + emptyState({
-      glyph: 'alert', title: t('noDataToday'), body: t('noDataTodayB'),
-    });
+    // "No data for this bus" needs a bus. With no plate entered there is nothing being asked
+    // about, and reporting a failed lookup for a search nobody made is how pressing the locate
+    // button produced an alarming error about a bus that was never requested.
+    el.innerHTML = plate
+      ? head('idle') + emptyState({
+        glyph: 'alert', title: t('noDataToday'), body: t('noDataTodayB'),
+      })
+      : emptyState({ glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB') });
     renderChips();
     return;
   }
