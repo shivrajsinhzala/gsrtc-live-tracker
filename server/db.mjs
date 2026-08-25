@@ -435,16 +435,19 @@ export const subscriptions = {
 const ALERT_TTL_MS = 6 * 60 * 60 * 1000;   // nobody waits for a bus longer than this
 
 export const alerts = {
-  add({ subId, plate, label, lat, lng, radiusKm, alertType = 'approaching' }) {
+  add({ subId, plate, label, lat, lng, radiusKm, alertType = 'approaching', wasNear = 0 }) {
     const raw = String(plate || '').trim().toUpperCase();
     // One live alert per bus per subscriber; asking again replaces the old one.
     stmt('DELETE FROM alerts WHERE sub_id = ? AND (plate = ? OR UPPER(plate) = ?) AND fired_at IS NULL').run(subId, plate, raw);
     stmt(`INSERT INTO alerts (sub_id, plate, label, lat, lng, radius_km, alert_type, was_near, created_at, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`)
-      .run(subId, raw, label || '', lat, lng, radiusKm || 1, alertType || 'approaching', Date.now(), Date.now() + ALERT_TTL_MS);
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(subId, raw, label || '', lat, lng, radiusKm || 1, alertType || 'approaching', wasNear ? 1 : 0, Date.now(), Date.now() + ALERT_TTL_MS);
   },
   markNear(id) {
     stmt('UPDATE alerts SET was_near = 1 WHERE id = ?').run(id);
+  },
+  markFar(id) {
+    stmt('UPDATE alerts SET was_near = 0 WHERE id = ?').run(id);
   },
   removeFor(subId, plate) {
     const raw = String(plate || '').trim().toUpperCase();

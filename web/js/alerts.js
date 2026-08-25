@@ -32,9 +32,26 @@ export async function requestPermission() {
   try { return await Notification.requestPermission(); } catch { return 'denied'; }
 }
 
-/** alert = { plate, kind:'me'|'stop', lat, lng, label, radiusKm, alertType:'approaching'|'departed' } */
+/** alert = { plate, kind:'me'|'stop', lat, lng, label, radiusKm, alertType:'approaching'|'departed', currentPos } */
 export function set(alert) {
-  alerts[alert.plate] = { radiusKm: DEFAULT_RADIUS_KM, alertType: 'approaching', wasNear: false, ...alert, at: Date.now() };
+  const currentPos = alert.currentPos;
+  let initiallyInside = false;
+  if (currentPos && Number.isFinite(currentPos.lat) && Number.isFinite(currentPos.lng)) {
+    const initialKm = haversineKm(currentPos, { lat: alert.lat, lng: alert.lng });
+    if (initialKm <= (alert.radiusKm || DEFAULT_RADIUS_KM)) {
+      initiallyInside = true;
+    }
+  }
+
+  alerts[alert.plate] = {
+    radiusKm: DEFAULT_RADIUS_KM,
+    alertType: 'approaching',
+    wasNear: initiallyInside,
+    initiallyInside,
+    wasAway: !initiallyInside,
+    ...alert,
+    at: Date.now(),
+  };
   save(alerts);
   return alerts[alert.plate];
 }
@@ -50,15 +67,27 @@ function fire(alert, km) {
     : t('alertFired', { plate: alert.plate, stop: alert.label });
   const detail = isDeparted ? t('alertDeparted') : `${km.toFixed(1)} ${t('km')}`;
   if (permission() === 'granted') {
-    try {
-      new Notification(body, {
-        body: detail,
-        icon: 'icons/icon-192.png',
-        badge: 'icons/icon-96.png',
-        tag: `st-${alert.plate}`,
-        renotify: false,
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then((reg) => {
+        reg.showNotification(body, {
+          body: detail,
+          icon: 'icons/icon-192.png',
+          badge: 'icons/icon-96.png',
+          tag: `st-${alert.plate}`,
+          renotify: true,
+          vibrate: [120, 60, 120],
+          data: { url: `/?plate=${encodeURIComponent(alert.plate)}` },
+        });
+      }).catch(() => {
+        try {
+          new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/icon-96.png', tag: `st-${alert.plate}` });
+        } catch { toast(body); }
       });
-    } catch { toast(body); }
+    } else {
+      try {
+        new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/icon-96.png', tag: `st-${alert.plate}` });
+      } catch { toast(body); }
+    }
   } else {
     toast(body, 'bell');
   }
@@ -70,7 +99,7 @@ function fire(alert, km) {
  * Call on every fresh fix. Returns the distance to the alert target, or null when
  * no alert is set for this plate.
  */
-export function check(plate, pos) {
+export function check(plate, pos, speed = 0) {
   const alert = alerts[plate];
   if (!alert || !pos) return null;
   const km = haversineKm(pos, { lat: alert.lat, lng: alert.lng });
@@ -79,11 +108,28 @@ export function check(plate, pos) {
       if (!alert.wasNear) { alert.wasNear = true; save(alerts); }
       return km;
     }
-    if (alert.wasNear && km > alert.radiusKm * 1.3) {
+    if (alert.wasNear && km > alert.radiusKm * 1.2) {
       fire(alert, km);
     }
     return km;
   }
-  if (km <= alert.radiusKm) fire(alert, km);
+
+  // Approaching alert:
+  if (alert.initiallyInside && !alert.wasAway) {
+    if (km > alert.radiusKm * 1.2) {
+      alert.wasAway = true;
+      save(alerts);
+    } else if (speed <= 2 || speed == null) {
+      // Stationary at initial station; do not false alarm
+      return km;
+    }
+  }
+
+  if (km <= alert.radiusKm) {
+    if (alert.initiallyInside && !alert.wasAway && (speed <= 2 || speed == null)) {
+      return km;
+    }
+    fire(alert, km);
+  }
   return km;
 }

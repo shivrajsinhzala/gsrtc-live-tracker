@@ -130,7 +130,17 @@ export async function evaluate(plate, position, context = {}) {
     }
 
     // Default: Approaching alert
+    if (km > alert.radius_km * 1.2) {
+      if (alert.was_near) alerts.markFar(alert.id);
+      continue;
+    }
     if (km > alert.radius_km) continue;
+
+    // If bus was initially inside station radius and remains stationary (speed 0), do not fire
+    const speed = context.speed ?? 0;
+    if (alert.was_near && (speed <= 2) && (Date.now() - alert.created_at < 60 * 60 * 1000)) {
+      continue;
+    }
 
     // Mark it fired before awaiting the send: a slow push must not let the next poll fire
     // the same alert a second time.

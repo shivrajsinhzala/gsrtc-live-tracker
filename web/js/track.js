@@ -455,7 +455,7 @@ function handleRow(row) {
     if (!prev || haversineKm(prev, pos) > 0.002) { fixes.push({ ...pos, at: Date.now() }); renderFabs(); }
     if (fixes.length > TRAIL_MAX) fixes.shift();
     store.lastSeen.put(plate, { lat, lng, row });
-    alerts.check(plate, pos);
+    alerts.check(plate, pos, typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0));
     drawBus(pos, row);
   }
   render(row, pos);
@@ -1303,6 +1303,9 @@ async function openAlertSheet() {
   let selectedType = 'approaching';
   let selectedTarget = null;
 
+  const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
+  const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
+
   // Try to load stops if they are not yet in memory
   if (!stops.length) {
     if (trip?.tripId || (lastRow?.TripId && clean(lastRow?.TripId) !== 'N/A')) {
@@ -1316,31 +1319,61 @@ async function openAlertSheet() {
       } catch { /* proceed with custom search */ }
     }
 
-    // If stops is still empty, load nearby stations from the bus's live GPS coordinates
-    if (!stops.length) {
-      const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
-      const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
-      if (isFinite(curLat) && isFinite(curLng)) {
-        try {
-          const nearbyStops = await api.nearby(curLat, curLng);
-          if (nearbyStops && nearbyStops.length) {
-            stops = nearbyStops.map((st) => ({
+    // If stops is still empty, load regional corridor stations (within ~55 km of the bus position)
+    if (!stops.length && isFinite(curLat) && isFinite(curLng)) {
+      try {
+        const [nearbyStops, boxStops] = await Promise.all([
+          api.nearby(curLat, curLng).catch(() => []),
+          api.stops({
+            south: curLat - 0.45,
+            north: curLat + 0.45,
+            west: curLng - 0.45,
+            east: curLng + 0.45,
+          }).catch(() => []),
+        ]);
+
+        const existingIds = new Set();
+        const existingNames = new Set();
+
+        (nearbyStops || []).forEach((st) => {
+          const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
+          const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
+          if (isFinite(lat) && isFinite(lng)) {
+            stops.push({
               id: st.StationId,
               name: st.StationName,
               nameGu: st.StationNameGuj,
-              lat: parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat),
-              lng: parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng),
-            }));
+              lat,
+              lng,
+            });
+            existingIds.add(String(st.StationId));
+            existingNames.add((st.StationName || '').toLowerCase());
           }
-        } catch { /* proceed */ }
-      }
+        });
+
+        (boxStops || []).forEach((bs) => {
+          const lat = parseFloat(bs.lat);
+          const lng = parseFloat(bs.lng);
+          if (isFinite(lat) && isFinite(lng) && !existingIds.has(String(bs.id)) && !existingNames.has((bs.name || '').toLowerCase())) {
+            stops.push({
+              id: bs.id,
+              name: bs.name,
+              nameGu: bs.nameGu,
+              lat,
+              lng,
+            });
+            existingIds.add(String(bs.id));
+            existingNames.add((bs.name || '').toLowerCase());
+          }
+        });
+      } catch { /* proceed */ }
     }
 
     // If stops is still empty, search for stations along NextLocation, LastLocationCovered, or RouteName
     if (!stops.length && (lastRow?.NextLocation || lastRow?.LastLocationCovered || lastRow?.RouteName)) {
       const terms = [clean(lastRow?.NextLocation), clean(lastRow?.LastLocationCovered), ...(clean(lastRow?.RouteName) || '').split('-')]
         .filter((t) => t && t !== 'N/A');
-      for (const term of terms.slice(0, 2)) {
+      for (const term of terms.slice(0, 3)) {
         try {
           const res = await api.stations(term);
           if (res && res.length) {
@@ -1361,29 +1394,40 @@ async function openAlertSheet() {
   const getStopLat = (s) => parseFloat(s.lat ?? s.Latitude ?? s.Center_Lat ?? s.LocationLat);
   const getStopLng = (s) => parseFloat(s.lng ?? s.Longitude ?? s.Center_Lon ?? s.LocationLong);
 
-  // Determine the first upcoming stop index (all stops before this are already passed)
+  // If not a sequential timetable, sort stops nearest to furthest
+  if (isFinite(curLat) && isFinite(curLng) && (!trip?.tripId || clean(lastRow?.TripId) === 'N/A')) {
+    stops.sort((a, b) => {
+      const da = haversineKm({ lat: curLat, lng: curLng }, { lat: getStopLat(a), lng: getStopLng(a) });
+      const db = haversineKm({ lat: curLat, lng: curLng }, { lat: getStopLat(b), lng: getStopLng(b) });
+      return da - db;
+    });
+  }
+
+  // Determine the first upcoming stop index (for timetables only)
   let firstUpcomingIndex = 0;
-  const nextLoc = (clean(lastRow?.NextLocation) || '').toLowerCase();
-  const lastCov = (clean(lastRow?.LastLocationCovered) || '').toLowerCase();
-  if (nextLoc) {
-    const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === nextLoc);
-    if (found >= 0) firstUpcomingIndex = found;
-  } else if (lastCov) {
-    const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === lastCov);
-    if (found >= 0) firstUpcomingIndex = found + 1;
-  } else {
-    const loc = routeFix();
-    if (loc?.km != null) {
-      const next = insight.nextStopIndex(stops, loc.km);
-      if (next >= 0) firstUpcomingIndex = next;
+  if (trip?.tripId || (lastRow?.TripId && clean(lastRow?.TripId) !== 'N/A')) {
+    const nextLoc = (clean(lastRow?.NextLocation) || '').toLowerCase();
+    const lastCov = (clean(lastRow?.LastLocationCovered) || '').toLowerCase();
+    if (nextLoc) {
+      const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === nextLoc);
+      if (found >= 0) firstUpcomingIndex = found;
+    } else if (lastCov) {
+      const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === lastCov);
+      if (found >= 0) firstUpcomingIndex = found + 1;
+    } else {
+      const loc = routeFix();
+      if (loc?.km != null) {
+        const next = insight.nextStopIndex(stops, loc.km);
+        if (next >= 0) firstUpcomingIndex = next;
+      }
     }
   }
 
-  // Filter out already passed stations! Only include upcoming stops
+  // Filter out invalid coordinates
   const upcomingStops = stops
     .map((s, originalIndex) => ({ ...s, originalIndex }))
     .filter((s) => {
-      if (s.originalIndex < firstUpcomingIndex) return false; // Exclude already approached/departed stops
+      if (s.originalIndex < firstUpcomingIndex) return false;
       const name = getStopName(s);
       const lat = getStopLat(s);
       const lng = getStopLng(s);
@@ -1391,7 +1435,6 @@ async function openAlertSheet() {
     });
 
   if (upcomingStops.length) {
-    // If targetIndex is set and in upcoming, use it, else default to first upcoming stop
     const foundTarget = upcomingStops.find((s) => s.originalIndex === targetIndex);
     const st = foundTarget || upcomingStops[0];
     selectedTarget = {
@@ -1405,8 +1448,13 @@ async function openAlertSheet() {
   const stopOptionsHtml = upcomingStops
     .map((s) => {
       const name = getStopName(s);
-      const isSel = s.originalIndex === (selectedTarget?.index ?? upcomingStops[0].originalIndex);
-      return `<option value="${s.originalIndex}" ${isSel ? 'selected' : ''}>${esc(name)}</option>`;
+      const lat = getStopLat(s);
+      const lng = getStopLng(s);
+      const dist = (isFinite(curLat) && isFinite(curLng))
+        ? ` (${Math.round(haversineKm({ lat: curLat, lng: curLng }, { lat, lng }))} km away)`
+        : '';
+      const isSel = s.originalIndex === (selectedTarget?.index ?? upcomingStops[0]?.originalIndex);
+      return `<option value="${s.originalIndex}" ${isSel ? 'selected' : ''}>${esc(name)}${dist}</option>`;
     })
     .join('');
 
@@ -1528,6 +1576,34 @@ async function openAlertSheet() {
       return;
     }
     if (e.target.closest('#alert-confirm-btn')) {
+      // If user typed into custom station input, auto-resolve it
+      const typedStation = (stInput?.value || '').trim();
+      if (typedStation && (!selectedTarget || selectedTarget.label !== typedStation)) {
+        try {
+          const res = await api.stations(typedStation);
+          if (res && res.length) {
+            const match = res[0];
+            let lat = parseFloat(match.lat ?? match.Latitude ?? match.Center_Lat);
+            let lng = parseFloat(match.lng ?? match.Longitude ?? match.Center_Lon);
+            if (!isFinite(lat) || !isFinite(lng)) {
+              const pos = await api.stopPositions([match.StationId]);
+              if (pos && pos[0]?.lat) {
+                lat = parseFloat(pos[0].lat);
+                lng = parseFloat(pos[0].lng);
+              }
+            }
+            if (isFinite(lat) && isFinite(lng)) {
+              selectedTarget = {
+                lat,
+                lng,
+                label: localName(match.StationName, match.StationNameGuj),
+                index: -1,
+              };
+            }
+          }
+        } catch {}
+      }
+
       if (!selectedTarget && stopSelect && upcomingStops.length) {
         const idx = +stopSelect.value;
         const st = stops[idx] || upcomingStops[0];
@@ -1551,6 +1627,7 @@ async function openAlertSheet() {
         label: selectedTarget.label,
         radiusKm: selectedRadius,
         alertType: selectedType,
+        currentPos: (isFinite(curLat) && isFinite(curLng)) ? { lat: curLat, lng: curLng } : null,
       });
       closeSheet();
       render(lastRow, fixes[fixes.length - 1] || null);
@@ -1567,7 +1644,16 @@ async function openAlertSheet() {
 export function setStopAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching', index = -1 }) {
   stats.track('act:set-stop');
   if (index >= 0) targetIndex = index;
-  armAlert({ lat, lng, label, radiusKm, alertType });
+  const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
+  const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
+  armAlert({
+    lat,
+    lng,
+    label,
+    radiusKm,
+    alertType,
+    currentPos: (isFinite(curLat) && isFinite(curLng)) ? { lat: curLat, lng: curLng } : null,
+  });
 }
 
 /**
@@ -1578,16 +1664,18 @@ export function setStopAlert({ lat, lng, label, radiusKm = 2, alertType = 'appro
  * for browsers without push, a denied permission, or iOS before the app is installed — and the
  * rider is told plainly which of the two they got, because the difference matters.
  */
-async function armAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching' }) {
+async function armAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching', currentPos = null }) {
   let outcome = 'unsupported';
+  const wasNear = Boolean(currentPos && isFinite(currentPos.lat) && isFinite(currentPos.lng)
+    && haversineKm(currentPos, { lat, lng }) <= radiusKm);
   try {
-    outcome = await push.subscribe({ plate, label, lat, lng, radiusKm, alertType });
+    outcome = await push.subscribe({ plate, label, lat, lng, radiusKm, alertType, wasNear });
   } catch {
     outcome = 'unsupported';
   }
   // Always keep the local watcher too: it costs nothing and covers the window where the app
   // is open but the push service is slow.
-  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm, alertType });
+  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm, alertType, currentPos });
   stats.track('act:alert-on', alertType);
 
   const setMsg = alertType === 'departed'

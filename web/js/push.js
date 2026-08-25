@@ -74,7 +74,7 @@ async function currentSubscription() {
  * Registers an alert for a plate. Returns 'push' when it will arrive with the app closed,
  * or a reason string the caller can explain to the rider.
  */
-export async function subscribe({ plate, label, lat, lng, radiusKm = 1, alertType = 'approaching' }) {
+export async function subscribe({ plate, label, lat, lng, radiusKm = 1, alertType = 'approaching', wasNear = false }) {
   if (!supported()) return 'unsupported';
   if (needsInstallFirst()) return 'install-first';
 
@@ -98,7 +98,7 @@ export async function subscribe({ plate, label, lat, lng, radiusKm = 1, alertTyp
 
   await api.pushSubscribe({
     subscription: sub.toJSON(),
-    alert: { plate, label, lat, lng, radiusKm, alertType },
+    alert: { plate, label, lat, lng, radiusKm, alertType, wasNear },
   });
   return 'push';
 }

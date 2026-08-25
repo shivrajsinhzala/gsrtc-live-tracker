@@ -747,6 +747,7 @@ const postRoutes = {
         lng: coordParam(body.alert.lng, 'lng', 180),
         radiusKm: Math.min(20, Math.max(0.2, Number(body.alert.radiusKm) || 1)),
         alertType,
+        wasNear: body.alert.wasNear ? 1 : 0,
       });
       tracker.watch(plate);   // start following it now, not on the next sweep
     }
