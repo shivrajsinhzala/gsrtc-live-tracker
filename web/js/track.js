@@ -1319,73 +1319,77 @@ async function openAlertSheet() {
       } catch { /* proceed with custom search */ }
     }
 
-    // If stops is still empty, load regional corridor stations (within ~55 km of the bus position)
-    if (!stops.length && isFinite(curLat) && isFinite(curLng)) {
-      try {
-        const [nearbyStops, boxStops] = await Promise.all([
-          api.nearby(curLat, curLng).catch(() => []),
-          api.stops({
-            south: curLat - 0.45,
-            north: curLat + 0.45,
-            west: curLng - 0.45,
-            east: curLng + 0.45,
-          }).catch(() => []),
-        ]);
+    // If stops is still empty, resolve places from RouteName, NextLocation, LastLocationCovered, LastBusStation
+    if (!stops.length) {
+      const routeStr = clean(lastRow?.RouteName);
+      const nextLoc = clean(lastRow?.NextLocation);
+      const lastCov = clean(lastRow?.LastLocationCovered);
+      const lastStn = clean(lastRow?.LastBusStation);
 
-        const existingIds = new Set();
-        const existingNames = new Set();
+      const placeQueries = new Set();
+      if (routeStr && routeStr !== 'N/A') {
+        routeStr.split(/\bto\b|\bvia\b|[-–—/]/i)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 2)
+          .forEach((p) => placeQueries.add(p));
+      }
+      if (nextLoc && nextLoc !== 'N/A') placeQueries.add(nextLoc);
+      if (lastCov && lastCov !== 'N/A') placeQueries.add(lastCov);
+      if (lastStn && lastStn !== 'N/A') placeQueries.add(lastStn);
 
-        (nearbyStops || []).forEach((st) => {
-          const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
-          const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
-          if (isFinite(lat) && isFinite(lng)) {
-            stops.push({
-              id: st.StationId,
-              name: st.StationName,
-              nameGu: st.StationNameGuj,
-              lat,
-              lng,
+      if (placeQueries.size > 0) {
+        for (const q of placeQueries) {
+          try {
+            const res = await api.stations(q);
+            if (res && res.length) {
+              const match = res[0];
+              const lat = parseFloat(match.Latitude ?? match.Center_Lat ?? match.lat);
+              const lng = parseFloat(match.Longitude ?? match.Center_Lon ?? match.lng);
+              if (isFinite(lat) && isFinite(lng) && !stops.some((s) => s.id === match.StationId)) {
+                stops.push({
+                  id: match.StationId,
+                  name: match.StationName,
+                  nameGu: match.StationNameGuj,
+                  lat,
+                  lng,
+                });
+              }
+            }
+          } catch {}
+        }
+      }
+
+      // Core corridor bus stand hubs where buses actually come and go from
+      const CORE_CORRIDOR_STATIONS = [
+        { id: '1673', name: 'Morbi Old Bus Stand', nameGu: 'મોરબી જુનું બસ સ્ટેન્ડ', lat: 22.81779, lng: 70.82952 },
+        { id: '462', name: 'Morbi', nameGu: 'મોરબી', lat: 22.80814, lng: 70.8229 },
+        { id: '1702', name: 'Tankara', nameGu: 'ટંકારા', lat: 22.65498, lng: 70.74613 },
+        { id: '707', name: 'Wankaner', nameGu: 'વાંકાનેર', lat: 22.60415, lng: 70.94342 },
+        { id: '470', name: 'Rajkot', nameGu: 'રાજકોટ', lat: 22.29098, lng: 70.80225 },
+        { id: '463', name: 'Halvad', nameGu: 'હળવદ', lat: 23.0138, lng: 71.18495 },
+        { id: '657', name: 'Chotila', nameGu: 'ચોટિલા', lat: 22.42283, lng: 71.19227 },
+      ];
+
+      if (isFinite(curLat) && isFinite(curLng)) {
+        const inSaurashtraCorridor = (curLat >= 22.0 && curLat <= 23.4 && curLng >= 70.3 && curLng <= 71.5);
+        if (inSaurashtraCorridor) {
+          CORE_CORRIDOR_STATIONS.forEach((cs) => {
+            if (!stops.some((s) => s.id === cs.id || s.name === cs.name)) {
+              stops.push(cs);
+            }
+          });
+        } else {
+          try {
+            const nearby = await api.nearby(curLat, curLng);
+            (nearby || []).slice(0, 3).forEach((st) => {
+              const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
+              const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
+              if (isFinite(lat) && isFinite(lng) && !stops.some((s) => s.id === st.StationId)) {
+                stops.push({ id: st.StationId, name: st.StationName, nameGu: st.StationNameGuj, lat, lng });
+              }
             });
-            existingIds.add(String(st.StationId));
-            existingNames.add((st.StationName || '').toLowerCase());
-          }
-        });
-
-        (boxStops || []).forEach((bs) => {
-          const lat = parseFloat(bs.lat);
-          const lng = parseFloat(bs.lng);
-          if (isFinite(lat) && isFinite(lng) && !existingIds.has(String(bs.id)) && !existingNames.has((bs.name || '').toLowerCase())) {
-            stops.push({
-              id: bs.id,
-              name: bs.name,
-              nameGu: bs.nameGu,
-              lat,
-              lng,
-            });
-            existingIds.add(String(bs.id));
-            existingNames.add((bs.name || '').toLowerCase());
-          }
-        });
-      } catch { /* proceed */ }
-    }
-
-    // If stops is still empty, search for stations along NextLocation, LastLocationCovered, or RouteName
-    if (!stops.length && (lastRow?.NextLocation || lastRow?.LastLocationCovered || lastRow?.RouteName)) {
-      const terms = [clean(lastRow?.NextLocation), clean(lastRow?.LastLocationCovered), ...(clean(lastRow?.RouteName) || '').split('-')]
-        .filter((t) => t && t !== 'N/A');
-      for (const term of terms.slice(0, 3)) {
-        try {
-          const res = await api.stations(term);
-          if (res && res.length) {
-            stops.push(...res.map((st) => ({
-              id: st.StationId,
-              name: st.StationName,
-              nameGu: st.StationNameGuj,
-              lat: parseFloat(st.Latitude ?? st.Center_Lat ?? st.lat),
-              lng: parseFloat(st.Longitude ?? st.Center_Lon ?? st.lng),
-            })));
-          }
-        } catch {}
+          } catch {}
+        }
       }
     }
   }
