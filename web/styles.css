@@ -1032,6 +1032,8 @@ body.tour-open { overflow: hidden; }
   padding: 1px 7px; border-radius: 999px;
   font-size: calc(10.5px * var(--step)); font-weight: 650;
   background: var(--surface-2); color: var(--ink-2);
+  /* Its own separator — a "·" after a pill just dangles at the end of a line when this wraps. */
+  margin-right: 5px;
 }
 .crowd-chip.lvl-1, .crowd-chip.lvl-2 { background: var(--live-soft); color: var(--live); }
 .crowd-chip.lvl-3 { background: var(--warn-soft); color: var(--warn); }

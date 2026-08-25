@@ -294,11 +294,11 @@ function crowdChip(plate) {
   const replaced = c.status?.replaced;
   // Not running at all outranks how full it is: there is no point knowing a cancelled bus
   // had seats.
-  if (cancelled) return `<span class="crowd-chip gone">${esc(t('reportCancelled'))}</span> · `;
-  if (replaced) return `<span class="crowd-chip gone">${esc(t('reportReplaced'))}</span> · `;
+  if (cancelled) return `<span class="crowd-chip gone">${esc(t('reportCancelled'))}</span>`;
+  if (replaced) return `<span class="crowd-chip gone">${esc(t('reportReplaced'))}</span>`;
   const label = occupancyLabel(c.level);
   if (!label) return '';
-  return `<span class="crowd-chip lvl-${Number(c.level)}">${esc(label)}</span> · `;
+  return `<span class="crowd-chip lvl-${Number(c.level)}">${esc(label)}</span>`;
 }
 
 /**
