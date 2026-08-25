@@ -187,10 +187,27 @@ function departedRecently(rows, { minAgo = 3, maxAgo = 900 } = {}) {
     .map(({ row }) => row);
 }
 
-async function harvestRoute(db, from, to, { pinned = false, running_ = null, maxTrips = config.perRun } = {}) {
+const IS_RUNNING = /run|progress|track/i;
+
+async function harvestRoute(db, from, to, {
+  pinned = false, running_ = null, maxTrips = config.perRun, wantRunning = false,
+} = {}) {
   const rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '80' });
 
   if (pinned && running_) collectRunning(rows || [], running_);
+
+  // Exploring wants a trip the operator will actually describe. `GetBusTrackerDetails_V1` only
+  // answers for a service that is running *now* — a bus that finished this morning returns
+  // nothing — so selecting "departed recently" fetched trips that were always going to be
+  // empty. For timetable-building, departed is still the right filter; those rows are the
+  // record of what already happened.
+  if (wantRunning) {
+    const live = (rows || []).filter((r) => IS_RUNNING.test(String(r.BusRunningStatus || '')));
+    const done = db.arrivals.harvested(
+      live.map((r) => String(r.BusNo || '').trim()).filter(Boolean), ymd(),
+    );
+    return harvestTrips(db, live.filter((r) => !done.has(String(r.BusNo || '').trim())).slice(0, maxTrips));
+  }
 
   // Ask the database what it already has before asking the operator for it again. Without this
   // the same fifteen recently-departed services were re-fetched every couple of minutes, their
@@ -199,10 +216,12 @@ async function harvestRoute(db, from, to, { pinned = false, running_ = null, max
   const done = db.arrivals.harvested(
     departed.map((r) => String(r.BusNo || '').trim()).filter(Boolean), ymd(),
   );
-  const candidates = departed
+  return harvestTrips(db, departed
     .filter((r) => !done.has(String(r.BusNo || '').trim()))
-    .slice(0, maxTrips);
+    .slice(0, maxTrips));
+}
 
+async function harvestTrips(db, candidates) {
   for (const row of candidates) {
     const plate = String(row.BusNo || '').trim();
     const route = String(row.RouteName || '').trim();
@@ -293,6 +312,8 @@ async function tick(db) {
           running_,
           // One trip already names every stop on the line, which is all an explore route is for.
           maxTrips: exploring.has(key) ? config.exploreTrips : config.perRun,
+          // Explore routes exist to learn where stops are, and only a running trip will say.
+          wantRunning: exploring.has(key),
         });
       } catch {
         counters.errors += 1;
