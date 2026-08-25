@@ -67,6 +67,8 @@ function migrate() {
       lat           REAL NOT NULL,
       lng           REAL NOT NULL,
       radius_km     REAL NOT NULL DEFAULT 1,
+      alert_type    TEXT NOT NULL DEFAULT 'approaching',
+      was_near      INTEGER NOT NULL DEFAULT 0,
       created_at    INTEGER NOT NULL,
       expires_at    INTEGER NOT NULL,
       fired_at      INTEGER
@@ -299,6 +301,8 @@ function migrate() {
   addColumn('sessions', 'first_search', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'first_action', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'city', "TEXT NOT NULL DEFAULT ''");
+  addColumn('alerts', 'alert_type', "TEXT NOT NULL DEFAULT 'approaching'");
+  addColumn('alerts', 'was_near', "INTEGER NOT NULL DEFAULT 0");
 
   // `arrivals` shipped with `delay_min NOT NULL`, before it was understood that the operator
   // rewrites ETA to the actual arrival time — which makes a delay against that schedule
@@ -431,12 +435,15 @@ export const subscriptions = {
 const ALERT_TTL_MS = 6 * 60 * 60 * 1000;   // nobody waits for a bus longer than this
 
 export const alerts = {
-  add({ subId, plate, label, lat, lng, radiusKm }) {
+  add({ subId, plate, label, lat, lng, radiusKm, alertType = 'approaching' }) {
     // One live alert per bus per subscriber; asking again replaces the old one.
     stmt('DELETE FROM alerts WHERE sub_id = ? AND plate = ? AND fired_at IS NULL').run(subId, plate);
-    stmt(`INSERT INTO alerts (sub_id, plate, label, lat, lng, radius_km, created_at, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(subId, plate, label || '', lat, lng, radiusKm || 1, Date.now(), Date.now() + ALERT_TTL_MS);
+    stmt(`INSERT INTO alerts (sub_id, plate, label, lat, lng, radius_km, alert_type, was_near, created_at, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`)
+      .run(subId, plate, label || '', lat, lng, radiusKm || 1, alertType || 'approaching', Date.now(), Date.now() + ALERT_TTL_MS);
+  },
+  markNear(id) {
+    stmt('UPDATE alerts SET was_near = 1 WHERE id = ?').run(id);
   },
   removeFor(subId, plate) {
     stmt('DELETE FROM alerts WHERE sub_id = ? AND plate = ?').run(subId, plate);

@@ -208,8 +208,7 @@ function onClick(e) {
   if (!isFinite(lat) || !isFinite(lng)) return;
   const index = Number(stop.dataset.index);
   ctx.myStopIndex = index;
-  ctx.onSetAlert?.({ lat, lng, label: stop.dataset.name, radiusKm: 1, index });
-  toast(t('alertSetFor', { stop: stop.dataset.name }), 'bell');
+  ctx.onSetAlert?.({ lat, lng, label: stop.dataset.name, radiusKm: 2, alertType: 'approaching', index });
   // Repaint so the chosen stop is marked without waiting for the next refresh.
   $('#sheet-body').querySelectorAll('.stop').forEach((el, i) => el.classList.toggle('mine', i === index));
 }

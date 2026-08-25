@@ -260,3 +260,40 @@ test('the test notification is a real round trip, and says so plainly', async (t
   assert.match(payload.url, /^\/(#\w+|\?(plate|from)=)/,
     'the tap target must be a route the app actually handles');
 });
+
+test('a departure alert fires once the bus moves away from the station', async (t) => {
+  const service = await startPushService();
+  t.after(() => service.server.close());
+
+  db.open();
+  const subscriber = makeSubscriber();
+  const endpoint = `https://127.0.0.1:${service.port}/push/sub-depart`;
+  const subId = db.subscriptions.upsert({
+    endpoint, p256dh: subscriber.p256dh, auth: subscriber.auth.toString('base64url'),
+  });
+
+  // Station at lat: 22.8173, lng: 70.8370 (Morbi)
+  db.alerts.add({
+    subId,
+    plate: 'GJ-36-V-1234',
+    label: 'Morbi Station',
+    lat: 22.8173,
+    lng: 70.8370,
+    radiusKm: 1,
+    alertType: 'departed',
+  });
+
+  // Step 1: Bus is at station (0.1 km away) -> marks was_near, does NOT fire yet
+  const atStation = await push.evaluate('GJ-36-V-1234', { lat: 22.8175, lng: 70.8372 });
+  assert.equal(atStation, 0, 'must not fire while at the station');
+  assert.equal(service.received.length, 0);
+
+  // Step 2: Bus moves away (2.5 km away) -> departure alert fires!
+  const departed = await push.evaluate('GJ-36-V-1234', { lat: 22.8400, lng: 70.8370 });
+  assert.equal(departed, 1, 'departure alert must fire when bus leaves');
+  assert.equal(service.received.length, 1);
+
+  const payload = decryptPush(service.received[0].body, subscriber);
+  assert.match(payload.title, /has departed/i);
+  assert.match(payload.body, /Morbi Station/);
+});

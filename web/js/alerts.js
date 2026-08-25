@@ -32,9 +32,9 @@ export async function requestPermission() {
   try { return await Notification.requestPermission(); } catch { return 'denied'; }
 }
 
-/** alert = { plate, kind:'me'|'stop', lat, lng, label, radiusKm } */
+/** alert = { plate, kind:'me'|'stop', lat, lng, label, radiusKm, alertType:'approaching'|'departed' } */
 export function set(alert) {
-  alerts[alert.plate] = { radiusKm: DEFAULT_RADIUS_KM, ...alert, at: Date.now() };
+  alerts[alert.plate] = { radiusKm: DEFAULT_RADIUS_KM, alertType: 'approaching', wasNear: false, ...alert, at: Date.now() };
   save(alerts);
   return alerts[alert.plate];
 }
@@ -44,8 +44,11 @@ export function clear(plate) { delete alerts[plate]; save(alerts); }
 export function list() { return Object.values(alerts); }
 
 function fire(alert, km) {
-  const body = t('alertFired', { plate: alert.plate, stop: alert.label });
-  const detail = `${km.toFixed(1)} ${t('km')}`;
+  const isDeparted = alert.alertType === 'departed';
+  const body = isDeparted
+    ? t('alertDepartedFired', { plate: alert.plate, stop: alert.label })
+    : t('alertFired', { plate: alert.plate, stop: alert.label });
+  const detail = isDeparted ? t('alertDeparted') : `${km.toFixed(1)} ${t('km')}`;
   if (permission() === 'granted') {
     try {
       new Notification(body, {
@@ -71,6 +74,16 @@ export function check(plate, pos) {
   const alert = alerts[plate];
   if (!alert || !pos) return null;
   const km = haversineKm(pos, { lat: alert.lat, lng: alert.lng });
+  if (alert.alertType === 'departed') {
+    if (km <= Math.max(1, alert.radiusKm)) {
+      if (!alert.wasNear) { alert.wasNear = true; save(alerts); }
+      return km;
+    }
+    if (alert.wasNear && km > alert.radiusKm * 1.3) {
+      fire(alert, km);
+    }
+    return km;
+  }
   if (km <= alert.radiusKm) fire(alert, km);
   return km;
 }

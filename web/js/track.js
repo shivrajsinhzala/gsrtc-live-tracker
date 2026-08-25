@@ -1298,35 +1298,145 @@ async function openAlertSheet() {
   const perm = await alerts.requestPermission();
   const body = document.createElement('div');
   body.className = 'pad-3 flow';
-  const radii = [1, 2, 5];
+  const radii = [1, 2, 3, 5];
+  let selectedRadius = 2;
+  let selectedType = 'approaching';
+  let selectedTarget = null;
+
+  if (stops.length) {
+    const defaultIdx = targetIndex >= 0 ? targetIndex : 0;
+    const st = stops[defaultIdx];
+    if (st) {
+      selectedTarget = {
+        lat: parseFloat(st.LocationLat),
+        lng: parseFloat(st.LocationLong),
+        label: localName(clean(st.LocationName), clean(st.LocationNameGuj)),
+        index: defaultIdx,
+      };
+    }
+  }
+
+  const stopOptionsHtml = stops.length
+    ? stops.map((s, idx) => {
+        const name = localName(clean(s.LocationName), clean(s.LocationNameGuj));
+        const isSel = idx === (selectedTarget?.index ?? 0);
+        return `<option value="${idx}" ${isSel ? 'selected' : ''}>${esc(name)}</option>`;
+      }).join('')
+    : '';
+
   body.innerHTML = `
     <div class="note">${icon('info', 'i i-sm')}<div>${esc(t('alertsWhileOpen'))}</div></div>
     ${perm === 'denied' ? `<div class="note warn">${
       icon('bellOff', 'i i-sm')}<div>${esc(t('alertNeedsPermission'))}</div></div>` : ''}
-    ${trip ? `<div class="note">${
-      icon('signpost', 'i i-sm')}<div>${esc(t('pickStopFirst'))}</div></div>` : ''}
-    <div class="sec-title">${esc(t('notifyMe'))}</div>
-    <div class="chips no-bleed" role="group">
-      ${radii.map((r, i) => `<button class="chip${i === 1 ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
-    </div>
-    <button class="btn block" data-go="me">
-      ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}</button>`;
 
-  let radius = 2;
+    <div class="sec-title">${esc(t('alertType'))}</div>
+    <div class="chips no-bleed" role="group" id="alert-type-group">
+      <button class="chip on" data-type="approaching">${icon('bell', 'i i-sm')}${esc(t('alertApproaching'))}</button>
+      <button class="chip" data-type="departed">${icon('play', 'i i-sm')}${esc(t('alertDeparted'))}</button>
+    </div>
+
+    <div class="sec-title">${esc(t('alertSelectStation'))}</div>
+    ${stops.length ? `
+      <div style="margin-bottom:8px">
+        <select class="probe-input" id="alert-stop-select" style="width:100%;padding:10px;font-size:14px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
+          ${stopOptionsHtml}
+        </select>
+      </div>
+    ` : `
+      <div style="position:relative;margin-bottom:8px">
+        <input type="text" id="alert-custom-station" class="probe-input" placeholder="${esc(t('alertSelectStation'))}" style="width:100%;padding:10px;font-size:14px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
+        <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
+      </div>
+    `}
+
+    <button class="btn ghost block" data-go="me" id="alert-use-my-loc" style="margin-bottom:12px">
+      ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
+    </button>
+
+    <div class="sec-title">${esc(t('alertDistance'))}</div>
+    <div class="chips no-bleed" role="group" id="alert-dist-group">
+      ${radii.map((r) => `<button class="chip${r === selectedRadius ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
+    </div>
+
+    <div style="margin-top:16px">
+      <button class="btn block" id="alert-confirm-btn">
+        ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
+      </button>
+    </div>`;
+
+  if (!stops.length) {
+    const stInput = body.querySelector('#alert-custom-station');
+    const stAc = body.querySelector('#alert-custom-ac');
+    if (stInput && stAc) {
+      autocomplete(stInput, stAc, {
+        fetcher: (q) => api.stations(q),
+        render: (s) => `<span class="glyph">${icon('signpost', 'i i-sm')}</span>
+          <span class="grow"><span class="t1">${esc(s.StationName)}</span>
+          <span class="t2">${esc([clean(s.StationNameGuj), clean(s.CityName)].filter(Boolean).join(' · '))}</span></span>`,
+        onPick: (s) => {
+          stInput.value = localName(s.StationName, s.StationNameGuj);
+          selectedTarget = {
+            lat: parseFloat(s.Latitude),
+            lng: parseFloat(s.Longitude),
+            label: localName(s.StationName, s.StationNameGuj),
+            index: -1,
+          };
+        },
+      });
+    }
+  }
+
   body.addEventListener('click', async (e) => {
-    const chip = e.target.closest('[data-r]');
-    if (chip) {
-      radius = +chip.dataset.r;
-      body.querySelectorAll('[data-r]').forEach((c) => c.classList.toggle('on', c === chip));
+    const typeChip = e.target.closest('[data-type]');
+    if (typeChip) {
+      selectedType = typeChip.dataset.type;
+      body.querySelectorAll('[data-type]').forEach((c) => c.classList.toggle('on', c === typeChip));
+      return;
+    }
+    const rChip = e.target.closest('[data-r]');
+    if (rChip) {
+      selectedRadius = +rChip.dataset.r;
+      body.querySelectorAll('[data-r]').forEach((c) => c.classList.toggle('on', c === rChip));
       return;
     }
     if (e.target.closest('[data-go="me"]')) {
       try {
         myPos = await locate();
-        await armAlert({ lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), radiusKm: radius });
-        closeSheet();
-        render(lastRow, fixes[fixes.length - 1] || null);
+        selectedTarget = { lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), index: -1 };
+        const myBtn = body.querySelector('#alert-use-my-loc');
+        if (myBtn) myBtn.classList.add('on');
+        toast(t('fromYou'), 'check');
       } catch { toast(t('locDenied'), 'alert'); }
+      return;
+    }
+    if (e.target.closest('#alert-confirm-btn')) {
+      const select = body.querySelector('#alert-stop-select');
+      if (select && stops.length) {
+        const idx = +select.value;
+        const st = stops[idx];
+        if (st) {
+          selectedTarget = {
+            lat: parseFloat(st.LocationLat),
+            lng: parseFloat(st.LocationLong),
+            label: localName(clean(st.LocationName), clean(st.LocationNameGuj)),
+            index: idx,
+          };
+        }
+      }
+      if (!selectedTarget || !isFinite(selectedTarget.lat) || !isFinite(selectedTarget.lng)) {
+        toast(t('alertSelectStation'), 'alert');
+        return;
+      }
+      if (selectedTarget.index >= 0) targetIndex = selectedTarget.index;
+      await armAlert({
+        lat: selectedTarget.lat,
+        lng: selectedTarget.lng,
+        label: selectedTarget.label,
+        radiusKm: selectedRadius,
+        alertType: selectedType,
+      });
+      closeSheet();
+      render(lastRow, fixes[fixes.length - 1] || null);
     }
   });
 
@@ -1337,10 +1447,10 @@ async function openAlertSheet() {
  * The trip sheet calls this when the rider picks the stop they are waiting at. That one tap
  * both registers the alert and re-points every ETA on this screen at their stop.
  */
-export function setStopAlert({ lat, lng, label, radiusKm = 1, index = -1 }) {
+export function setStopAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching', index = -1 }) {
   stats.track('act:set-stop');
   if (index >= 0) targetIndex = index;
-  armAlert({ lat, lng, label, radiusKm });
+  armAlert({ lat, lng, label, radiusKm, alertType });
 }
 
 /**
@@ -1351,19 +1461,22 @@ export function setStopAlert({ lat, lng, label, radiusKm = 1, index = -1 }) {
  * for browsers without push, a denied permission, or iOS before the app is installed — and the
  * rider is told plainly which of the two they got, because the difference matters.
  */
-async function armAlert({ lat, lng, label, radiusKm = 1 }) {
+async function armAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching' }) {
   let outcome = 'unsupported';
   try {
-    outcome = await push.subscribe({ plate, label, lat, lng, radiusKm });
+    outcome = await push.subscribe({ plate, label, lat, lng, radiusKm, alertType });
   } catch {
     outcome = 'unsupported';
   }
   // Always keep the local watcher too: it costs nothing and covers the window where the app
   // is open but the push service is slow.
-  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm });
-  stats.track('act:alert-on');
+  alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm, alertType });
+  stats.track('act:alert-on', alertType);
 
-  toast(outcome === 'push' ? t('alertSetFor', { stop: label }) : push.explain(outcome),
+  const setMsg = alertType === 'departed'
+    ? t('alertDepartedSetFor', { stop: label })
+    : t('alertSetFor', { stop: label });
+  toast(outcome === 'push' ? setMsg : push.explain(outcome),
     outcome === 'push' ? 'bell' : 'info');
   render(lastRow, fixes[fixes.length - 1] || null);
 }

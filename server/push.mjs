@@ -102,6 +102,34 @@ export async function evaluate(plate, position, context = {}) {
   let fired = 0;
   for (const alert of pending) {
     const km = haversineKm(position, { lat: alert.lat, lng: alert.lng });
+    const isDepartedType = alert.alert_type === 'departed';
+
+    if (isDepartedType) {
+      // If the bus is close to the station (within station radius), flag that it was near
+      if (km <= Math.max(1, alert.radius_km)) {
+        if (!alert.was_near) alerts.markNear(alert.id);
+        continue;
+      }
+      // If it was near and has now moved away beyond threshold (>1.3x radius), fire departure alert
+      if (alert.was_near && km > alert.radius_km * 1.3) {
+        alerts.markFired(alert.id);
+        fired += 1;
+        const away = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+        await send(
+          { endpoint: alert.endpoint, p256dh: alert.p256dh, auth: alert.auth, sub_id: alert.sub_id },
+          {
+            title: `${plate} has departed`,
+            body: alert.label ? `Departed from ${alert.label} (${away} away)` : `Departed from station (${away} away)`,
+            plate,
+            url: `/?plate=${encodeURIComponent(plate)}`,
+            nextStop: context.nextStop || '',
+          },
+        );
+      }
+      continue;
+    }
+
+    // Default: Approaching alert
     if (km > alert.radius_km) continue;
 
     // Mark it fired before awaiting the send: a slow push must not let the next poll fire

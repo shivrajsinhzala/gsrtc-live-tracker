@@ -722,6 +722,7 @@ const postRoutes = {
     // A subscription on its own does nothing; it is only useful attached to an alert.
     if (body?.alert) {
       const plate = plateParam(body.alert.plate);
+      const alertType = body.alert.alertType === 'departed' ? 'departed' : 'approaching';
       db.alerts.add({
         subId,
         plate,
@@ -729,6 +730,7 @@ const postRoutes = {
         lat: coordParam(body.alert.lat, 'lat', 90),
         lng: coordParam(body.alert.lng, 'lng', 180),
         radiusKm: Math.min(20, Math.max(0.2, Number(body.alert.radiusKm) || 1)),
+        alertType,
       });
       tracker.watch(plate);   // start following it now, not on the next sweep
     }
