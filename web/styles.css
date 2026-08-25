@@ -234,6 +234,10 @@ svg.i-lg { width: 24px; height: 24px; }
   font-size: calc(12px * var(--step)); font-weight: 400; color: var(--ink-3);
 }
 .hint.center { text-align: center; }
+/* A hint right under a `.sec-title` reads as that heading's own subtitle, and a subtitle
+   bigger than its heading is the exact bug being fixed here — 12px next to sec-title's 11.5px
+   was a smaller version of the same mistake, just no longer the dramatic body-text-sized one. */
+.sec-title + .hint { font-size: calc(10.5px * var(--step)); }
 /* A state, not an action — it should not look tappable. */
 .sec-title .state {
   margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600;
