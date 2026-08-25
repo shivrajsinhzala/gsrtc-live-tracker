@@ -1779,7 +1779,7 @@ export function executeSql(rawSql, maxRows = 200) {
   if (!['SELECT', 'EXPLAIN', 'WITH', 'PRAGMA'].includes(firstWord)) {
     return { success: false, error: 'Only read-only queries (SELECT, WITH, EXPLAIN, PRAGMA) are allowed in SQL studio.' };
   }
-  if (/(\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|VACUUM|REINDEX|TRUNCATE)\b)/i.test(trimmed)) {
+  if (/(\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|ATTACH|DETACH|VACUUM|REINDEX|TRUNCATE)\b|\bREPLACE\s+INTO\b)/i.test(trimmed)) {
     return { success: false, error: 'Write operations are strictly prohibited.' };
   }
 
