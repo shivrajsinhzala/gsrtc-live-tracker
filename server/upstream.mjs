@@ -121,6 +121,22 @@ function unwrap(text, method) {
   }
 }
 
+/**
+ * Methods that get a longer budget than the default.
+ *
+ * The 9s default is set by live positions: those refresh every 20s, so a request still running
+ * after nine has already missed its own window and another is along shortly. A timetable has no
+ * successor — the rider pressed "Find buses" and is waiting on that one answer — and a full page
+ * of eighty services measures 8.3s against the operator on a busy corridor. Failing at nine does
+ * not make the search faster, it makes it not happen: on the live site the app's own default
+ * query was returning 504 to riders.
+ */
+const SLOW_METHODS = new Map([
+  ['Page_GetSourceDestinationWiseBusList_V1', Number(env.UPSTREAM_TIMEOUT_SLOW_MS || 25000)],
+]);
+
+const timeoutFor = (method) => SLOW_METHODS.get(method) || config.timeoutMs;
+
 async function attempt(service, method, params) {
   const body = new URLSearchParams({
     APIUserName: config.username,
@@ -138,7 +154,7 @@ async function attempt(service, method, params) {
       AmnexAuth: config.amnexAuth,
     },
     body,
-    signal: AbortSignal.timeout(config.timeoutMs),
+    signal: AbortSignal.timeout(timeoutFor(method)),
   });
 
   const text = await res.text();
