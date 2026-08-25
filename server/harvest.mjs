@@ -41,6 +41,11 @@ export const config = {
    */
   trackPinned: env.HARVEST_TRACK_PINNED !== '0',
   trackMax: Math.max(0, Number(env.HARVEST_TRACK_MAX) || 25),
+  // Exploring costs one timetable query per pair plus the trips it finds. Kept small: it runs
+  // every two minutes for ever, so it does not need to be fast to get everywhere.
+  explore: env.HARVEST_EXPLORE !== '0',
+  explorePerRun: Math.max(1, Number(env.HARVEST_EXPLORE_PER_RUN) || 2),
+  exploreTrips: Math.max(1, Number(env.HARVEST_EXPLORE_TRIPS) || 2),
 };
 
 let timer = null;
@@ -103,6 +108,44 @@ function topRoutes(db, limit) {
 }
 
 /**
+ * A couple of routes nobody asked for, so the map can learn where the villages are.
+ *
+ * Only the trip feed knows where a village stop is — the nearby-depot call answers with depots
+ * and nothing else, which is why a geographic sweep tops out around five hundred places out of
+ * nineteen thousand names. A trip, by contrast, geocodes every stop along its way.
+ *
+ * So the harvester explores. The grid sweep walks Gujarat in order, so consecutive entries in
+ * the geocoded list are neighbouring towns, and asking the timetable for a service between two
+ * of them usually finds one — whose trip then places every village in between. Pairs that carry
+ * no service cost a single cheap query and are simply skipped.
+ *
+ * Two pairs a cycle, cursor kept in the database so a restart continues rather than restarting.
+ */
+const EXPLORE_CURSOR = 'harvest.explore.cursor';
+
+function explorePairs(db) {
+  if (!config.explore) return [];
+  try {
+    const at = Number(db.state.get(EXPLORE_CURSOR, 0)) || 0;
+    // One extra so the last of this batch has a neighbour to pair with.
+    const seq = db.stations.locatedSeq(config.explorePerRun + 1, at);
+    if (seq.length < 2) {
+      db.state.set(EXPLORE_CURSOR, 0);   // wrap: the sweep will have found more by the next pass
+      return [];
+    }
+    db.state.set(EXPLORE_CURSOR, at + config.explorePerRun);
+    const pairs = [];
+    for (let i = 0; i + 1 < seq.length; i += 1) {
+      pairs.push([seq[i].id, seq[i + 1].id]);
+      pairs.push([seq[i + 1].id, seq[i].id]);   // the other direction serves different villages
+    }
+    return pairs;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Services on this route that have already left, most recently first.
  *
  * A bus still to depart has reported nothing yet, and one that left ten hours ago was harvested
@@ -124,7 +167,7 @@ function departedRecently(rows, { minAgo = 3, maxAgo = 900 } = {}) {
     .map(({ row }) => row);
 }
 
-async function harvestRoute(db, from, to, { pinned = false, running_ = null } = {}) {
+async function harvestRoute(db, from, to, { pinned = false, running_ = null, maxTrips = config.perRun } = {}) {
   const rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '80' });
 
   if (pinned && running_) collectRunning(rows || [], running_);
@@ -138,7 +181,7 @@ async function harvestRoute(db, from, to, { pinned = false, running_ = null } = 
   );
   const candidates = departed
     .filter((r) => !done.has(String(r.BusNo || '').trim()))
-    .slice(0, config.perRun);
+    .slice(0, maxTrips);
 
   for (const row of candidates) {
     const plate = String(row.BusNo || '').trim();
@@ -210,9 +253,27 @@ async function tick(db) {
     // One set for the whole cycle: trackMax is a total budget, and applying it per route let
     // two pinned directions spend it twice over.
     const running_ = new Set();
-    for (const [from, to] of topRoutes(db, config.routes)) {
+    const routes = topRoutes(db, config.routes);
+    const known = new Set(routes.map(([f, t]) => `${f}>${t}`));
+    // Composed here rather than inferred from a slice index: `routes` can be shorter than the
+    // limit on a quiet day, and then the index would cut in the wrong place.
+    const exploring = new Set();
+    for (const [from, to] of explorePairs(db)) {
+      const key = `${from}>${to}`;
+      if (known.has(key)) continue;
+      known.add(key);
+      exploring.add(key);
+      routes.push([from, to]);
+    }
+    for (const [from, to] of routes) {
+      const key = `${from}>${to}`;
       try {
-        await harvestRoute(db, from, to, { pinned: pinnedKeys.has(`${from}>${to}`), running_ });
+        await harvestRoute(db, from, to, {
+          pinned: pinnedKeys.has(key),
+          running_,
+          // One trip already names every stop on the line, which is all an explore route is for.
+          maxTrips: exploring.has(key) ? config.exploreTrips : config.perRun,
+        });
       } catch {
         counters.errors += 1;
       }

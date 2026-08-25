@@ -850,6 +850,18 @@ export const stations = {
       .all(south, north, west, east, limit);
   },
 
+  /**
+   * Geocoded stations in the order they were discovered.
+   *
+   * The grid sweep walks Gujarat cell by cell, so that order is geographic: neighbours in this
+   * list are neighbours on the ground, and a pair of them is a plausible route to ask the
+   * timetable about. That is what lets the harvester explore without knowing the network.
+   */
+  locatedSeq(limit, offset) {
+    return stmt(`SELECT id, name FROM stations WHERE lat IS NOT NULL
+                 ORDER BY seen_at ASC, id ASC LIMIT ? OFFSET ?`).all(limit, offset);
+  },
+
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
   located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
 };
