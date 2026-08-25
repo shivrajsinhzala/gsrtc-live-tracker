@@ -1252,6 +1252,7 @@ async function handleAdmin(req, res, url) {
     try {
       let service = body?.service || 'Service.asmx';
       let method = body?.method || 'Page_GetVehicleDetails';
+      let params = body?.params || {};
       let resText;
       if (body?.target === 'plate') {
         const plate = String(body.plate || '').trim();
