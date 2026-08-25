@@ -1303,26 +1303,49 @@ async function openAlertSheet() {
   let selectedType = 'approaching';
   let selectedTarget = null;
 
-  if (stops.length) {
-    const defaultIdx = targetIndex >= 0 ? targetIndex : 0;
-    const st = stops[defaultIdx];
+  // Try to load stops if they are not yet in memory
+  if (!stops.length && (trip?.tripId || lastRow?.TripId)) {
+    const tId = trip?.tripId || clean(lastRow?.TripId);
+    const rName = trip?.route || clean(lastRow?.RouteName);
+    try {
+      const rows = await api.trip({ tripId: tId, status: trip?.status ?? 1, start: trip?.start, plate, route: rName });
+      if (rows && rows.length) {
+        stops = insight.normaliseStops(rows);
+      }
+    } catch { /* proceed with custom search */ }
+  }
+
+  const getStopName = (s) => localName(clean(s.name || s.LocationName), clean(s.nameGu || s.LocationNameGuj));
+  const getStopLat = (s) => parseFloat(s.lat ?? s.LocationLat);
+  const getStopLng = (s) => parseFloat(s.lng ?? s.LocationLong);
+
+  const validStops = stops.filter((s) => {
+    const name = getStopName(s);
+    const lat = getStopLat(s);
+    const lng = getStopLng(s);
+    return Boolean(name && isFinite(lat) && isFinite(lng));
+  });
+
+  if (validStops.length) {
+    const defaultIdx = targetIndex >= 0 && targetIndex < validStops.length ? targetIndex : 0;
+    const st = validStops[defaultIdx];
     if (st) {
       selectedTarget = {
-        lat: parseFloat(st.LocationLat),
-        lng: parseFloat(st.LocationLong),
-        label: localName(clean(st.LocationName), clean(st.LocationNameGuj)),
+        lat: getStopLat(st),
+        lng: getStopLng(st),
+        label: getStopName(st),
         index: defaultIdx,
       };
     }
   }
 
-  const stopOptionsHtml = stops.length
-    ? stops.map((s, idx) => {
-        const name = localName(clean(s.LocationName), clean(s.LocationNameGuj));
-        const isSel = idx === (selectedTarget?.index ?? 0);
-        return `<option value="${idx}" ${isSel ? 'selected' : ''}>${esc(name)}</option>`;
-      }).join('')
-    : '';
+  const stopOptionsHtml = validStops
+    .map((s, idx) => {
+      const name = getStopName(s);
+      const isSel = idx === (selectedTarget?.index ?? 0);
+      return `<option value="${idx}" ${isSel ? 'selected' : ''}>${esc(name)}</option>`;
+    })
+    .join('');
 
   body.innerHTML = `
     <div class="note">${icon('info', 'i i-sm')}<div>${esc(t('alertsWhileOpen'))}</div></div>
@@ -1336,18 +1359,19 @@ async function openAlertSheet() {
     </div>
 
     <div class="sec-title">${esc(t('alertSelectStation'))}</div>
-    ${stops.length ? `
+    ${stopOptionsHtml ? `
       <div style="margin-bottom:8px">
-        <select class="probe-input" id="alert-stop-select" style="width:100%;padding:10px;font-size:14px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
+        <select class="probe-input" id="alert-stop-select" style="width:100%;padding:11px 12px;font-size:14px;font-weight:600;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
           ${stopOptionsHtml}
         </select>
       </div>
-    ` : `
-      <div style="position:relative;margin-bottom:8px">
-        <input type="text" id="alert-custom-station" class="probe-input" placeholder="${esc(t('alertSelectStation'))}" style="width:100%;padding:10px;font-size:14px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
-        <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
-      </div>
-    `}
+      <div class="muted small" style="margin:4px 0 8px;text-align:center;">— ${esc(t('or'))} —</div>
+    ` : ''}
+
+    <div style="position:relative;margin-bottom:8px">
+      <input type="text" id="alert-custom-station" class="probe-input" placeholder="${esc(t('alertSelectStation'))}…" style="width:100%;padding:11px 12px;font-size:14px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
+      <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
+    </div>
 
     <button class="btn ghost block" data-go="me" id="alert-use-my-loc" style="margin-bottom:12px">
       ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
@@ -1364,26 +1388,43 @@ async function openAlertSheet() {
       </button>
     </div>`;
 
-  if (!stops.length) {
-    const stInput = body.querySelector('#alert-custom-station');
-    const stAc = body.querySelector('#alert-custom-ac');
-    if (stInput && stAc) {
-      autocomplete(stInput, stAc, {
-        fetcher: (q) => api.stations(q),
-        render: (s) => `<span class="glyph">${icon('signpost', 'i i-sm')}</span>
-          <span class="grow"><span class="t1">${esc(s.StationName)}</span>
-          <span class="t2">${esc([clean(s.StationNameGuj), clean(s.CityName)].filter(Boolean).join(' · '))}</span></span>`,
-        onPick: (s) => {
-          stInput.value = localName(s.StationName, s.StationNameGuj);
-          selectedTarget = {
-            lat: parseFloat(s.Latitude),
-            lng: parseFloat(s.Longitude),
-            label: localName(s.StationName, s.StationNameGuj),
-            index: -1,
-          };
-        },
-      });
-    }
+  const stInput = body.querySelector('#alert-custom-station');
+  const stAc = body.querySelector('#alert-custom-ac');
+  if (stInput && stAc) {
+    autocomplete(stInput, stAc, {
+      fetcher: (q) => api.stations(q),
+      render: (s) => `<span class="glyph">${icon('signpost', 'i i-sm')}</span>
+        <span class="grow"><span class="t1">${esc(s.StationName)}</span>
+        <span class="t2">${esc([clean(s.StationNameGuj), clean(s.CityName)].filter(Boolean).join(' · '))}</span></span>`,
+      onPick: (s) => {
+        stInput.value = localName(s.StationName, s.StationNameGuj);
+        selectedTarget = {
+          lat: parseFloat(s.Latitude),
+          lng: parseFloat(s.Longitude),
+          label: localName(s.StationName, s.StationNameGuj),
+          index: -1,
+        };
+        const sel = body.querySelector('#alert-stop-select');
+        if (sel) sel.selectedIndex = -1;
+      },
+    });
+  }
+
+  const stopSelect = body.querySelector('#alert-stop-select');
+  if (stopSelect && validStops.length) {
+    stopSelect.addEventListener('change', () => {
+      const idx = +stopSelect.value;
+      const st = validStops[idx];
+      if (st) {
+        selectedTarget = {
+          lat: getStopLat(st),
+          lng: getStopLng(st),
+          label: getStopName(st),
+          index: idx,
+        };
+        if (stInput) stInput.value = '';
+      }
+    });
   }
 
   body.addEventListener('click', async (e) => {
@@ -1405,20 +1446,20 @@ async function openAlertSheet() {
         selectedTarget = { lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), index: -1 };
         const myBtn = body.querySelector('#alert-use-my-loc');
         if (myBtn) myBtn.classList.add('on');
+        if (stInput) stInput.value = t('fromYou');
         toast(t('fromYou'), 'check');
       } catch { toast(t('locDenied'), 'alert'); }
       return;
     }
     if (e.target.closest('#alert-confirm-btn')) {
-      const select = body.querySelector('#alert-stop-select');
-      if (select && stops.length) {
-        const idx = +select.value;
-        const st = stops[idx];
+      if (!selectedTarget && stopSelect && validStops.length) {
+        const idx = +stopSelect.value || 0;
+        const st = validStops[idx];
         if (st) {
           selectedTarget = {
-            lat: parseFloat(st.LocationLat),
-            lng: parseFloat(st.LocationLong),
-            label: localName(clean(st.LocationName), clean(st.LocationNameGuj)),
+            lat: getStopLat(st),
+            lng: getStopLng(st),
+            label: getStopName(st),
             index: idx,
           };
         }
