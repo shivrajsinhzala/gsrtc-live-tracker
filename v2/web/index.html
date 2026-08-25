@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#6D28D9" />
+<title>ST Tracker — Beta</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" href="icons/favicon.png" />
+<link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-name">ST Tracker</span>
+    <span class="beta-chip">BETA</span>
+  </div>
+</header>
+
+<main class="screen" id="screen-home">
+
+  <section class="hero" id="hero">
+    <div class="hero-top">
+      <span class="chip chip-status" id="hero-status">Loading…</span>
+      <span class="hero-plate" id="hero-plate">—</span>
+    </div>
+    <div class="hero-eta">
+      <span class="hero-eta-num" id="hero-eta-num">--</span>
+      <span class="hero-eta-unit" id="hero-eta-unit"></span>
+    </div>
+    <div class="hero-sub" id="hero-sub">Enter a plate to track it live</div>
+  </section>
+
+  <section class="searchbar">
+    <input id="plate-input" class="plate-input" type="text" inputmode="text" autocapitalize="characters"
+      placeholder="GJ-18-ZT-1255" value="GJ-18-ZT-1255" />
+    <button id="track-btn" class="track-btn" type="button">Track</button>
+  </section>
+
+  <section class="grid" aria-label="Quick actions">
+    <button class="tile" data-tile="track">
+      <span class="tile-icon" data-icon="track"></span>
+      <span class="tile-label">Track a bus</span>
+    </button>
+    <button class="tile" data-tile="routes">
+      <span class="tile-icon" data-icon="routes"></span>
+      <span class="tile-label">Routes</span>
+    </button>
+    <button class="tile" data-tile="nearby">
+      <span class="tile-icon" data-icon="nearby"></span>
+      <span class="tile-label">Nearby</span>
+    </button>
+    <button class="tile" data-tile="alerts">
+      <span class="tile-icon" data-icon="alerts"></span>
+      <span class="tile-label">Alerts</span>
+    </button>
+  </section>
+
+  <section class="section-block">
+    <h2 class="section-title">What's new in the beta</h2>
+    <div class="note-card">
+      A from-scratch redesign of ST Tracker, built to try out new ideas without touching the
+      live app. Right now it's just live plate tracking with the new look — everything else
+      is coming.
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar" aria-label="Primary">
+  <button class="tab is-active" data-tab="home">
+    <span class="tab-icon" data-icon="home"></span>
+    <span class="tab-label">Home</span>
+  </button>
+  <button class="tab" data-tab="track">
+    <span class="tab-icon" data-icon="track"></span>
+    <span class="tab-label">Track</span>
+  </button>
+  <button class="tab" data-tab="routes">
+    <span class="tab-icon" data-icon="routes"></span>
+    <span class="tab-label">Routes</span>
+  </button>
+  <button class="tab" data-tab="you">
+    <span class="tab-icon" data-icon="you"></span>
+    <span class="tab-label">You</span>
+  </button>
+</nav>
+
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
