@@ -1159,7 +1159,9 @@ async function handleAdmin(req, res, url) {
 
   if (url.pathname === '/admin/stats') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
-    const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 1));
+    const rawDays = url.searchParams.get('days');
+    const isAll = rawDays === '0' || rawDays === 'all' || rawDays === 'ALL';
+    const days = isAll ? 0 : Math.min(3650, Math.max(1, Number(rawDays) || 1));
     return send(req, res, 200, adminStats(days), { 'cache-control': 'no-store' });
   }
 
@@ -1277,10 +1279,11 @@ function namedRoutes(rows) {
 
 function adminStats(days = 1) {
   const day = db.today();
-  const { from, to } = db.analytics.range(days);
+  const { from, to, isAll } = db.analytics.range(days);
+  const isRange = days !== 1;
   return {
     day,
-    range: { from, to, days },
+    range: { from, to, days: isAll ? 0 : days, isAll: Boolean(isAll) },
     server: {
       version: PKG.version,
       uptimeSec: Math.round((Date.now() - STARTED) / 1000),
@@ -1289,19 +1292,19 @@ function adminStats(days = 1) {
       cacheEntries: cache.map.size,
     },
     traffic: {
-      requests: db.metrics.totalFor('endpoint', day),
-      byEndpoint: db.metrics.top('endpoint', { day, limit: 30 }),
-      dailyRequests: db.metrics.daily('endpoint', 14),
+      requests: isRange ? db.metrics.totalRange('endpoint', from, to) : db.metrics.totalFor('endpoint', day),
+      byEndpoint: isRange ? db.metrics.topOverRange('endpoint', { from, to, limit: 50 }) : db.metrics.top('endpoint', { day, limit: 50 }),
+      dailyRequests: db.metrics.daily('endpoint', isAll ? 365 : 30),
     },
     buses: {
-      lookupsToday: db.metrics.totalFor('plate', day),
-      topPlates: db.metrics.top('plate', { day, limit: 50 }),
+      lookupsToday: isRange ? db.metrics.totalRange('plate', from, to) : db.metrics.totalFor('plate', day),
+      topPlates: isRange ? db.metrics.topOverRange('plate', { from, to, limit: 60 }) : db.metrics.top('plate', { day, limit: 60 }),
       watchedNow: tracker.stats().watching,
       activeWatched: tracker.watchingList(60),
     },
     routes: {
-      searchesToday: db.metrics.totalFor('route', day),
-      topRoutes: namedRoutes(db.metrics.top('route', { day, limit: 50 })),
+      searchesToday: isRange ? db.metrics.totalRange('route', from, to) : db.metrics.totalFor('route', day),
+      topRoutes: namedRoutes(isRange ? db.metrics.topOverRange('route', { from, to, limit: 60 }) : db.metrics.top('route', { day, limit: 60 })),
     },
     stations: {
       total: db.stations.count(),
@@ -1312,17 +1315,17 @@ function adminStats(days = 1) {
     people: {
       ...db.analytics.overviewRange(from, to),
       retention: db.analytics.retention(day),
-      cohorts: db.analytics.cohorts(14),
-      daily: db.analytics.daily(30),
+      cohorts: db.analytics.cohorts(isAll ? 365 : 14),
+      daily: db.analytics.daily(isAll ? 365 : 30),
       hours: db.analytics.hoursRange(from, to),
       platforms: db.analytics.platformsRange(from, to),
       entries: db.analytics.entriesRange(from, to),
       firstScreens: db.analytics.firstScreens(day),
       recent: db.analytics.recentSessions(50),
-      busHistory: db.analytics.busHistory(from, to, 100),
-      regulars: db.analytics.regulars(from, to, 80),
-      sessionList: db.analytics.sessionList(from, to, 500),
-      eventCounts: db.analytics.eventsRange(from, to, 300),
+      busHistory: db.analytics.busHistory(from, to, isAll ? 500 : 150),
+      regulars: db.analytics.regulars(from, to, isAll ? 300 : 100),
+      sessionList: db.analytics.sessionList(from, to, isAll ? 5000 : 500),
+      eventCounts: db.analytics.eventsRange(from, to, 500),
       funnels: {
         onboarding: db.analytics.funnelRange([
           ['Opened the app', 'app:browser'],
@@ -1341,7 +1344,7 @@ function adminStats(days = 1) {
       byHour: db.metrics.top('hour', { day, limit: 24 }).sort((a, b) => a.key.localeCompare(b.key)),
       platforms: db.metrics.top('platform', { day, limit: 10 }),
       events: db.metrics.top('event', { day, limit: 60 }),
-      dailyEvents: db.metrics.daily('event', 14),
+      dailyEvents: db.metrics.daily('event', isAll ? 365 : 14),
     },
     community: {
       occupancy: db.occupancyToday(day),
@@ -1355,8 +1358,8 @@ function adminStats(days = 1) {
     probe: probe.stats(),
     harvest: harvest.stats(),
     apiLogs: {
-      ...db.apiLogs.stats(day),
-      recent: db.apiLogs.recent(100),
+      ...db.apiLogs.stats(from, to),
+      recent: db.apiLogs.recent(isAll ? 500 : 100),
     },
   };
 }

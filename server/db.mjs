@@ -760,6 +760,13 @@ export const metrics = {
     return stmt('SELECT COALESCE(SUM(n), 0) AS n FROM metrics WHERE day = ? AND kind = ?')
       .get(day, kind).n;
   },
+  totalRange(kind, from, to) {
+    if (!from || !to) {
+      return stmt('SELECT COALESCE(SUM(n), 0) AS n FROM metrics WHERE kind = ?').get(kind).n;
+    }
+    return stmt('SELECT COALESCE(SUM(n), 0) AS n FROM metrics WHERE day BETWEEN ? AND ? AND kind = ?')
+      .get(from, to, kind).n;
+  },
   /** Daily totals for a kind, oldest first — enough to draw a trend without storing sessions. */
   daily(kind, days = 14) {
     return stmt(`SELECT day, SUM(n) AS n FROM metrics WHERE kind = ?
@@ -979,9 +986,14 @@ export const analytics = {
    */
   range(days = 1) {
     const to = today();
-    const from = new Date(Date.now() - (days - 1) * 86400000)
+    if (days === 0 || days === 'all' || days === '0' || Number(days) === 0) {
+      const firstRow = stmt('SELECT MIN(day) AS minDay FROM sessions').get();
+      const from = firstRow?.minDay || '2020-01-01';
+      return { from, to, days: 0, isAll: true };
+    }
+    const from = new Date(Date.now() - (Number(days) - 1) * 86400000)
       .toISOString().slice(0, 10);
-    return { from, to };
+    return { from, to, days: Number(days), isAll: false };
   },
 
   overviewRange(from, to) {
@@ -1268,12 +1280,31 @@ export const apiLogs = {
     }
   },
 
-  stats(day = today()) {
+  stats(from = null, to = null) {
     try {
-      const total = stmt('SELECT COUNT(*) AS c FROM api_logs WHERE day = ?').get(day)?.c || 0;
-      const errors = stmt('SELECT COUNT(*) AS c FROM api_logs WHERE day = ? AND status >= 400').get(day)?.c || 0;
-      const avgMs = stmt('SELECT AVG(duration_ms) AS avg FROM api_logs WHERE day = ?').get(day)?.avg || 0;
-      const byStatus = stmt('SELECT status, COUNT(*) AS n FROM api_logs WHERE day = ? GROUP BY status ORDER BY n DESC').all(day);
+      let sqlTotal = 'SELECT COUNT(*) AS c FROM api_logs';
+      let sqlErrors = 'SELECT COUNT(*) AS c FROM api_logs WHERE status >= 400';
+      let sqlAvg = 'SELECT AVG(duration_ms) AS avg FROM api_logs';
+      let sqlStatus = 'SELECT status, COUNT(*) AS n FROM api_logs';
+      const binds = [];
+      if (from && to) {
+        sqlTotal += ' WHERE day BETWEEN ? AND ?';
+        sqlErrors += ' AND day BETWEEN ? AND ?';
+        sqlAvg += ' WHERE day BETWEEN ? AND ?';
+        sqlStatus += ' WHERE day BETWEEN ? AND ?';
+        binds.push(from, to);
+      } else if (from) {
+        sqlTotal += ' WHERE day = ?';
+        sqlErrors += ' AND day = ?';
+        sqlAvg += ' WHERE day = ?';
+        sqlStatus += ' WHERE day = ?';
+        binds.push(from);
+      }
+      sqlStatus += ' GROUP BY status ORDER BY n DESC';
+      const total = stmt(sqlTotal).get(...binds)?.c || 0;
+      const errors = stmt(sqlErrors).get(...binds)?.c || 0;
+      const avgMs = stmt(sqlAvg).get(...binds)?.avg || 0;
+      const byStatus = stmt(sqlStatus).all(...binds);
       return { total, errors, avgMs: Math.round(avgMs), byStatus };
     } catch {
       return { total: 0, errors: 0, avgMs: 0, byStatus: [] };

@@ -541,6 +541,7 @@ export function adminPage(nonce) {
           <button data-days="14">14d</button>
           <button data-days="30">30d</button>
           <button data-days="90">90d</button>
+          <button data-days="0" style="font-weight:750">ALL</button>
         </div>
       </div>
     </header>
@@ -1017,7 +1018,7 @@ async function load() {
     lastData = d;
 
     document.getElementById('stamp').textContent =
-      (d.range.days === 1 ? d.range.to + ' (Today)' : d.range.from + ' to ' + d.range.to)
+      (d.range.days === 1 ? d.range.to + ' (Today)' : (d.range.days === 0 || d.range.isAll ? 'All Time (' + d.range.from + ' to ' + d.range.to + ')' : d.range.from + ' to ' + d.range.to))
       + ' · Uptime: ' + Math.floor(d.server.uptimeSec / 3600) + 'h ' + Math.floor((d.server.uptimeSec % 3600) / 60) + 'm'
       + ' · Node ' + d.server.node;
 
