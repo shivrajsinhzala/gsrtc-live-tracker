@@ -228,7 +228,12 @@ export function showBusStands(map) {
       const text = tip.getContent();
       marker.unbindTooltip();
       marker.bindTooltip(text, {
-        permanent: !!near, direction: 'top', offset: [0, -3],
+        permanent: !!near,
+        // Below the pin while the bus is here, above it otherwise. The bus carries its own
+        // label directly above its marker, and at eight metres apart the two land on the same
+        // pixel — the stand's name was rendering straight through "plate → next stop".
+        direction: near ? 'bottom' : 'top',
+        offset: near ? [0, 6] : [0, -3],
         className: `map-tip stand-tip${near ? ' near' : ''}`,
       });
       if (near) marker.openTooltip();
