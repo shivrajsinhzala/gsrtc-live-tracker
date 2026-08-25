@@ -45,7 +45,7 @@ export const config = {
 
 let timer = null;
 let running = false;
-const counters = { runs: 0, trips: 0, arrivals: 0, errors: 0, watched: 0 };
+const counters = { runs: 0, trips: 0, arrivals: 0, errors: 0, watched: 0, located: 0 };
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
 
@@ -152,6 +152,16 @@ async function harvestRoute(db, from, to, { pinned = false, running_ = null } = 
         tripId: row.TripId, status: '1', start: row.ArrivalTimeAtBoarding,
       });
       counters.trips += 1;
+
+      // Every stop on this trip, with its position — learned before the arrivals loop, because
+      // that loop skips stops the bus has not reached yet and those need placing on a map just
+      // as much. This is the fastest source of stand coordinates the app has: a couple of
+      // hundred trips an hour, ten to twenty geocoded stops each, and not one extra request,
+      // since the response is already in hand. The grid sweep only reaches what the
+      // nearby-depot call knows; this reaches the village stops it does not.
+      counters.located += db.stations.learn((stops || []).map((stop) =>
+        [stop.LocationId, stop.LocationName, stop.LocationNameGuj,
+          stop.LocationLat, stop.LocationLong]));
 
       for (const stop of stops || []) {
         const arrivedMin = clockToMinutes(stop.ArrivedTime);
