@@ -159,12 +159,23 @@ export const meIcon = () => L.divIcon({
  */
 const STANDS_MIN_ZOOM = 11;
 
+/**
+ * How close counts as "the bus is at this stand".
+ *
+ * Generous on purpose. The operator's fixes drift by a couple of hundred metres, stands sit off
+ * the carriageway, and a bus pulling in stops short of the pin — so a tight radius would blink
+ * the highlight on and off while the rider watched. Better to say "at Tankara" slightly early
+ * than to say nothing while the bus is plainly sitting there.
+ */
+const AT_STAND_M = 400;
+
 export function showBusStands(map) {
   if (map._stStands) return map;
   const layer = L.layerGroup().addTo(map);
   map._stStands = layer;
   const drawn = new Map();
   let inFlight = false;
+  let busAt = null;      // the bus's last known position, so newly drawn stands are marked too
   let covered = null;   // the area already fetched, so following a bus does not refetch it
 
   const refresh = async () => {
@@ -194,6 +205,7 @@ export function showBusStands(map) {
           })
           .addTo(layer);
         drawn.set(stop.id, marker);
+        if (busAt) applyNear(marker);
       }
     } catch {
       // The stands are context, not the point of the screen. A failed fetch leaves the map alone
@@ -204,9 +216,43 @@ export function showBusStands(map) {
     }
   };
 
+  /** Marks one stand according to how far it is from the bus right now. */
+  const applyNear = (marker) => {
+    const near = busAt && map.distance(marker.getLatLng(), busAt) <= AT_STAND_M;
+    const el = marker.getElement()?.querySelector('.stand-pin');
+    if (el) el.classList.toggle('near', !!near);
+    // The name is worth saying out loud at the moment the bus reaches it — that is the whole
+    // question a rider at that stop is asking. Elsewhere it stays a dot until tapped.
+    const tip = marker.getTooltip();
+    if (tip && tip.options.permanent !== !!near) {
+      const text = tip.getContent();
+      marker.unbindTooltip();
+      marker.bindTooltip(text, {
+        permanent: !!near, direction: 'top', offset: [0, -3],
+        className: `map-tip stand-tip${near ? ' near' : ''}`,
+      });
+      if (near) marker.openTooltip();
+    }
+  };
+
+  map._stStandsNear = (latlng) => {
+    busAt = latlng;
+    drawn.forEach(applyNear);
+  };
+
   map.on('moveend zoomend', refresh);
   refresh();
   return map;
+}
+
+/**
+ * Tells the stand layer where the bus is, so the one it is passing can say so.
+ *
+ * Safe to call before the layer exists or on a map that never asked for stands — the track
+ * screen calls it on every position update and should not have to know either.
+ */
+export function markStandsNearBus(map, latlng) {
+  map?._stStandsNear?.(latlng);
 }
 
 export const standIcon = () => L.divIcon({

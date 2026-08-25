@@ -20,7 +20,7 @@ import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands} from './map.js';
+import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus} from './map.js';
 
 const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
@@ -630,6 +630,9 @@ function drawBus(pos, row) {
     else trailLine = L.polyline(line, { color: brandColour(), weight: 4, opacity: .45, lineJoin: 'round' }).addTo(map);
   }
   if (!map._stUserMoved) map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
+  // So the stand the bus is drawing level with names itself, which is the question a rider
+  // standing at that stop is actually asking.
+  markStandsNearBus(map, L.latLng(pos.lat, pos.lng));
   maybeDrawRoute();
 }
 

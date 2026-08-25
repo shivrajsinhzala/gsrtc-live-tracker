@@ -1035,6 +1035,15 @@ body.tour-open { overflow: hidden; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
 }
 
+/* The stand the bus has drawn level with. Brand-coloured and ringed so it reads as "here",
+   and larger so it is findable at a glance among the quiet ones around it. */
+.stand-pin.near {
+  width: 14px; height: 14px;
+  background: var(--brand);
+  border-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--brand-soft), 0 1px 4px rgba(0, 0, 0, .4);
+}
+
 /* Its label. Quieter and tighter than the bus's own — a stand name is there to orient you, so
    it must not compete with the thing you are actually following. */
 .map-tip.stand-tip {
@@ -1046,6 +1055,13 @@ body.tour-open { overflow: hidden; }
   border-radius: 6px;
   box-shadow: none;
   border: 1px solid var(--line);
+}
+/* Named out loud while the bus is there — it stops being background at that moment. */
+.map-tip.stand-tip.near {
+  background: var(--brand-soft);
+  color: var(--brand-soft-ink);
+  border-color: transparent;
+  font-weight: 700;
 }
 
 /* What riders said, on the departure list. Deliberately quiet — it sits on the meta line among
