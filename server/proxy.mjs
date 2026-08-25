@@ -140,9 +140,25 @@ function rateLimited(ip) {
   return false;
 }
 
-const clientIp = (req) => (TRUST_PROXY && req.headers['x-forwarded-for']
-  ? String(req.headers['x-forwarded-for']).split(',')[0].trim()
-  : req.socket.remoteAddress) || 'unknown';
+/**
+ * The rider's own address, for rate limiting.
+ *
+ * `X-Real-IP` first, because that is the one nginx *sets* — a single value it overwrites on every
+ * request, so a client cannot choose it. `X-Forwarded-For` is a list anyone may prepend to, and
+ * taking its first entry is how a header under the caller's control becomes their rate-limit
+ * identity; it stays as a fallback only for a deployment that sets it and nothing else.
+ *
+ * Behind Cloudflare this is only meaningful once nginx runs the realip module — see
+ * `scripts/nginx-realip.sh`. Without it every rider arrives as the same proxy address and shares
+ * one token bucket, which at enough traffic is an outage for everybody at once.
+ */
+const clientIp = (req) => {
+  if (!TRUST_PROXY) return req.socket.remoteAddress || 'unknown';
+  const real = String(req.headers['x-real-ip'] || '').trim();
+  if (real) return real;
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket.remoteAddress || 'unknown';
+};
 
 /**
  * Who made a crowd report, for the per-hour limit and the 30-second undo.
