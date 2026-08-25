@@ -40,6 +40,9 @@ export function open() {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
   db.exec('PRAGMA busy_timeout = 5000');
+  // Off by default in SQLite, which makes every ON DELETE CASCADE in the schema decorative:
+  // removing a push subscription left its alerts behind as rows pointing at nothing.
+  db.exec('PRAGMA foreign_keys = ON');
   migrate();
   return db;
 }
@@ -689,8 +692,10 @@ export const stations = {
   names(ids = []) {
     const wanted = [...new Set(ids.map(String).filter(Boolean))];
     if (!wanted.length) return {};
+    // json_each rather than a generated `?, ?, ?`: one statement whatever the list length, and
+    // no bind parameter per id to run into SQLite's 32,766 ceiling.
     const rows = stmt(`SELECT id, name FROM stations
-                       WHERE id IN (${wanted.map(() => '?').join(',')})`).all(...wanted);
+                       WHERE id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(wanted));
     return Object.fromEntries(rows.map((r) => [r.id, r.name]));
   },
 
@@ -832,18 +837,21 @@ export const analytics = {
    * A device counts as returning when it was seen on an earlier day, not merely earlier today.
    */
   retention(day = today()) {
-    const seen = stmt('SELECT DISTINCT device FROM sessions WHERE day = ?').all(day)
-      .map((r) => r.device);
-    if (!seen.length) return { total: 0, returning: 0, new: 0, returningPct: 0 };
-    const placeholders = seen.map(() => '?').join(',');
-    const returning = stmt(`SELECT COUNT(DISTINCT device) AS n FROM sessions
-                            WHERE day < ? AND device IN (${placeholders})`)
-      .get(day, ...seen).n;
+    // Done entirely in SQL. Reading today's devices out and binding them back one parameter each
+    // put a hard ceiling on this — SQLite refuses past 32,766 bind parameters, so on a busy
+    // enough day the dashboard's retention panel would simply start throwing.
+    const total = stmt('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE day = ?').get(day).n;
+    if (!total) return { total: 0, returning: 0, new: 0, returningPct: 0 };
+    const returning = stmt(`SELECT COUNT(*) AS n FROM (
+                              SELECT device FROM sessions WHERE day = ?
+                              INTERSECT
+                              SELECT device FROM sessions WHERE day < ?
+                            )`).get(day, day).n;
     return {
-      total: seen.length,
+      total,
       returning,
-      new: seen.length - returning,
-      returningPct: Math.round((returning / seen.length) * 100),
+      new: total - returning,
+      returningPct: Math.round((returning / total) * 100),
     };
   },
 

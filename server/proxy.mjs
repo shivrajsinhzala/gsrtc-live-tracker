@@ -144,6 +144,23 @@ const clientIp = (req) => (TRUST_PROXY && req.headers['x-forwarded-for']
   ? String(req.headers['x-forwarded-for']).split(',')[0].trim()
   : req.socket.remoteAddress) || 'unknown';
 
+/**
+ * Who made a crowd report, for the per-hour limit and the 30-second undo.
+ *
+ * The app sends a random id it generated and keeps locally. That is the only thing here that
+ * actually distinguishes one rider from another: the IP does not, because behind the proxy every
+ * request arrives from the same address — which meant the first person to report a bus blocked
+ * everyone else for an hour, and an undo could withdraw a stranger's report.
+ *
+ * It is forgeable, and that is acceptable: the per-hour rule is a guard against double-reporting,
+ * not a security boundary, and the token bucket on the IP is what bounds abuse. The id is hashed
+ * with the same salt as before, so nothing identifying is stored either way. Requests without one
+ * (an older client still on the previous version) fall back to the IP.
+ */
+const reporterFor = (req, body) => db.reporterHash(
+  idish(body?.reporter) ? `r:${idish(body.reporter)}` : clientIp(req),
+);
+
 /* ------------------------------------------------------------------ request body */
 const MAX_BODY_BYTES = 8 * 1024;   // a push subscription is ~500 bytes; nothing here is big
 
@@ -688,7 +705,7 @@ const postRoutes = {
 
   'POST /api/report/undo': async (_segments, _query, body, req) => {
     const plate = plateParam(body?.plate);
-    const reporter = db.reporterHash(clientIp(req));
+    const reporter = reporterFor(req, body);
     // Nothing to authenticate beyond the reporter hash: it is the same identity the per-hour
     // limit already uses, so a rider can only ever withdraw their own report.
     const undone = db.reports.undo(plate, reporter);
@@ -750,7 +767,7 @@ const postRoutes = {
       if (detail === plate) throw new BadRequest('a bus cannot replace itself');
     }
 
-    const reporter = db.reporterHash(clientIp(req));
+    const reporter = reporterFor(req, body);
     if (db.reports.recentlyReported(plate, reporter, { occupancy: level !== null })) {
       // Not an error — the report simply does not count twice.
       return {
@@ -841,8 +858,18 @@ const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json|javascript)|ima
 const REVALIDATE = /\.(html|js|mjs|css|webmanifest|json|map)$/;
 const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearby', '/settings']);
 
+/**
+ * Paths a browser asks for on its own, wherever they happen to point.
+ *
+ * `/favicon.ico` is requested at the root regardless of the `<link rel="icon">` tags — on any
+ * response that is not the app shell, and by anything that never parses the markup. It was
+ * answering 404 several dozen times a day, which is noise in a log that should be quiet enough
+ * for a real fault to stand out.
+ */
+const STATIC_ALIASES = new Map([['/favicon.ico', '/icons/favicon.png']]);
+
 async function serveStatic(req, res, pathname) {
-  const rel = pathname === '/' ? '/index.html' : pathname;
+  const rel = pathname === '/' ? '/index.html' : (STATIC_ALIASES.get(pathname) || pathname);
   const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
   if (!file.startsWith(WEB_DIR + path.sep) && file !== path.join(WEB_DIR, 'index.html')) {
     return send(req, res, 403, { error: 'forbidden' });

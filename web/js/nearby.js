@@ -9,7 +9,7 @@ import { location } from './store.js';
 import {
   $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons,
 } from './ui.js';
-import { createMap, meIcon, stopIcon, fit } from './map.js';
+import { createMap, destroyMap, meIcon, stopIcon, fit } from './map.js';
 
 let map = null;
 let stations = [];
@@ -96,7 +96,9 @@ function render() {
 }
 
 function drawMap() {
-  map?.remove();
+  // destroyMap, not map.remove(): the module keeps a registry of open maps so a theme or style
+  // change can repaint them, and removing one behind its back leaves a dead reference there.
+  destroyMap(map);
   map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
   L.marker([me.lat, me.lng], { icon: meIcon(), zIndexOffset: 500 }).addTo(map);
   const pts = [[me.lat, me.lng]];

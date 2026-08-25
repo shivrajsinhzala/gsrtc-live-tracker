@@ -145,6 +145,47 @@ function boot() {
 }
 
 /**
+ * Opens whatever the URL asked for: a bus, a route, or a screen.
+ *
+ * Also decides how the session began, before anything else is recorded — a shared link that
+ * works is the difference between the app spreading and not, and there is no other way to see
+ * it. `replaceState` rather than push, so Back leaves the app instead of returning to a
+ * parameterised URL the rider never chose to visit.
+ */
+function handleDeepLink() {
+  const params = new URLSearchParams(location.search);
+  const plate = params.get('plate');
+  const from = params.get('from');
+  const to = params.get('to');
+  const hash = location.hash.slice(1);
+
+  stats.init(hash === 'settings' && document.referrer === '' ? 'entry:notification'
+    : plate ? 'entry:deep-link-plate'
+      : from ? 'entry:deep-link-route' : 'entry:direct');
+
+  if (plate) {
+    history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
+    go('track', { push: false });
+    track.start(plate);
+    return;
+  }
+
+  if (from && to) {
+    history.replaceState({ screen: 'routes' }, '', `${location.pathname}#routes`);
+    go('routes', { push: false });
+    routes.setStations({
+      fromId: from, fromName: params.get('fromName') || from,
+      toId: to, toName: params.get('toName') || to,
+    }, true);
+    return;
+  }
+
+  const start = SCREENS[hash] ? hash : 'home';
+  history.replaceState({ screen: start }, '', screenUrl(start));
+  go(start, { push: false });
+}
+
+/**
  * Takes the boot splash down once the first screen is actually rendered.
  *
  * A minimum on screen, not just a fade: a splash that flashes for 80ms on a warm load reads as

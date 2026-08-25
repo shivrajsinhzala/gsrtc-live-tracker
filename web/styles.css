@@ -1116,6 +1116,11 @@ body.tour-open { overflow: hidden; }
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
   animation: shimmer 1.2s infinite;
 }
+/* The refresh icon asks for this while a request is in flight; without it the icon simply sat
+   still and the app looked frozen at the moment it was working hardest. */
+.spin { animation: spin 900ms linear infinite; transform-origin: 50% 50%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
 @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .skel-stack { display: grid; gap: var(--space-2); }
 /* Matched to a real departure row, so the layout does not jump when the data lands — a

@@ -50,6 +50,26 @@ function commit() {
 
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
+/**
+ * A local, random id that says "the same install" for crowd reports.
+ *
+ * The per-hour report limit and the 30-second undo both need to tell one rider from another. That
+ * used to be a hash of the IP, which behind the proxy is the same address for everybody — so the
+ * first person to report a bus silenced everyone else for an hour, and an undo could withdraw a
+ * stranger's report.
+ *
+ * Deliberately *not* the analytics device id: that one can be switched off and reset by the rider,
+ * and reporting has to keep working when they do. It is also a link between the two datasets that
+ * there is no reason to create.
+ */
+export function reporterId() {
+  if (!state.reporterId) {
+    state.reporterId = (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, '');
+    commit();
+  }
+  return state.reporterId;
+}
+
 export const settings = {
   get: () => state.settings,
   set(patch) { state.settings = { ...state.settings, ...patch }; commit(); },

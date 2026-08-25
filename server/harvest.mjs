@@ -103,10 +103,13 @@ function departedRecently(rows, { minAgo = 3, maxAgo = 900 } = {}) {
     .map((row) => ({ row, at: clockToMinutes(row.ArrivalTime) }))
     .filter(({ row, at }) => {
       if (at == null || !row.TripId || !row.BusNo) return false;
-      const ago = now - at;
+      // Wrapped, because the clock does. At 00:15 a bus that left at 23:45 is fifteen minutes
+      // in the past, not fourteen hundred in the future — and the plain subtraction made every
+      // late-night service invisible to the harvester, permanently.
+      const ago = ((now - at) + 1440) % 1440;
       return ago >= minAgo && ago <= maxAgo;
     })
-    .sort((a, b) => (now - a.at) - (now - b.at))
+    .sort((a, b) => (((now - a.at) + 1440) % 1440) - (((now - b.at) + 1440) % 1440))
     .map(({ row }) => row);
 }
 

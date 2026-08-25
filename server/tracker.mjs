@@ -227,6 +227,10 @@ function start() {
 function stop() {
   clearInterval(loop);
   loop = null;
+  // The save timer belongs to the loop. Left running it persisted an empty watch list every
+  // thirty seconds for as long as the process lived, having nothing to save.
+  clearInterval(saveTimer);
+  saveTimer = null;
 }
 
 function intervalFor(entry) {

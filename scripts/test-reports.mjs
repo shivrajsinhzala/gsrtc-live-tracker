@@ -139,6 +139,30 @@ test('one report per axis per hour — but the two axes are independent', () => 
     'but watching that same bus get replaced is a different fact, and must still be tellable');
 });
 
+test('two riders on the same bus do not block or undo each other', () => {
+  db.open();
+  const plate = 'GJ-18-Z-8888';
+  const day = db.today();
+
+  // The bug this guards: `reporter` was a hash of the client IP, and behind the proxy every
+  // rider arrives from the same address. On the live site that made all of them one person —
+  // the first to report a bus silenced the rest for an hour, and an undo took whichever report
+  // was most recent, whoever had made it.
+  db.reports.add({ plate, kind: 'full', level: db.OCCUPANCY.full, route: '', serviceDay: day, reporter: 'rider-a' });
+
+  assert.equal(db.reports.recentlyReported(plate, 'rider-a', { occupancy: true }), true);
+  assert.equal(db.reports.recentlyReported(plate, 'rider-b', { occupancy: true }), false,
+    'a different rider on the same bus must still be able to report it');
+
+  db.reports.add({ plate, kind: 'seats', level: db.OCCUPANCY.seats, route: '', serviceDay: day, reporter: 'rider-b' });
+
+  assert.equal(db.reports.undo(plate, 'rider-c'), false,
+    'someone who reported nothing cannot withdraw a report');
+  assert.equal(db.reports.undo(plate, 'rider-a'), true);
+  assert.equal(db.reports.recentlyReported(plate, 'rider-b', { occupancy: true }), true,
+    "and rider A's undo must leave rider B's report standing");
+});
+
 test('a replacement is cleared when riders say the original is running', () => {
   db.open();
   const plate = 'GJ-18-Z-1111';

@@ -219,7 +219,7 @@ async function openTicketSheet(pnrNo) {
           <div class="card pad flow">
             <div class="row" style="justify-content:space-between;align-items:center;">
               <strong>${esc(row.fromPlace || '')} &rarr; ${esc(row.toPlace || '')}</strong>
-              <span class="badge badge-live">${esc(row.classofService || '')}</span>
+              <span class="badge live">${esc(row.classofService || '')}</span>
             </div>
             <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(row.seatNo || '')}</span></div>
             <div class="kv"><span class="k">${esc(t('fare'))}</span><span class="v">₹${esc(row.totalFare || '')}</span></div>
@@ -530,7 +530,7 @@ function drawRoute() {
   const group = L.layerGroup();
   const placed = stops.filter((s) => s.lat != null && s.lng != null);
 
-  const loc = located();
+  const loc = routeFix();
   const nextIdx = loc ? insight.nextStopIndex(stops, loc.km) : -1;
   // Past the last stop, the bus is arriving: the stop behind it is the final one.
   const prevIdx = nextIdx > 0 ? nextIdx - 1 : (nextIdx === -1 && loc ? stops.length - 1 : -1);
@@ -576,7 +576,7 @@ function drawRoute() {
 /** Redraws only when the bus has actually moved between stops — not on every poll. */
 function maybeDrawRoute() {
   if (!map || !stops.length) return;
-  const loc = located();
+  const loc = routeFix();
   const key = `${plate}:${loc ? insight.nextStopIndex(stops, loc.km) : -1}`;
   if (key !== routeDrawnFor) drawRoute();
 }
@@ -1084,7 +1084,7 @@ async function sendReport(kind, extra = {}) {
   if (kind === 'headcount') kind = OCCUPANCY_STEPS[levelForCount(extra.headcount) - 1][0];
   try {
     const result = await api.report({
-      plate, kind, route: clean(lastRow?.RouteName), ...extra,
+      plate, kind, route: clean(lastRow?.RouteName), reporter: store.reporterId(), ...extra,
     });
     crowd = result;
     if (result.counted) offerUndo(result.undoMs);
@@ -1129,7 +1129,7 @@ async function undoReport() {
   clearUndo();
   stats.track('act:report-undo');
   try {
-    const result = await api.reportUndo({ plate });
+    const result = await api.reportUndo({ plate, reporter: store.reporterId() });
     crowd = result;
     toast(result.undone ? t('undoDone') : t('reportAlready'), 'info');
   } catch {
