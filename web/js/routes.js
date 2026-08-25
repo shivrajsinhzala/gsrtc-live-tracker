@@ -154,23 +154,26 @@ function renderIdle(keep = false) {
 }
 
 function renderFilters() {
-  // Sorting and service-type chips are about a result list, so they wait for one. Sixteen of
-  // them scrolled across an empty screen, offering to reorder and filter nothing — and pushed
-  // the two that *do* work on an empty screen out past the edge.
-  const hasResults = results.length > 0;
-  const sorts = hasResults ? [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']] : [];
-  const types = hasResults
+  // Sorting and service-type chips wait for a *search*, not for results. Sixteen of them
+  // scrolled across the untouched screen offering to reorder nothing, so they are hidden until
+  // something has been asked for — but gating them on `results.length` instead was a trap: a
+  // service-type filter that matches nothing empties the list, which took the chips away with
+  // it and left the rider inside a filter with no way back out. The empty state literally says
+  // "Tap All to see every bus" while All was not on screen.
+  const hasSearched = Boolean(lastQuery);
+  const sorts = hasSearched ? [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']] : [];
+  const types = hasSearched
     ? [{ ServiceTypeID: '0', ServiceTypeName: t('all') }, ...serviceTypes.filter((s) => s.ServiceTypeID !== '0')]
     : [];
   $('#routes-filters').innerHTML = `
     <button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
       ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
-    ${hasResults ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
+    ${hasSearched ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
       ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>` : ''}
     <!-- Buses that have left the origin are still catchable further down the route, and
          someone boarding from a later stop has no other way to find the plate. They were in
          the list all along, sorted to the very bottom, which is the same as not being there. -->
-    ${hasResults ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
+    ${hasSearched ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
       ${icon('clock', 'i i-sm')}${esc(t('filterDeparted'))}</button>` : ''}
     ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
       ${esc(t(label))}</button>`).join('')}
