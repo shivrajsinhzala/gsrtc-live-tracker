@@ -755,8 +755,8 @@ function table(headers, rows, id, options = {}) {
     + '<div class="tr th" style="grid-template-columns:' + colTemplate + '">'
     + headers.map((h, i) => '<span data-sort="' + i + '">' + esc(h) + ' ⇕</span>').join('')
     + '</div>'
-    + rows.map((r) => {
-      const clickAttr = options.rowClick ? ' onclick="' + options.rowClick(r) + '"' : '';
+    + rows.map((r, idx) => {
+      const clickAttr = options.rowClick ? ' onclick="' + options.rowClick(r, idx) + '"' : '';
       return '<div class="tr' + (options.rowClick ? ' clickable' : '') + '" style="grid-template-columns:' + colTemplate + '" '
         + 'data-k="' + esc(r.join(' ').toLowerCase()) + '"' + clickAttr + '>'
         + r.map((c) => '<span>' + (typeof c === 'string' && c.startsWith('<') ? c : esc(c)) + '</span>').join('') + '</div>';
@@ -876,8 +876,11 @@ function inspectPlate(plate) {
   openDrawer('Bus ' + plate, 'GSRTC Fleet Vehicle', html);
 }
 
-function inspectApiLog(logJson) {
-  const l = JSON.parse(logJson);
+let currentApiLogs = [];
+
+function inspectApiLog(idxOrLog) {
+  const l = typeof idxOrLog === 'number' ? currentApiLogs[idxOrLog] : (typeof idxOrLog === 'string' ? JSON.parse(idxOrLog) : idxOrLog);
+  if (!l) return;
   let html = '<div class="card" style="margin-bottom:14px">'
     + kv('Log ID', l.id)
     + kv('Type', l.type === 'upstream_asmx' ? 'Upstream ASMX ➔ GSRTC' : 'Client API Request')
@@ -1184,6 +1187,7 @@ async function load() {
 
       apilogs: () => {
         const logs = d.apiLogs?.recent || [];
+        currentApiLogs = logs;
         return '<div class="grid kpis">'
           + card('API Calls Logged', big(d.apiLogs?.total || 0, 'Total recorded requests today'))
           + card('Error Rate', big(d.apiLogs?.errors || 0, 'Failed (HTTP 4xx / 5xx)'))
@@ -1212,10 +1216,7 @@ async function load() {
             ]),
             'apilogs',
             {
-              rowClick: (r) => {
-                const item = logs.find((x) => x.endpoint === r[3] && r[1].includes(new Date(x.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })));
-                return item ? 'inspectApiLog(' + JSON.stringify(JSON.stringify(item)) + ')' : '';
-              },
+              rowClick: (_r, idx) => 'inspectApiLog(' + idx + ')',
               colTemplate: '120px 90px 75px 1fr 80px 80px 110px 140px',
             }
           )));
@@ -1273,8 +1274,8 @@ async function load() {
           ]),
           'sessions',
           {
-            rowClick: (r) => {
-              const s = (p.sessionList || []).find((x) => r[0].includes(x.device));
+            rowClick: (_r, idx) => {
+              const s = (p.sessionList || [])[idx];
               return s ? 'inspectSession(' + JSON.stringify(s.id) + ')' : '';
             },
             colTemplate: '100px 100px 110px 85px 80px 1fr 120px',

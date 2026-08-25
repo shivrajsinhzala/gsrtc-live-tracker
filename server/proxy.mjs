@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { gsrtc, ymd, UpstreamError, config as upstreamConfig } from './upstream.mjs';
+import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
 import { pnrDetails, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } from './gsrtc-soap.mjs';
 import * as tracker from './tracker.mjs';
 import * as push from './push.mjs';
@@ -1252,25 +1252,25 @@ async function handleAdmin(req, res, url) {
     try {
       let service = body?.service || 'Service.asmx';
       let method = body?.method || 'Page_GetVehicleDetails';
-      let params = body?.params || {};
-
+      let resText;
       if (body?.target === 'plate') {
-        service = 'Service.asmx';
-        method = 'Page_GetVehicleDetails';
-        params = { BusPlateNumber: String(body.plate || '').trim() };
+        const plate = String(body.plate || '').trim();
+        service = 'TrackingService.asmx';
+        method = 'GetVehicleCurrentStatus_V1';
+        params = { VehicleNo: plate, ScheduleDate: db.today() };
+        resText = await gsrtc.vehicleStatus(plate);
       } else if (body?.target === 'timetable') {
-        service = 'Service.asmx';
+        service = 'TransistService.asmx';
         method = 'Page_GetSourceDestinationWiseBusList_V1';
         params = {
-          SourceStationID: String(body.from || '464'),
-          DestinationStationID: String(body.to || '470'),
-          Date: body.date || db.today(),
-          IsDirect: 0,
-          ServiceType: 0,
+          from: String(body.from || '464'),
+          to: String(body.to || '470'),
+          date: body.date || db.today(),
         };
+        resText = await gsrtc.timetable(params);
+      } else {
+        resText = await upstreamCall(service, method, params);
       }
-
-      const resText = await upstream.call(service, method, params);
       const ms = Date.now() - started;
       return send(req, res, 200, {
         ok: true,
