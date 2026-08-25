@@ -20,12 +20,27 @@ import * as store from './store.js';
  *
  * `dark` is optional: satellite imagery looks the same at night, so it simply has no variant.
  */
+/**
+ * Road and highway names, as a layer that rides on top of any basemap.
+ *
+ * The basemaps here colour roads by class but mostly do not write their names at the zoom
+ * people actually track a bus at — and on a highway between two villages the road name is
+ * often the only thing on screen that says where the bus is. Esri publishes this as a
+ * dedicated transparent label layer, so every style can have it without swapping basemap.
+ */
+const ROAD_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
+
+/** Place and village names, transparent, for a basemap that carries none of its own. */
+const PLACE_LABELS = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png';
+
 export const MAP_STYLES = {
   standard: {
     light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
     dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    attribution: '&copy; OpenStreetMap &copy; CARTO, roads &copy; Esri',
     maxZoom: 19,
+    // The minimal style drops most road names; this puts them back without giving up its calm.
+    overlays: [ROAD_LABELS],
   },
   detailed: {
     // Voyager keeps road classes, place names and landmarks that the minimal style drops —
@@ -37,8 +52,9 @@ export const MAP_STYLES = {
     // setting was ignored. Someone who chose Detailed wants the extra information; showing it
     // is more useful than matching the UI.
     light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    attribution: '&copy; OpenStreetMap &copy; CARTO, roads &copy; Esri',
     maxZoom: 19,
+    overlays: [ROAD_LABELS],
   },
   roads: {
     // The only style here that writes road names out — "SH-7", "NH-947" along the carriageway,
@@ -50,10 +66,10 @@ export const MAP_STYLES = {
   },
   satellite: {
     light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Imagery &copy; Esri',
+    attribution: 'Imagery &copy; Esri, labels &copy; CARTO/Esri',
     maxZoom: 18,
-    // Imagery alone has no place names, which makes a bus dot meaningless. Labels ride on top.
-    overlay: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
+    // Imagery alone has no names at all, which makes a bus dot meaningless.
+    overlays: [PLACE_LABELS, ROAD_LABELS],
   },
 };
 
@@ -80,18 +96,19 @@ function paint(map) {
   const style = MAP_STYLES[styleId()];
 
   map._stTiles?.remove();
-  map._stLabels?.remove();
-  map._stLabels = null;
+  (map._stLabels || []).forEach((layer) => layer.remove());
+  map._stLabels = [];
 
   map._stTiles = L.tileLayer(urlFor(style), {
     maxZoom: style.maxZoom, attribution: style.attribution,
   }).addTo(map);
 
-  if (style.overlay) {
-    // Labels must sit above imagery but below every marker, which is what Leaflet's shadow
-    // pane is for — the tile pane would put them under the imagery.
-    map._stLabels = L.tileLayer(style.overlay, { maxZoom: style.maxZoom, pane: 'shadowPane' })
-      .addTo(map);
+  // Labels must sit above the basemap but below every marker, which is what Leaflet's shadow
+  // pane is for — the tile pane would put them underneath.
+  for (const url of style.overlays || []) {
+    map._stLabels.push(
+      L.tileLayer(url, { maxZoom: style.maxZoom, pane: 'shadowPane' }).addTo(map),
+    );
   }
   return map;
 }
