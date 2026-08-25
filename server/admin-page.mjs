@@ -1,13 +1,8 @@
 /**
- * The dashboard's markup.
+ * The owner's dashboard: comprehensive monitoring, telemetry, journey explorer, API traffic inspector, and raw data inspection.
  *
- * Kept as a self-contained page rather than a screen inside the PWA: it is the owner's tool,
- * not a rider's, and it has no business being precached by the service worker, translated, or
- * shipped to eight thousand phones that will never open it.
- *
- * Everything it renders is an aggregate. There is deliberately no "users" panel — the app
- * stores nothing per person, so there is no such table to read, and the point of building it
- * this way is that adding one would be a visible decision rather than a quiet drift.
+ * Designed with Cloudflare, Alpine IQ, and Dispense aesthetic and controls.
+ * Uses a per-response CSP nonce for security.
  */
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
@@ -15,205 +10,409 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
 
 const SHELL_CSS = `
   :root {
-    --bg: #0b1220; --panel: #131d2f; --panel-2: #182338; --line: #253552;
-    --ink: #eaf0fb; --ink-2: #93a3bf; --ink-3: #6b7b98;
-    --brand: #5b8def; --brand-2: #8ab0f7; --good: #34c98a; --warn: #f0a340; --bad: #ef6a5e;
+    --bg: #070b12;
+    --panel: #0d1424;
+    --panel-hover: #121c32;
+    --panel-2: #15223c;
+    --panel-3: #1c2c4d;
+    --line: #1e2e4a;
+    --line-subtle: #16243b;
+    --line-bright: #2d436b;
+    --ink: #f8fafc;
+    --ink-2: #94a3b8;
+    --ink-3: #64748b;
+    --ink-muted: #475569;
+    --brand: #38bdf8;
+    --brand-dark: #0284c7;
+    --brand-bg: rgba(56, 189, 248, 0.12);
+    --good: #10b981;
+    --good-bg: rgba(16, 185, 129, 0.12);
+    --good-line: rgba(16, 185, 129, 0.28);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.12);
+    --warn-line: rgba(245, 158, 11, 0.28);
+    --bad: #f43f5e;
+    --bad-bg: rgba(244, 63, 94, 0.12);
+    --bad-line: rgba(244, 63, 94, 0.28);
+    --purple: #a855f7;
+    --purple-bg: rgba(168, 85, 247, 0.12);
+    --cyan: #06b6d4;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
-    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
-  /* Sidebar layout. Splitting by the question being asked means each screen holds one idea,
-     rather than twenty panels competing on a single scroll. */
+  /* App Layout */
   .app { display: flex; min-height: 100vh; }
   .side {
-    width: 232px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
+    width: 254px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
     display: flex; flex-direction: column;
-    padding: 22px 14px; border-right: 1px solid var(--line); background: var(--panel);
+    padding: 20px 14px; border-right: 1px solid var(--line); background: var(--panel);
+    z-index: 20;
+  }
+  .brand-wrap {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 8px 18px; margin-bottom: 8px; border-bottom: 1px solid var(--line-subtle);
   }
   .brand {
-    font-weight: 700; font-size: 16px; padding: 0 10px 18px; letter-spacing: -.3px;
-    display: flex; align-items: center; gap: 9px;
+    font-weight: 750; font-size: 16px; letter-spacing: -.4px;
+    display: flex; align-items: center; gap: 8px; color: var(--ink);
   }
-  .brand::before {
-    content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--good);
-    box-shadow: 0 0 0 4px rgba(52, 201, 138, .16);
+  .brand-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--good);
+    box-shadow: 0 0 0 3px var(--good-bg); animation: pulse 2.5s infinite;
   }
-  #nav { display: flex; flex-direction: column; gap: 3px; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+  .brand-tag {
+    font-size: 11px; padding: 2px 6px; border-radius: 5px; background: var(--panel-2);
+    color: var(--brand); font-weight: 600; font-family: var(--font-mono);
+  }
+
+  #nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1; }
   #nav button {
     text-align: left; border: 0; background: none; color: var(--ink-2); cursor: pointer;
-    padding: 10px 12px; border-radius: 9px; font: inherit; font-size: 14px; width: 100%;
+    padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; width: 100%;
+    display: flex; align-items: center; justify-content: space-between;
     transition: background .12s, color .12s;
   }
-  #nav button:hover { background: var(--panel-2); color: var(--ink); }
-  #nav button.on { background: var(--brand); color: #08111f; font-weight: 650; }
-  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  #nav button .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  #nav button .nav-icon { font-size: 14px; width: 18px; text-align: center; opacity: .85; }
+  #nav button:hover { background: var(--panel-hover); color: var(--ink); }
+  #nav button.on { background: var(--brand-bg); color: var(--brand); font-weight: 650; }
+  .nav-count {
+    font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--panel-2);
+    color: var(--ink-3); font-weight: 600; font-family: var(--font-mono);
+  }
+  #nav button.on .nav-count { background: var(--brand); color: #070b12; }
+
+  .side-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line-subtle); display: flex; flex-direction: column; gap: 10px; }
+  .sys-mini { font-size: 11.5px; color: var(--ink-3); padding: 0 4px; display: flex; justify-content: space-between; }
   .signout {
-    width: 100%; padding: 10px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 13.5px;
-    border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2);
+    width: 100%; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2); font-weight: 550;
+    transition: all .15s;
   }
-  .signout:hover { color: var(--ink); }
+  .signout:hover { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad); }
 
-  .main { flex: 1; min-width: 0; padding: 26px 28px 80px; }
-  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
-  header h1 { font-size: 24px; margin: 0; letter-spacing: -.5px; font-weight: 700; }
-  .muted { color: var(--ink-2); font-size: 13px; }
+  /* Main View Area */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  
+  /* Top Control Bar */
+  .top-bar {
+    position: sticky; top: 0; z-index: 15; background: rgba(13, 20, 36, 0.88);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line); padding: 12px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .top-left { display: flex; align-items: baseline; gap: 12px; }
+  .top-title { font-size: 19px; font-weight: 700; margin: 0; letter-spacing: -.4px; }
+  .top-stamp { font-size: 12.5px; color: var(--ink-3); font-family: var(--font-mono); }
 
-  .range { display: flex; gap: 3px; background: var(--panel-2); padding: 4px; border-radius: 10px; }
+  .top-controls { display: flex; align-items: center; gap: 10px; }
+  
+  /* Range Selector */
+  .range { display: flex; gap: 2px; background: var(--panel-2); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
   .range button {
-    flex: 1; padding: 7px 4px; font: inherit; font-size: 12.5px; cursor: pointer;
-    border: 0; background: none; color: var(--ink-2); border-radius: 7px;
+    padding: 5px 9px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    border: 0; background: none; color: var(--ink-2); border-radius: 6px; transition: all .12s;
   }
-  .range button.on { background: var(--brand); color: #08111f; font-weight: 700; }
+  .range button:hover { color: var(--ink); }
+  .range button.on { background: var(--brand); color: #070b12; }
 
-  /* Wider minimum than before: a panel narrower than about 340px cannot hold a label, a bar and
-     a number on one line without truncating something. */
-  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-  .grid.one { grid-template-columns: 1fr; margin-top: 16px; }
+  /* Live Auto-Refresh Pill */
+  .live-pill {
+    display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; font-weight: 600;
+    color: var(--ink-2); cursor: pointer; user-select: none; transition: all .15s;
+  }
+  .live-pill.active { border-color: var(--good-line); color: var(--good); background: var(--good-bg); }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .refresh-btn {
+    padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--ink-2); cursor: pointer; font-size: 13px; transition: all .15s;
+  }
+  .refresh-btn:hover { color: var(--ink); border-color: var(--line-bright); background: var(--panel-hover); }
+  .refresh-btn.spinning { animation: spin .7s linear infinite; }
+  @keyframes spin { 100% { transform: rotate(360deg); } }
+
+  .content { padding: 24px 28px 80px; }
+
+  /* Badges & Pills */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
+    font-size: 11.5px; font-weight: 600; font-family: var(--font-mono); line-height: 1.3;
+  }
+  .badge.good { background: var(--good-bg); color: var(--good); border: 1px solid var(--good-line); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-line); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad-line); }
+  .badge.brand { background: var(--brand-bg); color: var(--brand); border: 1px solid rgba(56, 189, 248, 0.25); }
+  .badge.neutral { background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--line); }
+  .badge.purple { background: var(--purple-bg); color: var(--purple); border: 1px solid rgba(168, 85, 247, 0.25); }
+
+  /* Cards & Grids */
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: 16px; }
+  .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .grid.one { grid-template-columns: 1fr; }
   .card {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px;
+    position: relative; overflow: hidden;
+  }
+  .card-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
   }
   .card h2 {
-    font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px;
-    color: var(--ink-2); margin: 0 0 14px; font-weight: 700;
+    font-size: 12px; text-transform: uppercase; letter-spacing: .8px;
+    color: var(--ink-3); margin: 0; font-weight: 700;
   }
+  .card-sub { font-size: 12px; color: var(--ink-3); }
+
+  /* KPI Card specifics */
+  .kpi-card { padding: 16px 18px; }
+  .kpi-card h2 { margin-bottom: 8px; }
   .big {
-    font-size: 40px; font-weight: 700; letter-spacing: -1.4px; line-height: 1.05;
-    font-variant-numeric: tabular-nums; margin-bottom: 4px;
+    font-size: 32px; font-weight: 750; letter-spacing: -1.2px; line-height: 1.1;
+    font-variant-numeric: tabular-nums; margin-bottom: 4px; color: var(--ink);
   }
+  .kpi-sub { font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
 
-  .kv { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; font-size: 14px; }
-  .kv + .kv { border-top: 1px solid var(--panel-2); }
-  .kv span { color: var(--ink-2); }
-  .kv b { font-weight: 650; font-variant-numeric: tabular-nums; }
+  /* Key-Value Lists */
+  .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; font-size: 13.5px; }
+  .kv + .kv { border-top: 1px solid var(--line-subtle); }
+  .kv span { color: var(--ink-2); font-size: 13px; }
+  .kv b { font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 13px; }
 
-  .row { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 13.5px; }
-  .row + .row { border-top: 1px solid var(--panel-2); }
+  /* Bar Rows */
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
+  .row + .row { border-top: 1px solid var(--line-subtle); }
   .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bar { height: 8px; border-radius: 4px; background: var(--brand); min-width: 4px; flex: none; }
-  .n { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; font-weight: 650; }
-  .empty { color: var(--ink-3); font-size: 13.5px; padding: 18px 0; text-align: center; }
-  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; }
-  .pill.good { background: #143a2b; color: var(--good); }
-  .pill.bad { background: #3a1a17; color: var(--bad); }
+  .bar-bg { width: 90px; height: 7px; background: var(--panel-2); border-radius: 4px; overflow: hidden; flex: none; }
+  .bar { height: 100%; border-radius: 4px; background: var(--brand); }
+  .n { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; font-weight: 650; font-family: var(--font-mono); font-size: 12.5px; }
+  .empty { color: var(--ink-3); font-size: 13px; padding: 24px 0; text-align: center; }
 
-  /* Charts. Given real height and a labelled axis — a 40px sparkline with no scale is
-     decoration, not a reading. */
-  .chart-wrap { margin-bottom: 6px; }
-  .chart-head {
-    display: flex; justify-content: space-between; align-items: baseline;
-    font-size: 12px; color: var(--ink-2); margin-bottom: 6px;
-  }
-  .chart-head b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
-  .chart { width: 100%; height: 120px; display: block; overflow: visible; }
+  /* Charts */
+  .chart-wrap { margin-bottom: 4px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
+  .chart-head b { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+  .chart { width: 100%; height: 130px; display: block; overflow: visible; }
   .chart .grid-line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .chart .area { fill: url(#g1); }
-  .chart .line { fill: none; stroke: var(--brand); stroke-width: 2; vector-effect: non-scaling-stroke;
-    stroke-linejoin: round; stroke-linecap: round; }
-  .chart .dot { fill: var(--brand); }
-  .chart-axis {
-    display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3);
-    margin: 6px 0 16px;
-  }
+  .chart .area-2 { fill: url(#g2); }
+  .chart .line { fill: none; stroke: var(--brand); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .line-2 { fill: none; stroke: var(--purple); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .dot { fill: var(--brand); transition: r .1s; }
+  .chart .dot:hover { r: 5; }
+  .chart-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); margin: 6px 0 12px; font-family: var(--font-mono); }
 
-  .hours { display: flex; align-items: flex-end; gap: 3px; height: 110px; }
+  /* Hours Histogram */
+  .hours { display: flex; align-items: flex-end; gap: 3px; height: 105px; padding-top: 10px; }
   .hours i {
     flex: 1; background: var(--panel-2); border-radius: 3px 3px 0 0; min-height: 3px;
-    transition: background .12s;
+    transition: background .12s; position: relative; cursor: pointer;
   }
-  .hours i.peak { background: var(--brand); }
-  .hours i.busy { background: #3a5c9e; }
-  .hours-axis {
-    display: flex; justify-content: space-between; margin-top: 7px;
-    font-size: 11px; color: var(--ink-3);
-  }
+  .hours i:hover { background: var(--brand-dark); }
+  .hours i.peak { background: var(--brand); box-shadow: 0 0 8px var(--brand-glow); }
+  .hours i.busy { background: #2563eb; }
+  .hours-axis { display: flex; justify-content: space-between; margin-top: 7px; font-size: 11px; color: var(--ink-3); font-family: var(--font-mono); }
+
+  /* Upstream Health Matrix */
+  .upstream-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .upstream-table th { text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--line); font-weight: 700; }
+  .upstream-table td { padding: 10px 10px; border-bottom: 1px solid var(--line-subtle); vertical-align: middle; }
+  .beats-row { display: flex; gap: 2px; align-items: center; }
+  .beat { width: 5px; height: 16px; border-radius: 2px; background: var(--line); }
+  .beat.ok { background: var(--good); }
+  .beat.slow { background: var(--warn); }
+  .beat.fail { background: var(--bad); }
 
   /* Funnels */
-  .step { margin-bottom: 14px; }
-  .step-top { display: flex; justify-content: space-between; font-size: 13.5px; }
-  .step-top b { font-variant-numeric: tabular-nums; }
-  .step-bar { height: 9px; border-radius: 5px; background: var(--panel-2); margin-top: 6px; overflow: hidden; }
-  .step-bar i { display: block; height: 100%; background: var(--brand); border-radius: 5px; }
-  .step-drop { font-size: 11.5px; color: var(--bad); margin-top: 4px; }
+  .step { margin-bottom: 12px; }
+  .step-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .step-top b { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+  .step-bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+  .step-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand-dark), var(--brand)); border-radius: 4px; }
+  .step-drop { font-size: 11px; color: var(--bad); margin-top: 3px; font-family: var(--font-mono); }
 
-  /* Tables */
-  .filter {
-    width: 100%; padding: 11px 14px; margin-bottom: 12px; font: inherit; font-size: 13.5px;
-    border-radius: 10px; border: 1px solid var(--line); background: #0e1728; color: var(--ink);
+  /* Table Controls (Alpine IQ / Dispense style) */
+  .table-toolbar {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
   }
-  .filter:focus { outline: none; border-color: var(--brand); }
-  .tbl { max-height: 520px; overflow: auto; }
+  .table-search-wrap { position: relative; flex: 1; min-width: 220px; }
+  .table-search {
+    width: 100%; padding: 8px 12px; font: inherit; font-size: 13px;
+    border-radius: 8px; border: 1px solid var(--line); background: #090f1b; color: var(--ink);
+    transition: border-color .15s;
+  }
+  .table-search:focus { outline: none; border-color: var(--brand); }
+  .table-actions { display: flex; gap: 8px; align-items: center; }
+  .btn-sm {
+    padding: 6px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; transition: all .12s; text-decoration: none;
+  }
+  .btn-sm:hover { color: var(--ink); background: var(--panel-hover); border-color: var(--line-bright); }
+  .btn-sm.active { background: var(--brand-bg); color: var(--brand); border-color: rgba(56, 189, 248, 0.3); }
+
+  .tbl-container { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); }
+  .tbl { max-height: 560px; overflow: auto; }
   .tr {
-    display: grid; gap: 14px; align-items: center;
-    padding: 9px 4px; border-bottom: 1px solid var(--panel-2); font-size: 13.5px;
+    display: grid; gap: 12px; align-items: center;
+    padding: 9px 12px; border-bottom: 1px solid var(--line-subtle); font-size: 13px;
+    transition: background .08s;
   }
   .tr.th {
-    color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .8px;
-    position: sticky; top: 0; background: var(--panel); z-index: 1; font-weight: 700;
+    color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: .7px;
+    position: sticky; top: 0; background: var(--panel-2); z-index: 2; font-weight: 700;
+    border-bottom: 1px solid var(--line);
   }
-  .tr.th span { cursor: pointer; user-select: none; }
+  .tr.th span { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 4px; }
   .tr.th span:hover { color: var(--ink); }
+  .tr.clickable { cursor: pointer; }
+  .tr.clickable:hover { background: var(--panel-hover); }
   .tr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tr:not(.th):hover { background: var(--panel-2); }
-
-  /* Journeys */
-  .jrn { padding: 14px 0; border-top: 1px solid var(--panel-2); }
-  .jrn:first-of-type { border-top: 0; }
-  .jrn-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
-  .tag {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
-    background: var(--panel-2); padding: 3px 9px; border-radius: 7px; color: var(--brand-2);
+  .tbl-foot {
+    display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+    font-size: 12px; color: var(--ink-3); background: var(--panel-2); border-top: 1px solid var(--line);
   }
-  .hops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .hop {
-    font-size: 12px; background: var(--panel-2); border: 1px solid var(--line);
-    padding: 3px 10px; border-radius: 999px; color: var(--ink-2); white-space: nowrap;
-  }
-  .arr { color: var(--ink-3); }
+  .tbl-page-btns { display: flex; gap: 4px; }
 
-  .note {
-    margin-top: 24px; padding: 16px 18px; border-radius: 14px;
-    background: var(--panel); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px;
+  /* Slide-Over Detail Inspector Drawer (Dispense/Cloudflare style) */
+  .drawer-overlay {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); z-index: 100;
+    backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; width: min(640px, 95vw); height: 100vh;
+    background: var(--panel); border-left: 1px solid var(--line); z-index: 101;
+    display: flex; flex-direction: column; transform: translateX(100%);
+    transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: -8px 0 32px rgba(0,0,0,.6);
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 18px 22px; border-bottom: 1px solid var(--line); display: flex;
+    justify-content: space-between; align-items: center; background: var(--panel-2);
+  }
+  .drawer-title-wrap { min-width: 0; }
+  .drawer-title { font-size: 17px; font-weight: 700; margin: 0 0 2px; }
+  .drawer-sub { font-size: 12px; color: var(--ink-3); font-family: var(--font-mono); }
+  .drawer-close {
+    background: none; border: 1px solid var(--line); color: var(--ink-2); cursor: pointer;
+    font-size: 16px; border-radius: 8px; width: 32px; height: 32px; display: flex;
+    align-items: center; justify-content: center; transition: all .12s;
+  }
+  .drawer-close:hover { background: var(--panel-3); color: var(--ink); }
+  .drawer-body { padding: 22px; overflow-y: auto; flex: 1; }
+
+  /* Journey Timeline in Drawer */
+  .timeline { position: relative; padding-left: 20px; margin-top: 14px; }
+  .timeline::before {
+    content: ""; position: absolute; top: 8px; bottom: 8px; left: 6px; width: 2px;
+    background: var(--line);
+  }
+  .timeline-step { position: relative; margin-bottom: 14px; }
+  .timeline-dot {
+    position: absolute; left: -20px; top: 4px; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--panel); border: 2px solid var(--brand);
+  }
+  .timeline-dot.screen { border-color: var(--brand); }
+  .timeline-dot.act { border-color: var(--good); }
+  .timeline-dot.err { border-color: var(--bad); }
+  .timeline-dot.set { border-color: var(--purple); }
+  .timeline-content {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .timeline-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .timeline-name { font-weight: 650; font-size: 13px; }
+  .timeline-time { font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); }
+  .timeline-detail { font-size: 12px; color: var(--ink-2); word-break: break-all; font-family: var(--font-mono); }
+
+  /* Raw JSON & Code box */
+  .code-box {
+    background: #060a12; border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px; font-family: var(--font-mono); font-size: 12px; color: #a5b4fc;
+    overflow-x: auto; max-height: 380px; white-space: pre;
   }
 
-  @media (max-width: 860px) {
+  /* Database table tabs */
+  .db-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .db-tab {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--ink-2); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    display: flex; align-items: center; gap: 6px; transition: all .12s;
+  }
+  .db-tab:hover { background: var(--panel-hover); color: var(--ink); }
+  .db-tab.active { background: var(--brand-bg); color: var(--brand); border-color: rgba(56, 189, 248, 0.35); }
+
+  /* Cohort Matrix */
+  .cohort-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .cohort-grid th { text-align: left; padding: 6px 8px; color: var(--ink-3); font-size: 11px; }
+  .cohort-grid td { padding: 6px 8px; border-top: 1px solid var(--line-subtle); }
+  .cohort-cell {
+    padding: 3px 6px; border-radius: 4px; font-weight: 600; font-family: var(--font-mono);
+    text-align: center; display: inline-block; min-width: 36px;
+  }
+
+  @media (max-width: 900px) {
     .app { flex-direction: column; }
-    .side { width: auto; height: auto; position: static; border-right: 0;
-      border-bottom: 1px solid var(--line); }
+    .side { width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); }
     #nav { flex-direction: row; flex-wrap: wrap; }
     #nav button { width: auto; }
-    .main { padding: 20px 16px 60px; }
+    .content { padding: 16px; }
+    .top-bar { padding: 12px 16px; }
   }
 `;
 
 const LOGIN_CSS = `
-  body { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
-  form { width: min(340px, 100%); }
-  input {
-    width: 100%; font: inherit; padding: 12px 14px; margin: 14px 0 10px;
-    border-radius: 10px; border: 1px solid var(--line); background: #0f1828; color: var(--ink);
+  body { display: grid; place-items: center; min-height: 100vh; padding: 20px; background: #070b12; }
+  .login-card {
+    width: min(380px, 100%); background: #0d1424; border: 1px solid #1e2e4a;
+    border-radius: 14px; padding: 28px 24px; box-shadow: 0 12px 36px rgba(0,0,0,0.5);
   }
-  button { width: 100%; background: var(--brand); border-color: var(--brand); color: #08111f; font-weight: 650; }
-  .err { color: var(--bad); font-size: 13px; min-height: 18px; }
+  .login-head { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+  .login-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px var(--good-bg); }
+  h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -.4px; }
+  .muted { color: var(--ink-3); font-size: 13px; }
+  input {
+    width: 100%; font: inherit; padding: 11px 14px; margin: 16px 0 10px;
+    border-radius: 9px; border: 1px solid var(--line); background: #090f1b; color: var(--ink);
+  }
+  input:focus { outline: none; border-color: var(--brand); }
+  button {
+    width: 100%; padding: 11px; background: var(--brand); border: 0; border-radius: 9px;
+    color: #070b12; font-weight: 700; cursor: pointer; font-size: 14px; transition: opacity .15s;
+  }
+  button:hover { opacity: .9; }
+  .err { color: var(--bad); font-size: 13px; min-height: 18px; margin-bottom: 10px; }
 `;
 
 export function adminLogin(nonce, error = '') {
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>ST Tracker — admin</title>
+<title>ST Tracker — Admin Login</title>
 <style nonce="${nonce}">${SHELL_CSS}${LOGIN_CSS}</style></head><body>
-<form id="f" autocomplete="off">
-  <h1>ST Tracker</h1>
-  <div class="muted">Owner dashboard</div>
-  <input id="p" type="password" placeholder="Password" autocomplete="current-password" required autofocus>
-  <div class="err" id="e">${esc(error)}</div>
-  <button type="submit">Sign in</button>
-</form>
+<div class="login-card">
+  <div class="login-head">
+    <div class="login-dot"></div>
+    <div>
+      <h1>ST Tracker Admin</h1>
+      <div class="muted">Live Telemetry &amp; System Dashboard</div>
+    </div>
+  </div>
+  <form id="f" autocomplete="off">
+    <input id="p" type="password" placeholder="Admin Password" autocomplete="current-password" required autofocus>
+    <div class="err" id="e">${esc(error)}</div>
+    <button type="submit">Sign In to Dashboard</button>
+  </form>
+</div>
 <script nonce="${nonce}">
   const form = document.getElementById('f');
   form.addEventListener('submit', async (event) => {
@@ -224,7 +423,6 @@ export function adminLogin(nonce, error = '') {
       body: JSON.stringify({ password: document.getElementById('p').value }),
     });
     if (res.ok) return location.replace('/admin');
-    // The server answers a failure with the whole login page, error and all.
     document.documentElement.innerHTML = await res.text();
   });
 </script>
@@ -235,371 +433,923 @@ export function adminPage(nonce) {
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>ST Tracker — admin</title>
+<title>ST Tracker — Admin</title>
 <style nonce="${nonce}">${SHELL_CSS}</style></head><body>
 <div class="app">
   <aside class="side">
-    <div class="brand">ST Tracker</div>
+    <div class="brand-wrap">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>ST Tracker</span>
+      </div>
+      <span class="brand-tag" id="side-ver">v1.46</span>
+    </div>
     <nav id="nav">
-      <button data-view="overview" class="on">Overview</button>
-      <button data-view="people">People</button>
-      <button data-view="behaviour">Behaviour</button>
-      <button data-view="buses">Buses &amp; routes</button>
-      <button data-view="community">Rider reports</button>
-      <button data-view="sessions">Sessions</button>
-      <button data-view="health">Health</button>
+      <button data-view="overview" class="on">
+        <span class="nav-left"><span class="nav-icon">📊</span> Overview</span>
+      </button>
+      <button data-view="health">
+        <span class="nav-left"><span class="nav-icon">⚡</span> Telemetry &amp; Health</span>
+        <span class="nav-count" id="cnt-watching">0</span>
+      </button>
+      <button data-view="apilogs">
+        <span class="nav-left"><span class="nav-icon">🌐</span> API Traffic &amp; Responses</span>
+        <span class="nav-count" id="cnt-apilogs">0</span>
+      </button>
+      <button data-view="people">
+        <span class="nav-left"><span class="nav-icon">👥</span> Audience &amp; Riders</span>
+      </button>
+      <button data-view="sessions">
+        <span class="nav-left"><span class="nav-icon">🧭</span> Journeys &amp; Sessions</span>
+        <span class="nav-count" id="cnt-sessions">0</span>
+      </button>
+      <button data-view="buses">
+        <span class="nav-left"><span class="nav-icon">🚌</span> Buses &amp; Timetables</span>
+      </button>
+      <button data-view="community">
+        <span class="nav-left"><span class="nav-icon">💬</span> Reports &amp; Alerts</span>
+      </button>
+      <button data-view="stations">
+        <span class="nav-left"><span class="nav-icon">📍</span> Stations &amp; Gazetteer</span>
+      </button>
+      <button data-view="behaviour">
+        <span class="nav-left"><span class="nav-icon">📜</span> Event Stream &amp; Errors</span>
+      </button>
+      <button data-view="rawdata">
+        <span class="nav-left"><span class="nav-icon">📦</span> All Data Explorer</span>
+      </button>
     </nav>
     <div class="side-foot">
-      <div class="range" id="range">
-        <button data-days="1" class="on">1d</button>
-        <button data-days="7">7d</button>
-        <button data-days="30">30d</button>
-        <button data-days="90">90d</button>
+      <div class="sys-mini">
+        <span id="side-mem">0 MB RAM</span>
+        <span id="side-up">0h up</span>
       </div>
-      <button id="out" class="signout">Sign out</button>
+      <button id="out" class="signout">Sign Out</button>
     </div>
   </aside>
+
   <main class="main">
-    <header><h1 id="title">Overview</h1><span class="muted" id="stamp">loading…</span></header>
-    <div id="view"></div>
+    <header class="top-bar">
+      <div class="top-left">
+        <h1 class="top-title" id="title">Overview</h1>
+        <span class="top-stamp" id="stamp">Loading telemetry…</span>
+      </div>
+      <div class="top-controls">
+        <div class="live-pill active" id="live-toggle" title="Click to pause/resume 20s auto-refresh">
+          <span class="live-dot"></span>
+          <span id="live-text">LIVE (20s)</span>
+        </div>
+        <button class="refresh-btn" id="btn-refresh" title="Instant Refresh">↻</button>
+        <div class="range" id="range">
+          <button data-days="1" class="on">Today</button>
+          <button data-days="7">7d</button>
+          <button data-days="14">14d</button>
+          <button data-days="30">30d</button>
+          <button data-days="90">90d</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div id="view"></div>
+    </div>
   </main>
 </div>
+
+<!-- Slide-Over Detail Inspector Drawer -->
+<div class="drawer-overlay" id="drawer-overlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div class="drawer-title-wrap">
+      <h2 class="drawer-title" id="d-title">Inspector</h2>
+      <div class="drawer-sub" id="d-sub">Entity details</div>
+    </div>
+    <button class="drawer-close" id="d-close">✕</button>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+</div>
+
 <script nonce="${nonce}">
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const OCCUPANCY = { 1: 'Many seats', 2: 'Some seats', 3: 'Standing', 4: 'Crowded', 5: 'Cannot board' };
+const PREFIXES = ['screen:', 'act:', 'onboard:', 'set:', 'app:', 'entry:', 'err:', 'miss:', 'perf:', 'net:', 'dwell:'];
 
-const card = (title, inner) => '<div class="card"><h2>' + esc(title) + '</h2>' + inner + '</div>';
+let days = 1;
+let view = 'overview';
+let autoRefresh = true;
+let refreshTimer = null;
+let lastData = null;
+let activeRawTable = 'api_logs';
+let rawPage = 1;
+let rawLimit = 50;
+let rawSearch = '';
+let rawSort = '';
+let rawOrder = 'DESC';
+
+function pretty(name) {
+  for (const p of PREFIXES) if (name.indexOf(p) === 0) return name.slice(p.length).replace(/-/g, ' ');
+  return String(name || '').replace(/-/g, ' ');
+}
+
+const card = (title, inner) => '<div class="card"><div class="card-head"><h2>' + esc(title) + '</h2></div>' + inner + '</div>';
 const kv = (k, v) => '<div class="kv"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
+const grid = (cards) => '<div class="grid">' + cards.filter(Boolean).join('') + '</div>';
+const wide = (c) => '<div class="grid one">' + c + '</div>';
+const big = (v, sub) => '<div class="big">' + esc(v) + '</div><div class="kpi-sub">' + esc(sub) + '</div>';
+const clockRows = (rows) => (rows || []).map((r) => ({ key: String(r.hour).padStart(2, '0'), n: r.n }));
 
 function bars(rows, label = (r) => r.key) {
-  if (!rows || !rows.length) return '<div class="empty">Nothing yet today.</div>';
-  const max = Math.max(...rows.map((r) => r.n));
+  if (!rows || !rows.length) return '<div class="empty">No records in this period.</div>';
+  const max = Math.max(...rows.map((r) => r.n), 1);
   return rows.map((r) =>
     '<div class="row"><span class="name">' + esc(label(r)) + '</span>'
-    + '<span class="bar" style="width:' + Math.round((r.n / max) * 96) + 'px"></span>'
+    + '<div class="bar-bg"><div class="bar" style="width:' + Math.round((r.n / max) * 100) + '%"></div></div>'
     + '<span class="n">' + r.n + '</span></div>').join('');
 }
 
 function hours(rows) {
-  if (!rows || !rows.length) return '<div class="empty">Nothing yet in this range.</div>';
+  if (!rows || !rows.length) return '<div class="empty">No activity recorded.</div>';
   const byHour = Object.fromEntries(rows.map((r) => [String(r.key).padStart(2, '0'), r.n]));
   const max = Math.max(...rows.map((r) => r.n), 1);
-  const peak = rows.reduce((a, b) => (b.n > a.n ? b : a));
+  const peak = rows.reduce((a, b) => (b.n > a.n ? b : a), rows[0]);
   const total = rows.reduce((a, b) => a + b.n, 0);
 
-  let out = '<div class="chart-head"><span>' + total + ' events</span><b>busiest '
-    + esc(String(peak.key).padStart(2, '0')) + ':00</b></div><div class="hours">';
+  let out = '<div class="chart-head"><span>' + total + ' total events</span><b>Peak at '
+    + esc(String(peak.key).padStart(2, '0')) + ':00 IST</b></div><div class="hours">';
   for (let h = 0; h < 24; h += 1) {
     const key = String(h).padStart(2, '0');
     const n = byHour[key] || 0;
-    // Three tiers rather than a gradient: quiet, busy, and the peak. A commuter day has two
-    // humps and the point is to see them, not to grade every hour against every other.
-    const cls = n === max && n > 0 ? ' class="peak"' : (n > max * 0.4 ? ' class="busy"' : '');
-    out += '<i' + cls + ' style="height:' + Math.max(3, Math.round((n / max) * 110)) + 'px" title="'
-      + esc(key + ':00 — ' + n) + '"></i>';
+    const isPeak = n === max && n > 0;
+    const isBusy = n > max * 0.4;
+    const cls = isPeak ? ' class="peak"' : (isBusy ? ' class="busy"' : '');
+    out += '<i' + cls + ' style="height:' + Math.max(4, Math.round((n / max) * 95)) + 'px" title="'
+      + esc(key + ':00 IST — ' + n + ' events') + '"></i>';
   }
-  out += '</div><div class="hours-axis"><span>00</span><span>06</span><span>12</span>'
-    + '<span>18</span><span>23</span></div>';
+  out += '</div><div class="hours-axis"><span>00:00</span><span>06:00 (Rush)</span><span>12:00</span>'
+    + '<span>18:00 (Rush)</span><span>23:00</span></div>';
   return out;
 }
 
-/**
- * A trend line, drawn as inline SVG.
- *
- * No charting library: the page runs under a CSP that allows one nonced script and no external
- * hosts, and a trend line is a polyline. Given real height, gridlines at nothing/half/peak, and
- * a labelled date axis — a sparkline without a scale is decoration, not a reading.
- */
 function line(rows, pick, label) {
   const vals = (rows || []).map(pick);
   const max = Math.max(...vals, 1);
   const total = vals.reduce((a, b) => a + b, 0);
 
-  // A single day cannot be a trend, and a flat segment between two points would imply one.
   if (vals.length < 2) {
     return '<div class="chart-head"><span>' + esc(label) + '</span><b>' + (vals[0] || 0) + '</b></div>'
-      + '<div class="empty">One day so far — a trend needs at least two.</div>';
+      + '<div class="empty">Needs at least two days of data for trend polyline.</div>';
   }
 
-  const w = 300; const h = 110; const pad = 4;
+  const w = 360; const h = 110; const pad = 6;
   const x = (i) => (i / (vals.length - 1)) * w;
   const y = (v) => h - pad - (v / max) * (h - pad * 2);
   const pts = vals.map((v, i) => x(i) + ',' + y(v)).join(' ');
   const gridLines = [0, 0.5, 1].map((q) =>
     '<line class="grid-line" x1="0" y1="' + y(max * q) + '" x2="' + w + '" y2="' + y(max * q) + '"/>').join('');
   const dots = vals.map((v, i) =>
-    '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="2.5"/>').join('');
+    '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="3" data-val="' + v + '" data-day="' + (rows[i]?.day || '') + '"/>').join('');
 
   return '<div class="chart-wrap">'
-    + '<div class="chart-head"><span>' + esc(label) + ' · ' + total + ' total</span>'
-    + '<b>peak ' + max + '</b></div>'
+    + '<div class="chart-head"><span>' + esc(label) + ' · ' + total + ' total</span><b>Peak: ' + max + '</b></div>'
     + '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">'
     + '<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">'
-    + '<stop offset="0%" stop-color="#5b8def" stop-opacity=".34"/>'
-    + '<stop offset="100%" stop-color="#5b8def" stop-opacity="0"/></linearGradient></defs>'
+    + '<stop offset="0%" stop-color="#38bdf8" stop-opacity=".36"/>'
+    + '<stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>'
     + gridLines
     + '<polygon class="area" points="0,' + h + ' ' + pts + ' ' + w + ',' + h + '"/>'
     + '<polyline class="line" points="' + pts + '"/>' + dots
     + '</svg>'
-    + '<div class="chart-axis"><span>' + esc(rows[0].day) + '</span>'
-    + '<span>' + esc(rows[rows.length - 1].day) + '</span></div></div>';
+    + '<div class="chart-axis"><span>' + esc(rows[0]?.day || '') + '</span><span>' + esc(rows[rows.length - 1]?.day || '') + '</span></div></div>';
 }
 
-/** A funnel: how many devices reached each step, and what fell away between them. */
 function funnel(steps) {
-  if (!steps || !steps.length) return '<div class="empty">Nothing yet in this range.</div>';
+  if (!steps || !steps.length) return '<div class="empty">No funnel data available.</div>';
   const top = steps[0].devices || 1;
   return steps.map((s, i) => {
     const pct = Math.round((s.devices / top) * 100);
     const prev = i ? steps[i - 1].devices : s.devices;
     const drop = prev && i ? prev - s.devices : 0;
     return '<div class="step"><div class="step-top"><span>' + esc(s.label) + '</span>'
-      + '<b>' + s.devices + '</b></div>'
+      + '<b>' + s.devices + ' <span style="color:var(--ink-3);font-size:11px">(' + pct + '%)</span></b></div>'
       + '<div class="step-bar"><i style="width:' + pct + '%"></i></div>'
-      + (drop > 0 ? '<div class="step-drop">-' + drop + ' here</div>' : '')
+      + (drop > 0 ? '<div class="step-drop">▼ ' + drop + ' dropoff here (' + Math.round((drop / prev) * 100) + '%)</div>' : '')
       + '</div>';
   }).join('');
 }
 
-const PREFIXES = ['screen:', 'act:', 'onboard:', 'set:', 'app:', 'entry:', 'err:', 'miss:',
-  'perf:', 'net:', 'dwell:'];
-/** Strips the category prefix so a card reads as labels rather than as raw counter names. */
-function pretty(name) {
-  for (const p of PREFIXES) if (name.indexOf(p) === 0) return name.slice(p.length).replace(/-/g, ' ');
-  return name;
-}
-
-/** One visit, as the path actually taken through the app. */
 function journeys(rows) {
-  if (!rows || !rows.length) return '<div class="empty">No visits recorded yet.</div>';
+  if (!rows || !rows.length) return '<div class="empty">No recent journeys recorded.</div>';
   return rows.map((s) => {
     const when = new Date(s.last_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const path = (s.path || []).map((e) =>
-      '<span class="hop">' + esc(pretty(e.name)) + (e.detail ? ' ' + esc(e.detail) : '') + '</span>')
-      .join('<span class="arr">›</span>');
-    return '<div class="jrn"><div class="jrn-head">'
-      + '<span class="tag">' + esc(s.device) + '</span>'
-      + '<span class="muted">' + esc(when) + ' · ' + s.durationSec + 's · '
-      + esc(s.platform || '?') + (s.standalone ? ' · installed' : '') + '</span></div>'
-      + '<div class="hops">' + (path || '<span class="muted">no steps</span>') + '</div></div>';
+      '<span class="badge neutral">' + esc(pretty(e.name)) + (e.detail ? ' ' + esc(e.detail) : '') + '</span>')
+      .join('<span style="color:var(--ink-3)">›</span>');
+    return '<div class="row clickable" onclick="inspectSession(' + esc(JSON.stringify(s.id)) + ')" style="padding:10px 0;align-items:flex-start">'
+      + '<div style="display:flex;flex-direction:column;gap:6px;width:100%">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center">'
+      + '<div style="display:flex;gap:8px;align-items:center">'
+      + '<span class="badge brand">' + esc(s.device) + '</span>'
+      + '<span style="font-size:12px;color:var(--ink-2)">' + esc(when) + ' · ' + s.durationSec + 's</span>'
+      + (s.standalone ? '<span class="badge good">Installed PWA</span>' : '<span class="badge neutral">' + esc(s.platform || 'Web') + '</span>')
+      + '</div>'
+      + '<span class="btn-sm" style="padding:2px 8px;font-size:11px">Inspect Journey ›</span>'
+      + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">' + (path || '<span class="muted">No events</span>') + '</div>'
+      + '</div></div>';
   }).join('');
 }
 
-let days = 1;
-let view = 'overview';
+function table(headers, rows, id, options = {}) {
+  if (!rows.length) return '<div class="empty">No records found.</div>';
+  const cols = headers.length;
+  const colTemplate = options.colTemplate || 'repeat(' + cols + ', 1fr)';
+  const csvData = headers.join(',') + '\\n' + rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\\n');
+
+  return '<div class="table-toolbar">'
+    + '<div class="table-search-wrap">'
+    + '<input class="table-search" data-filter="' + id + '" placeholder="Filter table records…">'
+    + '</div>'
+    + '<div class="table-actions">'
+    + '<button class="btn-sm" onclick="copyCsv(' + esc(JSON.stringify(id)) + ')">📋 Copy JSON</button>'
+    + '<button class="btn-sm" onclick="downloadCsv(' + esc(JSON.stringify(id)) + ')">📥 Export CSV</button>'
+    + '</div></div>'
+    + '<div class="tbl-container">'
+    + '<div class="tbl" id="t-' + id + '" data-csv="' + esc(csvData) + '">'
+    + '<div class="tr th" style="grid-template-columns:' + colTemplate + '">'
+    + headers.map((h, i) => '<span data-sort="' + i + '">' + esc(h) + ' ⇕</span>').join('')
+    + '</div>'
+    + rows.map((r) => {
+      const clickAttr = options.rowClick ? ' onclick="' + options.rowClick(r) + '"' : '';
+      return '<div class="tr' + (options.rowClick ? ' clickable' : '') + '" style="grid-template-columns:' + colTemplate + '" '
+        + 'data-k="' + esc(r.join(' ').toLowerCase()) + '"' + clickAttr + '>'
+        + r.map((c) => '<span>' + (typeof c === 'string' && c.startsWith('<') ? c : esc(c)) + '</span>').join('') + '</div>';
+    }).join('')
+    + '</div>'
+    + '<div class="tbl-foot">'
+    + '<span id="count-' + id + '">Showing ' + rows.length + ' records</span>'
+    + '<span>Click any column header to sort</span>'
+    + '</div></div>';
+}
+
+function copyCsv(id) {
+  const tbl = document.getElementById('t-' + id);
+  if (!tbl) return;
+  const rows = [...tbl.querySelectorAll('.tr:not(.th)')].filter((r) => r.style.display !== 'none');
+  const headers = [...tbl.querySelectorAll('.tr.th span')].map((s) => s.textContent.replace(' ⇕', '').replace(' ▲', '').replace(' ▼', '').trim());
+  const data = rows.map((r) => {
+    const obj = {};
+    [...r.children].forEach((c, i) => { obj[headers[i] || ('col' + i)] = c.textContent.trim(); });
+    return obj;
+  });
+  navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+  alert('Copied ' + data.length + ' records to clipboard as JSON');
+}
+
+function downloadCsv(id) {
+  const tbl = document.getElementById('t-' + id);
+  if (!tbl || !tbl.dataset.csv) return;
+  const blob = new Blob([tbl.dataset.csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = id + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+}
+
+function openDrawer(title, sub, bodyHtml) {
+  document.getElementById('d-title').textContent = title;
+  document.getElementById('d-sub').textContent = sub;
+  document.getElementById('d-body').innerHTML = bodyHtml;
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawer-overlay').classList.add('open');
+}
+
+function closeDrawer() {
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawer-overlay').classList.remove('open');
+}
+
+document.getElementById('d-close').addEventListener('click', closeDrawer);
+document.getElementById('drawer-overlay').addEventListener('click', closeDrawer);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+function inspectSession(sessionId) {
+  if (!lastData) return;
+  const p = lastData.people || {};
+  const s = (p.sessionList || []).find((x) => x.id === sessionId) || (p.recent || []).find((x) => x.id === sessionId);
+  if (!s) return alert('Session details not found in current memory.');
+
+  const recentWithEvents = (p.recent || []).find((x) => x.id === sessionId);
+  const events = recentWithEvents?.path || [];
+
+  let html = '<div class="card" style="margin-bottom:14px">'
+    + kv('Session ID', s.id)
+    + kv('Device ID', s.device)
+    + kv('Platform', (s.platform || 'Unknown') + (s.standalone ? ' (Installed PWA)' : ''))
+    + kv('Language', s.lang || 'en')
+    + kv('Started', new Date(s.started_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
+    + kv('Duration', Math.round(((s.last_at || s.started_at) - s.started_at) / 1000) + 's')
+    + kv('Total Events', s.events || events.length)
+    + '</div>';
+
+  if (events.length) {
+    html += '<h3 style="font-size:13px;text-transform:uppercase;color:var(--ink-3);margin:16px 0 8px">Chronological Journey Timeline</h3>'
+      + '<div class="timeline">';
+    events.forEach((e) => {
+      const offsetSec = Math.round((e.at - s.started_at) / 1000);
+      const cat = e.name.split(':')[0] || 'act';
+      html += '<div class="timeline-step">'
+        + '<div class="timeline-dot ' + esc(cat) + '"></div>'
+        + '<div class="timeline-content">'
+        + '<div class="timeline-head">'
+        + '<span class="timeline-name">' + esc(pretty(e.name)) + '</span>'
+        + '<span class="timeline-time">+' + Math.max(0, offsetSec) + 's</span>'
+        + '</div>'
+        + (e.detail ? '<div class="timeline-detail">' + esc(e.detail) + '</div>' : '')
+        + '</div></div>';
+    });
+    html += '</div>';
+  } else {
+    html += '<div class="empty">No deep event hops loaded for this historical session.</div>';
+  }
+
+  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(s, null, 2))) + ');alert(\\'Copied raw session JSON\\')">📋 Copy Full Session JSON</button></div>';
+
+  openDrawer('Session ' + s.id.slice(0, 8), s.device + ' · ' + (s.platform || 'Web'), html);
+}
+
+function inspectPlate(plate) {
+  if (!lastData) return;
+  const p = lastData.people || {};
+  const history = (p.busHistory || []).find((b) => b.plate === plate);
+  const active = (lastData.buses?.activeWatched || []).find((w) => w.plate === plate);
+
+  let html = '<div class="card" style="margin-bottom:14px">'
+    + kv('Bus Registration Plate', plate)
+    + kv('Total Lookups in Range', history?.lookups || '—')
+    + kv('Unique Devices', history?.devices || '—')
+    + kv('Distinct Sessions', history?.sessions || '—')
+    + kv('Currently Watched Live', active ? 'Yes 🟢' : 'Idle')
+    + (active ? kv('Next Scheduled Stop', active.nextLocation || 'N/A') : '')
+    + (active ? kv('Last Speed', active.speed + ' km/h') : '')
+    + (active && active.lat ? kv('GPS Fix Position', active.lat + ', ' + active.lng) : '')
+    + '</div>'
+    + '<div style="margin-top:16px"><a class="btn-sm" href="/?plate=' + encodeURIComponent(plate) + '" target="_blank">🗺️ Open Live Tracker on Main App ↗</a></div>';
+
+  openDrawer('Bus ' + plate, 'GSRTC Fleet Vehicle', html);
+}
+
+function inspectApiLog(logJson) {
+  const l = JSON.parse(logJson);
+  let html = '<div class="card" style="margin-bottom:14px">'
+    + kv('Log ID', l.id)
+    + kv('Type', l.type === 'upstream_asmx' ? 'Upstream ASMX ➔ GSRTC' : 'Client API Request')
+    + kv('HTTP Method', l.method)
+    + kv('Endpoint', l.endpoint)
+    + kv('HTTP Status', l.status)
+    + kv('Duration', l.duration_ms + ' ms')
+    + kv('Client IP', l.ip || '—')
+    + kv('User Agent', l.user_agent || '—')
+    + kv('Timestamp IST', new Date(l.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
+    + '</div>';
+
+  if (l.req_body) {
+    html += '<h3 style="font-size:12px;text-transform:uppercase;color:var(--ink-3);margin:14px 0 6px">Request Body / Parameters</h3>'
+      + '<div class="code-box">' + esc(l.req_body) + '</div>';
+  }
+  if (l.res_body) {
+    html += '<h3 style="font-size:12px;text-transform:uppercase;color:var(--ink-3);margin:14px 0 6px">Response Body Snippet</h3>'
+      + '<div class="code-box">' + esc(l.res_body) + '</div>';
+  }
+
+  html += '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(l, null, 2))) + ');alert(\\'Copied log JSON\\')">📋 Copy Complete Log JSON</button></div>';
+
+  openDrawer((l.method || 'GET') + ' ' + l.endpoint, 'HTTP ' + l.status + ' · ' + l.duration_ms + 'ms', html);
+}
+
+function inspectRawRow(tableName, rowJson) {
+  const row = JSON.parse(rowJson);
+  let html = '<div class="code-box">' + esc(JSON.stringify(row, null, 2)) + '</div>'
+    + '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');alert(\\'Copied row JSON\\')">📋 Copy JSON Object</button></div>';
+  openDrawer(tableName + ' record', 'Row ID: ' + (row.id || row.key || 'N/A'), html);
+}
+
+async function loadRawTable(tableName, page = 1) {
+  activeRawTable = tableName;
+  rawPage = page;
+  const res = await fetch('/admin/table?name=' + encodeURIComponent(tableName) + '&page=' + rawPage + '&limit=' + rawLimit + '&search=' + encodeURIComponent(rawSearch) + '&sort=' + encodeURIComponent(rawSort) + '&order=' + encodeURIComponent(rawOrder));
+  if (!res.ok) return;
+  const data = await res.json();
+
+  const container = document.getElementById('raw-table-area');
+  if (!container) return;
+
+  if (!data.rows || !data.rows.length) {
+    container.innerHTML = '<div class="empty">No rows found in table ' + esc(tableName) + ' matching search.</div>';
+    return;
+  }
+
+  const cols = data.columns || [];
+  const rows = data.rows.map((r) => cols.map((c) => {
+    const val = r[c];
+    if (val === null || val === undefined) return '<span style="color:var(--ink-3)">null</span>';
+    if (typeof val === 'number' && (c.includes('at') || c.includes('time') || c.includes('created'))) {
+      if (val > 1600000000000) return new Date(val).toISOString().replace('T', ' ').slice(0, 19);
+    }
+    return String(val);
+  }));
+
+  const colTemplate = 'repeat(' + Math.min(cols.length, 8) + ', minmax(110px, 1fr))';
+
+  let paginationHtml = '<div class="tbl-foot">'
+    + '<span>Showing ' + ((data.page - 1) * data.limit + 1) + ' - ' + Math.min(data.total, data.page * data.limit) + ' of ' + data.total + ' rows</span>'
+    + '<div class="tbl-page-btns">'
+    + (data.page > 1 ? '<button class="btn-sm" onclick="loadRawTable(\\'' + tableName + '\\', ' + (data.page - 1) + ')">‹ Previous</button>' : '')
+    + '<span class="badge neutral">Page ' + data.page + ' of ' + (data.pages || 1) + '</span>'
+    + (data.page < data.pages ? '<button class="btn-sm" onclick="loadRawTable(\\'' + tableName + '\\', ' + (data.page + 1) + ')">Next ›</button>' : '')
+    + '</div></div>';
+
+  container.innerHTML = '<div class="tbl-container"><div class="tbl" style="max-height:580px">'
+    + '<div class="tr th" style="grid-template-columns:' + colTemplate + '">'
+    + cols.map((col) => '<span onclick="sortRawTable(\\'' + col + '\\')">' + esc(col) + (rawSort === col ? (rawOrder === 'ASC' ? ' ▲' : ' ▼') : ' ⇕') + '</span>').join('')
+    + '</div>'
+    + data.rows.map((rawRow, idx) => {
+      const displayCells = rows[idx];
+      return '<div class="tr clickable" style="grid-template-columns:' + colTemplate + '" onclick="inspectRawRow(\\'' + tableName + '\\', ' + esc(JSON.stringify(JSON.stringify(rawRow))) + ')">'
+        + displayCells.map((c) => '<span>' + (c.startsWith('<') ? c : esc(c)) + '</span>').join('') + '</div>';
+    }).join('')
+    + '</div>' + paginationHtml + '</div>';
+}
+
+function sortRawTable(col) {
+  if (rawSort === col) {
+    rawOrder = rawOrder === 'ASC' ? 'DESC' : 'ASC';
+  } else {
+    rawSort = col;
+    rawOrder = 'DESC';
+  }
+  loadRawTable(activeRawTable, 1);
+}
 
 async function load() {
-  const res = await fetch('/admin/stats?days=' + days);
-  if (res.status === 401) return location.replace('/admin');
-  const d = await res.json();
+  const btn = document.getElementById('btn-refresh');
+  if (btn) btn.classList.add('spinning');
 
-  document.getElementById('stamp').textContent =
-    (d.range.days === 1 ? d.range.to : d.range.from + ' to ' + d.range.to)
-    + ' · up ' + Math.floor(d.server.uptimeSec / 3600) + 'h · v' + d.server.version;
+  try {
+    const res = await fetch('/admin/stats?days=' + days);
+    if (res.status === 401) return location.replace('/admin');
+    const d = await res.json();
+    lastData = d;
 
-  const p = d.people || {};
-  const ret = p.retention || {};
-  const events = (p.eventCounts) || [];
-  const group = (prefix) => events
-    .filter((e) => e.key.indexOf(prefix) === 0)
-    .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
+    document.getElementById('stamp').textContent =
+      (d.range.days === 1 ? d.range.to + ' (Today)' : d.range.from + ' to ' + d.range.to)
+      + ' · Uptime: ' + Math.floor(d.server.uptimeSec / 3600) + 'h ' + Math.floor((d.server.uptimeSec % 3600) / 60) + 'm'
+      + ' · Node ' + d.server.node;
 
-  const VIEWS = {
-    overview: () => grid([
-      card('People', big(p.devices || 0,
-        (p.sessions || 0) + ' visits · ' + (p.avgSessionSec || 0) + 's average · '
-        + (p.bouncedPct || 0) + '% did nothing')),
-      card('Coming back', big((ret.returningPct || 0) + '%',
-        (ret.returning || 0) + ' of ' + (ret.total || 0) + ' had used it before')),
-      card('Requests', big(d.traffic.requests, 'API calls in range')),
-      card('Rider reports', big(d.community.reports, 'occupancy and status reports stored')),
-      card('Devices and visits per day',
-        line(p.daily || [], (r) => r.devices, 'devices')
-        + line(p.daily || [], (r) => r.sessions, 'visits')),
-      card('When the app is used (IST)', hours(clockRows(p.hours))),
-    ]),
+    document.getElementById('side-ver').textContent = 'v' + d.server.version;
+    document.getElementById('side-mem').textContent = d.server.memoryMb + ' MB RSS';
+    document.getElementById('side-up').textContent = Math.floor(d.server.uptimeSec / 3600) + 'h up';
 
-    people: () => grid([
-      card('Devices', bars((p.platforms || []).map((r) => ({ key: r.key, n: r.devices })))),
-      card('How people arrive', bars((p.entries || []).map((r) => ({ key: pretty(r.key), n: r.n })))),
-      card('Where people start', bars((p.firstScreens || []).map((r) => ({ key: pretty(r.key), n: r.n })))),
-      card('Did they come back?', (p.cohorts || []).length
-        ? (p.cohorts).map((c) =>
-          '<div class="row"><span class="name">' + esc(c.day) + '</span>'
-          + '<span class="bar" style="width:' + Math.round((c.returned / Math.max(1, c.devices)) * 90) + 'px"></span>'
-          + '<span class="n">' + c.returned + '/' + c.devices + '</span></div>').join('')
-        : '<div class="empty">Needs more than one day.</div>'),
-      card('Phones and networks', bars([...group('perf:'), ...group('net:'),
-        ...events.filter((e) => e.key === 'screen:small' || e.key === 'screen:large')
-          .map((e) => ({ key: e.key.slice(7), n: e.n }))])),
-    ]),
+    const p = d.people || {};
+    const ret = p.retention || {};
+    const events = (p.eventCounts) || [];
+    const group = (prefix) => events
+      .filter((e) => e.key.indexOf(prefix) === 0)
+      .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
 
-    behaviour: () => grid([
-      card('Screens opened', bars(group('screen:').filter((r) => !['small', 'large'].includes(r.key)))),
-      card('What people do', bars(group('act:'))),
-      card('Onboarding', bars(group('onboard:'))),
-      card('Settings chosen', bars(group('set:'))),
-      card('Onboarding funnel', funnel(p.funnels && p.funnels.onboarding)),
-      card('Getting to an alert', funnel(p.funnels && p.funnels.alerts)),
-      card('Where the app fails people', [...group('miss:'), ...group('err:')].length
-        ? bars([...group('miss:'), ...group('err:')])
-        : '<div class="empty">Nothing failed in this range.</div>'),
-    ]) + wide(card('Every event recorded', table(
-      ['Event', 'Count', 'Devices'],
-      events.map((r) => [r.key, r.n, r.devices != null ? r.devices : '—']),
-      'events'))),
+    document.getElementById('cnt-watching').textContent = d.tracker?.watching || 0;
+    document.getElementById('cnt-sessions').textContent = p.sessions || 0;
+    document.getElementById('cnt-apilogs').textContent = d.apiLogs?.total || 0;
 
-    buses: () => grid([
-      card('Most tracked buses', bars(d.buses.topPlates)),
-      card('Most searched routes', bars(d.routes.topRoutes)),
-      card('Busiest endpoints', bars(d.traffic.byEndpoint)),
-      card('Observed timetable', (() => {
-        const h = d.harvest || {};
-        return kv('Harvest runs', h.runs || 0) + kv('Services read', h.trips || 0)
-          + kv('Arrival times captured', h.arrivals || 0)
-          + kv('Stored in total', d.community.arrivals) + kv('Errors', h.errors || 0);
-      })()),
-    ]) + wide(card('Bus lookups per device', table(
-      ['Bus', 'Lookups', 'Devices', 'Sessions'],
-      (p.busHistory || []).map((r) => [r.plate, r.lookups, r.devices, r.sessions]),
-      'bushist')))
-      + wide(card('Regulars — devices that keep returning to one bus', table(
-        ['Device', 'Bus', 'Lookups', 'Days'],
-        (p.regulars || []).map((r) => [r.device, r.plate, r.n, r.days]),
-        'regulars'))),
+    const VIEWS = {
+      overview: () => {
+        return '<div class="grid kpis">'
+          + card('Live Active Fleet', big(d.tracker?.watching || 0, (d.tracker?.withFixes || 0) + ' with GPS fix · ' + (d.tracker?.pollsPerSecond || 0) + ' polls/sec'))
+          + card('Unique Devices', big(p.devices || 0, (p.sessions || 0) + ' visits (' + (p.avgSessionSec || 0) + 's avg)'))
+          + card('Returning Rate', big((ret.returningPct || 0) + '%', (ret.returning || 0) + ' returning / ' + (ret.new || 0) + ' new'))
+          + card('API Traffic', big(d.traffic?.requests || 0, (d.apiLogs?.total || 0) + ' total logged calls today'))
+          + card('Rider Reports', big(d.community?.reports || 0, (d.community?.arrivals || 0) + ' arrivals captured'))
+          + card('Upstream API', big(d.uptime?.filter((u) => u.state === 'ok').length + '/' + (d.uptime?.length || 0) + ' OK', 'GSRTC backend services'))
+          + '</div>'
+          + grid([
+            card('Daily Growth & Traffic Trends',
+              line(p.daily || [], (r) => r.devices, 'Unique Devices')
+              + line(p.daily || [], (r) => r.sessions, 'Total Visits')),
+            card('24-Hour Passenger Traffic Curve (IST)', hours(clockRows(p.hours))),
+          ])
+          + grid([
+            card('Top Tracked Buses Today', bars(d.buses?.topPlates || [], (r) => r.key)),
+            card('Busiest Route Corridors', bars(d.routes?.topRoutes || [], (r) => r.key)),
+            card('Platform Distribution', bars((p.platforms || []).map((r) => ({ key: r.key, n: r.devices })))),
+          ])
+          + wide(card('Live Upstream Service Health Matrix', renderUpstreamTable(d.uptime || [])))
+          + wide(card('Recent Rider Journey Stream', journeys(p.recent || [])));
+      },
 
-    community: () => grid([
-      card('How full riders say buses are', bars((d.community.occupancy || []).map(
-        (r) => ({ key: OCCUPANCY[r.level] || r.level, n: r.n })))),
-      card('Replacements reported', (d.community.replacements || []).length
-        ? d.community.replacements.map((r) =>
-          '<div class="row"><span class="name">' + esc(r.plate) + ' → ' + esc(r.replacement)
-          + '</span><span class="n">' + r.n + '</span></div>').join('')
-        : '<div class="empty">None reported.</div>'),
-      card('Alerts', kv('Subscriptions', d.community.subscriptions)
-        + kv('Waiting to fire', d.community.pendingAlerts) + kv('Sent', d.push.sent)
-        + kv('Failed', d.push.failed) + kv('Expired', d.push.expired)),
-    ]),
+      health: () => {
+        return '<div class="grid kpis">'
+          + card('Upstream State', big(d.tracker?.backingOff ? 'Backing Off ⚠️' : 'Operational 🟢', 'Circuit breaker status'))
+          + card('Watched Fleet', big(d.tracker?.watching || 0, (d.tracker?.withFixes || 0) + ' buses reporting live coordinates'))
+          + card('Tracker Polling', big(d.tracker?.pollsPerSecond || 0, 'Polls per second (' + (d.tracker?.errors || 0) + ' upstream errors)'))
+          + card('Server Memory', big(d.server?.memoryMb + ' MB', 'Node RSS · ' + d.server?.cacheEntries + ' cache entries'))
+          + '</div>'
+          + wide(card('GSRTC ASMX Upstream API Endpoint Matrix', renderUpstreamTable(d.uptime || [])))
+          + wide(card('Active Watched Fleet in Memory', renderWatchedFleetTable(d.buses?.activeWatched || [])))
+          + grid([
+            card('Timetable Harvester Stats', (() => {
+              const h = d.harvest || {};
+              return kv('Harvester Engine', h.enabled ? 'Active (every ' + (h.everyMin || 2) + 'm)' : 'Disabled')
+                + kv('Harvest Runs Today', h.runs || 0)
+                + kv('Timetable Trips Fetched', h.trips || 0)
+                + kv('Observed Arrival Times Stored', h.arrivals || 0)
+                + kv('Harvester Error Count', h.errors || 0)
+                + kv('Total Stand Gazetteers Explored', (h.explored || 0) + ' / ' + (h.located || 0));
+            })()),
+            card('Background Probes & Routing', (() => {
+              const pr = d.probe || {};
+              const geom = d.geometry || {};
+              return kv('Probe Cadence', 'Every ' + (pr.everySec || 30) + 's')
+                + kv('Synthetic Probes Run', pr.checks || 0)
+                + kv('Estimated Probes / Day', pr.perDay || 0)
+                + kv('Road Geometry Cache Hits', geom.hits || 0)
+                + kv('Road Geometry Cache Misses', geom.misses || 0);
+            })()),
+          ]);
+      },
 
-    sessions: () => wide(card('All sessions', table(
-      ['Device', 'Day', 'Started', 'Seconds', 'Events', 'Platform', 'Entry'],
-      (p.sessionList || []).map((r) => [
-        r.device, r.day,
-        new Date(r.started_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        Math.round((r.last_at - r.started_at) / 1000), r.events,
-        r.platform + (r.standalone ? ' (installed)' : ''), pretty(r.entry || ''),
-      ]), 'sessions')))
-      + wide(card('Recent journeys', journeys(p.recent))),
+      apilogs: () => {
+        const logs = d.apiLogs?.recent || [];
+        return '<div class="grid kpis">'
+          + card('API Calls Logged', big(d.apiLogs?.total || 0, 'Total recorded requests today'))
+          + card('Error Rate', big(d.apiLogs?.errors || 0, 'Failed (HTTP 4xx / 5xx)'))
+          + card('Avg Latency', big((d.apiLogs?.avgMs || 0) + ' ms', 'Average response time'))
+          + '</div>'
+          + wide(card('Live API Traffic & Response Inspector (Click any row to view full payload)', table(
+            ['Type', 'Time IST', 'Method', 'Endpoint', 'Status', 'Duration', 'Client IP', 'Response'],
+            logs.map((l) => [
+              l.type === 'upstream_asmx' ? '<span class="badge purple">Upstream ASMX</span>' : '<span class="badge brand">Client API</span>',
+              new Date(l.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              '<span class="badge neutral">' + esc(l.method) + '</span>',
+              esc(l.endpoint),
+              l.status >= 500 ? '<span class="badge bad">' + l.status + '</span>' : (l.status >= 400 ? '<span class="badge warn">' + l.status + '</span>' : '<span class="badge good">' + l.status + '</span>'),
+              l.duration_ms + 'ms',
+              esc(l.ip || '—'),
+              esc((l.res_body || '').slice(0, 50) + '…'),
+            ]),
+            'apilogs',
+            {
+              rowClick: (r) => {
+                const item = logs.find((x) => x.endpoint === r[3] && r[1].includes(new Date(x.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })));
+                return item ? 'inspectApiLog(' + JSON.stringify(JSON.stringify(item)) + ')' : '';
+              },
+              colTemplate: '120px 90px 75px 1fr 80px 80px 110px 140px',
+            }
+          )));
+      },
 
-    health: () => grid([
-      card('GSRTC API health', (d.uptime || []).length
-        ? (d.uptime).map((u) =>
-          '<div class="kv"><span>' + esc(u.name) + '</span><b>' + u.calls + ' calls'
-          + (u.dataErrors ? ' · <span style="color:var(--bad)">' + u.dataErrors + ' bad</span>' : '')
-          + (u.medianMs != null ? ' · ' + u.medianMs + 'ms' : '') + '</b></div>').join('')
-        : '<div class="empty">No upstream calls since restart.</div>'),
-      card('Tracker', kv('Watching', d.tracker.watching) + kv('With a live fix', d.tracker.withFixes)
-        + kv('Polls/sec', d.tracker.pollsPerSecond) + kv('Upstream errors', d.tracker.errors)),
-      card('Probe', kv('Every', (d.probe && d.probe.everySec) + 's')
-        + kv('Checks', d.probe && d.probe.checks) + kv('Per day', d.probe && d.probe.perDay)),
-      card('Server', kv('Memory', d.server.memoryMb + ' MB') + kv('Cached', d.server.cacheEntries)
-        + kv('Node', d.server.node) + kv('Version', d.server.version)),
-    ]),
-  };
+      people: () => {
+        return '<div class="grid kpis">'
+          + card('Total Devices', big(p.devices || 0, 'Unique client IDs in range'))
+          + card('Total Sessions', big(p.sessions || 0, (p.avgSessionSec || 0) + 's avg duration'))
+          + card('Bounce Rate', big((p.bouncedPct || 0) + '%', 'Visits with zero user interactions'))
+          + card('Returning Ratio', big((ret.returningPct || 0) + '%', (ret.returning || 0) + ' returning vs ' + (ret.new || 0) + ' new'))
+          + '</div>'
+          + grid([
+            card('Client Platforms', bars((p.platforms || []).map((r) => ({ key: r.key, n: r.devices })))),
+            card('How Riders Arrive', bars((p.entries || []).map((r) => ({ key: pretty(r.key), n: r.n })))),
+            card('First Screen Opened', bars((p.firstScreens || []).map((r) => ({ key: pretty(r.key), n: r.n })))),
+            card('Network Types & Displays', bars([...group('perf:'), ...group('net:'),
+              ...events.filter((e) => e.key === 'screen:small' || e.key === 'screen:large')
+                .map((e) => ({ key: e.key.slice(7), n: e.n }))])),
+          ])
+          + wide(card('14-Day Cohort Retention Matrix', renderCohortMatrix(p.cohorts || [])));
+      },
 
-  document.getElementById('view').innerHTML = (VIEWS[view] || VIEWS.overview)();
-  document.getElementById('title').textContent =
-    document.querySelector('#nav button.on')?.textContent || 'Overview';
+      sessions: () => {
+        return wide(card('All Sessions Explorer (Click any row to inspect full journey)', table(
+          ['Device', 'Date', 'Started IST', 'Duration', 'Events', 'Platform', 'Entry Channel'],
+          (p.sessionList || []).map((r) => [
+            '<span class="badge brand">' + esc(r.device) + '</span>',
+            r.day,
+            new Date(r.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            Math.round(((r.last_at || r.started_at) - r.started_at) / 1000) + 's',
+            '<span class="badge neutral">' + r.events + '</span>',
+            r.platform + (r.standalone ? ' <span class="badge good">PWA</span>' : ''),
+            pretty(r.entry || 'direct'),
+          ]),
+          'sessions',
+          {
+            rowClick: (r) => {
+              const s = (p.sessionList || []).find((x) => r[0].includes(x.device));
+              return s ? 'inspectSession(' + JSON.stringify(s.id) + ')' : '';
+            },
+            colTemplate: '100px 100px 110px 85px 80px 1fr 120px',
+          }
+        )))
+        + wide(card('Recent Live Journeys Stream', journeys(p.recent || [])));
+      },
+
+      buses: () => {
+        return grid([
+          card('Top Tracked Buses Today', bars(d.buses?.topPlates || [])),
+          card('Most Searched Route Corridors', bars(d.routes?.topRoutes || [])),
+          card('Busiest API Endpoints', bars(d.traffic?.byEndpoint || [])),
+          card('Observed Timetables', (() => {
+            const h = d.harvest || {};
+            return kv('Harvest Runs', h.runs || 0)
+              + kv('Services Harvested', h.trips || 0)
+              + kv('Arrivals Captured', h.arrivals || 0)
+              + kv('Total Stored Observations', d.community?.arrivals || 0)
+              + kv('Errors', h.errors || 0);
+          })()),
+        ])
+        + wide(card('Bus Lookup Volume by Device', table(
+          ['Plate', 'Lookups', 'Unique Devices', 'Sessions'],
+          (p.busHistory || []).map((r) => [
+            '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(r.plate) + '\\')">' + esc(r.plate) + '</span>',
+            r.lookups,
+            r.devices,
+            r.sessions,
+          ]),
+          'bushist',
+          { colTemplate: '1fr 120px 120px 120px' }
+        )))
+        + wide(card('Regular Daily Commuters (Devices tracking same bus repeatedly)', table(
+          ['Device ID', 'Plate', 'Total Lookups', 'Active Days'],
+          (p.regulars || []).map((r) => [
+            '<span class="badge neutral">' + esc(r.device) + '</span>',
+            '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(r.plate) + '\\')">' + esc(r.plate) + '</span>',
+            r.n,
+            r.days,
+          ]),
+          'regulars',
+          { colTemplate: '120px 1fr 120px 120px' }
+        )));
+      },
+
+      community: () => {
+        return grid([
+          card('Crowd Occupancy Feedback Distribution', bars((d.community?.occupancy || []).map(
+            (r) => ({ key: OCCUPANCY[r.level] || r.level, n: r.n })))),
+          card('Bus Replacements Reported by Riders', (d.community?.replacements || []).length
+            ? d.community.replacements.map((r) =>
+              '<div class="row"><span class="name">' + esc(r.plate) + ' ➔ ' + esc(r.replacement)
+              + '</span><span class="n">' + r.n + '</span></div>').join('')
+            : '<div class="empty">No replacements reported in this period.</div>'),
+          card('Web Push Notifications Telemetry', kv('Active Device Subscriptions', d.community?.subscriptions || 0)
+            + kv('Pending Alerts Waiting', d.community?.pendingAlerts || 0)
+            + kv('Successfully Sent', d.push?.sent || 0)
+            + kv('Failed Delivery', d.push?.failed || 0)
+            + kv('Expired Subscriptions', d.push?.expired || 0)),
+        ]);
+      },
+
+      stations: () => {
+        const st = d.stations || {};
+        const sources = st.bySource || [];
+        const prog = st.progress || {};
+        const pct = prog.located ? Math.round(((prog.explored || 0) / prog.located) * 100) : 0;
+
+        return '<div class="grid kpis">'
+          + card('Total Station Names', big(st.total || 0, 'Learned gazetteer entries'))
+          + card('Located Stands', big(st.located || 0, Math.round(((st.located || 0) / Math.max(1, st.total || 1)) * 100) + '% placed with GPS coords'))
+          + card('Exploration Progress', big(pct + '%', (prog.explored || 0) + ' of ' + (prog.located || 0) + ' explored'))
+          + '</div>'
+          + grid([
+            card('Station Coordinate Sources', bars(sources.map((s) => ({ key: s.source || 'operator', n: s.n })))),
+            card('Coverage & Geocoder Status', kv('Operator Trip Feed Placed', sources.find((s) => s.source === 'operator')?.n || 0)
+              + kv('Google Geocoder Placed', sources.find((s) => s.source === 'google')?.n || 0)
+              + kv('Stations Missing Coordinates', (st.total || 0) - (st.located || 0))),
+          ]);
+      },
+
+      behaviour: () => {
+        return grid([
+          card('Screens Viewed', bars(group('screen:').filter((r) => !['small', 'large'].includes(r.key)))),
+          card('User Actions Performed', bars(group('act:'))),
+          card('Onboarding Progress', bars(group('onboard:'))),
+          card('Settings Configured', bars(group('set:'))),
+          card('Onboarding Funnel', funnel(p.funnels && p.funnels.onboarding)),
+          card('Alert Creation Funnel', funnel(p.funnels && p.funnels.alerts)),
+          card('Error & Miss Telemetry', [...group('miss:'), ...group('err:')].length
+            ? bars([...group('miss:'), ...group('err:')])
+            : '<div class="empty">No errors or misses recorded in this period.</div>'),
+        ])
+        + wide(card('Complete Event Stream Catalog', table(
+          ['Event Identifier', 'Total Count', 'Distinct Devices'],
+          events.map((r) => ['<span class="badge neutral">' + esc(r.key) + '</span>', r.n, r.devices != null ? r.devices : '—']),
+          'events',
+          { colTemplate: '1fr 140px 140px' }
+        )));
+      },
+
+      rawdata: () => {
+        const tables = ['api_logs', 'sessions', 'events', 'stations', 'arrivals', 'reports', 'metrics', 'alerts', 'subscriptions', 'state'];
+        return '<div class="card" style="margin-bottom:16px">'
+          + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">'
+          + '<div><h2 style="margin:0 0 4px">SQLite Database &amp; Raw Data Inspector</h2><div class="muted">Query and export raw SQLite database tables</div></div>'
+          + '<button class="btn-sm" onclick="exportFullSnapshot()">📦 Download Complete Database Snapshot (JSON)</button>'
+          + '</div>'
+          + '<div class="db-tabs" id="raw-db-tabs">'
+          + tables.map((t) => '<button class="db-tab' + (t === activeRawTable ? ' active' : '') + '" onclick="switchRawTable(\\'' + t + '\\')">' + esc(t) + '</button>').join('')
+          + '</div>'
+          + '<div id="raw-table-area"><div class="empty">Loading table data…</div></div>'
+          + '</div>';
+      },
+    };
+
+    document.getElementById('view').innerHTML = (VIEWS[view] || VIEWS.overview)();
+    document.getElementById('title').textContent =
+      document.querySelector('#nav button.on')?.textContent.trim() || 'Overview';
+
+    if (view === 'rawdata') {
+      loadRawTable(activeRawTable, rawPage);
+    }
+  } catch (err) {
+    console.error('Failed to load admin stats:', err);
+  } finally {
+    if (btn) btn.classList.remove('spinning');
+  }
 }
 
-const grid = (cards) => '<div class="grid">' + cards.filter(Boolean).join('') + '</div>';
-const wide = (c) => '<div class="grid one">' + c + '</div>';
-const big = (v, sub) => '<div class="big">' + esc(v) + '</div><div class="muted">' + esc(sub) + '</div>';
-const clockRows = (rows) => (rows || []).map((r) => ({ key: String(r.hour).padStart(2, '0'), n: r.n }));
-
-/**
- * A sortable, searchable table.
- *
- * Every panel above is a summary of something; this is the something. Sorting is by click on a
- * header and filtering is live over the rows already rendered — no refetch, because the data is
- * already here and a round trip to re-sort numbers would be theatre.
- */
-function table(headers, rows, id) {
-  if (!rows.length) return '<div class="empty">Nothing in this range.</div>';
-  return '<input class="filter" data-filter="' + id + '" placeholder="Search…">'
-    + '<div class="tbl" id="t-' + id + '">'
-    + '<div class="tr th" style="grid-template-columns:repeat(' + headers.length + ',1fr)">'
-    + headers.map((h, i) => '<span data-sort="' + i + '">' + esc(h) + '</span>').join('')
-    + '</div>'
-    + rows.map((r) => '<div class="tr" style="grid-template-columns:repeat(' + headers.length + ',1fr)" '
-      + 'data-k="' + esc(r.join(' ').toLowerCase()) + '">'
-      + r.map((c) => '<span>' + esc(c) + '</span>').join('') + '</div>').join('')
-    + '</div>';
+function switchRawTable(tableName) {
+  activeRawTable = tableName;
+  rawPage = 1;
+  rawSearch = '';
+  document.querySelectorAll('.db-tab').forEach((t) => t.classList.toggle('active', t.textContent.trim() === tableName));
+  loadRawTable(tableName, 1);
 }
 
-// Live search across any rendered table.
+async function exportFullSnapshot() {
+  if (!lastData) return alert('Data not loaded yet.');
+  const full = { exported_at: new Date().toISOString(), stats: lastData };
+  const blob = new Blob([JSON.stringify(full, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'st-tracker-full-export-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+}
+
+function renderUpstreamTable(list) {
+  if (!list || !list.length) return '<div class="empty">No upstream GSRTC telemetry recorded.</div>';
+  return '<table class="upstream-table">'
+    + '<thead><tr>'
+    + '<th>Service / Method</th>'
+    + '<th>Status</th>'
+    + '<th>Total Calls</th>'
+    + '<th>Data Errors</th>'
+    + '<th>Median Latency</th>'
+    + '<th>Recent Probes</th>'
+    + '</tr></thead><tbody>'
+    + list.map((u) => {
+      const stateBadge = u.state === 'ok' ? '<span class="badge good">Operational</span>'
+        : (u.state === 'degraded' ? '<span class="badge warn">Degraded</span>'
+          : '<span class="badge bad">Down</span>');
+      return '<tr>'
+        + '<td><b>' + esc(u.name) + '</b><div style="font-size:11px;color:var(--ink-3);font-family:var(--font-mono)">' + esc(u.id) + '</div></td>'
+        + '<td>' + stateBadge + '</td>'
+        + '<td><b>' + u.calls + '</b></td>'
+        + '<td>' + (u.dataErrors ? '<span class="badge bad">' + u.dataErrors + ' bad</span>' : '<span style="color:var(--ink-3)">0</span>') + '</td>'
+        + '<td>' + (u.medianMs != null ? '<b>' + u.medianMs + ' ms</b>' : '<span style="color:var(--ink-3)">—</span>') + '</td>'
+        + '<td><div class="beats-row">'
+        + Array.from({ length: 16 }).map(() => '<span class="beat ' + (u.state === 'ok' ? 'ok' : (u.state === 'degraded' ? 'slow' : 'fail')) + '"></span>').join('')
+        + '</div></td>'
+        + '</tr>';
+    }).join('')
+    + '</tbody></table>';
+}
+
+function renderWatchedFleetTable(list) {
+  if (!list || !list.length) return '<div class="empty">No fleet vehicles currently watched in memory.</div>';
+  return table(
+    ['Plate', 'Fixes Count', 'Speed', 'Next Location', 'Coordinates', 'Last Polled'],
+    list.map((w) => [
+      '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(w.plate) + '\\')">' + esc(w.plate) + '</span>',
+      '<span class="badge neutral">' + w.fixes + ' fixes</span>',
+      w.speed > 0 ? '<span class="badge good">' + w.speed + ' km/h</span>' : '<span style="color:var(--ink-3)">0 km/h</span>',
+      esc(w.nextLocation || '—'),
+      w.lat ? w.lat.toFixed(4) + ', ' + w.lng.toFixed(4) : '<span style="color:var(--ink-3)">—</span>',
+      w.lastPolled ? Math.round((Date.now() - w.lastPolled) / 1000) + 's ago' : '—',
+    ]),
+    'watchedfleet',
+    { colTemplate: '130px 100px 90px 1fr 140px 100px' }
+  );
+}
+
+function renderCohortMatrix(cohorts) {
+  if (!cohorts || !cohorts.length) return '<div class="empty">Cohort analysis requires at least two days of user activity.</div>';
+  return '<table class="cohort-grid">'
+    + '<thead><tr><th>First Seen Day</th><th>Total Devices</th><th>Returned Later</th><th>Retention Rate</th></tr></thead>'
+    + '<tbody>'
+    + cohorts.map((c) => {
+      const pct = c.devices ? Math.round((c.returned / c.devices) * 100) : 0;
+      const cellBg = pct > 40 ? 'var(--good-bg);color:var(--good)' : (pct > 15 ? 'var(--warn-bg);color:var(--warn)' : 'var(--panel-2);color:var(--ink-2)');
+      return '<tr>'
+        + '<td><b>' + esc(c.day) + '</b></td>'
+        + '<td>' + c.devices + '</td>'
+        + '<td>' + c.returned + '</td>'
+        + '<td><span class="cohort-cell" style="background:' + cellBg + '">' + pct + '%</span></td>'
+        + '</tr>';
+    }).join('')
+    + '</tbody></table>';
+}
+
+// Live table search
 document.addEventListener('input', (e) => {
-  const id = e.target.dataset && e.target.dataset.filter;
-  if (!id) return;
+  const filterId = e.target.dataset?.filter;
+  if (!filterId) return;
   const q = e.target.value.trim().toLowerCase();
-  [...document.querySelectorAll('#t-' + id + ' .tr[data-k]')].forEach((row) => {
-    row.style.display = row.dataset.k.includes(q) ? '' : 'none';
+  const rows = [...document.querySelectorAll('#t-' + filterId + ' .tr[data-k]')];
+  let visible = 0;
+  rows.forEach((row) => {
+    const match = row.dataset.k.includes(q);
+    row.style.display = match ? '' : 'none';
+    if (match) visible += 1;
   });
+  const countEl = document.getElementById('count-' + filterId);
+  if (countEl) countEl.textContent = 'Showing ' + visible + ' of ' + rows.length + ' records';
 });
 
-// Click a header to sort. Numbers sort numerically, everything else alphabetically.
+// Table column sorting
 document.addEventListener('click', (e) => {
   const h = e.target.closest('[data-sort]');
   if (!h) return;
   const tbl = h.closest('.tbl');
+  if (!tbl) return;
   const i = Number(h.dataset.sort);
   const asc = tbl.dataset.asc === String(i);
   tbl.dataset.asc = asc ? '' : String(i);
+
+  tbl.querySelectorAll('.tr.th span').forEach((span, idx) => {
+    const text = span.textContent.replace(' ⇕', '').replace(' ▲', '').replace(' ▼', '').trim();
+    span.textContent = text + (idx === i ? (asc ? ' ▲' : ' ▼') : ' ⇕');
+  });
+
   const rows = [...tbl.querySelectorAll('.tr[data-k]')];
   rows.sort((a, b) => {
     const x = a.children[i].textContent.trim();
     const y = b.children[i].textContent.trim();
-    const nx = Number(x); const ny = Number(y);
-    const cmp = (!Number.isNaN(nx) && !Number.isNaN(ny)) ? nx - ny : x.localeCompare(y);
-    return asc ? cmp : -cmp;
+    const nx = Number(x.replace(/[^0-9.-]+/g, ''));
+    const ny = Number(y.replace(/[^0-9.-]+/g, ''));
+    const isNum = !Number.isNaN(nx) && !Number.isNaN(ny) && x !== '' && y !== '';
+    return asc ? (isNum ? nx - ny : x.localeCompare(y)) : (isNum ? ny - nx : y.localeCompare(x));
   });
   rows.forEach((r) => tbl.appendChild(r));
 });
 
+// Navigation tab click
 document.getElementById('nav').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view]');
   if (!b) return;
   view = b.dataset.view;
-  [...document.querySelectorAll('#nav button')].forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x === b));
   load();
 });
 
+// Time range click
 document.getElementById('range').addEventListener('click', (e) => {
   const b = e.target.closest('[data-days]');
   if (!b) return;
   days = Number(b.dataset.days);
-  [...document.querySelectorAll('#range button')].forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('#range button').forEach((x) => x.classList.toggle('on', x === b));
   load();
 });
 
-// The event filter is live, and applies to the table already rendered rather than refetching.
-document.addEventListener('input', (e) => {
-  if (e.target.id !== 'evfilter') return;
-  const q = e.target.value.trim().toLowerCase();
-  [...document.querySelectorAll('#evtable .tr[data-k]')].forEach((row) => {
-    row.style.display = row.dataset.k.toLowerCase().includes(q) ? '' : 'none';
-  });
+// Live auto-refresh toggle
+document.getElementById('live-toggle').addEventListener('click', () => {
+  autoRefresh = !autoRefresh;
+  const pill = document.getElementById('live-toggle');
+  pill.classList.toggle('active', autoRefresh);
+  document.getElementById('live-text').textContent = autoRefresh ? 'LIVE (20s)' : 'PAUSED';
 });
 
+// Manual refresh button
+document.getElementById('btn-refresh').addEventListener('click', () => {
+  load();
+});
+
+// Sign out button
 document.getElementById('out').addEventListener('click', async () => {
   await fetch('/admin/logout', { method: 'POST' });
   location.replace('/admin');
 });
 
+// Global keyboard shortcuts: '/' focuses table search, 'Escape' closes drawer
+window.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+    e.preventDefault();
+    const input = document.querySelector('.table-search');
+    if (input) input.focus();
+  }
+});
+
 load();
-setInterval(load, 20000);
+refreshTimer = setInterval(() => {
+  if (autoRefresh) load();
+}, 20000);
 </script>
 </body></html>`;
 }

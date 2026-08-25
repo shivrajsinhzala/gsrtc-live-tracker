@@ -1,39 +1,33 @@
-/* ST Tracker v2 (beta) — a bold, card-forward design system in the quick-commerce style
-   (Zepto/Blinkit/Swiggy-adjacent): big live numbers, color-blocked hero, pill status chips,
-   bottom tab bar. Distinct on purpose from v1's palette so the two never get confused. */
+/* ST Tracker v2 (beta) — grounded in GSRTC's own identity, not borrowed quick-commerce purple:
+   a deep transport red/maroon against warm cream neutrals (sun-bleached bus livery, not a
+   startup gradient). Boldness spent in one place per screen — the live hero and the primary
+   action — everything else stays quiet so that one moment actually reads as bold. */
 
 :root {
-  --bg: #F6F5FB;
+  --bg: #FAF6F1;
   --surface: #FFFFFF;
-  --surface-2: #F0EEFA;
-  --text: #17151F;
-  --text-dim: #6B6879;
-  --border: #E7E4F2;
+  --surface-2: #F3ECE3;
+  --text: #241713;
+  --text-dim: #8A7A72;
+  --border: #EDE1D6;
 
-  --primary: #6D28D9;
-  --primary-2: #9333EA;
-  --primary-soft: #F1E9FE;
+  --primary: #9A2B33;
+  --primary-2: #6E1E28;
+  --primary-soft: #F6E4E2;
   --on-primary: #FFFFFF;
-  --hero-1: #7C3AED;
-  --hero-2: #A21CAF;
+  --hero-1: #9A2B33;
+  --hero-2: #5E1620;
 
-  --good: #16A34A;
-  --good-soft: #DCFCE7;
-  --warn: #D97706;
-  --warn-soft: #FEF3C7;
-  --bad: #DC2626;
-  --bad-soft: #FEE2E2;
+  --good: #2F7D4F;
+  --good-soft: #E1F3E6;
+  --warn: #B4680B;
+  --warn-soft: #FBEDD9;
+  --bad: #B4242E;
+  --bad-soft: #FBE4E3;
 
-  /* Category colors — one per tile, so the quick-action grid reads at a glance instead of
-     being four identical purple squares. */
-  --cat-track: #7C3AED;   --cat-track-soft: #F1E9FE;
-  --cat-routes: #2563EB;  --cat-routes-soft: #DBEAFE;
-  --cat-nearby: #0D9488;  --cat-nearby-soft: #CCFBF1;
-  --cat-you: #C2410C;     --cat-you-soft: #FFEDD5;
-
-  --radius-lg: 24px;
-  --radius-md: 16px;
-  --radius-sm: 12px;
+  --radius-lg: 22px;
+  --radius-md: 14px;
+  --radius-sm: 11px;
   --radius-pill: 999px;
 
   --shadow: 0 8px 24px -12px rgba(23, 21, 31, 0.25);
@@ -49,49 +43,39 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #121017;
-    --surface: #1C1A24;
-    --surface-2: #26232F;
-    --text: #F3F1FA;
-    --text-dim: #A6A2B8;
-    --border: #2E2B3A;
-    --primary: #A855F7;
-    --primary-2: #C084FC;
-    --primary-soft: #2C2140;
-    --on-primary: #17151F;
-    /* A darker, deeper hero than the light theme's — the light gradient's saturation reused
-       verbatim against a near-black page reads as neon rather than premium. */
-    --hero-1: #5B21B6;
-    --hero-2: #86198F;
-    --good-soft: #103820;
-    --warn-soft: #3A2A08;
-    --bad-soft: #3B1418;
-    --cat-track: #C084FC;  --cat-track-soft: #2C2140;
-    --cat-routes: #60A5FA; --cat-routes-soft: #1B2A4A;
-    --cat-nearby: #2DD4BF; --cat-nearby-soft: #0F2E2A;
-    --cat-you: #FB923C;    --cat-you-soft: #3A2410;
+    --bg: #171210;
+    --surface: #241C18;
+    --surface-2: #2E2420;
+    --text: #F5ECE6;
+    --text-dim: #B0A099;
+    --border: #3A2E28;
+    --primary: #D8636B;
+    --primary-2: #E4949A;
+    --primary-soft: #3A1F21;
+    --on-primary: #1A0F0F;
+    --hero-1: #7A2029;
+    --hero-2: #3E1015;
+    --good-soft: #143222;
+    --warn-soft: #382608;
+    --bad-soft: #3A1616;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #121017;
-  --surface: #1C1A24;
-  --surface-2: #26232F;
-  --text: #F3F1FA;
-  --text-dim: #A6A2B8;
-  --border: #2E2B3A;
-  --primary: #A855F7;
-  --primary-2: #C084FC;
-  --primary-soft: #2C2140;
-  --on-primary: #17151F;
-  --hero-1: #5B21B6;
-  --hero-2: #86198F;
-  --good-soft: #103820;
-  --warn-soft: #3A2A08;
-  --bad-soft: #3B1418;
-  --cat-track: #C084FC;  --cat-track-soft: #2C2140;
-  --cat-routes: #60A5FA; --cat-routes-soft: #1B2A4A;
-  --cat-nearby: #2DD4BF; --cat-nearby-soft: #0F2E2A;
-  --cat-you: #FB923C;    --cat-you-soft: #3A2410;
+  --bg: #171210;
+  --surface: #241C18;
+  --surface-2: #2E2420;
+  --text: #F5ECE6;
+  --text-dim: #B0A099;
+  --border: #3A2E28;
+  --primary: #D8636B;
+  --primary-2: #E4949A;
+  --primary-soft: #3A1F21;
+  --on-primary: #1A0F0F;
+  --hero-1: #7A2029;
+  --hero-2: #3E1015;
+  --good-soft: #143222;
+  --warn-soft: #382608;
+  --bad-soft: #3A1616;
 }
 
 * { box-sizing: border-box; }
@@ -245,6 +229,50 @@ button:active { transform: scale(0.97); }
 .chip[data-tone="warn"] { background: var(--warn-soft); color: var(--warn); }
 .chip[data-tone="bad"] { background: var(--bad-soft); color: var(--bad); }
 
+/* ---------------------------------------------------------------- track: map + overlapping card */
+.map-wrap {
+  /* Bleeds edge-to-edge, breaking out of .screen's centered max-width — a tracking screen's
+     map is the primary content, not one card among others. */
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  height: 42vh;
+  min-height: 260px;
+}
+#track-map { width: 100%; height: 100%; background: var(--surface-2); }
+.bus-marker-dot {
+  display: block;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 3px solid var(--surface);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bus-marker-dot { animation: bus-pulse 2.2s ease-out infinite; }
+}
+@keyframes bus-pulse {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 45%, transparent); }
+  70%  { box-shadow: 0 0 0 14px color-mix(in srgb, var(--primary) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); }
+}
+
+/* Pulled up over the map on purpose — the ride-hailing mental model riders already know:
+   map behind, a compact status sheet anchored over its bottom edge. Quiet surface, not the
+   accent gradient — the live pulse on the map is the bold moment on this screen. */
+.track-card {
+  position: relative;
+  z-index: 10;
+  margin: -28px var(--space-3) 0;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.track-card .hero-eta-num { font-size: 40px; }
+
 /* ---------------------------------------------------------------- search */
 .searchbar {
   display: flex;
@@ -291,27 +319,54 @@ button:active { transform: scale(0.97); }
   box-shadow: var(--shadow-sm);
 }
 .tile-icon {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--surface-2);
+  color: var(--text-dim);
   display: flex;
   align-items: center;
   justify-content: center;
 }
-/* Category color per tile — data-tone set in markup — so the grid reads at a glance instead
-   of four identical purple squares. */
-.tile[data-tone="track"] .tile-icon  { background: var(--cat-track-soft);  color: var(--cat-track); }
-.tile[data-tone="routes"] .tile-icon { background: var(--cat-routes-soft); color: var(--cat-routes); }
-.tile[data-tone="nearby"] .tile-icon { background: var(--cat-nearby-soft); color: var(--cat-nearby); }
-.tile[data-tone="you"] .tile-icon    { background: var(--cat-you-soft);    color: var(--cat-you); }
 .tile-label {
   font-size: 11.5px;
-  font-weight: 800;
-  color: var(--text);
+  font-weight: 700;
+  color: var(--text-dim);
   text-align: center;
 }
+
+/* ---------------------------------------------------------------- quiet list (Home's secondary actions — text-forward, not colorful tiles, so the hero above stays the one bold thing on the screen) */
+.quiet-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.quiet-list-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+  padding: 12px 16px 4px;
+}
+.quiet-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.quiet-list-label + .quiet-row,
+.quiet-row:first-child { border-top: none; }
+.quiet-row-icon { color: var(--text-dim); display: flex; flex-shrink: 0; }
+.quiet-row:active { background: var(--surface-2); }
 
 /* ---------------------------------------------------------------- sections */
 .section-title {

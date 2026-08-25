@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as uptime from './uptime.mjs';
+import * as db from './db.mjs';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -179,26 +180,56 @@ async function attempt(service, method, params) {
     APIPassword: config.password,
     ...params,
   }).toString();
+  const startedAt = Date.now();
+  let resStatus = 0;
+  let text = '';
+  try {
+    const res = await fetch(`${config.host}/${service}/${method}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'cache-control': 'no-cache',
+        accept: '*/*',
+        Authorization: authToken(),
+        AmnexAuth: config.amnexAuth,
+      },
+      body,
+      signal: AbortSignal.timeout(timeoutFor(method)),
+    });
 
-  const res = await fetch(`${config.host}/${service}/${method}`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      'cache-control': 'no-cache',
-      accept: '*/*',
-      Authorization: authToken(),
-      AmnexAuth: config.amnexAuth,
-    },
-    body,
-    signal: AbortSignal.timeout(timeoutFor(method)),
-  });
+    resStatus = res.status;
+    text = await res.text();
+    const durationMs = Date.now() - startedAt;
 
-  const text = await res.text();
-  if (!res.ok) {
-    const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
-    throw new UpstreamError(`${method}: operator returned HTTP ${res.status}`, 502, snippet);
+    db.apiLogs.record({
+      type: 'upstream_asmx',
+      method: 'POST',
+      endpoint: `${service}/${method}`,
+      status: resStatus,
+      durationMs,
+      reqBody: JSON.stringify(params),
+      resBody: text.slice(0, 1200),
+    });
+
+    if (!res.ok) {
+      const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+      throw new UpstreamError(`${method}: operator returned HTTP ${res.status}`, 502, snippet);
+    }
+    return unwrap(text, method);
+  } catch (err) {
+    if (!resStatus) {
+      db.apiLogs.record({
+        type: 'upstream_asmx',
+        method: 'POST',
+        endpoint: `${service}/${method}`,
+        status: err.name === 'TimeoutError' ? 504 : 502,
+        durationMs: Date.now() - startedAt,
+        reqBody: JSON.stringify(params),
+        resBody: err.message,
+      });
+    }
+    throw err;
   }
-  return unwrap(text, method);
 }
 
 /** POST to the backend with one retry for transient network/5xx failures. */

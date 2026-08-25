@@ -28,7 +28,7 @@ export const config = {
   // chosen routes — a few hundred — however frequently the loop wakes up. A shorter interval
   // just spreads that same work out and catches each service sooner after it finishes.
   everyMs: Math.max(60000, Number(env.HARVEST_INTERVAL_MS) || 2 * 60000),
-  routes: Math.max(1, Number(env.HARVEST_ROUTES) || 10),
+  routes: Math.max(1, Number(env.HARVEST_ROUTES) || 16),
   perRun: Math.max(1, Number(env.HARVEST_PER_RUN) || 15),
   spacingMs: 1200,
   /**
@@ -40,7 +40,27 @@ export const config = {
    * list is exactly the fleet-wide polling the rest of this codebase refuses to do.
    */
   trackPinned: env.HARVEST_TRACK_PINNED !== '0',
-  trackMax: Math.max(0, Number(env.HARVEST_TRACK_MAX) || 25),
+  trackMax: Math.max(0, Number(env.HARVEST_TRACK_MAX) || 40),
+  /**
+   * Routes that earn a permanent seat next to the pinned corridor, not because an owner typed
+   * them in but because riders keep asking for them. `metrics.top('route', ...)` alone resets
+   * to nothing at midnight, so a route that is popular every day would still start each morning
+   * unwatched — right through the 06:00–09:00 rush that matters most. Summing searches over a
+   * trailing week instead means today's silence before the first search doesn't undo what every
+   * other day already proved.
+   */
+  regularDays: Math.max(1, Number(env.HARVEST_REGULAR_DAYS) || 7),
+  regularLimit: Math.max(0, Number(env.HARVEST_REGULAR_LIMIT) || 8),
+  /**
+   * The individually most-searched plates, watched the same way — but NOT by handing them to
+   * `tracker.watch()` blind. A specific bus runs one or two trips a day; for most of it the
+   * plate is simply not running, and `GetVehicleCurrentStatus_V1` throws for an idle plate.
+   * Routed through the tracker's own poll loop, that failure would count against its *shared*
+   * `consecutiveErrors` circuit breaker — the one thing standing between a run of bad luck and
+   * every real rider's live bus going dark for minutes. So this polls directly, outside the
+   * tracker, and only calls `watch()` once a plate has proven live this cycle. See `topPlates()`.
+   */
+  regularPlates: Math.max(0, Number(env.HARVEST_REGULAR_PLATES) || 8),
   // Exploring costs one timetable query per pair plus the trips it finds. Kept small: it runs
   // every two minutes for ever, so it does not need to be fast to get everywhere.
   explore: env.HARVEST_EXPLORE !== '0',
@@ -87,9 +107,15 @@ const PINNED = (env.HARVEST_PINNED || '470>462,462>470')
   .filter(([from, to]) => /^\d+$/.test(from || '') && /^\d+$/.test(to || ''));
 
 /**
- * The station pairs worth harvesting: the pinned corridor first, then whatever people are
- * actually searching. Popularity is the right selector for the rest — an observed timetable
- * for a route nobody travels helps nobody.
+ * The station pairs worth harvesting: the pinned corridor first, then routes riders keep
+ * searching week over week, then whatever is trending today. Popularity is the right selector
+ * for the rest — an observed timetable for a route nobody travels helps nobody.
+ *
+ * Returns the ordered route list plus `regularKeys` — the subset (pinned + the trailing-week
+ * regulars) that should be treated like the pinned corridor everywhere else: harvested every
+ * cycle and, in `tick()`, kept on the live tracker all day rather than only while harvesting
+ * their arrivals. A route only trending today does not earn that yet — one good afternoon
+ * should not commit tracker budget a route may not deserve tomorrow.
  */
 function topRoutes(db, limit) {
   const seen = new Set();
@@ -102,12 +128,49 @@ function topRoutes(db, limit) {
   };
 
   PINNED.forEach(add);
+  const { from: rangeFrom, to: rangeTo } = db.analytics.range(config.regularDays);
+  db.metrics.topOverRange('route', { from: rangeFrom, to: rangeTo, limit: config.regularLimit })
+    .map((r) => String(r.key).split('>'))
+    .filter(([from, to]) => /^\d+$/.test(from) && /^\d+$/.test(to))
+    .forEach(add);
+  const regularKeys = new Set(seen);
+
   db.metrics.top('route', { day: db.today(), limit: limit * 2 })
     .map((r) => String(r.key).split('>'))
     .filter(([from, to]) => /^\d+$/.test(from) && /^\d+$/.test(to))
     .forEach(add);
 
-  return out.slice(0, Math.max(limit, PINNED.length));
+  return { routes: out.slice(0, Math.max(limit, regularKeys.size)), regularKeys };
+}
+
+/**
+ * Confirms which of the individually most-searched plates are running right now, and returns
+ * only those. Deliberately calls `gsrtc.vehicleStatus` directly rather than going anywhere near
+ * `tracker.poll()` — an idle plate throws, and this expects most of them to be idle most of the
+ * time, so those failures must stay local to this function and never touch the tracker's shared
+ * circuit breaker. Costs one extra request per candidate per cycle; at the default of 8 that is
+ * under 0.07 req/s, alongside the corridor and popularity requests this cycle already spends.
+ */
+async function topPlates(db) {
+  if (!config.regularPlates) return [];
+  const { from, to } = db.analytics.range(config.regularDays);
+  const candidates = db.metrics.topOverRange('plate', { from, to, limit: config.regularPlates })
+    .map((r) => String(r.key).trim().toUpperCase())
+    .filter(Boolean);
+
+  const running = [];
+  for (const plate of candidates) {
+    try {
+      const rows = await gsrtc.vehicleStatus(plate);
+      const row = Array.isArray(rows) ? rows[0] : null;
+      const lat = parseFloat(row?.Latitude), lng = parseFloat(row?.Longitude);
+      if (isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0)) running.push(plate);
+    } catch {
+      // Not running right now — expected for most plates most of the time, not an error.
+    }
+    await sleep(config.spacingMs);
+  }
+  return running;
 }
 
 /**
@@ -288,11 +351,10 @@ async function tick(db) {
   running = true;
   counters.runs += 1;
   try {
-    const pinnedKeys = new Set(PINNED.map(([f, t]) => `${f}>${t}`));
     // One set for the whole cycle: trackMax is a total budget, and applying it per route let
     // two pinned directions spend it twice over.
     const running_ = new Set();
-    const routes = topRoutes(db, config.routes);
+    const { routes, regularKeys } = topRoutes(db, config.routes);
     const known = new Set(routes.map(([f, t]) => `${f}>${t}`));
     // Composed here rather than inferred from a slice index: `routes` can be shorter than the
     // limit on a quiet day, and then the index would cut in the wrong place.
@@ -308,7 +370,7 @@ async function tick(db) {
       const key = `${from}>${to}`;
       try {
         await harvestRoute(db, from, to, {
-          pinned: pinnedKeys.has(key),
+          pinned: regularKeys.has(key),
           running_,
           // One trip already names every stop on the line, which is all an explore route is for.
           maxTrips: exploring.has(key) ? config.exploreTrips : config.perRun,
@@ -319,6 +381,12 @@ async function tick(db) {
         counters.errors += 1;
       }
       await sleep(config.spacingMs);
+    }
+    if (config.trackPinned) {
+      for (const plate of await topPlates(db)) {
+        if (running_.size >= config.trackMax) break;
+        running_.add(plate);
+      }
     }
     if (running_.size) {
       tracker.watch([...running_]);

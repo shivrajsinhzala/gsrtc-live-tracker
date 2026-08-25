@@ -169,6 +169,25 @@ function migrate() {
       n     INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (day, kind, key)
     );
+
+    /* Full API request and response logging for traffic inspection and debugging */
+    CREATE TABLE IF NOT EXISTS api_logs (
+      id           INTEGER PRIMARY KEY,
+      type         TEXT NOT NULL DEFAULT 'client',
+      method       TEXT NOT NULL DEFAULT 'GET',
+      endpoint     TEXT NOT NULL,
+      status       INTEGER NOT NULL DEFAULT 200,
+      duration_ms  REAL NOT NULL DEFAULT 0,
+      ip           TEXT NOT NULL DEFAULT '',
+      user_agent   TEXT NOT NULL DEFAULT '',
+      req_body     TEXT NOT NULL DEFAULT '',
+      res_body     TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS api_logs_at ON api_logs (at DESC);
+    CREATE INDEX IF NOT EXISTS api_logs_day ON api_logs (day, endpoint);
+    CREATE INDEX IF NOT EXISTS api_logs_status ON api_logs (status, at DESC);
   `);
 
   // `arrivals` shipped with `delay_min NOT NULL`, before it was understood that the operator
@@ -725,6 +744,18 @@ export const metrics = {
     return stmt('SELECT key, n FROM metrics WHERE day = ? AND kind = ? ORDER BY n DESC LIMIT ?')
       .all(day, kind, limit);
   },
+  /**
+   * Top keys summed across a range of days, not one day's snapshot.
+   *
+   * `top()` alone resets to empty every midnight, so anything selected from it goes quiet for
+   * the first riders of the morning — exactly when a corridor needs to already be warm. Summed
+   * over a trailing window, a route that is searched most days keeps ranking even before today
+   * has any searches of its own yet.
+   */
+  topOverRange(kind, { from, to, limit = 12 } = {}) {
+    return stmt(`SELECT key, SUM(n) AS n FROM metrics WHERE day BETWEEN ? AND ? AND kind = ?
+                 GROUP BY key ORDER BY n DESC LIMIT ?`).all(from, to, kind, limit);
+  },
   totalFor(kind, day = today()) {
     return stmt('SELECT COALESCE(SUM(n), 0) AS n FROM metrics WHERE day = ? AND kind = ?')
       .get(day, kind).n;
@@ -1186,6 +1217,165 @@ export const analytics = {
     stmt('DELETE FROM sessions WHERE day < ?').run(cutoff);
   },
 };
+
+export const apiLogs = {
+  record({ type = 'client', method = 'GET', endpoint = '', status = 200, durationMs = 0, ip = '', userAgent = '', reqBody = '', resBody = '' }) {
+    try {
+      const now = Date.now();
+      const day = today();
+      const reqSnippet = typeof reqBody === 'string' ? reqBody.slice(0, 1000) : JSON.stringify(reqBody || '').slice(0, 1000);
+      const resSnippet = typeof resBody === 'string' ? resBody.slice(0, 1500) : JSON.stringify(resBody || '').slice(0, 1500);
+      stmt(`INSERT INTO api_logs (type, method, endpoint, status, duration_ms, ip, user_agent, req_body, res_body, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        type.slice(0, 20),
+        method.slice(0, 10),
+        endpoint.slice(0, 120),
+        Number(status) || 200,
+        Number(durationMs) || 0,
+        String(ip).slice(0, 45),
+        String(userAgent).slice(0, 200),
+        reqSnippet,
+        resSnippet,
+        now,
+        day,
+      );
+    } catch {
+      // logging must never crash requests
+    }
+  },
+
+  recent(limit = 100, { status = null, endpoint = '', search = '' } = {}) {
+    try {
+      let sql = 'SELECT * FROM api_logs WHERE 1=1';
+      const binds = [];
+      if (status) {
+        sql += ' AND status = ?';
+        binds.push(Number(status));
+      }
+      if (endpoint) {
+        sql += ' AND endpoint LIKE ?';
+        binds.push(`%${endpoint}%`);
+      }
+      if (search) {
+        sql += ' AND (endpoint LIKE ? OR req_body LIKE ? OR res_body LIKE ? OR ip LIKE ?)';
+        binds.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+      }
+      sql += ' ORDER BY id DESC LIMIT ?';
+      binds.push(Math.min(500, Math.max(1, limit)));
+      return stmt(sql).all(...binds);
+    } catch {
+      return [];
+    }
+  },
+
+  stats(day = today()) {
+    try {
+      const total = stmt('SELECT COUNT(*) AS c FROM api_logs WHERE day = ?').get(day)?.c || 0;
+      const errors = stmt('SELECT COUNT(*) AS c FROM api_logs WHERE day = ? AND status >= 400').get(day)?.c || 0;
+      const avgMs = stmt('SELECT AVG(duration_ms) AS avg FROM api_logs WHERE day = ?').get(day)?.avg || 0;
+      const byStatus = stmt('SELECT status, COUNT(*) AS n FROM api_logs WHERE day = ? GROUP BY status ORDER BY n DESC').all(day);
+      return { total, errors, avgMs: Math.round(avgMs), byStatus };
+    } catch {
+      return { total: 0, errors: 0, avgMs: 0, byStatus: [] };
+    }
+  },
+
+  sweep(keepDays = 14) {
+    try {
+      const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
+      stmt('DELETE FROM api_logs WHERE day < ?').run(cutoff);
+    } catch {}
+  },
+};
+
+const ALLOWED_TABLES = [
+  'api_logs',
+  'sessions',
+  'events',
+  'stations',
+  'arrivals',
+  'reports',
+  'metrics',
+  'alerts',
+  'subscriptions',
+  'state',
+];
+
+export function databaseInfo() {
+  open();
+  let fileSizeKb = 0;
+  try {
+    fileSizeKb = Math.round(fs.statSync(FILE).size / 1024);
+  } catch {}
+
+  const tables = ALLOWED_TABLES.map((name) => {
+    let count = 0;
+    let columns = [];
+    try {
+      count = stmt(`SELECT COUNT(*) AS c FROM ${name}`).get()?.c || 0;
+      columns = stmt(`PRAGMA table_info(${name})`).all().map((c) => ({
+        name: c.name,
+        type: c.type,
+        pk: Boolean(c.pk),
+      }));
+    } catch {}
+    return { name, count, columns };
+  });
+
+  return {
+    file: FILE,
+    sizeKb: fileSizeKb,
+    tables,
+  };
+}
+
+export function queryTable(name, { page = 1, limit = 50, search = '', sortBy = '', sortOrder = 'DESC' } = {}) {
+  open();
+  if (!ALLOWED_TABLES.includes(name)) {
+    return { error: 'table not found', table: name, total: 0, rows: [], columns: [] };
+  }
+
+  const columns = stmt(`PRAGMA table_info(${name})`).all().map((c) => c.name);
+  const defaultSort = columns.includes('id') ? 'id'
+    : (columns.includes('last_at') ? 'last_at'
+      : (columns.includes('at') ? 'at'
+        : (columns.includes('seen_at') ? 'seen_at'
+          : (columns.includes('created_at') ? 'created_at' : columns[0]))));
+  const safeSort = columns.includes(sortBy) ? sortBy : defaultSort;
+  const safeOrder = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+
+  const safeLimit = Math.min(500, Math.max(1, limit));
+  const safePage = Math.max(1, page);
+  const offset = (safePage - 1) * safeLimit;
+
+  let total = 0;
+  let rows = [];
+
+  if (search) {
+    const searchParam = `%${search}%`;
+    const searchClauses = columns.map((col) => `CAST(${col} AS TEXT) LIKE ?`).join(' OR ');
+    const countSql = `SELECT COUNT(*) AS c FROM ${name} WHERE ${searchClauses}`;
+    const searchBinds = Array(columns.length).fill(searchParam);
+    total = stmt(countSql).get(...searchBinds)?.c || 0;
+
+    const dataSql = `SELECT * FROM ${name} WHERE ${searchClauses} ORDER BY ${safeSort} ${safeOrder} LIMIT ? OFFSET ?`;
+    rows = stmt(dataSql).all(...searchBinds, safeLimit, offset);
+  } else {
+    total = stmt(`SELECT COUNT(*) AS c FROM ${name}`).get()?.c || 0;
+    const dataSql = `SELECT * FROM ${name} ORDER BY ${safeSort} ${safeOrder} LIMIT ? OFFSET ?`;
+    rows = stmt(dataSql).all(safeLimit, offset);
+  }
+
+  return {
+    table: name,
+    total,
+    page: safePage,
+    limit: safeLimit,
+    pages: Math.ceil(total / safeLimit),
+    columns,
+    rows,
+  };
+}
 
 export function stats() {
   try {

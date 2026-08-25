@@ -1163,6 +1163,22 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, adminStats(days), { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/table') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const name = url.searchParams.get('name') || 'sessions';
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+    const search = url.searchParams.get('search') || '';
+    const sort = url.searchParams.get('sort') || '';
+    const order = url.searchParams.get('order') || 'DESC';
+    return send(req, res, 200, db.queryTable(name, { page, limit, search, sortBy: sort, sortOrder: order }), { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/database-info') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    return send(req, res, 200, db.databaseInfo(), { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
   return sendHtml(req, res, 200, authed ? adminPage(nonce) : adminLogin(nonce), nonce);
 }
@@ -1205,17 +1221,24 @@ function adminStats(days = 1) {
     },
     traffic: {
       requests: db.metrics.totalFor('endpoint', day),
-      byEndpoint: db.metrics.top('endpoint', { day, limit: 14 }),
+      byEndpoint: db.metrics.top('endpoint', { day, limit: 30 }),
       dailyRequests: db.metrics.daily('endpoint', 14),
     },
     buses: {
       lookupsToday: db.metrics.totalFor('plate', day),
-      topPlates: db.metrics.top('plate', { day, limit: 12 }),
+      topPlates: db.metrics.top('plate', { day, limit: 50 }),
       watchedNow: tracker.stats().watching,
+      activeWatched: tracker.watchingList(60),
     },
     routes: {
       searchesToday: db.metrics.totalFor('route', day),
-      topRoutes: namedRoutes(db.metrics.top('route', { day, limit: 12 })),
+      topRoutes: namedRoutes(db.metrics.top('route', { day, limit: 50 })),
+    },
+    stations: {
+      total: db.stations.count(),
+      located: db.stations.located(),
+      bySource: db.stations.bySource(),
+      progress: db.stations.exploreProgress(),
     },
     people: {
       ...db.analytics.overviewRange(from, to),
@@ -1226,15 +1249,12 @@ function adminStats(days = 1) {
       platforms: db.analytics.platformsRange(from, to),
       entries: db.analytics.entriesRange(from, to),
       firstScreens: db.analytics.firstScreens(day),
-      recent: db.analytics.recentSessions(25),
-      busHistory: db.analytics.busHistory(from, to, 60),
-      regulars: db.analytics.regulars(from, to, 40),
-      sessionList: db.analytics.sessionList(from, to, 300),
-      eventCounts: db.analytics.eventsRange(from, to, 200),
+      recent: db.analytics.recentSessions(50),
+      busHistory: db.analytics.busHistory(from, to, 100),
+      regulars: db.analytics.regulars(from, to, 80),
+      sessionList: db.analytics.sessionList(from, to, 500),
+      eventCounts: db.analytics.eventsRange(from, to, 300),
       funnels: {
-        // The two walkthrough steps are gone with the walkthrough itself: `onboard:tour-start`
-        // and `onboard:tour-done` are only emitted by tour.js, which is switched off, so they
-        // sat at zero for ever and made the whole funnel read as broken.
         onboarding: db.analytics.funnelRange([
           ['Opened the app', 'app:browser'],
           ['Saw the permission ask', 'onboard:primer-shown'],
@@ -1249,10 +1269,9 @@ function adminStats(days = 1) {
       },
     },
     usage: {
-      // Sorted by hour rather than by count: the shape of a commuter day only reads in order.
       byHour: db.metrics.top('hour', { day, limit: 24 }).sort((a, b) => a.key.localeCompare(b.key)),
-      platforms: db.metrics.top('platform', { day, limit: 6 }),
-      events: db.metrics.top('event', { day, limit: 40 }),
+      platforms: db.metrics.top('platform', { day, limit: 10 }),
+      events: db.metrics.top('event', { day, limit: 60 }),
       dailyEvents: db.metrics.daily('event', 14),
     },
     community: {
@@ -1266,6 +1285,10 @@ function adminStats(days = 1) {
     uptime: uptime.all(),
     probe: probe.stats(),
     harvest: harvest.stats(),
+    apiLogs: {
+      ...db.apiLogs.stats(day),
+      recent: db.apiLogs.recent(100),
+    },
   };
 }
 
@@ -1287,10 +1310,26 @@ const server = http.createServer(async (req, res) => {
     return send(req, res, 400, { error: 'bad request' });
   }
 
-  const finish = (status) => log(status >= 500 ? 'error' : 'info', 'request', {
-    id: requestId, method: req.method, path: url.pathname, status,
-    ms: Number(process.hrtime.bigint() - started) / 1e6,
-  });
+  const finish = (status) => {
+    const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+    log(status >= 500 ? 'error' : 'info', 'request', {
+      id: requestId, method: req.method, path: url.pathname, status,
+      ms: elapsedMs,
+    });
+    if (url.pathname.startsWith('/api/')) {
+      db.apiLogs.record({
+        type: 'client_api',
+        method: req.method,
+        endpoint: url.pathname,
+        status,
+        durationMs: elapsedMs,
+        ip: clientIp(req),
+        userAgent: req.headers['user-agent'] || '',
+        reqBody: url.search || '',
+        resBody: `HTTP ${status}`,
+      });
+    }
+  };
   res.on('finish', () => finish(res.statusCode));
 
   if (req.method === 'OPTIONS') {

@@ -22,21 +22,33 @@ function rememberPlate(plate) {
   store.set(RECENTS_KEY, list.slice(0, 6));
 }
 
+// A bus-shaped marker rather than Leaflet's default pin — a pin means "place", this bus moves.
+const busIcon = L.divIcon({
+  className: 'bus-marker',
+  html: `<span class="bus-marker-dot"></span>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+});
+
 export function render(root, params = {}) {
   const recents = store.get(RECENTS_KEY, []);
   const initial = (params.plate || recents[0] || '').toUpperCase();
 
   root.innerHTML = `
-    <section class="hero" id="hero">
+    <section class="map-wrap">
+      <div id="track-map"></div>
+    </section>
+
+    <section class="track-card">
       <div class="hero-top">
         <span class="chip chip-status" id="hero-status">Idle</span>
         <span class="hero-plate" id="hero-plate">—</span>
       </div>
-      <div class="hero-eta">
-        <span class="hero-eta-num" id="hero-eta-num">--</span>
-        <span class="hero-eta-unit" id="hero-eta-unit"></span>
+      <div class="hero-eta" style="color: var(--text);">
+        <span class="hero-eta-num" id="hero-eta-num" style="color: var(--text);">--</span>
+        <span class="hero-eta-unit" id="hero-eta-unit" style="color: var(--text-dim);"></span>
       </div>
-      <div class="hero-sub" id="hero-sub">Enter a plate to track it live</div>
+      <div class="hero-sub" id="hero-sub" style="color: var(--text-dim); opacity: 1;">Enter a plate to track it live</div>
     </section>
 
     <section class="searchbar">
@@ -46,15 +58,12 @@ export function render(root, params = {}) {
     </section>
 
     ${recents.length ? `
-      <section class="section-block">
-        <h2 class="section-title">Recent</h2>
-        <div class="grid" style="grid-template-columns: repeat(3, 1fr);">
-          ${recents.map((p) => `
-            <button class="tile" data-tone="track" data-plate="${esc(p)}">
-              <span class="tile-icon">${icon('bus', 22)}</span>
-              <span class="tile-label">${esc(p)}</span>
-            </button>`).join('')}
-        </div>
+      <section class="quiet-list">
+        <span class="quiet-list-label">Recent</span>
+        ${recents.map((p) => `
+          <button class="quiet-row" data-plate="${esc(p)}" type="button">
+            <span class="quiet-row-icon">${icon('bus', 16)}</span><span>${esc(p)}</span>
+          </button>`).join('')}
       </section>` : ''}
   `;
 
@@ -68,6 +77,14 @@ export function render(root, params = {}) {
     trackBtn: root.querySelector('#track-btn'),
   };
 
+  const map = L.map('track-map', { zoomControl: false, attributionControl: false }).setView([22.3, 71.2], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+  }).addTo(map);
+  let marker = null;
+  let followMap = true;
+  map.on('dragstart', () => { followMap = false; });
+
   const fixes = [];
   let timer = null;
 
@@ -80,6 +97,14 @@ export function render(root, params = {}) {
     if (!fixes.length) return;
     const last = fixes[fixes.length - 1];
     const ageS = Math.round((Date.now() - last.at) / 1000);
+
+    if (!marker) {
+      marker = L.marker([last.lat, last.lng], { icon: busIcon }).addTo(map);
+      map.setView([last.lat, last.lng], 14);
+    } else {
+      marker.setLatLng([last.lat, last.lng]);
+      if (followMap) map.panTo([last.lat, last.lng]);
+    }
 
     if (fixes.length >= 2) {
       const prev = fixes[fixes.length - 2];
@@ -95,9 +120,7 @@ export function render(root, params = {}) {
 
     setChip(ageS < 40 ? 'good' : 'warn', ageS < 40 ? 'LIVE' : `${ageS}s old`);
     const nextStop = clean(last.nextStop);
-    el.sub.textContent = nextStop
-      ? `Towards ${nextStop} · updated ${ageS}s ago`
-      : `${last.lat.toFixed(4)}, ${last.lng.toFixed(4)} · updated ${ageS}s ago`;
+    el.sub.textContent = nextStop ? `Towards ${nextStop} · updated ${ageS}s ago` : `Updated ${ageS}s ago`;
   }
 
   async function poll(plate) {
@@ -126,6 +149,8 @@ export function render(root, params = {}) {
     const plate = rawPlate.trim().toUpperCase();
     if (!plate) return;
     fixes.length = 0;
+    followMap = true;
+    if (marker) { map.removeLayer(marker); marker = null; }
     el.plate.textContent = plate;
     setChip('warn', 'LOADING');
     el.etaNum.textContent = '--'; el.etaUnit.textContent = '';
@@ -144,5 +169,5 @@ export function render(root, params = {}) {
 
   if (initial) track(initial);
 
-  return () => clearInterval(timer); // unmount: stop polling when the screen changes
+  return () => { clearInterval(timer); map.remove(); };
 }

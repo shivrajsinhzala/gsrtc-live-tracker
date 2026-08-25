@@ -343,3 +343,50 @@ test('an arrivals table from the old schema is rebuilt, not left broken', () => 
   );
   assert.equal(db.stats().arrivals, 1);
 });
+
+test('apiLogs records client and upstream traffic and calculates statistics', () => {
+  db.open();
+  const day = db.today();
+  db.apiLogs.record({
+    type: 'client_api',
+    method: 'GET',
+    endpoint: '/api/vehicle/GJ-18-ZT-1028',
+    status: 200,
+    durationMs: 42,
+    ip: '127.0.0.1',
+    userAgent: 'ST-Tracker-Test',
+    reqBody: '',
+    resBody: 'HTTP 200',
+  });
+
+  db.apiLogs.record({
+    type: 'upstream_asmx',
+    method: 'POST',
+    endpoint: 'Service.asmx/Page_GetVehicleDetails',
+    status: 500,
+    durationMs: 310,
+    ip: '',
+    userAgent: '',
+    reqBody: '{"plate":"GJ-18-ZT-1028"}',
+    resBody: '<fault>upstream failure</fault>',
+  });
+
+  const recent = db.apiLogs.recent(10);
+  assert.equal(recent.length >= 2, true);
+  assert.equal(recent[0].endpoint, 'Service.asmx/Page_GetVehicleDetails');
+  assert.equal(recent[0].type, 'upstream_asmx');
+  assert.equal(recent[0].status, 500);
+
+  const stats = db.apiLogs.stats(day);
+  assert.equal(stats.total >= 2, true);
+  assert.equal(stats.errors >= 1, true);
+
+  const tableResult = db.queryTable('api_logs', { page: 1, limit: 10, search: 'GJ-18-ZT-1028' });
+  assert.equal(tableResult.total >= 2, true);
+  assert.equal(tableResult.rows.length >= 2, true);
+
+  const dbInfo = db.databaseInfo();
+  assert.equal(typeof dbInfo.sizeKb, 'number');
+  assert.equal(Array.isArray(dbInfo.tables), true);
+  assert.equal(dbInfo.tables.some((t) => t.name === 'api_logs'), true);
+});

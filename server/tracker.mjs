@@ -151,6 +151,24 @@ export function stats() {
   };
 }
 
+/** Active watched fleet list with latest fix & location for the admin dashboard. */
+export function watchingList(limit = 50) {
+  return [...entries.values()].slice(0, limit).map((e) => {
+    const lastFix = e.fixes[e.fixes.length - 1];
+    return {
+      plate: e.plate,
+      fixes: e.fixes.length,
+      lastPolled: e.lastPolled,
+      failures: e.failures,
+      nextLocation: e.row?.NextLocation || '',
+      speed: typeof e.row?.Speed === 'number' ? e.row.Speed : (Number(e.row?.Speed) || 0),
+      lat: lastFix ? lastFix.lat : null,
+      lng: lastFix ? lastFix.lng : null,
+      lastFixAt: lastFix ? lastFix.at : 0,
+    };
+  });
+}
+
 /* ------------------------------------------------------------------ persistence */
 /**
  * A fix older than this is not worth restoring: the bus has moved on, and a stale point
