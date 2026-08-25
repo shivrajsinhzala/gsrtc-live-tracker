@@ -1359,37 +1359,29 @@ async function openAlertSheet() {
         }
       }
 
-      // Core corridor bus stand hubs where buses actually come and go from
-      const CORE_CORRIDOR_STATIONS = [
-        { id: '1673', name: 'Morbi Old Bus Stand', nameGu: 'મોરબી જુનું બસ સ્ટેન્ડ', lat: 22.81779, lng: 70.82952 },
-        { id: '462', name: 'Morbi', nameGu: 'મોરબી', lat: 22.80814, lng: 70.8229 },
-        { id: '1702', name: 'Tankara', nameGu: 'ટંકારા', lat: 22.65498, lng: 70.74613 },
-        { id: '707', name: 'Wankaner', nameGu: 'વાંકાનેર', lat: 22.60415, lng: 70.94342 },
-        { id: '470', name: 'Rajkot', nameGu: 'રાજકોટ', lat: 22.29098, lng: 70.80225 },
-        { id: '463', name: 'Halvad', nameGu: 'હળવદ', lat: 23.0138, lng: 71.18495 },
-        { id: '657', name: 'Chotila', nameGu: 'ચોટિલા', lat: 22.42283, lng: 71.19227 },
-      ];
-
+      // When the bus has no live route context at all (RouteName/NextLocation/etc all "N/A" —
+      // which the operator returns often, not just for parked buses), the only honest source
+      // left is the bus's own GPS position: real stations actually near where it is right now.
+      //
+      // This used to fall back to a fixed list of seven named towns — Rajkot, Morbi, Tankara,
+      // Wankaner, Halvad, Chotila — injected whenever the position fell inside one large
+      // lat/lng box covering most of central Saurashtra. A bus running Rajkot-Wankaner, well
+      // inside that box, would offer Halvad and Chotila as alert targets despite never going
+      // near either — the box said nothing about the bus's actual route, only about a region
+      // of the map. "Only show the locations that the bus actually goes" rules that out by
+      // construction: `nearby()` can only ever return places that are genuinely close to the
+      // bus's real, current position.
       if (isFinite(curLat) && isFinite(curLng)) {
-        const inSaurashtraCorridor = (curLat >= 22.0 && curLat <= 23.4 && curLng >= 70.3 && curLng <= 71.5);
-        if (inSaurashtraCorridor) {
-          CORE_CORRIDOR_STATIONS.forEach((cs) => {
-            if (!stops.some((s) => s.id === cs.id || s.name === cs.name)) {
-              stops.push(cs);
+        try {
+          const nearby = await api.nearby(curLat, curLng);
+          (nearby || []).slice(0, 6).forEach((st) => {
+            const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
+            const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
+            if (isFinite(lat) && isFinite(lng) && !stops.some((s) => s.id === st.StationId)) {
+              stops.push({ id: st.StationId, name: st.StationName, nameGu: st.StationNameGuj, lat, lng });
             }
           });
-        } else {
-          try {
-            const nearby = await api.nearby(curLat, curLng);
-            (nearby || []).slice(0, 3).forEach((st) => {
-              const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
-              const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
-              if (isFinite(lat) && isFinite(lng) && !stops.some((s) => s.id === st.StationId)) {
-                stops.push({ id: st.StationId, name: st.StationName, nameGu: st.StationNameGuj, lat, lng });
-              }
-            });
-          } catch {}
-        }
+        } catch {}
       }
     }
   }
@@ -1473,36 +1465,34 @@ async function openAlertSheet() {
       <button class="chip" data-type="departed">${icon('play', 'i i-sm')}${esc(t('alertDeparted'))}</button>
     </div>
 
-    <div class="sec-title" style="margin-top:12px">${esc(t('alertDistance'))}</div>
-    <div class="muted small" style="margin:-4px 0 8px">${esc(t('alertDistance') === 'Alert Distance' ? 'Trigger notification when bus reaches within:' : 'બસ આટલા અંતરમાં આવે ત્યારે એલર્ટ આપો:')}</div>
+    <div class="sec-title">${esc(t('alertDistance'))}</div>
+    <p class="hint">${esc(t('alertDistanceHint'))}</p>
     <div class="chips no-bleed" role="group" id="alert-dist-group">
       ${radii.map((r) => `<button class="chip${r === selectedRadius ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
     </div>
 
-    <div class="sec-title" style="margin-top:14px">${esc(t('alertSelectStation'))}</div>
+    <div class="sec-title">${esc(t('alertSelectStation'))}</div>
+    <p class="hint">${esc(t('alertSelectStationB'))}</p>
     ${stopOptionsHtml ? `
-      <div style="margin-bottom:8px">
-        <select class="probe-input" id="alert-stop-select" style="width:100%;padding:11px 12px;font-size:14px;font-weight:600;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
-          ${stopOptionsHtml}
-        </select>
-      </div>
-      <div class="muted small" style="margin:4px 0 8px;text-align:center;">— ${esc(t('or'))} —</div>
+      <select class="input" id="alert-stop-select">
+        ${stopOptionsHtml}
+      </select>
+      <p class="hint center">— ${esc(t('or'))} —</p>
     ` : ''}
 
-    <div style="position:relative;margin-bottom:8px">
-      <input type="text" id="alert-custom-station" class="probe-input" placeholder="${esc(t('alertSelectStation'))}…" style="width:100%;padding:11px 12px;font-size:14px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
+    <div class="field">
+      <span class="lead">${icon('signpost', 'i i-sm')}</span>
+      <input type="text" id="alert-custom-station" class="input" placeholder="${esc(t('alertSelectStation'))}…">
       <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
     </div>
 
-    <button class="btn ghost block" data-go="me" id="alert-use-my-loc" style="margin-bottom:14px">
+    <button class="btn ghost block" data-go="me" id="alert-use-my-loc">
       ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
     </button>
 
-    <div style="margin-top:16px">
-      <button class="btn block" id="alert-confirm-btn" style="padding:13px 16px;font-size:15px;font-weight:700">
-        ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
-      </button>
-    </div>`;
+    <button class="btn block" id="alert-confirm-btn">
+      ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
+    </button>`;
 
   const stInput = body.querySelector('#alert-custom-station');
   const stAc = body.querySelector('#alert-custom-ac');

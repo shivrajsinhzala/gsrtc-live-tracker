@@ -224,6 +224,16 @@ svg.i-lg { width: 24px; height: 24px; }
   text-transform: uppercase; color: var(--ink-3);
   margin: 0 2px;
 }
+/* A caption under a heading. This class was already referenced all over settings.js and
+   status.js with no top-level rule behind it — only the scoped `.list-row .lbl .hint` existed,
+   so anything using it outside that one context fell back to full body-text size. That is how
+   the alert sheet's distance hint ended up rendering bigger than the "ALERT DISTANCE" heading
+   sitting right above it. */
+.hint {
+  display: block; margin: 0 2px;
+  font-size: calc(12px * var(--step)); font-weight: 400; color: var(--ink-3);
+}
+.hint.center { text-align: center; }
 /* A state, not an action — it should not look tappable. */
 .sec-title .state {
   margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600;

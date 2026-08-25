@@ -318,11 +318,12 @@ async function poll(entry) {
     if (entry.fixes.length > config.historySize) entry.fixes.shift();
     dirty = true;
 
+    const speed = typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0);
     db.busPositions.record({
       plate: entry.plate,
       lat,
       lng,
-      speed: typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0),
+      speed,
       heading: parseFloat(row.Heading) || 0,
       nextStop: row.NextLocation || '',
       at: Date.now(),
@@ -330,7 +331,13 @@ async function poll(entry) {
 
     // Arrival alerts ride on the polling we are already doing, so a subscriber costs the
     // operator nothing extra. Never let a push failure interrupt tracking.
-    push.evaluate(entry.plate, { lat, lng }, { nextStop: row.NextLocation || '' })
+    //
+    // `speed` matters here, not just for the log: push.evaluate()'s "do not fire while the bus
+    // is genuinely parked at the hub" guard reads context.speed, and this was the only caller —
+    // omitting it meant the guard always saw undefined, coerced to 0, so it read as "stationary"
+    // for a full hour after every single alert regardless of whether the bus was moving. A
+    // rider setting an approaching alert on a bus that was already rolling would get silence.
+    push.evaluate(entry.plate, { lat, lng }, { nextStop: row.NextLocation || '', speed })
       .catch(() => {});
   } catch (e) {
     counters.errors += 1;
