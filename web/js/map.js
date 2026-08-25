@@ -23,26 +23,21 @@ import * as store from './store.js';
  * `dark` is optional: satellite imagery looks the same at night, so it simply has no variant.
  */
 /**
- * Road and highway names, as a layer that rides on top of any basemap.
+ * Place and village names, transparent, for a basemap that carries none of its own.
  *
- * The basemaps here colour roads by class but mostly do not write their names at the zoom
- * people actually track a bus at — and on a highway between two villages the road name is
- * often the only thing on screen that says where the bus is. Esri publishes this as a
- * dedicated transparent label layer, so every style can have it without swapping basemap.
+ * Esri's transportation label layer was tried here as a way of writing road names onto every
+ * style. It is styled for dark satellite imagery, and over a light basemap it renders as
+ * purple-haloed text fighting everything beneath it. Voyager already names roads as you zoom
+ * in; that is the right place for road names, not an overlay.
  */
-const ROAD_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
-
-/** Place and village names, transparent, for a basemap that carries none of its own. */
 const PLACE_LABELS = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png';
 
 export const MAP_STYLES = {
   standard: {
     light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
     dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO, roads &copy; Esri',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
-    // The minimal style drops most road names; this puts them back without giving up its calm.
-    overlays: [ROAD_LABELS],
   },
   detailed: {
     // Voyager keeps road classes, place names and landmarks that the minimal style drops —
@@ -54,31 +49,24 @@ export const MAP_STYLES = {
     // setting was ignored. Someone who chose Detailed wants the extra information; showing it
     // is more useful than matching the UI.
     light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO, roads &copy; Esri',
-    maxZoom: 19,
-    overlays: [ROAD_LABELS],
-  },
-  roads: {
-    // The only style here that writes road names out — "SH-7", "NH-947" along the carriageway,
-    // rather than just colouring the road by class. On a highway between two villages that is
-    // often the only thing on screen that says where the bus actually is.
-    light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
   },
   satellite: {
     light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Imagery &copy; Esri, labels &copy; CARTO/Esri',
+    attribution: 'Imagery &copy; Esri, labels &copy; CARTO',
     maxZoom: 18,
     // Imagery alone has no names at all, which makes a bus dot meaningless.
-    overlays: [PLACE_LABELS, ROAD_LABELS],
+    overlays: [PLACE_LABELS],
   },
 };
 
 /** Chosen by the rider, falling back to the default if an old value no longer exists. */
 export function styleId() {
   const id = store.settings.get().mapStyle;
-  return MAP_STYLES[id] ? id : 'standard';
+  // Falls back to the app default, not to Standard: anyone still holding the removed "Roads"
+  // value chose it for the extra detail, and Detailed is the closest thing left.
+  return MAP_STYLES[id] ? id : 'detailed';
 }
 
 const GUJARAT_CENTRE = [22.75, 71.7];

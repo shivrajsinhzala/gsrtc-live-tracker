@@ -67,7 +67,7 @@ function render() {
         <span class="lbl">${esc(t('mapStyle'))}</span>
         ${seg('mapStyle', [
     ['standard', t('mapStandard')], ['detailed', t('mapDetailed')],
-    ['roads', t('mapRoads')], ['satellite', t('mapSatellite')],
+    ['satellite', t('mapSatellite')],
   ], styleId())}
       </div>
     </div>
