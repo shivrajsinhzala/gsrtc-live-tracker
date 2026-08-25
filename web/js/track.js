@@ -1298,8 +1298,8 @@ async function openAlertSheet() {
   const perm = await alerts.requestPermission();
   const body = document.createElement('div');
   body.className = 'pad-3 flow';
-  const radii = [1, 2, 3, 5];
-  let selectedRadius = 2;
+  const radii = [0.5, 1, 2, 3, 5, 10];
+  let selectedRadius = 0.5;
   let selectedType = 'approaching';
   let selectedTarget = null;
 
@@ -1451,7 +1451,7 @@ async function openAlertSheet() {
       const lat = getStopLat(s);
       const lng = getStopLng(s);
       const dist = (isFinite(curLat) && isFinite(curLng))
-        ? ` (${Math.round(haversineKm({ lat: curLat, lng: curLng }, { lat, lng }))} km away)`
+        ? ` (${distance(haversineKm({ lat: curLat, lng: curLng }, { lat, lng }))})`
         : '';
       const isSel = s.originalIndex === (selectedTarget?.index ?? upcomingStops[0]?.originalIndex);
       return `<option value="${s.originalIndex}" ${isSel ? 'selected' : ''}>${esc(name)}${dist}</option>`;
@@ -1469,7 +1469,13 @@ async function openAlertSheet() {
       <button class="chip" data-type="departed">${icon('play', 'i i-sm')}${esc(t('alertDeparted'))}</button>
     </div>
 
-    <div class="sec-title">${esc(t('alertSelectStation'))}</div>
+    <div class="sec-title" style="margin-top:12px">${esc(t('alertDistance'))}</div>
+    <div class="muted small" style="margin:-4px 0 8px">${esc(t('alertDistance') === 'Alert Distance' ? 'Trigger notification when bus reaches within:' : 'બસ આટલા અંતરમાં આવે ત્યારે એલર્ટ આપો:')}</div>
+    <div class="chips no-bleed" role="group" id="alert-dist-group">
+      ${radii.map((r) => `<button class="chip${r === selectedRadius ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
+    </div>
+
+    <div class="sec-title" style="margin-top:14px">${esc(t('alertSelectStation'))}</div>
     ${stopOptionsHtml ? `
       <div style="margin-bottom:8px">
         <select class="probe-input" id="alert-stop-select" style="width:100%;padding:11px 12px;font-size:14px;font-weight:600;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;">
@@ -1484,17 +1490,12 @@ async function openAlertSheet() {
       <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
     </div>
 
-    <button class="btn ghost block" data-go="me" id="alert-use-my-loc" style="margin-bottom:12px">
+    <button class="btn ghost block" data-go="me" id="alert-use-my-loc" style="margin-bottom:14px">
       ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
     </button>
 
-    <div class="sec-title">${esc(t('alertDistance'))}</div>
-    <div class="chips no-bleed" role="group" id="alert-dist-group">
-      ${radii.map((r) => `<button class="chip${r === selectedRadius ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
-    </div>
-
     <div style="margin-top:16px">
-      <button class="btn block" id="alert-confirm-btn">
+      <button class="btn block" id="alert-confirm-btn" style="padding:13px 16px;font-size:15px;font-weight:700">
         ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
       </button>
     </div>`;
@@ -1641,7 +1642,7 @@ async function openAlertSheet() {
  * The trip sheet calls this when the rider picks the stop they are waiting at. That one tap
  * both registers the alert and re-points every ETA on this screen at their stop.
  */
-export function setStopAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching', index = -1 }) {
+export function setStopAlert({ lat, lng, label, radiusKm = 0.5, alertType = 'approaching', index = -1 }) {
   stats.track('act:set-stop');
   if (index >= 0) targetIndex = index;
   const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
@@ -1664,7 +1665,7 @@ export function setStopAlert({ lat, lng, label, radiusKm = 2, alertType = 'appro
  * for browsers without push, a denied permission, or iOS before the app is installed — and the
  * rider is told plainly which of the two they got, because the difference matters.
  */
-async function armAlert({ lat, lng, label, radiusKm = 2, alertType = 'approaching', currentPos = null }) {
+async function armAlert({ lat, lng, label, radiusKm = 0.5, alertType = 'approaching', currentPos = null }) {
   let outcome = 'unsupported';
   const wasNear = Boolean(currentPos && isFinite(currentPos.lat) && isFinite(currentPos.lng)
     && haversineKm(currentPos, { lat, lng }) <= radiusKm);

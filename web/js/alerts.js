@@ -12,7 +12,7 @@ import { t } from './i18n.js';
 import { haversineKm, toast } from './ui.js';
 
 const KEY = 'st.alerts.v1';
-const DEFAULT_RADIUS_KM = 2;
+const DEFAULT_RADIUS_KM = 0.5;
 
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
