@@ -124,19 +124,13 @@ function topRoutes(db, limit) {
  *
  * Two pairs a cycle, cursor kept in the database so a restart continues rather than restarting.
  */
-const EXPLORE_CURSOR = 'harvest.explore.cursor';
-
 function explorePairs(db) {
   if (!config.explore) return [];
   try {
-    const at = Number(db.state.get(EXPLORE_CURSOR, 0)) || 0;
-    // One extra so the last of this batch has a neighbour to pair with.
-    const seq = db.stations.locatedSeq(config.explorePerRun + 1, at);
-    if (seq.length < 2) {
-      db.state.set(EXPLORE_CURSOR, 0);   // wrap: the sweep will have found more by the next pass
-      return [];
-    }
-    db.state.set(EXPLORE_CURSOR, at + config.explorePerRun);
+    // One extra, so the last station of the batch still has a neighbour to pair with. It is not
+    // claimed — the next batch starts from it.
+    const seq = db.stations.toExplore(config.explorePerRun);
+    if (seq.length < 2) return [];
     const pairs = [];
     for (let i = 0; i + 1 < seq.length; i += 1) {
       pairs.push([seq[i].id, seq[i + 1].id]);
@@ -293,6 +287,7 @@ async function tick(db) {
 
 export function start(db) {
   if (!config.enabled || timer) return;
+  progressDb = db;
   // Well after boot, so a deploy is never a burst.
   setTimeout(() => tick(db).catch(() => {}), 90000).unref();
   timer = setInterval(() => tick(db).catch(() => {}), config.everyMs);
@@ -304,9 +299,15 @@ export function stop() {
   timer = null;
 }
 
+let progressDb = null;
+const exploreProgress = () => {
+  try { return progressDb ? progressDb.stations.exploreProgress() : null; } catch { return null; }
+};
+
 export const stats = () => ({
   enabled: config.enabled,
   everyMin: Math.round(config.everyMs / 60000),
   routes: config.routes,
   ...counters,
+  ...(exploreProgress() || {}),
 });

@@ -210,6 +210,10 @@ function migrate() {
   // not put one on a map. Learned from traffic already happening — no extra upstream request.
   addColumn('stations', 'lat', 'REAL');
   addColumn('stations', 'lng', 'REAL');
+  // Marks a geocoded station the route explorer has already used as an anchor. An OFFSET cursor
+  // cannot do this job: `learn()` refreshes `seen_at` every time a station is re-seen, so the
+  // list it was counting into reshuffled under it, revisiting some and skipping others.
+  addColumn('stations', 'explored_at', 'INTEGER');
 
   addColumn('arrivals', 'sched_min', 'INTEGER NOT NULL DEFAULT -1');
   // After the column exists, never in the CREATE block: on a database that predates it, an index
@@ -851,16 +855,31 @@ export const stations = {
   },
 
   /**
-   * Geocoded stations in the order they were discovered.
+   * The next few geocoded stations to explore routes from, in geographic order.
    *
-   * The grid sweep walks Gujarat cell by cell, so that order is geographic: neighbours in this
-   * list are neighbours on the ground, and a pair of them is a plausible route to ask the
-   * timetable about. That is what lets the harvester explore without knowing the network.
+   * Ordered by position rather than by discovery time, so neighbours in the list are neighbours
+   * on the ground — which is what makes a timetable query between two of them likely to find a
+   * service, whose trip then places every village in between.
+   *
+   * Claimed as they are handed out. Marking them is what makes the walk resumable and
+   * exhaustive; counting into a list that is still growing is neither.
    */
-  locatedSeq(limit, offset) {
-    return stmt(`SELECT id, name FROM stations WHERE lat IS NOT NULL
-                 ORDER BY seen_at ASC, id ASC LIMIT ? OFFSET ?`).all(limit, offset);
+  toExplore(limit) {
+    const rows = stmt(`SELECT id, name FROM stations
+                       WHERE lat IS NOT NULL AND explored_at IS NULL
+                       ORDER BY lat ASC, lng ASC LIMIT ?`).all(limit);
+    if (rows.length) {
+      const mark = stmt('UPDATE stations SET explored_at = ? WHERE id = ?');
+      for (const r of rows) mark.run(Date.now(), r.id);
+    }
+    return rows;
   },
+
+  /** How much of the geocoded set the explorer has worked through. */
+  exploreProgress: () => stmt(`SELECT
+      COUNT(*) AS located,
+      SUM(CASE WHEN explored_at IS NOT NULL THEN 1 ELSE 0 END) AS explored
+    FROM stations WHERE lat IS NOT NULL`).get(),
 
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
   located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
