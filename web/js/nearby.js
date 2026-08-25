@@ -97,19 +97,22 @@ function locationProblem(e) {
  * to hand over their whereabouts to look it up.
  */
 function searchFallback() {
+  // The same shape the Routes fields use: `.field` wrapping `.lead` + `.input` + `.ac`. The
+  // list shows itself through `.ac:empty { display: none }`, so it must not carry a `hidden`
+  // attribute — `[hidden]` is `display: none !important` here and would pin it shut for good.
   return `<div class="sec-title">${esc(t('nearbySearch'))}</div>
-    <div class="field" id="nearby-field">
-      <span class="fi">${icon('search', 'i i-sm')}</span>
-      <input id="nearby-q" type="search" autocomplete="off" placeholder="${esc(t('nearbySearchPh'))}"
-        aria-label="${esc(t('nearbySearchPh'))}" />
-      <div class="pop" id="nearby-pop" hidden></div>
+    <div class="field">
+      <span class="lead">${icon('search', 'i i-sm')}</span>
+      <input id="nearby-q" class="input" type="text" autocomplete="off"
+        placeholder="${esc(t('nearbySearchPh'))}" aria-label="${esc(t('nearbySearchPh'))}" />
+      <div class="ac" id="nearby-ac"></div>
     </div>`;
 }
 
 /** Wires the fallback search, once its markup is on screen. */
 function wireSearch() {
   const input = $('#nearby-q');
-  const pop = $('#nearby-pop');
+  const pop = $('#nearby-ac');
   if (!input || !pop || input._stWired) return;
   input._stWired = true;
   autocomplete(input, pop, {

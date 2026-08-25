@@ -162,12 +162,16 @@ const STANDS_MIN_ZOOM = 11;
 /**
  * How close counts as "the bus is at this stand".
  *
- * Generous on purpose. The operator's fixes drift by a couple of hundred metres, stands sit off
- * the carriageway, and a bus pulling in stops short of the pin — so a tight radius would blink
- * the highlight on and off while the rider watched. Better to say "at Tankara" slightly early
- * than to say nothing while the bus is plainly sitting there.
+ * Generous on purpose, and widened once already. The operator's fixes drift by a couple of
+ * hundred metres, stands sit off the carriageway, and a bus pulling in stops short of the pin —
+ * so a tight radius blinks the highlight on and off while the rider watches.
+ *
+ * The case that set this figure: the operator lists one place twice under different names —
+ * "Madhapar( Rajkot)" and "Madhapar(RJT)" — a few hundred metres apart. At 400m only one of the
+ * pair lit up, which reads as the app picking a favourite between two identical labels rather
+ * than as a radius. Marking every stand the bus is genuinely beside is the honest answer.
  */
-const AT_STAND_M = 400;
+const AT_STAND_M = 700;
 
 export function showBusStands(map) {
   if (map._stStands) return map;
