@@ -20,7 +20,7 @@ import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus} from './map.js';
+import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
 
 const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
@@ -536,7 +536,12 @@ function stopAtNow() {
 
 function drawRoute() {
   if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
-  if (!map || !stops.length) return;
+  if (!map) return;
+  if (!stops.length) {
+    // No route means nothing to defer to — the stand layer is the only thing naming places.
+    setRouteStops(map, []);
+    return;
+  }
 
   const group = L.layerGroup();
   const placed = stops.filter((s) => s.lat != null && s.lng != null);
@@ -555,6 +560,10 @@ function drawRoute() {
     L.polyline(line, { color: mutedColour(), weight: 5, opacity: .45, lineJoin: 'round' })
       .addTo(group);
   }
+
+  // Hand the stand layer the stops this route already draws, so it does not draw them a second
+  // time. It fetches independently and may already hold some of them.
+  setRouteStops(map, placed.map((s) => L.latLng(s.lat, s.lng)));
 
   const here = stopAtNow();
   placed.forEach((s) => {

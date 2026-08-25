@@ -173,6 +173,14 @@ const STANDS_MIN_ZOOM = 11;
  */
 const AT_STAND_M = 700;
 
+/**
+ * How close a stand has to be to a route stop to count as the same place.
+ *
+ * The two come from different sources — the route's stop list and the gazetteer — so the same
+ * bus station lands at slightly different coordinates in each.
+ */
+const SAME_PLACE_M = 250;
+
 export function showBusStands(map) {
   if (map._stStands) return map;
   const layer = L.layerGroup().addTo(map);
@@ -200,6 +208,10 @@ export function showBusStands(map) {
       });
       for (const stop of stops || []) {
         if (drawn.has(stop.id)) continue;
+        // The route's own stops are drawn by the track screen, with context this layer does not
+        // have — behind the bus, ahead of it, at it. Adding a second marker for the same place
+        // put "Rajkot" on screen four times over.
+        if (onRoute(L.latLng(stop.lat, stop.lng))) continue;
         const marker = L.marker([stop.lat, stop.lng], { icon: standIcon(), interactive: true })
           // The app's own tooltip style, not Leaflet's default white box — and the quietest
           // variant of it, because there are hundreds of these and they are context for the
@@ -219,6 +231,23 @@ export function showBusStands(map) {
     } finally {
       inFlight = false;
     }
+  };
+
+  const onRoute = (latlng) =>
+    (map._stRouteStops || []).some((p) => map.distance(p, latlng) < SAME_PLACE_M);
+
+  /**
+   * Drops stands the route turned out to cover.
+   *
+   * The stop list arrives after the stands do, so the overlap can only be resolved once it is
+   * known — otherwise the duplicates simply stay on screen for the rest of the session.
+   */
+  map._stStandsPrune = () => {
+    drawn.forEach((marker, id) => {
+      if (!onRoute(marker.getLatLng())) return;
+      layer.removeLayer(marker);
+      drawn.delete(id);
+    });
   };
 
   /** Marks one stand according to how far it is from the bus right now. */
@@ -268,6 +297,18 @@ export function showBusStands(map) {
  */
 export function markStandsNearBus(map, latlng) {
   map?._stStandsNear?.(latlng);
+}
+
+/**
+ * Tells the stand layer which stops the route already draws, so it stops drawing them too.
+ *
+ * Called whenever the route is redrawn, because the stands may have been fetched before the
+ * stop list existed.
+ */
+export function setRouteStops(map, latlngs) {
+  if (!map) return;
+  map._stRouteStops = latlngs || [];
+  map._stStandsPrune?.();
 }
 
 export const standIcon = () => L.divIcon({

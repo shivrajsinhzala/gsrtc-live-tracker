@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { $, esc, clean, distance, toast, openSheet, emptyState, errorState, skeletons } from './ui.js';
-import { createMap, destroyMap, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour, showBusStands} from './map.js';
+import { createMap, destroyMap, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour, showBusStands, setRouteStops} from './map.js';
 
 let sheetMap = null;
 let refreshTimer = null;
@@ -162,6 +162,10 @@ function drawMap(stops, bus, coveredIndex) {
       .bindTooltip(esc(localName(clean(s.LocationName), clean(s.LocationNameGuj))), { direction: 'top' })
       .addTo(sheetMap);
   });
+  // Same as the track map: this sheet already draws every stop on the route, so the generic
+  // stand layer must not draw them again underneath.
+  setRouteStops(sheetMap, pts.map((p) => L.latLng(p[0], p[1])));
+
   if (roadLine && roadLine.length > 1) {
     // The real road. Split it at the point nearest the last covered stop so the travelled
     // portion still reads as done.
