@@ -50,8 +50,8 @@ export function render(root, params = {}) {
         <h2 class="section-title">Recent</h2>
         <div class="grid" style="grid-template-columns: repeat(3, 1fr);">
           ${recents.map((p) => `
-            <button class="tile" data-plate="${esc(p)}">
-              <span class="tile-icon">${icon('bus', 18)}</span>
+            <button class="tile" data-tone="track" data-plate="${esc(p)}">
+              <span class="tile-icon">${icon('bus', 22)}</span>
               <span class="tile-label">${esc(p)}</span>
             </button>`).join('')}
         </div>

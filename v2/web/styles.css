@@ -14,6 +14,8 @@
   --primary-2: #9333EA;
   --primary-soft: #F1E9FE;
   --on-primary: #FFFFFF;
+  --hero-1: #7C3AED;
+  --hero-2: #A21CAF;
 
   --good: #16A34A;
   --good-soft: #DCFCE7;
@@ -21,6 +23,13 @@
   --warn-soft: #FEF3C7;
   --bad: #DC2626;
   --bad-soft: #FEE2E2;
+
+  /* Category colors — one per tile, so the quick-action grid reads at a glance instead of
+     being four identical purple squares. */
+  --cat-track: #7C3AED;   --cat-track-soft: #F1E9FE;
+  --cat-routes: #2563EB;  --cat-routes-soft: #DBEAFE;
+  --cat-nearby: #0D9488;  --cat-nearby-soft: #CCFBF1;
+  --cat-you: #C2410C;     --cat-you-soft: #FFEDD5;
 
   --radius-lg: 24px;
   --radius-md: 16px;
@@ -50,9 +59,17 @@
     --primary-2: #C084FC;
     --primary-soft: #2C2140;
     --on-primary: #17151F;
+    /* A darker, deeper hero than the light theme's — the light gradient's saturation reused
+       verbatim against a near-black page reads as neon rather than premium. */
+    --hero-1: #5B21B6;
+    --hero-2: #86198F;
     --good-soft: #103820;
     --warn-soft: #3A2A08;
     --bad-soft: #3B1418;
+    --cat-track: #C084FC;  --cat-track-soft: #2C2140;
+    --cat-routes: #60A5FA; --cat-routes-soft: #1B2A4A;
+    --cat-nearby: #2DD4BF; --cat-nearby-soft: #0F2E2A;
+    --cat-you: #FB923C;    --cat-you-soft: #3A2410;
   }
 }
 :root[data-theme="dark"] {
@@ -66,9 +83,15 @@
   --primary-2: #C084FC;
   --primary-soft: #2C2140;
   --on-primary: #17151F;
+  --hero-1: #5B21B6;
+  --hero-2: #86198F;
   --good-soft: #103820;
   --warn-soft: #3A2A08;
   --bad-soft: #3B1418;
+  --cat-track: #C084FC;  --cat-track-soft: #2C2140;
+  --cat-routes: #60A5FA; --cat-routes-soft: #1B2A4A;
+  --cat-nearby: #2DD4BF; --cat-nearby-soft: #0F2E2A;
+  --cat-you: #FB923C;    --cat-you-soft: #3A2410;
 }
 
 * { box-sizing: border-box; }
@@ -76,15 +99,22 @@
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 body {
+  display: flex;
+  flex-direction: column;
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
   min-height: 100dvh;
+  background: var(--bg);
+  /* A fixed, faint glow anchored at the top instead of a flat fill — so a short screen's empty
+     space below the content reads as atmosphere, not as a hole where something should be. */
+  background-image: radial-gradient(600px 400px at 15% -10%, color-mix(in srgb, var(--hero-1) 16%, transparent), transparent);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
 }
 
 button {
@@ -115,6 +145,7 @@ button:active { transform: scale(0.97); }
 
 /* ---------------------------------------------------------------- screen */
 .screen {
+  width: 100%;
   max-width: 480px;
   margin: 0 auto;
   padding: 0 var(--space-3) var(--space-4);
@@ -125,10 +156,12 @@ button:active { transform: scale(0.97); }
 
 /* ---------------------------------------------------------------- hero */
 .hero {
+  position: relative;
+  overflow: hidden;
   border-radius: var(--radius-lg);
   padding: var(--space-4) var(--space-3);
-  background: linear-gradient(155deg, var(--primary) 0%, var(--primary-2) 100%);
-  color: var(--on-primary);
+  background: linear-gradient(155deg, var(--hero-1) 0%, var(--hero-2) 100%);
+  color: #FFFFFF;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
@@ -136,6 +169,25 @@ button:active { transform: scale(0.97); }
   min-height: 168px;
   justify-content: center;
 }
+/* A soft diagonal shine plus a giant faded watermark icon — flat two-tone gradients read as a
+   placeholder banner rather than a live status card without some texture on top. */
+.hero::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(115deg, rgba(255,255,255,0.16) 0%, transparent 40%),
+              radial-gradient(220px 220px at 105% 115%, rgba(255,255,255,0.14), transparent);
+  pointer-events: none;
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  right: -18px; bottom: -22px;
+  width: 130px; height: 130px;
+  background: rgba(255, 255, 255, 0.10);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.hero > * { position: relative; z-index: 1; }
 .hero-top {
   display: flex;
   align-items: center;
@@ -180,7 +232,7 @@ button:active { transform: scale(0.97); }
   padding: 5px 12px;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.22);
-  color: var(--on-primary);
+  color: #FFFFFF;
 }
 .chip::before {
   content: "";
@@ -231,7 +283,7 @@ button:active { transform: scale(0.97); }
 .tile {
   background: var(--surface);
   border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-1);
+  padding: var(--space-2) var(--space-1) var(--space-1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -239,8 +291,8 @@ button:active { transform: scale(0.97); }
   box-shadow: var(--shadow-sm);
 }
 .tile-icon {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border-radius: var(--radius-sm);
   background: var(--primary-soft);
   color: var(--primary);
@@ -248,10 +300,16 @@ button:active { transform: scale(0.97); }
   align-items: center;
   justify-content: center;
 }
+/* Category color per tile — data-tone set in markup — so the grid reads at a glance instead
+   of four identical purple squares. */
+.tile[data-tone="track"] .tile-icon  { background: var(--cat-track-soft);  color: var(--cat-track); }
+.tile[data-tone="routes"] .tile-icon { background: var(--cat-routes-soft); color: var(--cat-routes); }
+.tile[data-tone="nearby"] .tile-icon { background: var(--cat-nearby-soft); color: var(--cat-nearby); }
+.tile[data-tone="you"] .tile-icon    { background: var(--cat-you-soft);    color: var(--cat-you); }
 .tile-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text);
   text-align: center;
 }
 
@@ -428,6 +486,25 @@ button:active { transform: scale(0.97); }
   color: var(--text-dim);
   font-size: 14px;
   font-weight: 600;
+}
+
+/* Fills the "nothing searched yet" gap with something intentional instead of a blank void. */
+.placeholder-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  padding: var(--space-4) var(--space-3);
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 600;
+}
+.placeholder-panel .tile-icon {
+  width: 64px;
+  height: 64px;
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .skeleton {

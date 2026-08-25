@@ -26,10 +26,10 @@ export function render(root, params = {}, navigate) {
     `}
 
     <section class="grid" aria-label="Quick actions">
-      <button class="tile" data-go="track"><span class="tile-icon">${icon('track')}</span><span class="tile-label">Track a bus</span></button>
-      <button class="tile" data-go="routes"><span class="tile-icon">${icon('routes')}</span><span class="tile-label">Routes</span></button>
-      <button class="tile" data-go="nearby"><span class="tile-icon">${icon('nearby')}</span><span class="tile-label">Nearby</span></button>
-      <button class="tile" data-go="you"><span class="tile-icon">${icon('bell')}</span><span class="tile-label">Settings</span></button>
+      <button class="tile" data-tone="track" data-go="track"><span class="tile-icon">${icon('track', 24)}</span><span class="tile-label">Track a bus</span></button>
+      <button class="tile" data-tone="routes" data-go="routes"><span class="tile-icon">${icon('routes', 24)}</span><span class="tile-label">Routes</span></button>
+      <button class="tile" data-tone="nearby" data-go="nearby"><span class="tile-icon">${icon('nearby', 24)}</span><span class="tile-label">Nearby</span></button>
+      <button class="tile" data-tone="you" data-go="you"><span class="tile-icon">${icon('bell', 24)}</span><span class="tile-label">Settings</span></button>
     </section>
 
     ${recents.length ? `
@@ -37,8 +37,8 @@ export function render(root, params = {}, navigate) {
         <h2 class="section-title">Recently tracked</h2>
         <div class="grid" style="grid-template-columns: repeat(3, 1fr);">
           ${recents.slice(0, 3).map((p) => `
-            <button class="tile" data-plate="${esc(p)}">
-              <span class="tile-icon">${icon('bus', 18)}</span>
+            <button class="tile" data-tone="track" data-plate="${esc(p)}">
+              <span class="tile-icon">${icon('bus', 22)}</span>
               <span class="tile-label">${esc(p)}</span>
             </button>`).join('')}
         </div>

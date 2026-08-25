@@ -13,7 +13,12 @@ export function render(root, params = {}, navigate) {
     <section class="section-block">
       <button class="btn-primary" id="locate-btn" type="button">Use my location</button>
     </section>
-    <section class="section-block" id="results"></section>
+    <section class="section-block" id="results">
+      <div class="placeholder-panel">
+        <span class="tile-icon">${icon('nearby', 28)}</span>
+        We'll use your location once — never stored, never sent anywhere else.
+      </div>
+    </section>
   `;
 
   const results = root.querySelector('#results');

@@ -35,7 +35,12 @@ export function render(root, params = {}, navigate) {
       <button class="btn-primary" id="search-btn" type="button">Search buses</button>
     </section>
 
-    <section class="section-block" id="results"></section>
+    <section class="section-block" id="results">
+      <div class="placeholder-panel">
+        <span class="tile-icon">${icon('routes', 28)}</span>
+        Pick where you're starting and where you're headed to see today's buses.
+      </div>
+    </section>
   `;
 
   const state = { from, to };
