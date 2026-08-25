@@ -436,17 +436,19 @@ const ALERT_TTL_MS = 6 * 60 * 60 * 1000;   // nobody waits for a bus longer than
 
 export const alerts = {
   add({ subId, plate, label, lat, lng, radiusKm, alertType = 'approaching' }) {
+    const raw = String(plate || '').trim().toUpperCase();
     // One live alert per bus per subscriber; asking again replaces the old one.
-    stmt('DELETE FROM alerts WHERE sub_id = ? AND plate = ? AND fired_at IS NULL').run(subId, plate);
+    stmt('DELETE FROM alerts WHERE sub_id = ? AND (plate = ? OR UPPER(plate) = ?) AND fired_at IS NULL').run(subId, plate, raw);
     stmt(`INSERT INTO alerts (sub_id, plate, label, lat, lng, radius_km, alert_type, was_near, created_at, expires_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`)
-      .run(subId, plate, label || '', lat, lng, radiusKm || 1, alertType || 'approaching', Date.now(), Date.now() + ALERT_TTL_MS);
+      .run(subId, raw, label || '', lat, lng, radiusKm || 1, alertType || 'approaching', Date.now(), Date.now() + ALERT_TTL_MS);
   },
   markNear(id) {
     stmt('UPDATE alerts SET was_near = 1 WHERE id = ?').run(id);
   },
   removeFor(subId, plate) {
-    stmt('DELETE FROM alerts WHERE sub_id = ? AND plate = ?').run(subId, plate);
+    const raw = String(plate || '').trim().toUpperCase();
+    stmt('DELETE FROM alerts WHERE sub_id = ? AND (plate = ? OR UPPER(plate) = ?)').run(subId, plate, raw);
   },
   /** Every plate with at least one alert waiting — this is what the tracker must watch. */
   pendingPlates() {
@@ -454,10 +456,19 @@ export const alerts = {
                  WHERE fired_at IS NULL AND expires_at > ?`).all(Date.now()).map((r) => r.plate);
   },
   pendingFor(plate) {
+    const raw = String(plate || '').trim().toUpperCase();
+    const clean = raw.replace(/[^A-Z0-9]/g, '');
     return stmt(`SELECT a.*, s.endpoint, s.p256dh, s.auth
                  FROM alerts a JOIN subscriptions s ON s.id = a.sub_id
-                 WHERE a.plate = ? AND a.fired_at IS NULL AND a.expires_at > ?`)
-      .all(plate, Date.now());
+                 WHERE (
+                   a.plate = ?
+                   OR UPPER(a.plate) = ?
+                   OR REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') = ?
+                   OR ? LIKE '%' || REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') || '%'
+                   OR REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') LIKE '%' || ? || '%'
+                 )
+                 AND a.fired_at IS NULL AND a.expires_at > ?`)
+      .all(plate, raw, clean, clean, clean, Date.now());
   },
   markFired(id) {
     stmt('UPDATE alerts SET fired_at = ? WHERE id = ?').run(Date.now(), id);

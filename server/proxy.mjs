@@ -554,7 +554,23 @@ const routes = {
     // from traffic that was already happening — no extra call to an API we reuse on sufferance.
     learnStations((data || []).map((r) =>
       [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
-    return { body: data, ttl: 3600 };
+
+    const ids = (data || []).map((r) => r.StationId).filter(Boolean);
+    const posList = ids.length ? db.stations.positions(ids) : [];
+    const posMap = new Map(posList.map((p) => [String(p.id), p]));
+    const augmented = (data || []).map((r) => {
+      const pos = posMap.get(String(r.StationId));
+      const lat = pos?.lat ?? (r.Latitude ? parseFloat(r.Latitude) : (r.Center_Lat ? parseFloat(r.Center_Lat) : null));
+      const lng = pos?.lng ?? (r.Longitude ? parseFloat(r.Longitude) : (r.Center_Lon ? parseFloat(r.Center_Lon) : null));
+      return {
+        ...r,
+        Latitude: lat != null ? String(lat) : (r.Latitude || r.Center_Lat || null),
+        Longitude: lng != null ? String(lng) : (r.Longitude || r.Center_Lon || null),
+        lat,
+        lng,
+      };
+    });
+    return { body: augmented, ttl: 3600 };
   },
 
   'GET /api/plates': async (_segments, query) => {

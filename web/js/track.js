@@ -1304,30 +1304,72 @@ async function openAlertSheet() {
   let selectedTarget = null;
 
   // Try to load stops if they are not yet in memory
-  if (!stops.length && (trip?.tripId || lastRow?.TripId)) {
-    const tId = trip?.tripId || clean(lastRow?.TripId);
-    const rName = trip?.route || clean(lastRow?.RouteName);
-    try {
-      const rows = await api.trip({ tripId: tId, status: trip?.status ?? 1, start: trip?.start, plate, route: rName });
-      if (rows && rows.length) {
-        stops = insight.normaliseStops(rows);
+  if (!stops.length) {
+    if (trip?.tripId || (lastRow?.TripId && clean(lastRow?.TripId) !== 'N/A')) {
+      const tId = trip?.tripId || clean(lastRow?.TripId);
+      const rName = trip?.route || clean(lastRow?.RouteName);
+      try {
+        const rows = await api.trip({ tripId: tId, status: trip?.status ?? 1, start: trip?.start, plate, route: rName });
+        if (rows && rows.length) {
+          stops = insight.normaliseStops(rows);
+        }
+      } catch { /* proceed with custom search */ }
+    }
+
+    // If stops is still empty, load nearby stations from the bus's live GPS coordinates
+    if (!stops.length) {
+      const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
+      const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
+      if (isFinite(curLat) && isFinite(curLng)) {
+        try {
+          const nearbyStops = await api.nearby(curLat, curLng);
+          if (nearbyStops && nearbyStops.length) {
+            stops = nearbyStops.map((st) => ({
+              id: st.StationId,
+              name: st.StationName,
+              nameGu: st.StationNameGuj,
+              lat: parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat),
+              lng: parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng),
+            }));
+          }
+        } catch { /* proceed */ }
       }
-    } catch { /* proceed with custom search */ }
+    }
+
+    // If stops is still empty, search for stations along NextLocation, LastLocationCovered, or RouteName
+    if (!stops.length && (lastRow?.NextLocation || lastRow?.LastLocationCovered || lastRow?.RouteName)) {
+      const terms = [clean(lastRow?.NextLocation), clean(lastRow?.LastLocationCovered), ...(clean(lastRow?.RouteName) || '').split('-')]
+        .filter((t) => t && t !== 'N/A');
+      for (const term of terms.slice(0, 2)) {
+        try {
+          const res = await api.stations(term);
+          if (res && res.length) {
+            stops.push(...res.map((st) => ({
+              id: st.StationId,
+              name: st.StationName,
+              nameGu: st.StationNameGuj,
+              lat: parseFloat(st.Latitude ?? st.Center_Lat ?? st.lat),
+              lng: parseFloat(st.Longitude ?? st.Center_Lon ?? st.lng),
+            })));
+          }
+        } catch {}
+      }
+    }
   }
 
-  const getStopName = (s) => localName(clean(s.name || s.LocationName), clean(s.nameGu || s.LocationNameGuj));
-  const getStopLat = (s) => parseFloat(s.lat ?? s.LocationLat);
-  const getStopLng = (s) => parseFloat(s.lng ?? s.LocationLong);
+  const getStopName = (s) => localName(clean(s.name || s.LocationName || s.StationName), clean(s.nameGu || s.LocationNameGuj || s.StationNameGuj));
+  const getStopLat = (s) => parseFloat(s.lat ?? s.Latitude ?? s.Center_Lat ?? s.LocationLat);
+  const getStopLng = (s) => parseFloat(s.lng ?? s.Longitude ?? s.Center_Lon ?? s.LocationLong);
 
   // Determine the first upcoming stop index (all stops before this are already passed)
   let firstUpcomingIndex = 0;
   const nextLoc = (clean(lastRow?.NextLocation) || '').toLowerCase();
   const lastCov = (clean(lastRow?.LastLocationCovered) || '').toLowerCase();
   if (nextLoc) {
-    const found = stops.findIndex((s) => (s.name || s.LocationName || '').toLowerCase() === nextLoc);
+    const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === nextLoc);
     if (found >= 0) firstUpcomingIndex = found;
   } else if (lastCov) {
-    const found = stops.findIndex((s) => (s.name || s.LocationName || '').toLowerCase() === lastCov);
+    const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === lastCov);
     if (found >= 0) firstUpcomingIndex = found + 1;
   } else {
     const loc = routeFix();
@@ -1417,11 +1459,24 @@ async function openAlertSheet() {
       render: (s) => `<span class="glyph">${icon('signpost', 'i i-sm')}</span>
         <span class="grow"><span class="t1">${esc(s.StationName)}</span>
         <span class="t2">${esc([clean(s.StationNameGuj), clean(s.CityName)].filter(Boolean).join(' · '))}</span></span>`,
-      onPick: (s) => {
+      onPick: async (s) => {
+        let lat = parseFloat(s.lat ?? s.Latitude ?? s.Center_Lat ?? s.LocationLat);
+        let lng = parseFloat(s.lng ?? s.Longitude ?? s.Center_Lon ?? s.LocationLong);
+        if (!isFinite(lat) || !isFinite(lng)) {
+          if (s.StationId) {
+            try {
+              const posRows = await api.stopPositions([s.StationId]);
+              if (posRows && posRows[0]?.lat) {
+                lat = parseFloat(posRows[0].lat);
+                lng = parseFloat(posRows[0].lng);
+              }
+            } catch {}
+          }
+        }
         stInput.value = localName(s.StationName, s.StationNameGuj);
         selectedTarget = {
-          lat: parseFloat(s.Latitude),
-          lng: parseFloat(s.Longitude),
+          lat,
+          lng,
           label: localName(s.StationName, s.StationNameGuj),
           index: -1,
         };

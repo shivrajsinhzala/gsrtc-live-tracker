@@ -170,7 +170,12 @@ export const api = {
   stations: async (query, opts) => arr(await get(`/api/stations/${q(query)}`, opts)),
 
   /** Stations near a coordinate, nearest first. */
-  nearby: async (lat, lng, opts) => arr(await get(`/api/nearby?lat=${lat}&lng=${lng}`, opts)),
+  nearby: async (latOrObj, maybeLng, opts) => {
+    const lat = typeof latOrObj === 'object' ? latOrObj.lat : latOrObj;
+    const lng = typeof latOrObj === 'object' ? latOrObj.lng : maybeLng;
+    const options = typeof latOrObj === 'object' ? maybeLng : opts;
+    return arr(await get(`/api/nearby?lat=${lat}&lng=${lng}`, options));
+  },
 
   /** Buses between two stations on a date. */
   timetable: async ({ from, to, date, type = 0, page = 1, pageSize = 80 }, opts) =>
