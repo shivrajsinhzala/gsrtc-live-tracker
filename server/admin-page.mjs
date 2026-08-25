@@ -721,7 +721,8 @@ function journeys(rows) {
     const path = (s.path || []).map((e) =>
       '<span class="badge neutral">' + esc(pretty(e.name)) + (e.detail ? ' ' + esc(e.detail) : '') + '</span>')
       .join('<span style="color:var(--ink-3)">›</span>');
-    return '<div class="row clickable" onclick="inspectSession(' + esc(JSON.stringify(s.id)) + ')" style="padding:10px 0;align-items:flex-start">'
+    const safeId = String(s.id).replace(/[^a-zA-Z0-9_-]/g, '');
+    return '<div class="row clickable" onclick="inspectSession(\\'' + safeId + '\\')" style="padding:10px 0;align-items:flex-start">'
       + '<div style="display:flex;flex-direction:column;gap:6px;width:100%">'
       + '<div style="display:flex;justify-content:space-between;align-items:center">'
       + '<div style="display:flex;gap:8px;align-items:center">'
@@ -810,49 +811,94 @@ document.getElementById('d-close').addEventListener('click', closeDrawer);
 document.getElementById('drawer-overlay').addEventListener('click', closeDrawer);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
 
-function inspectSession(sessionId) {
-  if (!lastData) return;
-  const p = lastData.people || {};
-  const s = (p.sessionList || []).find((x) => x.id === sessionId) || (p.recent || []).find((x) => x.id === sessionId);
-  if (!s) return alert('Session details not found in current memory.');
+async function inspectSession(sessionId) {
+  if (!sessionId) return;
+  const safeId = String(sessionId).replace(/[^a-zA-Z0-9_-]/g, '');
+  openDrawer('Session ' + safeId.slice(0, 8), 'Loading journey details…', '<div class="empty">Loading journey telemetry from database…</div>');
 
-  const recentWithEvents = (p.recent || []).find((x) => x.id === sessionId);
-  const events = recentWithEvents?.path || [];
+  let s = null;
+  if (lastData && lastData.people) {
+    const p = lastData.people;
+    s = (p.sessionList || []).find((x) => x.id === safeId) || (p.recent || []).find((x) => x.id === safeId);
+  }
+
+  // If not found in memory, query sessions table from SQLite
+  if (!s) {
+    try {
+      const sRes = await fetch('/admin/sql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: "SELECT * FROM sessions WHERE id = '" + safeId + "' LIMIT 1" }),
+      });
+      const sData = await sRes.json();
+      if (sData.success && sData.rows && sData.rows.length) {
+        s = sData.rows[0];
+      }
+    } catch {}
+  }
+
+  // Query all chronological events from events table in SQLite
+  let events = [];
+  try {
+    const evRes = await fetch('/admin/sql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: "SELECT name, detail, at, datetime(at/1000, 'unixepoch', '+5 hours', '+30 minutes') AS ist_time FROM events WHERE session = '" + safeId + "' ORDER BY at ASC LIMIT 200",
+      }),
+    });
+    const evData = await evRes.json();
+    if (evData.success && evData.rows) {
+      events = evData.rows;
+    }
+  } catch {}
+
+  // Fallback to in-memory path if SQL events was empty
+  if (!events.length && s?.path) {
+    events = s.path;
+  }
+
+  const startedAt = s?.started_at || (events[0]?.at) || Date.now();
+  const lastAt = s?.last_at || (events[events.length - 1]?.at) || startedAt;
+  const durationSec = Math.max(0, Math.round((lastAt - startedAt) / 1000));
+  const deviceId = s?.device || (events[0]?.device) || 'Unknown Device';
+  const platform = s?.platform || 'Web';
 
   let html = '<div class="card" style="margin-bottom:14px">'
-    + kv('Session ID', s.id)
-    + kv('Device ID', s.device)
-    + kv('Platform', (s.platform || 'Unknown') + (s.standalone ? ' (Installed PWA)' : ''))
-    + kv('Language', s.lang || 'en')
-    + kv('Started', new Date(s.started_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
-    + kv('Duration', Math.round(((s.last_at || s.started_at) - s.started_at) / 1000) + 's')
-    + kv('Total Events', s.events || events.length)
+    + kv('Session ID', safeId)
+    + kv('Device ID', deviceId)
+    + kv('Platform', platform + (s?.standalone ? ' (Installed PWA)' : ''))
+    + (s?.city ? kv('User City', s.city) : '')
+    + (s?.first_search ? kv('First Search', s.first_search) : '')
+    + kv('Started IST', new Date(startedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
+    + kv('Session Duration', durationSec + 's')
+    + kv('Total Journey Actions', events.length || (s?.events || 0))
     + '</div>';
 
   if (events.length) {
-    html += '<h3 style="font-size:13px;text-transform:uppercase;color:var(--ink-3);margin:16px 0 8px">Chronological Journey Timeline</h3>'
+    html += '<h3 style="font-size:13px;text-transform:uppercase;color:var(--ink-3);margin:16px 0 8px">Chronological Journey Timeline (' + events.length + ' hops)</h3>'
       + '<div class="timeline">';
     events.forEach((e) => {
-      const offsetSec = Math.round((e.at - s.started_at) / 1000);
+      const offsetSec = Math.round(((e.at || startedAt) - startedAt) / 1000);
       const cat = e.name.split(':')[0] || 'act';
       html += '<div class="timeline-step">'
         + '<div class="timeline-dot ' + esc(cat) + '"></div>'
         + '<div class="timeline-content">'
         + '<div class="timeline-head">'
         + '<span class="timeline-name">' + esc(pretty(e.name)) + '</span>'
-        + '<span class="timeline-time">+' + Math.max(0, offsetSec) + 's</span>'
+        + '<span class="timeline-time">+' + Math.max(0, offsetSec) + 's (' + esc(e.ist_time || '') + ')</span>'
         + '</div>'
         + (e.detail ? '<div class="timeline-detail">' + esc(e.detail) + '</div>' : '')
         + '</div></div>';
     });
     html += '</div>';
   } else {
-    html += '<div class="empty">No deep event hops loaded for this historical session.</div>';
+    html += '<div class="empty">No deep event hops recorded for this session.</div>';
   }
 
-  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(s, null, 2))) + ');alert(\\'Copied raw session JSON\\')">📋 Copy Full Session JSON</button></div>';
+  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify({ session: s, events }, null, 2))) + ');alert(\\'Copied raw session and events JSON\\')">📋 Copy Full Journey JSON</button></div>';
 
-  openDrawer('Session ' + s.id.slice(0, 8), s.device + ' · ' + (s.platform || 'Web'), html);
+  openDrawer('Session ' + safeId.slice(0, 8), deviceId + ' · ' + platform, html);
 }
 
 function inspectPlate(plate) {
@@ -1276,7 +1322,7 @@ async function load() {
           {
             rowClick: (_r, idx) => {
               const s = (p.sessionList || [])[idx];
-              return s ? 'inspectSession(' + JSON.stringify(s.id) + ')' : '';
+              return s ? 'inspectSession(\\'' + String(s.id).replace(/[^a-zA-Z0-9_-]/g, '') + '\\')' : '';
             },
             colTemplate: '100px 100px 110px 85px 80px 1fr 120px',
           }
