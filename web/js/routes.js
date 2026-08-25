@@ -233,7 +233,18 @@ function renderResults() {
     // A search that returns nothing is a rider who did not get an answer, and the count of
     // those is the clearest signal of what the app is missing.
     stats.track('miss:no-buses');
-    container.innerHTML = emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') });
+    // A service-type filter that matched nothing is not the same as a route with no buses —
+    // saying "nothing scheduled between these stations" when there are fifty of them, just none
+    // of the chosen class, sends the rider away from a service they could have caught.
+    const type = filter.type !== '0'
+      && serviceTypes.find((x) => String(x.ServiceTypeID) === String(filter.type));
+    container.innerHTML = type
+      ? emptyState({
+        glyph: 'bus',
+        title: t('noBusesFiltered', { type: localName(clean(type.ServiceTypeName), clean(type.ServiceTypeNameGuj)) }),
+        body: t('noBusesFilteredB'),
+      })
+      : emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') });
     return;
   }
 
