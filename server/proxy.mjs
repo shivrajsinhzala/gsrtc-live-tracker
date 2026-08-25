@@ -454,6 +454,27 @@ const routes = {
    * choosing is where they matter: a rider scanning departures wants to know that the 08:10 is
    * packed and the 08:25 has seats *before* picking one.
    */
+  /**
+   * Bus stands inside the map's viewport.
+   *
+   * Answered entirely from our own gazetteer, which fills itself from trip responses the app is
+   * already making — so drawing every stand on every map costs the operator nothing at all.
+   */
+  'GET /api/stops': async (_segments, query) => {
+    const num = (k, min, max) => {
+      const v = parseFloat(query.get(k));
+      return Number.isFinite(v) && v >= min && v <= max ? v : null;
+    };
+    const south = num('south', -90, 90); const north = num('north', -90, 90);
+    const west = num('west', -180, 180); const east = num('east', -180, 180);
+    if (south === null || north === null || west === null || east === null || north < south) {
+      throw new BadRequest('south, west, north and east are required');
+    }
+    // An hour: a bus stand does not move, and the only thing that changes is us learning a new
+    // one. The client re-asks whenever the map is panned anyway.
+    return { body: db.stations.inBox({ south, west, north, east }), ttl: 3600 };
+  },
+
   'GET /api/crowd': async (_segments, query) => {
     const plates = String(query.get('plates') || '')
       .split(',').map((p) => p.trim().toUpperCase()).filter(Boolean)
@@ -524,7 +545,8 @@ const routes = {
       () => gsrtc.stations(name), { staleMs: STALE.stations });
     // Autocomplete answers carry the id and the name together, so the gazetteer fills itself
     // from traffic that was already happening — no extra call to an API we reuse on sufferance.
-    learnStations((data || []).map((r) => [r.StationId, r.StationName, r.StationNameGuj]));
+    learnStations((data || []).map((r) =>
+      [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
     return { body: data, ttl: 3600 };
   },
 
@@ -559,7 +581,8 @@ const routes = {
     const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}`;
     const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
       { staleMs: STALE.nearby });
-    learnStations((data || []).map((r) => [r.StationId, r.StationName, r.StationNameGuj]));
+    learnStations((data || []).map((r) =>
+      [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
     return { body: data, ttl: 120 };
   },
 
@@ -603,7 +626,10 @@ const routes = {
     // fills the gazetteer far faster than autocomplete alone, which only ever learns the
     // stations somebody happened to type. Unlike the timetable rows, these ids and names do
     // describe the same place.
-    learnStations((data || []).map((r) => [r.LocationId, r.LocationName, r.LocationNameGuj]));
+    // Coordinates too: these rows carry LocationLat/LocationLong and they used to be discarded,
+    // which is why the app knew thousands of stand names and could not draw one on a map.
+    learnStations((data || []).map((r) =>
+      [r.LocationId, r.LocationName, r.LocationNameGuj, r.LocationLat, r.LocationLong]));
     return { body: data, ttl: 10 };
   },
 

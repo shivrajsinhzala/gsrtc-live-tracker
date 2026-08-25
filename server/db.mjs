@@ -198,6 +198,12 @@ function migrate() {
   // departure. Without it every service on a route was pooled into one median, and the median of
   // eight buses leaving between 07:15 and 21:42 is 10:11 — a time no bus ever arrives. Rows
   // recorded before this keep -1 and are simply never matched; they age out of the 60-day window.
+  // Where each bus stand actually is. Every trip response names its stops *and* gives their
+  // coordinates; only the names were being kept, so the app knew 19,000 stand names and could
+  // not put one on a map. Learned from traffic already happening — no extra upstream request.
+  addColumn('stations', 'lat', 'REAL');
+  addColumn('stations', 'lng', 'REAL');
+
   addColumn('arrivals', 'sched_min', 'INTEGER NOT NULL DEFAULT -1');
   // After the column exists, never in the CREATE block: on a database that predates it, an index
   // naming sched_min fails outright and takes the whole migration — and therefore boot — with it.
@@ -230,6 +236,19 @@ function addColumn(table, name, decl) {
 }
 
 const stmt = (sql) => open().prepare(sql);
+
+/**
+ * A coordinate, or null.
+ *
+ * The operator sends "0", "" and "N/A" for stops it has no position for, and a literal 0,0 would
+ * put a bus stand in the Atlantic. Bounds are Gujarat's, generously drawn — a stop outside them
+ * is bad data rather than a stand this app will ever show.
+ */
+function validCoord(value, max, min) {
+  const n = parseFloat(value);
+  if (!Number.isFinite(n) || n === 0) return null;
+  return n >= min && n <= max ? n : null;
+}
 
 /** Salted, truncated hash — enough to rate-limit one reporter, useless for identifying them. */
 export function reporterHash(ip) {
@@ -763,18 +782,23 @@ export function replacementsToday(day = today()) {
 export const stations = {
   learn(pairs) {
     if (!pairs?.length) return 0;
-    const write = stmt(`INSERT INTO stations (id, name, name_gu, seen_at) VALUES (?, ?, ?, ?)
+    const write = stmt(`INSERT INTO stations (id, name, name_gu, lat, lng, seen_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         ON CONFLICT(id) DO UPDATE SET
                           name = excluded.name,
                           name_gu = CASE WHEN excluded.name_gu <> '' THEN excluded.name_gu
                                          ELSE stations.name_gu END,
+                          -- A source that carries no coordinates must not erase one we have.
+                          lat = COALESCE(excluded.lat, stations.lat),
+                          lng = COALESCE(excluded.lng, stations.lng),
                           seen_at = excluded.seen_at`);
     let n = 0;
-    for (const [id, name, nameGu] of pairs) {
+    for (const [id, name, nameGu, lat, lng] of pairs) {
       const key = String(id ?? '').trim();
       const label = String(name ?? '').trim();
       if (!key || !label || label === 'N/A') continue;
-      write.run(key, label.slice(0, 80), String(nameGu ?? '').trim().slice(0, 80), Date.now());
+      write.run(key, label.slice(0, 80), String(nameGu ?? '').trim().slice(0, 80),
+        validCoord(lat, 24.8, 20.0), validCoord(lng, 74.6, 68.1), Date.now());
       n += 1;
     }
     return n;
@@ -791,7 +815,18 @@ export const stations = {
     return Object.fromEntries(rows.map((r) => [r.id, r.name]));
   },
 
+  /** Bus stands inside a viewport, for drawing on a map. Capped so a zoomed-out map cannot ask
+   *  for the whole state. */
+  inBox({ south, west, north, east }, limit = 300) {
+    return stmt(`SELECT id, name, name_gu AS nameGu, lat, lng FROM stations
+                 WHERE lat IS NOT NULL AND lng IS NOT NULL
+                   AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+                 ORDER BY seen_at DESC LIMIT ?`)
+      .all(south, north, west, east, limit);
+  },
+
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
+  located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
 };
 
 export const analytics = {

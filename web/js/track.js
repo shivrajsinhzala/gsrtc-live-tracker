@@ -20,7 +20,7 @@ import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour } from './map.js';
+import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands} from './map.js';
 
 const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
@@ -50,6 +50,7 @@ let undoTimer = null;
 /* ------------------------------------------------------------------ setup */
 export function init() {
   map = createMap('map', { zoom: 7 });
+  showBusStands(map);
   // Once the rider pans the map themselves, stop yanking it back on every poll.
   map.on('dragstart', () => { map._stUserMoved = true; });
 

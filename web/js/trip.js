@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { $, esc, clean, distance, toast, openSheet, emptyState, errorState, skeletons } from './ui.js';
-import { createMap, destroyMap, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour } from './map.js';
+import { createMap, destroyMap, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour, showBusStands} from './map.js';
 
 let sheetMap = null;
 let refreshTimer = null;
@@ -152,6 +152,7 @@ function typicalFor(stopName) {
 function drawMap(stops, bus, coveredIndex) {
   destroyMap(sheetMap);
   sheetMap = createMap('trip-map', { zoom: 8 });
+  showBusStands(sheetMap);
   const pts = [];
   stops.forEach((s, i) => {
     const lat = parseFloat(s.LocationLat), lng = parseFloat(s.LocationLong);

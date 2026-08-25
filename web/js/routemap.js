@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { emit } from './events.js';
 import { $, esc, clean, num, since, emptyState, errorState, skeletons } from './ui.js';
-import { createMap, destroyMap, busIcon, glideTo, busPopup, fit } from './map.js';
+import { createMap, destroyMap, busIcon, glideTo, busPopup, fit, showBusStands} from './map.js';
 
 const REFRESH_MS = 15000;
 
@@ -34,6 +34,7 @@ export function open(nextQuery) {
     <div id="routes-map-list" class="flow">${skeletons(3)}</div>`;
   destroyMap(map);
   map = createMap('routes-map', { zoom: 7 });
+  showBusStands(map);
   markers = new Map();
   refresh(true);
   schedule();

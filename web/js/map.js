@@ -3,6 +3,8 @@
 
 import { icon } from './icons.js';
 import { esc } from './ui.js';
+import { localName } from './i18n.js';
+import { api } from './api.js';
 import * as store from './store.js';
 
 /**
@@ -157,6 +159,71 @@ export const meIcon = () => L.divIcon({
 });
 
 /** Moves a marker along a short animation. Falls back to a jump when motion is reduced. */
+/**
+ * Every bus stand in view, drawn on any map that asks for them.
+ *
+ * A dot moving across open country does not tell a rider much; the same dot sitting on "Tankara
+ * Bus Stand" tells them the bus is *at* their stop. The gazetteer fills itself from trip
+ * responses the app already makes, so this costs the operator nothing.
+ *
+ * Only from zoom 11 in. Further out the stands pile into an unreadable smear, and the viewport
+ * covers half the state — which is a large query to answer for something nobody can read.
+ */
+const STANDS_MIN_ZOOM = 11;
+
+export function showBusStands(map) {
+  if (map._stStands) return map;
+  const layer = L.layerGroup().addTo(map);
+  map._stStands = layer;
+  const drawn = new Map();
+  let inFlight = false;
+  let covered = null;   // the area already fetched, so following a bus does not refetch it
+
+  const refresh = async () => {
+    if (map.getZoom() < STANDS_MIN_ZOOM) {
+      layer.clearLayers(); drawn.clear(); covered = null; return;
+    }
+    if (inFlight) return;
+    // The track map recentres on the bus every twenty seconds. Without this it would ask again
+    // on every one of those, for stands it already has on screen.
+    if (covered && covered.contains(map.getBounds())) return;
+    inFlight = true;
+    try {
+      // Fetched a little wider than the screen, so a short pan is already covered.
+      const b = map.getBounds().pad(0.4);
+      covered = b;
+      const stops = await api.stops({
+        south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(),
+      });
+      for (const stop of stops || []) {
+        if (drawn.has(stop.id)) continue;
+        const marker = L.marker([stop.lat, stop.lng], { icon: standIcon(), interactive: true })
+          .bindTooltip(esc(localName(stop.name, stop.nameGu)), { direction: 'top' })
+          .addTo(layer);
+        drawn.set(stop.id, marker);
+      }
+    } catch {
+      // The stands are context, not the point of the screen. A failed fetch leaves the map alone
+      // — and forgets the area, so the next move tries again rather than assuming it has them.
+      covered = null;
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  map.on('moveend zoomend', refresh);
+  refresh();
+  return map;
+}
+
+export const standIcon = () => L.divIcon({
+  className: '',
+  html: '<div class="stand-pin"></div>',
+  iconSize: [9, 9],
+  iconAnchor: [4.5, 4.5],
+  tooltipAnchor: [0, -7],
+});
+
 export function glideTo(marker, latlng, ms = 900) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = marker.getLatLng();

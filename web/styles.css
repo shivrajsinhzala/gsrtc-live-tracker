@@ -1025,6 +1025,14 @@ body.tour-open { overflow: hidden; }
 }
 .chip.removable .chip-x:active { color: var(--danger); }
 
+/* A bus stand. Deliberately small and quiet — there are hundreds of these on a corridor and
+   they are context for the bus, not the subject of the screen. */
+.stand-pin {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--surface-1); border: 2px solid var(--ink-3);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25);
+}
+
 /* What riders said, on the departure list. Deliberately quiet — it sits on the meta line among
    service type and duration, and shouting would make every row look like a warning. */
 .crowd-chip {
