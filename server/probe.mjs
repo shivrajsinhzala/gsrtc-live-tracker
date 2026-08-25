@@ -140,6 +140,63 @@ export async function warmStations(db, { minKnown = 15000 } = {}) {
   }));
 }
 
+/**
+ * Fills in *where* the bus stands are, so they can be drawn on a map.
+ *
+ * The gazetteer learns names from autocomplete and from trip responses, but names alone cannot
+ * be placed. Coordinates arrive from two sources: every trip response gives its own stops, and
+ * the nearby-depot call gives everything around a point. The first only ever covers stations on
+ * routes somebody harvested; this covers the rest.
+ *
+ * A grid, because the nearby call is the only method that will answer "what is around here" —
+ * there is no way to ask for a station's position by id. The spacing is set by that call's
+ * reach, which measures about 10 km, so the cells overlap enough not to leave holes between
+ * them.
+ *
+ * Deliberately slow and resumable. It is a few thousand reads of a public timetable service
+ * spread over an hour, which is a fraction of what the official app does in a minute — but it
+ * is still someone else's API, so it goes at a walking pace and stops as soon as it has enough.
+ */
+const GUJARAT = { south: 20.1, north: 24.7, west: 68.1, east: 74.5 };
+const GRID_STEP = 0.12;          // ~13 km, inside the nearby call's reach
+const GRID_SPACING_MS = 1500;
+
+export async function warmStandCoordinates(db, { minLocated = 4000 } = {}) {
+  if (!config.enabled || env.STANDS_WARM_ENABLED === '0') return;
+  try {
+    if (db.stations.located() >= minLocated) return;
+  } catch { return; }
+
+  const before = db.stations.located();
+  let calls = 0;
+
+  for (let lat = GUJARAT.south; lat <= GUJARAT.north; lat += GRID_STEP) {
+    for (let lng = GUJARAT.west; lng <= GUJARAT.east; lng += GRID_STEP) {
+      // Re-checked inside the loop, not only at the top: the trip feed is filling the same
+      // table while this runs, and there is no reason to keep sweeping once it is covered.
+      if (db.stations.located() >= minLocated) {
+        console.log(JSON.stringify({
+          at: new Date().toISOString(), level: 'info', msg: 'stand coordinates warmed early',
+          before, after: db.stations.located(), calls,
+        }));
+        return;
+      }
+      try {
+        const rows = await gsrtc.nearbyStations(lat.toFixed(4), lng.toFixed(4));
+        calls += 1;
+        db.stations.learn((rows || []).map((r) =>
+          [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
+      } catch { /* an empty or failed cell is not a reason to abandon the rest of the state */ }
+      await sleep(GRID_SPACING_MS);
+    }
+  }
+
+  console.log(JSON.stringify({
+    at: new Date().toISOString(), level: 'info', msg: 'stand coordinates warmed',
+    before, after: db.stations.located(), calls,
+  }));
+}
+
 export function start() {
   if (!config.enabled || timer) return;
   // Not immediately on boot: a deploy restarts the process, and probing every method the moment

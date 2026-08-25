@@ -1447,6 +1447,14 @@ setTimeout(() => {
   catch (e) { log('warn', 'station warm failed to start', { message: e.message }); }
 }, 45000).unref();
 
+// Coordinates, after the names — the name sweep is 26 quick calls and this one is a few
+// thousand slow ones, so letting it start first keeps the gazetteer usable sooner. Same
+// synchronous-throw guard, for the same reason.
+setTimeout(() => {
+  try { probe.warmStandCoordinates(db)?.catch?.(() => {}); }
+  catch (e) { log('warn', 'stand coordinate warm failed to start', { message: e.message }); }
+}, 180000).unref();
+
 const restored = tracker.restore();
 
 server.listen(PORT, BIND, () => {
