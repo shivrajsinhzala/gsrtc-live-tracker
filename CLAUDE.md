@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.28.3**.
+Owner: the user. Started 2026-08-23. Current version: **1.29.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -86,6 +86,32 @@ day's total is set by how many distinct services run, not by the interval.
 
 This is the data behind "usually 8 minutes late" and "usually crowded at this hour". Both stay
 silent below their sample thresholds by design.
+
+## The Morbi–Rajkot corridor is watched on purpose
+`HARVEST_PINNED` (default `470>462,462>470`) is harvested every cycle whatever the day's
+popularity looks like, because a timetable is only worth building if it is built every day
+without a gap — one missing day is a hole in every median that follows.
+
+Two things happen on those routes that do not happen elsewhere:
+
+- **Running buses are put on the live tracker** (`watchRunning`). Tracking is otherwise
+  demand-driven: a plate is polled only while somebody is looking at it and dropped five minutes
+  later, so the corridor was only observed when a rider happened to have it open. The plates come
+  out of a timetable the harvester is already fetching, so this costs **no extra upstream
+  request** — only the position polls themselves. Capped at `HARVEST_TRACK_MAX` (25): the tracker
+  is a budget against somebody else's API, and an unbounded watch list is the fleet-wide polling
+  this codebase refuses to do everywhere else.
+- **Services already read today are skipped before the request, not after.** The unique index
+  refuses duplicate rows, but only once a trip has been fetched — so the same fifteen
+  recently-departed services were re-read every two minutes for ever and the rest of the day was
+  never reached. `arrivals.harvested()` asks the database first. Note the failure that matters is
+  the *over*-report: if it ever answered for buses it had not seen, harvesting would stop dead in
+  silence. That is what its test pins.
+
+The observed timetable is built from `arrivals`, not from position fixes — the trip feed reports
+the real time a bus reached every stop it has passed, so one request yields a whole journey.
+Position polling would cost far more for the same answer. Locations are for riders watching a
+bus now; arrivals are what become the timetable.
 
 ## Latency — the rider's wait, not the server's
 Measured on live logs 2026-08-24: `/api/vehicle` p95 **25.8s**, max **29.9s**. The database was

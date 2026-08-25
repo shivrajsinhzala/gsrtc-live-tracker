@@ -17,6 +17,7 @@
  */
 
 import { gsrtc, ymd } from './upstream.mjs';
+import * as tracker from './tracker.mjs';
 
 const env = process.env;
 
@@ -30,11 +31,21 @@ export const config = {
   routes: Math.max(1, Number(env.HARVEST_ROUTES) || 10),
   perRun: Math.max(1, Number(env.HARVEST_PER_RUN) || 15),
   spacingMs: 1200,
+  /**
+   * Keep the pinned corridor's running buses on the live tracker.
+   *
+   * The timetable this already fetches says which services are running right now, so knowing
+   * their plates costs nothing extra — only the position polls themselves, which is the point.
+   * Capped, because the tracker is a budget against somebody else's API and an unbounded watch
+   * list is exactly the fleet-wide polling the rest of this codebase refuses to do.
+   */
+  trackPinned: env.HARVEST_TRACK_PINNED !== '0',
+  trackMax: Math.max(0, Number(env.HARVEST_TRACK_MAX) || 25),
 };
 
 let timer = null;
 let running = false;
-const counters = { runs: 0, trips: 0, arrivals: 0, errors: 0 };
+const counters = { runs: 0, trips: 0, arrivals: 0, errors: 0, watched: 0 };
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); });
 
@@ -113,9 +124,21 @@ function departedRecently(rows, { minAgo = 3, maxAgo = 900 } = {}) {
     .map(({ row }) => row);
 }
 
-async function harvestRoute(db, from, to) {
+async function harvestRoute(db, from, to, { pinned = false } = {}) {
   const rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '80' });
-  const candidates = departedRecently(rows || []).slice(0, config.perRun);
+
+  if (pinned) watchRunning(rows || []);
+
+  // Ask the database what it already has before asking the operator for it again. Without this
+  // the same fifteen recently-departed services were re-fetched every couple of minutes, their
+  // rows refused by the unique index, and the rest of the day never reached.
+  const departed = departedRecently(rows || []);
+  const done = db.arrivals.harvested(
+    departed.map((r) => String(r.BusNo || '').trim()).filter(Boolean), ymd(),
+  );
+  const candidates = departed
+    .filter((r) => !done.has(String(r.BusNo || '').trim()))
+    .slice(0, config.perRun);
 
   for (const row of candidates) {
     const plate = String(row.BusNo || '').trim();
@@ -147,14 +170,41 @@ async function harvestRoute(db, from, to) {
   }
 }
 
+/**
+ * Puts every bus currently running the pinned corridor on the live tracker.
+ *
+ * Tracking is otherwise demand-driven — a plate is polled only while somebody is looking at it,
+ * and dropped five minutes after the last interest. That is the right default for the fleet, but
+ * it means the corridor this app was built for is only observed when somebody happens to have it
+ * open. Re-asserting interest on every cycle keeps those buses continuously watched, which is
+ * what turns a scatter of sightings into a position history.
+ *
+ * The plates come out of a timetable already being fetched, so this adds no request of its own.
+ */
+function watchRunning(rows) {
+  if (!config.trackPinned || !config.trackMax) return;
+  const plates = [];
+  for (const row of rows) {
+    if (!/run|progress|track/i.test(String(row.BusRunningStatus || ''))) continue;
+    const plate = String(row.BusNo || '').trim().toUpperCase();
+    if (plate && !plates.includes(plate)) plates.push(plate);
+    if (plates.length >= config.trackMax) break;
+  }
+  if (plates.length) {
+    tracker.watch(plates);
+    counters.watched = plates.length;
+  }
+}
+
 async function tick(db) {
   if (running) return;
   running = true;
   counters.runs += 1;
   try {
+    const pinnedKeys = new Set(PINNED.map(([f, t]) => `${f}>${t}`));
     for (const [from, to] of topRoutes(db, config.routes)) {
       try {
-        await harvestRoute(db, from, to);
+        await harvestRoute(db, from, to, { pinned: pinnedKeys.has(`${from}>${to}`) });
       } catch {
         counters.errors += 1;
       }

@@ -220,6 +220,27 @@ test('a replacement outlives the occupancy window, because the trip does', () =>
     'while the replacement is still true and still needed');
 });
 
+test('the harvester can tell which buses it has already read today', () => {
+  db.open();
+  const day = '2026-08-30';
+  const other = '2026-08-29';
+
+  db.arrivals.record({ plate: 'GJ-1-A', route: 'r', stopName: 's1', serviceDay: day, arrivedMin: 400, schedMin: 390 });
+  db.arrivals.record({ plate: 'GJ-1-B', route: 'r', stopName: 's1', serviceDay: other, arrivedMin: 400, schedMin: 390 });
+
+  const seen = db.arrivals.harvested(['GJ-1-A', 'GJ-1-B', 'GJ-1-C'], day);
+
+  assert.ok(seen.has('GJ-1-A'), 'a bus read today is skipped');
+  assert.ok(!seen.has('GJ-1-B'), "yesterday's read says nothing about today — it must be read again");
+  assert.ok(!seen.has('GJ-1-C'), 'a bus never read is never skipped');
+
+  // The failure that matters is the over-report: if this ever answered for buses it has not
+  // seen, the harvester would skip everything and the timetable would stop being built, in
+  // silence, exactly as it did when every insert was failing.
+  assert.equal(seen.size, 1);
+  assert.equal(db.arrivals.harvested([], day).size, 0, 'no plates asked, none answered');
+});
+
 test('one service\'s history is not pooled with every other bus on the route', () => {
   db.open();
   const route = 'Morbi to Rajkot';

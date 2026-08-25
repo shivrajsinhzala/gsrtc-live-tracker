@@ -330,6 +330,24 @@ export const arrivals = {
    * fact's coat.
    */
   /**
+   * Which of these buses already have observations recorded for a day.
+   *
+   * The harvester re-reads the same recently-departed services every couple of minutes, and the
+   * unique index refuses the duplicate rows — but only *after* a trip has been fetched. Asking
+   * first turns that into no request at all, which is the difference between re-reading fifteen
+   * services forever and moving on to cover the rest of the day.
+   */
+  harvested(plates, serviceDay) {
+    const wanted = [...new Set((plates || []).map(String).filter(Boolean))];
+    if (!wanted.length) return new Set();
+    const rows = stmt(`SELECT DISTINCT plate FROM arrivals
+                       WHERE service_day = ?
+                         AND plate IN (SELECT value FROM json_each(?))`)
+      .all(serviceDay, JSON.stringify(wanted));
+    return new Set(rows.map((r) => r.plate));
+  },
+
+  /**
    * When one particular service usually reaches one stop.
    *
    * Keyed on the scheduled departure as well as the route, because a route is not a bus. The
