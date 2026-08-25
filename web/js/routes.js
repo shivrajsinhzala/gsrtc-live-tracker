@@ -126,6 +126,9 @@ async function search({ reset = false } = {}) {
     if (view !== 'map') container.innerHTML = errorState(e, 'search');
   } finally {
     busy = false;
+    // Redrawn here rather than on success alone: the chips are a function of whether there are
+    // results, so a search that failed or came back empty has to take them away again.
+    renderFilters();
   }
 }
 
