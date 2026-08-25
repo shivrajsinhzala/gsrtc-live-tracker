@@ -44,7 +44,10 @@ export const config = {
   // Exploring costs one timetable query per pair plus the trips it finds. Kept small: it runs
   // every two minutes for ever, so it does not need to be fast to get everywhere.
   explore: env.HARVEST_EXPLORE !== '0',
-  explorePerRun: Math.max(1, Number(env.HARVEST_EXPLORE_PER_RUN) || 2),
+  // Six pairs, both directions, two trips each: about thirty requests a cycle on top of the
+  // timekeeping routes, which mostly skip once they have been read. Walking the geocoded list
+  // two at a time would have taken most of a day to get round it.
+  explorePerRun: Math.max(1, Number(env.HARVEST_EXPLORE_PER_RUN) || 6),
   exploreTrips: Math.max(1, Number(env.HARVEST_EXPLORE_TRIPS) || 2),
 };
 
