@@ -1026,11 +1026,26 @@ body.tour-open { overflow: hidden; }
 .chip.removable .chip-x:active { color: var(--danger); }
 
 /* A bus stand. Deliberately small and quiet — there are hundreds of these on a corridor and
-   they are context for the bus, not the subject of the screen. */
+   they are context for the bus, not the subject of the screen. Ringed rather than filled so it
+   stays legible on both the pale Voyager tiles and dark satellite imagery. */
 .stand-pin {
-  width: 9px; height: 9px; border-radius: 50%;
-  background: var(--surface-1); border: 2px solid var(--ink-3);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25);
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface);
+  border: 2.5px solid var(--ink-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+}
+
+/* Its label. Quieter and tighter than the bus's own — a stand name is there to orient you, so
+   it must not compete with the thing you are actually following. */
+.map-tip.stand-tip {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: calc(10px * var(--step));
+  padding: 2px 6px;
+  border-radius: 6px;
+  box-shadow: none;
+  border: 1px solid var(--line);
 }
 
 /* What riders said, on the departure list. Deliberately quiet — it sits on the meta line among

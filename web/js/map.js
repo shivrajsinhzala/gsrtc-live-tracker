@@ -186,7 +186,12 @@ export function showBusStands(map) {
       for (const stop of stops || []) {
         if (drawn.has(stop.id)) continue;
         const marker = L.marker([stop.lat, stop.lng], { icon: standIcon(), interactive: true })
-          .bindTooltip(esc(localName(stop.name, stop.nameGu)), { direction: 'top' })
+          // The app's own tooltip style, not Leaflet's default white box — and the quietest
+          // variant of it, because there are hundreds of these and they are context for the
+          // bus rather than the subject of the screen.
+          .bindTooltip(esc(localName(stop.name, stop.nameGu)), {
+            direction: 'top', className: 'map-tip stand-tip', offset: [0, -3],
+          })
           .addTo(layer);
         drawn.set(stop.id, marker);
       }
