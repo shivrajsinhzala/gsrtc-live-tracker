@@ -1181,10 +1181,11 @@ function adminStats(days = 1) {
       sessionList: db.analytics.sessionList(from, to, 300),
       eventCounts: db.analytics.eventsRange(from, to, 200),
       funnels: {
+        // The two walkthrough steps are gone with the walkthrough itself: `onboard:tour-start`
+        // and `onboard:tour-done` are only emitted by tour.js, which is switched off, so they
+        // sat at zero for ever and made the whole funnel read as broken.
         onboarding: db.analytics.funnelRange([
           ['Opened the app', 'app:browser'],
-          ['Saw the walkthrough', 'onboard:tour-start'],
-          ['Finished it', 'onboard:tour-done'],
           ['Saw the permission ask', 'onboard:primer-shown'],
           ['Installed', 'onboard:install-accepted'],
         ], from, to),
