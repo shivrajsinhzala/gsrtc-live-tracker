@@ -155,6 +155,13 @@ function migrate() {
       seen_at  INTEGER NOT NULL
     );
 
+    -- Small durable notes the server keeps for itself: how far a long sweep got, and the like.
+    -- Not analytics and not about anyone; nothing here is keyed on a person or a device.
+    CREATE TABLE IF NOT EXISTS state (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS metrics (
       day   TEXT NOT NULL,
       kind  TEXT NOT NULL,
@@ -755,6 +762,24 @@ export function occupancyToday(day = today()) {
                WHERE service_day = ? AND level IS NOT NULL
                GROUP BY level ORDER BY level`).all(day);
 }
+
+/**
+ * Durable scratch space for work that outlives a single boot.
+ *
+ * The stand-coordinate sweep is nearly an hour long, and every deploy restarts the process.
+ * Without somewhere to write "I got this far" it began again from the first cell each time and
+ * never reached the end — which is exactly what happened.
+ */
+export const state = {
+  get(key, fallback = null) {
+    const row = stmt('SELECT value FROM state WHERE key = ?').get(key);
+    return row ? row.value : fallback;
+  },
+  set(key, value) {
+    stmt(`INSERT INTO state (key, value) VALUES (?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, String(value));
+  },
+};
 
 /** Every replacement claimed today, for the admin view. Plates only — no reporters. */
 export function replacementsToday(day = today()) {

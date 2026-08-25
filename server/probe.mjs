@@ -153,13 +153,25 @@ export async function warmStations(db, { minKnown = 15000 } = {}) {
  * reach, which measures about 10 km, so the cells overlap enough not to leave holes between
  * them.
  *
- * Deliberately slow and resumable. It is a few thousand reads of a public timetable service
- * spread over an hour, which is a fraction of what the official app does in a minute — but it
- * is still someone else's API, so it goes at a walking pace and stops as soon as it has enough.
+ * Deliberately slow, and resumable across restarts — it is a few thousand reads of a public
+ * timetable service, which is a fraction of what the official app does in a minute, but it is
+ * still someone else's API. It walks, saves its place every cell, and stops once it has enough.
  */
 const GUJARAT = { south: 20.1, north: 24.7, west: 68.1, east: 74.5 };
 const GRID_STEP = 0.12;          // ~13 km, inside the nearby call's reach
-const GRID_SPACING_MS = 1500;
+const GRID_SPACING_MS = Math.max(400, Number(env.STANDS_SPACING_MS) || 1000);
+const GRID_CURSOR = 'stands.grid.cursor';
+
+/** Every cell of the sweep, in a fixed order, so a saved position means the same thing later. */
+function gridCells() {
+  const cells = [];
+  for (let lat = GUJARAT.south; lat <= GUJARAT.north; lat += GRID_STEP) {
+    for (let lng = GUJARAT.west; lng <= GUJARAT.east; lng += GRID_STEP) {
+      cells.push([Number(lat.toFixed(4)), Number(lng.toFixed(4))]);
+    }
+  }
+  return cells;
+}
 
 export async function warmStandCoordinates(db, { minLocated = 4000 } = {}) {
   if (!config.enabled || env.STANDS_WARM_ENABLED === '0') return;
@@ -167,33 +179,36 @@ export async function warmStandCoordinates(db, { minLocated = 4000 } = {}) {
     if (db.stations.located() >= minLocated) return;
   } catch { return; }
 
-  const before = db.stations.located();
-  let calls = 0;
+  const cells = gridCells();
+  // Resumed, not restarted. This sweep is the best part of an hour and every deploy restarts
+  // the process — beginning from the first cell each time meant it never reached the end.
+  let i = Math.max(0, Math.min(cells.length, Number(db.state.get(GRID_CURSOR, 0)) || 0));
+  if (i >= cells.length) return;
 
-  for (let lat = GUJARAT.south; lat <= GUJARAT.north; lat += GRID_STEP) {
-    for (let lng = GUJARAT.west; lng <= GUJARAT.east; lng += GRID_STEP) {
-      // Re-checked inside the loop, not only at the top: the trip feed is filling the same
-      // table while this runs, and there is no reason to keep sweeping once it is covered.
-      if (db.stations.located() >= minLocated) {
-        console.log(JSON.stringify({
-          at: new Date().toISOString(), level: 'info', msg: 'stand coordinates warmed early',
-          before, after: db.stations.located(), calls,
-        }));
-        return;
-      }
-      try {
-        const rows = await gsrtc.nearbyStations(lat.toFixed(4), lng.toFixed(4));
-        calls += 1;
-        db.stations.learn((rows || []).map((r) =>
-          [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
-      } catch { /* an empty or failed cell is not a reason to abandon the rest of the state */ }
-      await sleep(GRID_SPACING_MS);
-    }
+  const before = db.stations.located();
+  const startedAt = Date.now();
+  console.log(JSON.stringify({
+    at: new Date().toISOString(), level: 'info', msg: 'stand coordinate sweep resuming',
+    fromCell: i, ofCells: cells.length, located: before,
+  }));
+
+  for (; i < cells.length; i += 1) {
+    if (db.stations.located() >= minLocated) break;
+    const [lat, lng] = cells[i];
+    try {
+      const rows = await gsrtc.nearbyStations(String(lat), String(lng));
+      db.stations.learn((rows || []).map((r) =>
+        [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
+    } catch { /* an empty or failed cell is not a reason to abandon the rest of the state */ }
+    // Written every cell, so the most a restart can cost is the one in flight.
+    db.state.set(GRID_CURSOR, i + 1);
+    await sleep(GRID_SPACING_MS);
   }
 
   console.log(JSON.stringify({
-    at: new Date().toISOString(), level: 'info', msg: 'stand coordinates warmed',
-    before, after: db.stations.located(), calls,
+    at: new Date().toISOString(), level: 'info', msg: 'stand coordinate sweep paused',
+    atCell: i, ofCells: cells.length, before, after: db.stations.located(),
+    minutes: Math.round((Date.now() - startedAt) / 60000),
   }));
 }
 

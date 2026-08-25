@@ -1453,7 +1453,7 @@ setTimeout(() => {
 setTimeout(() => {
   try { probe.warmStandCoordinates(db)?.catch?.(() => {}); }
   catch (e) { log('warn', 'stand coordinate warm failed to start', { message: e.message }); }
-}, 180000).unref();
+}, 60000).unref();
 
 const restored = tracker.restore();
 
