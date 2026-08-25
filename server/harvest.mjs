@@ -124,17 +124,40 @@ function topRoutes(db, limit) {
  *
  * Two pairs a cycle, cursor kept in the database so a restart continues rather than restarting.
  */
+/**
+ * The far ends of the network, for pairing anchors against.
+ *
+ * Verified ids: Rajkot 470, Ahmedabad 464, Surat 505, Bhuj 594, Junagadh 1052, Jamnagar 497,
+ * Bhavnagar 595, Palanpur 576, Godhra 529. Spread deliberately across the state so that
+ * whichever anchor comes up, at least one hub is a long way from it.
+ */
+const HUBS = (env.HARVEST_HUBS || '470,464,505,594,1052,497,595,576,529')
+  .split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
+
+/** Rough distance in degrees; only ever used to pick the *further* of two options. */
+const spread = (a, b) => Math.hypot((a.lat ?? 0) - (b.lat ?? 0), (a.lng ?? 0) - (b.lng ?? 0));
+
 function explorePairs(db) {
-  if (!config.explore) return [];
+  if (!config.explore || !HUBS.length) return [];
   try {
-    // One extra, so the last station of the batch still has a neighbour to pair with. It is not
-    // claimed — the next batch starts from it.
     const seq = db.stations.toExplore(config.explorePerRun);
-    if (seq.length < 2) return [];
+    if (!seq.length) return [];
+
+    // Paired against a *distant* hub, not the next station along.
+    //
+    // Adjacent geocoded stations are neighbours by construction, so the service between them is
+    // short and stops only at places both ends already told us about — 120 anchors explored that
+    // way added two new positions. A village-to-hub service crosses the whole intervening
+    // country and names every stop on the way, which is where the unknown ones are.
+    const hubs = db.stations.positions(HUBS);
     const pairs = [];
-    for (let i = 0; i + 1 < seq.length; i += 1) {
-      pairs.push([seq[i].id, seq[i + 1].id]);
-      pairs.push([seq[i + 1].id, seq[i].id]);   // the other direction serves different villages
+    for (const anchor of seq) {
+      const far = hubs
+        .filter((h) => String(h.id) !== String(anchor.id))
+        .sort((a, b) => spread(b, anchor) - spread(a, anchor))[0];
+      if (!far) continue;
+      pairs.push([anchor.id, String(far.id)]);
+      pairs.push([String(far.id), anchor.id]);   // the return serves a different set of villages
     }
     return pairs;
   } catch {

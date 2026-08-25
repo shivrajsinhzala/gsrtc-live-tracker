@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.44.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.45.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -98,12 +98,15 @@ cursor meant nothing. It looked like it was working because the total kept risin
 Coordinates are validated on the way in: the operator sends `"0"`, `""` and `"N/A"` for stops it
 has no position for, and a literal 0,0 is in the Atlantic.
 
-## Google Geocoding: enabled at the owner's direction, against Google's terms
-`server/geocode.mjs` fills in stand positions the operator's feed has not reached. **It breaches
-Google Maps Platform terms on two clauses** — geocoding results must be displayed on a Google
+## Google Geocoding: built, and switched OFF by the owner's decision (2026-08-25)
+`server/geocode.mjs` can fill in stand positions the operator's feed has not reached. **It is
+not enabled**: offered, costed and declined, because it breaches Google Maps Platform terms on
+two clauses — geocoding results must be displayed on a Google
 map (this app renders CARTO), and the lat/lng values must not be cached beyond a short window
-(this app keeps a permanent shared gazetteer). The owner was told twice and chose to proceed; it
-is their key and their billing account, and the realistic consequence is Google revoking the key.
+(this app keeps a permanent shared gazetteer). Costed at $5/1,000 with 10,000 free a month — about **$42** once for the ~18,400 unplaced
+stations, or $0 across two Google accounts, which is a *separate* terms violation whose
+enforcement targets the accounts rather than the key. The owner weighed both and chose neither.
+Leave `GOOGLE_GEOCODING_KEY` unset unless that decision is revisited.
 
 Because of that, three things are structural and must not be quietly removed:
 - **Off unless `GOOGLE_GEOCODING_KEY` is set.** Nothing here runs by accident.

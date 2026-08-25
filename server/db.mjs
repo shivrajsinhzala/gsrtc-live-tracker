@@ -886,7 +886,9 @@ export const stations = {
    * exhaustive; counting into a list that is still growing is neither.
    */
   toExplore(limit) {
-    const rows = stmt(`SELECT id, name FROM stations
+    // Positions included: the caller pairs each anchor against the *furthest* hub, and cannot
+    // work out which that is without knowing where the anchor is.
+    const rows = stmt(`SELECT id, name, lat, lng FROM stations
                        WHERE lat IS NOT NULL AND explored_at IS NULL
                        ORDER BY lat ASC, lng ASC LIMIT ?`).all(limit);
     if (rows.length) {
