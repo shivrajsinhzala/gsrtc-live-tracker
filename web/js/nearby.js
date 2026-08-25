@@ -170,10 +170,10 @@ async function showStation(row) {
   } catch {
     stations = [];
   }
-  render({ around: name });
+  render({ around: name, centreId: id });
 }
 
-function render({ around = '' } = {}) {
+function render({ around = '', centreId = '' } = {}) {
   if (!stations.length) {
     $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') })
       + searchFallback();
@@ -195,7 +195,11 @@ function render({ around = '' } = {}) {
         <span class="glyph">${icon('signpost', 'i i-sm')}</span>
         <span class="body">
           <span class="t1">${esc(name)}</span>
-          <span class="t2">${esc(isFinite(km) ? `${distance(km)} ${t('awayFromYou')}` : '')}</span>
+          <span class="t2">${esc(centreId && String(s.StationId) === centreId
+    // "0 m away" from the station you just searched for is noise. It still has a row, because
+    // that row is how you get to its departures.
+    ? t('thisStation')
+    : (isFinite(km) ? `${distance(km)} ${t('awayFromYou')}` : ''))}</span>
         </span>
         <span class="end">
           <button class="iconbtn bordered" data-act="maps" data-i="${i}"
