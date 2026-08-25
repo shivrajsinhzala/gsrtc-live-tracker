@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.26.6**.
+Owner: the user. Started 2026-08-23. Current version: **1.27.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -127,14 +127,23 @@ already does. Blocked permissions get platform-specific recovery steps rather th
 - **Road geometry improves the map only, not the ETA maths yet.** `insight.locateOnRoute` still
   projects onto stop-to-stop straight lines and carries an 8 km off-route tolerance because of
   it. Feeding the road line into `progressKm` would let that tolerance shrink a lot.
-- **On-time history now actually records.** It was broken from the day it shipped and nobody
-  could tell: the live `arrivals` table still carried `delay_min NOT NULL` from before the
-  rename to `arrived_min`, `CREATE TABLE IF NOT EXISTS` never alters an existing table, so every
-  insert failed — and `record()` returns false rather than throwing, so it reported nothing. A
-  full day of traffic produced zero rows. The schema is rebuilt on boot when the old column is
-  found, and a non-duplicate insert failure is now logged. **This is the second time this exact
-  class of bug has bitten** (see the reports migration); any new column needs a migration, not
-  just an edit to the CREATE. It still stays silent below five observations per stop, by design.
+- **On-time history records, and is now keyed on the right thing.** It was broken from the day
+  it shipped and nobody could tell: the live `arrivals` table still carried `delay_min NOT NULL`
+  from before the rename to `arrived_min`, `CREATE TABLE IF NOT EXISTS` never alters an existing
+  table, so every insert failed — and `record()` returns false rather than throwing, so it
+  reported nothing. **This is the second time this exact class of bug has bitten** (see the
+  reports migration); any new column needs a migration, not just an edit to the CREATE.
+
+  Then it was keyed wrong. `reputation()` pooled every service on a route: at Morbi on "Morbi to
+  Rajkot" the live table held eight buses arriving between **07:15 and 21:42**, and the median it
+  would have shown a rider was **10:11** — a time no bus ever arrives. A route is not a bus. It
+  is keyed on `sched_min`, the service's scheduled departure, so the 06:40 and the 21:10 are
+  counted apart. Rows recorded before that carry -1 and are never matched.
+
+  It still stays silent below five observations *per service per stop*, which is now five days
+  rather than five buses — so it will take a week or so to start speaking, and the harvester
+  running every two minutes is what gets it there.
+
 - **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
   owner's to generate and back up. See `twa/README.md`.
 

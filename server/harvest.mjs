@@ -121,6 +121,8 @@ async function harvestRoute(db, from, to) {
     const plate = String(row.BusNo || '').trim();
     const route = String(row.RouteName || '').trim();
     if (!plate || !route) continue;
+    // The scheduled departure is what identifies this service among all the others on the route.
+    const schedMin = clockToMinutes(row.ArrivalTime);
 
     try {
       const stops = await gsrtc.tripDetails({
@@ -135,7 +137,7 @@ async function harvestRoute(db, from, to) {
         // A repeat for the same bus, stop and day is refused by the unique index, so a service
         // seen on an earlier pass costs nothing but the insert attempt.
         if (db.arrivals.record({
-          plate, route, stopName, serviceDay: ymd(), arrivedMin,
+          plate, route, stopName, serviceDay: ymd(), arrivedMin, schedMin,
         })) counters.arrivals += 1;
       }
     } catch {

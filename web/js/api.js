@@ -139,8 +139,8 @@ export const api = {
   ),
 
   /** How a service usually runs at a stop; `{ samples: 0 }` when there is not enough data. */
-  reputation: (route, stop) =>
-    get(`/api/reputation?route=${q(route)}&stop=${q(stop)}`, { timeout: 8000 }),
+  reputation: (route, stop, start) =>
+    get(`/api/reputation?route=${q(route)}&stop=${q(stop)}&start=${q(start || '')}`, { timeout: 8000 }),
 
   /** The road line through a trip's stops; `null` when unavailable — draw straight lines then. */
   geometry: async ({ tripId, status = 1, start }, opts) => {
@@ -150,7 +150,8 @@ export const api = {
   },
 
   /** Typical arrival times for every stop on a route we have enough data for. */
-  routeReputation: (route) => get(`/api/reputation?route=${q(route)}`, { timeout: 8000 }),
+  routeReputation: (route, start) =>
+    get(`/api/reputation?route=${q(route)}&start=${q(start || '')}`, { timeout: 8000 }),
 
   /** Plate autocomplete over the cached fleet master. */
   plates: async (query, opts) => arr(await get(`/api/plates?q=${q(query)}`, opts)),

@@ -89,6 +89,7 @@ function migrate() {
       stop_name     TEXT NOT NULL,
       service_day   TEXT NOT NULL,
       arrived_min   INTEGER NOT NULL,
+      sched_min     INTEGER NOT NULL DEFAULT -1,
       observed_at   INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS arrivals_lookup ON arrivals (route, stop_name);
@@ -193,6 +194,16 @@ function migrate() {
     if (lost) console.warn(`arrivals: rebuilt schema, discarded ${lost} unusable delay rows`);
   }
 
+  // Which *service* an observation belongs to, as minutes since midnight of its scheduled
+  // departure. Without it every service on a route was pooled into one median, and the median of
+  // eight buses leaving between 07:15 and 21:42 is 10:11 — a time no bus ever arrives. Rows
+  // recorded before this keep -1 and are simply never matched; they age out of the 60-day window.
+  addColumn('arrivals', 'sched_min', 'INTEGER NOT NULL DEFAULT -1');
+  // After the column exists, never in the CREATE block: on a database that predates it, an index
+  // naming sched_min fails outright and takes the whole migration — and therefore boot — with it.
+  db.exec(`CREATE INDEX IF NOT EXISTS arrivals_service
+           ON arrivals (route, sched_min, stop_name);`);
+
   addColumn('reports', 'level', 'INTEGER');
   addColumn('reports', 'headcount', 'INTEGER');
   addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
@@ -287,12 +298,14 @@ export const alerts = {
 /* ------------------------------------------------------------------ on-time history */
 export const arrivals = {
   /** Ignores a repeat for the same bus, day and stop — a trip is fetched many times a day. */
-  record({ plate, route, stopName, serviceDay, arrivedMin }) {
+  record({ plate, route, stopName, serviceDay, arrivedMin, schedMin = -1 }) {
     if (!Number.isFinite(arrivedMin)) return false;
     try {
-      stmt(`INSERT INTO arrivals (plate, route, stop_name, service_day, arrived_min, observed_at)
-            VALUES (?, ?, ?, ?, ?, ?)`)
-        .run(plate, route || '', stopName, serviceDay, Math.round(arrivedMin), Date.now());
+      stmt(`INSERT INTO arrivals
+              (plate, route, stop_name, service_day, arrived_min, sched_min, observed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(plate, route || '', stopName, serviceDay, Math.round(arrivedMin),
+          Number.isFinite(schedMin) ? Math.round(schedMin) : -1, Date.now());
       return true;
     } catch (e) {
       // A duplicate is the expected case — a trip is fetched many times a day and the unique
@@ -316,11 +329,19 @@ export const arrivals = {
    * quoting — "usually twelve minutes late" from a single sighting is a guess wearing a
    * fact's coat.
    */
-  reputation(route, stopName, { minSamples = 5, days = 60 } = {}) {
+  /**
+   * When one particular service usually reaches one stop.
+   *
+   * Keyed on the scheduled departure as well as the route, because a route is not a bus. The
+   * 06:40 and the 21:10 are different services that reach the same stop fifteen hours apart, and
+   * pooling them produced a "typical arrival" in the middle of the day that matched neither.
+   */
+  reputation(route, stopName, schedMin, { minSamples = 5, days = 60 } = {}) {
+    if (!Number.isFinite(schedMin) || schedMin < 0) return null;
     const rows = stmt(`SELECT arrived_min FROM arrivals
-                       WHERE route = ? AND stop_name = ? AND observed_at > ?
+                       WHERE route = ? AND stop_name = ? AND sched_min = ? AND observed_at > ?
                        ORDER BY arrived_min`)
-      .all(route, stopName, Date.now() - days * 86400000);
+      .all(route, stopName, Math.round(schedMin), Date.now() - days * 86400000);
     if (rows.length < minSamples) return null;
 
     const values = rows.map((r) => r.arrived_min);
@@ -336,11 +357,12 @@ export const arrivals = {
     };
   },
   /** Every stop on a route we have enough observations for, in one query. */
-  reputationForRoute(route, { minSamples = 5, days = 60 } = {}) {
+  reputationForRoute(route, schedMin, { minSamples = 5, days = 60 } = {}) {
+    if (!Number.isFinite(schedMin) || schedMin < 0) return {};
     const rows = stmt(`SELECT stop_name, arrived_min FROM arrivals
-                       WHERE route = ? AND observed_at > ?
+                       WHERE route = ? AND sched_min = ? AND observed_at > ?
                        ORDER BY stop_name, arrived_min`)
-      .all(route, Date.now() - days * 86400000);
+      .all(route, Math.round(schedMin), Date.now() - days * 86400000);
 
     const byStop = new Map();
     for (const row of rows) {

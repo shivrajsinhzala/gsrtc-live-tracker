@@ -442,11 +442,14 @@ const routes = {
     const route = textParam(query.get('route'), 'route', 120);
     // Without a stop, answer for the whole route in one call — a trip has twenty stops and
     // twenty round trips to render a timeline would be absurd.
+    // Which service, as its scheduled departure. A route pools every bus on it, and the median
+    // of services fifteen hours apart is a time none of them keeps.
+    const schedMin = clockToMinutes(query.get('start') || '');
     if (!query.get('stop')) {
-      return { body: { route, stops: db.arrivals.reputationForRoute(route) }, ttl: 600 };
+      return { body: { route, stops: db.arrivals.reputationForRoute(route, schedMin) }, ttl: 600 };
     }
     const stop = textParam(query.get('stop'), 'stop', 80);
-    return { body: db.arrivals.reputation(route, stop) || { samples: 0 }, ttl: 600 };
+    return { body: db.arrivals.reputation(route, stop, schedMin) || { samples: 0 }, ttl: 600 };
   },
 
   'GET /api/live': async (_segments, query) => {
@@ -579,7 +582,9 @@ const routes = {
     const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
       { staleMs: STALE.trip });
     // Free history: this response already says when the bus reached each stop it has passed.
-    if (plate && route) recordArrivals(plate, route, data);
+    // `start` is the scheduled departure, which is what makes these rows belong to one service
+    // rather than to the route in general.
+    if (plate && route) recordArrivals(plate, route, data, clockToMinutes(start));
     // And free station names. A trip names every stop on its route with the same ids the
     // station list uses — verified against Rajkot 470, Morbi 462 and Tankara 1702 — so this
     // fills the gazetteer far faster than autocomplete alone, which only ever learns the
@@ -825,7 +830,7 @@ function clockToMinutes(value) {
  * reaches a stop, as opposed to when the timetable claims it will. Costs nothing: this data
  * arrived because a rider opened the route view.
  */
-function recordArrivals(plate, route, rows) {
+function recordArrivals(plate, route, rows, schedMin = -1) {
   if (!Array.isArray(rows) || !rows.length) return;
   const day = ymd();
   for (const row of rows) {
@@ -833,7 +838,7 @@ function recordArrivals(plate, route, rows) {
     const stopName = String(row.LocationName || '').trim();
     if (arrivedMin === null || !stopName) continue;
     try {
-      db.arrivals.record({ plate, route, stopName, serviceDay: day, arrivedMin });
+      db.arrivals.record({ plate, route, stopName, serviceDay: day, arrivedMin, schedMin });
     } catch { /* history is a bonus; never fail the request for it */ }
   }
 }

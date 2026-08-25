@@ -49,7 +49,7 @@ async function load() {
     // Fetch what we have learned about this route alongside the live trip; it is cheap, local,
     // and simply absent on a route nobody has tracked yet.
     if (trip.route && !Object.keys(reputation).length) {
-      api.routeReputation(trip.route)
+      api.routeReputation(trip.route, trip.start)
         .then((r) => { reputation = r?.stops || {}; })
         .catch(() => { reputation = {}; });
     }

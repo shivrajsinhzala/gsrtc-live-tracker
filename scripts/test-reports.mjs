@@ -220,6 +220,43 @@ test('a replacement outlives the occupancy window, because the trip does', () =>
     'while the replacement is still true and still needed');
 });
 
+test('one service\'s history is not pooled with every other bus on the route', () => {
+  db.open();
+  const route = 'Morbi to Rajkot';
+  const stop = 'Morbi';
+  const day = db.today();
+
+  // Taken from the live data that exposed this: eight buses on one route reaching one stop
+  // between 07:15 and 21:42. Pooled, the median was 10:11 — a time no bus ever arrives, which
+  // the app would have shown a rider as "usually 10:11 AM".
+  const morning = 7 * 60 + 15;
+  const evening = 21 * 60 + 10;
+  const add = (plate, serviceDay, arrivedMin, schedMin) =>
+    db.arrivals.record({ plate, route, stopName: stop, serviceDay, arrivedMin, schedMin });
+
+  for (let i = 0; i < 5; i += 1) {
+    add(`GJ-18-M-${i}`, `2026-07-0${i + 1}`, morning + i, morning);
+    add(`GJ-18-E-${i}`, `2026-07-0${i + 1}`, evening + i, evening);
+  }
+
+  const am = db.arrivals.reputation(route, stop, morning);
+  const pm = db.arrivals.reputation(route, stop, evening);
+
+  assert.equal(am.samples, 5, 'the morning service sees only its own observations');
+  assert.equal(pm.samples, 5, 'and so does the evening one');
+  assert.ok(Math.abs(am.typicalArrivalMin - morning) <= 5,
+    `morning service should land near ${morning}, got ${am.typicalArrivalMin}`);
+  assert.ok(Math.abs(pm.typicalArrivalMin - evening) <= 5,
+    `evening service should land near ${evening}, got ${pm.typicalArrivalMin}`);
+  assert.ok(pm.typicalArrivalMin - am.typicalArrivalMin > 800,
+    'the two services must stay far apart — pooling them is the bug this guards');
+
+  assert.equal(db.arrivals.reputation(route, stop, -1), null,
+    'an observation with no known service is never answered for');
+  assert.deepEqual(db.arrivals.reputationForRoute(route, -1), {},
+    'and neither is a whole route without one');
+});
+
 test('an arrivals table from the old schema is rebuilt, not left broken', () => {
   // The live database carried `delay_min NOT NULL` from before it was understood that the
   // operator rewrites ETA to the actual arrival time. CREATE TABLE IF NOT EXISTS left it alone,
