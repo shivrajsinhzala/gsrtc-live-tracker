@@ -1319,31 +1319,52 @@ async function openAlertSheet() {
   const getStopLat = (s) => parseFloat(s.lat ?? s.LocationLat);
   const getStopLng = (s) => parseFloat(s.lng ?? s.LocationLong);
 
-  const validStops = stops.filter((s) => {
-    const name = getStopName(s);
-    const lat = getStopLat(s);
-    const lng = getStopLng(s);
-    return Boolean(name && isFinite(lat) && isFinite(lng));
-  });
-
-  if (validStops.length) {
-    const defaultIdx = targetIndex >= 0 && targetIndex < validStops.length ? targetIndex : 0;
-    const st = validStops[defaultIdx];
-    if (st) {
-      selectedTarget = {
-        lat: getStopLat(st),
-        lng: getStopLng(st),
-        label: getStopName(st),
-        index: defaultIdx,
-      };
+  // Determine the first upcoming stop index (all stops before this are already passed)
+  let firstUpcomingIndex = 0;
+  const nextLoc = (clean(lastRow?.NextLocation) || '').toLowerCase();
+  const lastCov = (clean(lastRow?.LastLocationCovered) || '').toLowerCase();
+  if (nextLoc) {
+    const found = stops.findIndex((s) => (s.name || s.LocationName || '').toLowerCase() === nextLoc);
+    if (found >= 0) firstUpcomingIndex = found;
+  } else if (lastCov) {
+    const found = stops.findIndex((s) => (s.name || s.LocationName || '').toLowerCase() === lastCov);
+    if (found >= 0) firstUpcomingIndex = found + 1;
+  } else {
+    const loc = routeFix();
+    if (loc?.km != null) {
+      const next = insight.nextStopIndex(stops, loc.km);
+      if (next >= 0) firstUpcomingIndex = next;
     }
   }
 
-  const stopOptionsHtml = validStops
-    .map((s, idx) => {
+  // Filter out already passed stations! Only include upcoming stops
+  const upcomingStops = stops
+    .map((s, originalIndex) => ({ ...s, originalIndex }))
+    .filter((s) => {
+      if (s.originalIndex < firstUpcomingIndex) return false; // Exclude already approached/departed stops
       const name = getStopName(s);
-      const isSel = idx === (selectedTarget?.index ?? 0);
-      return `<option value="${idx}" ${isSel ? 'selected' : ''}>${esc(name)}</option>`;
+      const lat = getStopLat(s);
+      const lng = getStopLng(s);
+      return Boolean(name && isFinite(lat) && isFinite(lng));
+    });
+
+  if (upcomingStops.length) {
+    // If targetIndex is set and in upcoming, use it, else default to first upcoming stop
+    const foundTarget = upcomingStops.find((s) => s.originalIndex === targetIndex);
+    const st = foundTarget || upcomingStops[0];
+    selectedTarget = {
+      lat: getStopLat(st),
+      lng: getStopLng(st),
+      label: getStopName(st),
+      index: st.originalIndex,
+    };
+  }
+
+  const stopOptionsHtml = upcomingStops
+    .map((s) => {
+      const name = getStopName(s);
+      const isSel = s.originalIndex === (selectedTarget?.index ?? upcomingStops[0].originalIndex);
+      return `<option value="${s.originalIndex}" ${isSel ? 'selected' : ''}>${esc(name)}</option>`;
     })
     .join('');
 
@@ -1411,10 +1432,10 @@ async function openAlertSheet() {
   }
 
   const stopSelect = body.querySelector('#alert-stop-select');
-  if (stopSelect && validStops.length) {
+  if (stopSelect && upcomingStops.length) {
     stopSelect.addEventListener('change', () => {
       const idx = +stopSelect.value;
-      const st = validStops[idx];
+      const st = stops[idx];
       if (st) {
         selectedTarget = {
           lat: getStopLat(st),
@@ -1452,15 +1473,15 @@ async function openAlertSheet() {
       return;
     }
     if (e.target.closest('#alert-confirm-btn')) {
-      if (!selectedTarget && stopSelect && validStops.length) {
-        const idx = +stopSelect.value || 0;
-        const st = validStops[idx];
+      if (!selectedTarget && stopSelect && upcomingStops.length) {
+        const idx = +stopSelect.value;
+        const st = stops[idx] || upcomingStops[0];
         if (st) {
           selectedTarget = {
             lat: getStopLat(st),
             lng: getStopLng(st),
             label: getStopName(st),
-            index: idx,
+            index: st.originalIndex ?? idx,
           };
         }
       }

@@ -204,6 +204,9 @@ function onClick(e) {
   if (e.target.closest('[data-act="reload"]')) return load();
   const stop = e.target.closest('.stop');
   if (!stop || !ctx) return;
+  if (stop.classList.contains('done')) {
+    return toast(t('stopAlreadyPassed'), 'info');
+  }
   const lat = parseFloat(stop.dataset.lat), lng = parseFloat(stop.dataset.lng);
   if (!isFinite(lat) || !isFinite(lng)) return;
   const index = Number(stop.dataset.index);
