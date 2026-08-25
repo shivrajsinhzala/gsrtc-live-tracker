@@ -327,6 +327,9 @@ const routes = {
       push: push.stats(),
       data: db.stats(),
       geometry: geometry.stats(),
+      // Visible here, not only on the owner dashboard: whether the observed timetable is still
+      // being built is an operational question, and it has already failed silently twice.
+      harvest: harvest.stats(),
     },
     ttl: 0,
   }),
