@@ -1355,7 +1355,11 @@ export const analytics = {
   forget(device) {
     const events = stmt('DELETE FROM events WHERE device = ?').run(device).changes;
     const sessions = stmt('DELETE FROM sessions WHERE device = ?').run(device).changes;
-    return { events, sessions };
+    // Locations live in their own table (server/db.mjs userLocations), added after this
+    // function was written — without this line the privacy page's "everything ever recorded"
+    // promise was false the moment location started being kept.
+    const locations = userLocations.forget(device);
+    return { events, sessions, locations };
   },
 
   sweep(keepDays = 90) {
@@ -1549,6 +1553,16 @@ export const userLocations = {
       return stmt('SELECT * FROM user_locations ORDER BY id DESC LIMIT ?').all(limit);
     } catch {
       return [];
+    }
+  },
+  /** Erases one install's location history. The privacy page promises "everything ever
+   *  recorded" on Reset my analytics ID — this table has to be part of that promise, not a
+   *  second place a rider's history quietly survives it. */
+  forget(device) {
+    try {
+      return stmt('DELETE FROM user_locations WHERE device = ?').run(device).changes;
+    } catch {
+      return 0;
     }
   },
   heatmap(days = 30) {
@@ -1789,17 +1803,28 @@ export function executeSql(rawSql, maxRows = 200) {
   const start = process.hrtime.bigint();
   try {
     const safeLimit = Math.min(500, Math.max(1, Number(maxRows) || 200));
-    const rows = stmt(trimmed).all();
+    // Capped by consuming the row iterator rather than by `.all()` then `.slice()`. `.all()`
+    // pulls every matching row into memory before a cap on the array ever applies — on a 1GB
+    // box, `SELECT * FROM events` with no WHERE is a plain crash waiting on someone typing it,
+    // now that this table is meant to grow without bound. A `SELECT * FROM (…) LIMIT ?` wrapper
+    // was tried first and rejected: SQLite refuses PRAGMA and EXPLAIN as a subquery, and both
+    // are on the allowed list this function itself enforces above. Iterating stops the engine
+    // from producing rows past the cap for every statement shape, PRAGMA and EXPLAIN included.
+    const rows = [];
+    let truncated = false;
+    for (const row of stmt(trimmed).iterate()) {
+      if (rows.length >= safeLimit) { truncated = true; break; }
+      rows.push(row);
+    }
     const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
-    const cappedRows = rows.slice(0, safeLimit);
     const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
     return {
       success: true,
       columns,
-      rows: cappedRows,
+      rows,
       total: rows.length,
       ms: Math.round(durationMs * 100) / 100,
-      truncated: rows.length > safeLimit,
+      truncated,
     };
   } catch (err) {
     return {
