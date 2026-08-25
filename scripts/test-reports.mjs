@@ -400,3 +400,88 @@ test('apiLogs records client and upstream traffic and calculates statistics', ()
   assert.equal(blockedWrite.error.includes('prohibited') || blockedWrite.error.includes('allowed'), true);
 });
 
+test('telemetry and data repositories store and retrieve all records', () => {
+  // Bus positions
+  db.busPositions.record({
+    plate: 'GJ-18-ZT-1028',
+    lat: 22.8173,
+    lng: 70.8370,
+    speed: 42,
+    heading: 180,
+    nextStop: 'Tankara',
+  });
+  const positions = db.busPositions.history('GJ-18-ZT-1028');
+  assert.equal(positions.length >= 1, true);
+  assert.equal(positions[0].plate, 'GJ-18-ZT-1028');
+  assert.equal(positions[0].speed, 42);
+
+  // Timetable searches
+  db.timetableSearches.record({
+    fromId: '464',
+    toId: '470',
+    date: db.today(),
+    totalBuses: 48,
+    resultsJson: '[{"BusNo":"GJ-18-ZT-1028"}]',
+    ip: '1.2.3.4',
+  });
+  const searches = db.timetableSearches.recent(5);
+  assert.equal(searches.length >= 1, true);
+  assert.equal(searches[0].from_id, '464');
+  assert.equal(searches[0].total_buses, 48);
+
+  // PNR lookups
+  db.pnrLookups.record({
+    pnr: '1234567890',
+    status: 'Confirmed',
+    fromStation: 'Rajkot',
+    toStation: 'Ahmedabad',
+    journeyDate: '2026-08-26',
+    passengers: 'Seat 14',
+    ip: '1.2.3.4',
+  });
+  const pnrs = db.pnrLookups.recent(5);
+  assert.equal(pnrs.length >= 1, true);
+  assert.equal(pnrs[0].pnr, '1234567890');
+
+  // User locations
+  db.userLocations.record({
+    lat: 22.8173,
+    lng: 70.8370,
+    accuracy: 10,
+    source: 'nearby',
+    city: 'Morbi',
+    device: 'testdev123',
+    ip: '1.2.3.4',
+  });
+  const heatmap = db.userLocations.heatmap(30);
+  assert.equal(heatmap.length >= 1, true);
+  assert.equal(heatmap.some((h) => h.city === 'Morbi' || (h.lat === 22.82 && h.lng === 70.84)), true);
+
+  // Pickup points
+  db.pickupPoints.learn('464', [
+    { PickupPointID: '101', PickupPointName: 'Geeta Mandir Central', Latitude: 23.01, Longitude: 72.58 },
+  ]);
+  const pickups = db.pickupPoints.forStation('464');
+  assert.equal(pickups.length >= 1, true);
+  assert.equal(pickups[0].point_id, '101');
+
+  // Missed searches
+  db.missedSearches.record({ kind: 'plate', query: 'GJ-99-ZZ-9999', ip: '1.2.3.4' });
+  const missed = db.missedSearches.top('plate', 5);
+  assert.equal(missed.length >= 1, true);
+  assert.equal(missed[0].query, 'GJ-99-ZZ-9999');
+
+  // Client errors
+  db.clientErrors.record({
+    message: 'TypeError: test error',
+    stack: 'at app.js:10',
+    url: 'https://tracker.shivrajsinh.in/',
+    userAgent: 'TestBrowser',
+    device: 'testdev123',
+  });
+  const errs = db.clientErrors.top(5);
+  assert.equal(errs.length >= 1, true);
+  assert.equal(errs[0].message, 'TypeError: test error');
+});
+
+

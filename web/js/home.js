@@ -364,7 +364,9 @@ function onClick(e) {
 function trackFromHome(value) {
   const wanted = (value || '').trim();
   if (!wanted) return;
-  stats.track('act:track-from-home');
+  stats.recordFirstSearch(wanted, 'plate');
+  stats.recordFirstAction('track-from-home');
+  stats.track('act:track-from-home', wanted);
   $('#home-plate').value = '';
   emit('track', wanted, null);
 }

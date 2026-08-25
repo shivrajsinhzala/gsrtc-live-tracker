@@ -188,7 +188,117 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS api_logs_at ON api_logs (at DESC);
     CREATE INDEX IF NOT EXISTS api_logs_day ON api_logs (day, endpoint);
     CREATE INDEX IF NOT EXISTS api_logs_status ON api_logs (status, at DESC);
+
+    /* Minute-by-minute vehicle GPS coordinate trail */
+    CREATE TABLE IF NOT EXISTS bus_positions (
+      id           INTEGER PRIMARY KEY,
+      plate        TEXT NOT NULL,
+      lat          REAL NOT NULL,
+      lng          REAL NOT NULL,
+      speed        REAL NOT NULL DEFAULT 0,
+      heading      REAL NOT NULL DEFAULT 0,
+      next_stop    TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS bus_positions_plate_at ON bus_positions (plate, at DESC);
+    CREATE INDEX IF NOT EXISTS bus_positions_day ON bus_positions (day, plate);
+
+    /* Historical archive of all corridor timetable queries and scheduled bus results */
+    CREATE TABLE IF NOT EXISTS timetable_searches (
+      id           INTEGER PRIMARY KEY,
+      from_id      TEXT NOT NULL,
+      to_id        TEXT NOT NULL,
+      date         TEXT NOT NULL,
+      total_buses  INTEGER NOT NULL DEFAULT 0,
+      results_json TEXT NOT NULL DEFAULT '',
+      device       TEXT NOT NULL DEFAULT '',
+      ip           TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS timetable_searches_at ON timetable_searches (at DESC);
+    CREATE INDEX IF NOT EXISTS timetable_searches_route ON timetable_searches (from_id, to_id);
+
+    /* Historical archive of all passenger PNR and ticket queries */
+    CREATE TABLE IF NOT EXISTS pnr_lookups (
+      id           INTEGER PRIMARY KEY,
+      pnr          TEXT NOT NULL,
+      status       TEXT NOT NULL DEFAULT '',
+      from_station TEXT NOT NULL DEFAULT '',
+      to_station   TEXT NOT NULL DEFAULT '',
+      journey_date TEXT NOT NULL DEFAULT '',
+      passengers   TEXT NOT NULL DEFAULT '',
+      device       TEXT NOT NULL DEFAULT '',
+      ip           TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pnr_lookups_pnr ON pnr_lookups (pnr, at DESC);
+    CREATE INDEX IF NOT EXISTS pnr_lookups_at ON pnr_lookups (at DESC);
+
+    /* Geographic search origins of riders looking for nearby stands or using live location */
+    CREATE TABLE IF NOT EXISTS user_locations (
+      id           INTEGER PRIMARY KEY,
+      lat          REAL NOT NULL,
+      lng          REAL NOT NULL,
+      accuracy     REAL NOT NULL DEFAULT 0,
+      source       TEXT NOT NULL DEFAULT 'nearby',
+      city         TEXT NOT NULL DEFAULT '',
+      device       TEXT NOT NULL DEFAULT '',
+      ip           TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS user_locations_at ON user_locations (at DESC);
+    CREATE INDEX IF NOT EXISTS user_locations_device ON user_locations (device, at DESC);
+
+    /* Local gazetteer of boarding and pickup points for each bus stand */
+    CREATE TABLE IF NOT EXISTS pickup_points (
+      station_id   TEXT NOT NULL,
+      point_id     TEXT NOT NULL,
+      name         TEXT NOT NULL,
+      name_gu      TEXT NOT NULL DEFAULT '',
+      lat          REAL,
+      lng          REAL,
+      seen_at      INTEGER NOT NULL,
+      PRIMARY KEY (station_id, point_id)
+    );
+    CREATE INDEX IF NOT EXISTS pickup_points_station ON pickup_points (station_id);
+
+    /* Capture mistyped bus plates, unmatched routes, or zero-result station queries */
+    CREATE TABLE IF NOT EXISTS missed_searches (
+      id           INTEGER PRIMARY KEY,
+      kind         TEXT NOT NULL DEFAULT 'plate',
+      query        TEXT NOT NULL,
+      device       TEXT NOT NULL DEFAULT '',
+      ip           TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS missed_searches_query ON missed_searches (query, kind);
+    CREATE INDEX IF NOT EXISTS missed_searches_at ON missed_searches (at DESC);
+
+    /* Detailed browser JavaScript crash traces and uncaught exceptions */
+    CREATE TABLE IF NOT EXISTS client_errors (
+      id           INTEGER PRIMARY KEY,
+      message      TEXT NOT NULL,
+      stack        TEXT NOT NULL DEFAULT '',
+      url          TEXT NOT NULL DEFAULT '',
+      line         INTEGER NOT NULL DEFAULT 0,
+      col          INTEGER NOT NULL DEFAULT 0,
+      user_agent   TEXT NOT NULL DEFAULT '',
+      device       TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL,
+      day          TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS client_errors_at ON client_errors (at DESC);
+    CREATE INDEX IF NOT EXISTS client_errors_message ON client_errors (message);
   `);
+
+  addColumn('sessions', 'first_search', "TEXT NOT NULL DEFAULT ''");
+  addColumn('sessions', 'first_action', "TEXT NOT NULL DEFAULT ''");
+  addColumn('sessions', 'city', "TEXT NOT NULL DEFAULT ''");
 
   // `arrivals` shipped with `delay_min NOT NULL`, before it was understood that the operator
   // rewrites ETA to the actual arrival time — which makes a delay against that schedule
@@ -1070,18 +1180,22 @@ export const analytics = {
   },
 
   /** Opens or refreshes a session. Called on every batch, so a long visit stays one session. */
-  touch({ session, device, platform = '', standalone = false, lang = '', entry = '' }) {
+  touch({ session, device, platform = '', standalone = false, lang = '', entry = '', firstSearch = '', firstAction = '', city = '' }) {
     const now = Date.now();
-    stmt(`INSERT INTO sessions (id, device, started_at, last_at, day, platform, standalone, lang, entry)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET last_at = excluded.last_at`)
-      .run(session, device, now, now, today(), platform, standalone ? 1 : 0, lang, entry);
+    stmt(`INSERT INTO sessions (id, device, started_at, last_at, day, platform, standalone, lang, entry, first_search, first_action, city)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            last_at = excluded.last_at,
+            first_search = CASE WHEN sessions.first_search = '' AND excluded.first_search <> '' THEN excluded.first_search ELSE sessions.first_search END,
+            first_action = CASE WHEN sessions.first_action = '' AND excluded.first_action <> '' THEN excluded.first_action ELSE sessions.first_action END,
+            city = CASE WHEN sessions.city = '' AND excluded.city <> '' THEN excluded.city ELSE sessions.city END`)
+      .run(session, device, now, now, today(), platform, standalone ? 1 : 0, lang, entry, String(firstSearch || '').slice(0, 100), String(firstAction || '').slice(0, 100), String(city || '').slice(0, 100));
   },
 
   record(session, device, name, detail = '') {
     const now = Date.now();
     stmt('INSERT INTO events (session, device, name, detail, at, day) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(session, device, name, String(detail).slice(0, 80), now, today());
+      .run(session, device, name, String(detail).slice(0, 150), now, today());
     stmt('UPDATE sessions SET events = events + 1, last_at = ? WHERE id = ?').run(now, session);
   },
 
@@ -1319,10 +1433,239 @@ export const apiLogs = {
   },
 };
 
+export const busPositions = {
+  record({ plate, lat, lng, speed = 0, heading = 0, nextStop = '', at = Date.now() }) {
+    if (!plate || !lat || !lng) return;
+    try {
+      stmt(`INSERT INTO bus_positions (plate, lat, lng, speed, heading, next_stop, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(plate).toUpperCase().trim(), Number(lat), Number(lng), Number(speed) || 0, Number(heading) || 0, String(nextStop || '').slice(0, 100), at, today());
+    } catch {}
+  },
+  history(plate, limit = 100) {
+    try {
+      return stmt('SELECT * FROM bus_positions WHERE plate = ? ORDER BY at DESC LIMIT ?')
+        .all(String(plate).toUpperCase().trim(), limit);
+    } catch {
+      return [];
+    }
+  },
+  recent(limit = 100) {
+    try {
+      return stmt('SELECT * FROM bus_positions ORDER BY id DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM bus_positions').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const timetableSearches = {
+  record({ fromId, toId, date = today(), totalBuses = 0, resultsJson = '', device = '', ip = '', at = Date.now() }) {
+    try {
+      stmt(`INSERT INTO timetable_searches (from_id, to_id, date, total_buses, results_json, device, ip, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(fromId || ''), String(toId || ''), String(date || ''), Number(totalBuses) || 0, String(resultsJson || '').slice(0, 65535), String(device || ''), String(ip || ''), at, today());
+    } catch {}
+  },
+  recent(limit = 50) {
+    try {
+      return stmt('SELECT * FROM timetable_searches ORDER BY id DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM timetable_searches').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const pnrLookups = {
+  record({ pnr, status = '', fromStation = '', toStation = '', journeyDate = '', passengers = '', device = '', ip = '', at = Date.now() }) {
+    try {
+      stmt(`INSERT INTO pnr_lookups (pnr, status, from_station, to_station, journey_date, passengers, device, ip, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(pnr || ''), String(status || ''), String(fromStation || ''), String(toStation || ''), String(journeyDate || ''), String(passengers || ''), String(device || ''), String(ip || ''), at, today());
+    } catch {}
+  },
+  recent(limit = 50) {
+    try {
+      return stmt('SELECT * FROM pnr_lookups ORDER BY id DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM pnr_lookups').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const userLocations = {
+  record({ lat, lng, accuracy = 0, source = 'nearby', city = '', device = '', ip = '', at = Date.now() }) {
+    if (!lat || !lng) return;
+    try {
+      stmt(`INSERT INTO user_locations (lat, lng, accuracy, source, city, device, ip, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(Number(lat), Number(lng), Number(accuracy) || 0, String(source || 'nearby'), String(city || '').slice(0, 100), String(device || ''), String(ip || ''), at, today());
+    } catch {}
+  },
+  recent(limit = 100) {
+    try {
+      return stmt('SELECT * FROM user_locations ORDER BY id DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+  heatmap(days = 30) {
+    try {
+      return stmt(`SELECT ROUND(lat, 2) AS lat, ROUND(lng, 2) AS lng, COUNT(*) AS count,
+                          COALESCE(city, '') AS city
+                   FROM user_locations
+                   GROUP BY ROUND(lat, 2), ROUND(lng, 2)
+                   ORDER BY count DESC LIMIT 200`).all();
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM user_locations').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const pickupPoints = {
+  learn(stationId, points = []) {
+    if (!stationId || !Array.isArray(points)) return;
+    const now = Date.now();
+    for (const p of points) {
+      if (!p.PickupPointID) continue;
+      try {
+        stmt(`INSERT INTO pickup_points (station_id, point_id, name, name_gu, lat, lng, seen_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(station_id, point_id) DO UPDATE SET
+                name = excluded.name,
+                name_gu = COALESCE(excluded.name_gu, pickup_points.name_gu),
+                lat = COALESCE(excluded.lat, pickup_points.lat),
+                lng = COALESCE(excluded.lng, pickup_points.lng),
+                seen_at = excluded.seen_at`)
+          .run(String(stationId), String(p.PickupPointID), String(p.PickupPointName || ''), String(p.PickupPointName_Gujarati || ''), Number(p.Latitude) || null, Number(p.Longitude) || null, now);
+      } catch {}
+    }
+  },
+  forStation(stationId) {
+    try {
+      return stmt('SELECT * FROM pickup_points WHERE station_id = ? ORDER BY name').all(String(stationId));
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM pickup_points').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const missedSearches = {
+  record({ kind = 'plate', query = '', device = '', ip = '', at = Date.now() }) {
+    if (!query) return;
+    try {
+      stmt(`INSERT INTO missed_searches (kind, query, device, ip, at, day)
+            VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(String(kind || 'plate'), String(query).slice(0, 150), String(device || ''), String(ip || ''), at, today());
+    } catch {}
+  },
+  top(kind = null, limit = 50) {
+    try {
+      if (kind) {
+        return stmt('SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen FROM missed_searches WHERE kind = ? GROUP BY query ORDER BY count DESC LIMIT ?')
+          .all(kind, limit);
+      }
+      return stmt('SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen FROM missed_searches GROUP BY query, kind ORDER BY count DESC LIMIT ?')
+        .all(limit);
+    } catch {
+      return [];
+    }
+  },
+  recent(limit = 50) {
+    try {
+      return stmt('SELECT * FROM missed_searches ORDER BY id DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM missed_searches').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const clientErrors = {
+  record({ message = '', stack = '', url = '', line = 0, col = 0, userAgent = '', device = '', at = Date.now() }) {
+    if (!message) return;
+    try {
+      stmt(`INSERT INTO client_errors (message, stack, url, line, col, user_agent, device, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(message).slice(0, 500), String(stack || '').slice(0, 2000), String(url || '').slice(0, 250), Number(line) || 0, Number(col) || 0, String(userAgent || '').slice(0, 250), String(device || ''), at, today());
+    } catch {}
+  },
+  recent(limit = 50) {
+    try {
+      return stmt('SELECT * FROM client_errors ORDER BY id DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+  top(limit = 30) {
+    try {
+      return stmt('SELECT message, COUNT(*) AS count, MAX(at) AS last_seen FROM client_errors GROUP BY message ORDER BY count DESC LIMIT ?')
+        .all(limit);
+    } catch {
+      return [];
+    }
+  },
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM client_errors').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
 const ALLOWED_TABLES = [
   'api_logs',
   'sessions',
   'events',
+  'bus_positions',
+  'timetable_searches',
+  'pnr_lookups',
+  'user_locations',
+  'pickup_points',
+  'missed_searches',
+  'client_errors',
   'stations',
   'arrivals',
   'reports',

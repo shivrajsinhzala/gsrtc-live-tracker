@@ -11,6 +11,8 @@ import {
 } from './ui.js';
 import { createMap, destroyMap, meIcon, stopIcon, fit } from './map.js';
 
+import * as stats from './stats.js';
+
 let map = null;
 let stations = [];
 let me = null;
@@ -61,6 +63,13 @@ async function run() {
       .filter((s) => clean(s.StationName))
       .sort((a, b) => parseFloat(a.Distance) - parseFloat(b.Distance))
       .slice(0, 30);
+    stats.reportLocation({
+      lat: me.lat,
+      lng: me.lng,
+      accuracy: me.accuracy || 0,
+      city: stations[0]?.StationName || '',
+    });
+    stats.recordFirstAction('nearby-locate');
     render();
   } catch (e) {
     body.innerHTML = errorState(e, 'locate');

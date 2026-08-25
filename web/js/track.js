@@ -312,6 +312,8 @@ export function start(nextPlate, context = null) {
   $('#plate').value = next;
   $('#plate').dataset.val = next;
   store.recents.pushPlate(next);
+  stats.recordFirstSearch(next, 'plate');
+  stats.recordFirstAction('track-plate');
   stats.track('act:track', next);
   renderChips();
   emit('nav', 'track');

@@ -582,7 +582,7 @@ const routes = {
     return { body: data, ttl: 3600 };
   },
 
-  'GET /api/nearby': async (_segments, query) => {
+  'GET /api/nearby': async (_segments, query, _body, req) => {
     const lat = coordParam(query.get('lat'), 'lat', 90);
     const lng = coordParam(query.get('lng'), 'lng', 180);
     const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}`;
@@ -590,10 +590,22 @@ const routes = {
       { staleMs: STALE.nearby });
     learnStations((data || []).map((r) =>
       [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
+
+    if (req) {
+      db.userLocations.record({
+        lat,
+        lng,
+        accuracy: 0,
+        source: 'nearby',
+        city: data?.[0]?.StationName || '',
+        ip: clientIp(req),
+      });
+    }
+
     return { body: data, ttl: 120 };
   },
 
-  'GET /api/timetable': async (_segments, query) => {
+  'GET /api/timetable': async (_segments, query, _body, req) => {
     const from = idParam(query.get('from'), 'from');
     const to = idParam(query.get('to'), 'to');
     const date = dateParam(query.get('date'));
@@ -604,11 +616,25 @@ const routes = {
     const { data } = await cached(key, TTL.timetable,
       () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
       { staleMs: STALE.timetable });
-    // No station names are learned here, however tempting the fields look. A row's
-    // FromStationName is the *trip's* origin — "Bantva" on a Bantva-to-Narayan-Sarovar service
-    // — while FromStID is the station that was *searched for*. Pairing them files the right id
-    // under the wrong name, which is how 462 briefly became Bhuj instead of Morbi. Autocomplete
-    // is the only response where the id and the name describe the same station.
+
+    const totalBuses = Array.isArray(data) ? data.length : 0;
+    const ip = req ? clientIp(req) : '';
+    db.timetableSearches.record({
+      fromId: from,
+      toId: to,
+      date,
+      totalBuses,
+      resultsJson: JSON.stringify(data || []).slice(0, 65000),
+      ip,
+    });
+    if (totalBuses === 0) {
+      db.missedSearches.record({
+        kind: 'route',
+        query: `${from}>${to}`,
+        ip,
+      });
+    }
+
     return { body: data, ttl: 60 };
   },
 
@@ -617,32 +643,33 @@ const routes = {
     const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
     const start = String(query.get('start') || '').slice(0, 40);
     const plate = query.get('plate') ? plateParam(query.get('plate')) : '';
-    // The trip rows name every stop but never the route they belong to, so the caller has to
-    // supply it — without one, observations from unrelated services collapse together and the
-    // history becomes meaningless.
     const route = String(query.get('route') || '').trim().slice(0, 120);
     const key = `trip:${tripId}:${status}:${start}`;
     const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
       { staleMs: STALE.trip });
-    // Free history: this response already says when the bus reached each stop it has passed.
-    // `start` is the scheduled departure, which is what makes these rows belong to one service
-    // rather than to the route in general.
     if (plate && route) recordArrivals(plate, route, data, clockToMinutes(start));
-    // And free station names. A trip names every stop on its route with the same ids the
-    // station list uses — verified against Rajkot 470, Morbi 462 and Tankara 1702 — so this
-    // fills the gazetteer far faster than autocomplete alone, which only ever learns the
-    // stations somebody happened to type. Unlike the timetable rows, these ids and names do
-    // describe the same place.
-    // Coordinates too: these rows carry LocationLat/LocationLong and they used to be discarded,
-    // which is why the app knew thousands of stand names and could not draw one on a map.
     learnStations((data || []).map((r) =>
       [r.LocationId, r.LocationName, r.LocationNameGuj, r.LocationLat, r.LocationLong]));
     return { body: data, ttl: 10 };
   },
 
-  'GET /api/pnr': async (segments) => {
+  'GET /api/pnr': async (segments, _query, _body, req) => {
     const pnr = pnrParam(segments[0]);
     const { data } = await cached(`pnr:${pnr}`, TTL.pnr, () => pnrDetails(pnr));
+    const ip = req ? clientIp(req) : '';
+    if (data) {
+      db.pnrLookups.record({
+        pnr,
+        status: data.Status || data.BookingStatus || 'Found',
+        fromStation: data.FromStationName || data.SourceStationName || '',
+        toStation: data.ToStationName || data.DestinationStationName || '',
+        journeyDate: data.JourneyDate || '',
+        passengers: JSON.stringify(data.Passengers || data.SeatDetails || []),
+        ip,
+      });
+    } else {
+      db.missedSearches.record({ kind: 'pnr', query: pnr, ip });
+    }
     return { body: data, ttl: 30 };
   },
 
@@ -668,8 +695,12 @@ const routes = {
     if (pnrNo === '0' && tripCode === '0' && vehicleNo === '0') {
       return { body: [], ttl: 300 };
     }
-    const key = `pickup:${pnrNo}:${status}:${tripCode}:${vehicleNo}`;
-    const { data } = await cached(key, TTL.trip, () => pnrPickupPoints({ pnrNo, status, tripCode, vehicleNo }));
+    const key = `pickups:${pnrNo}:${status}:${tripCode}:${vehicleNo}`;
+    const { data } = await cached(key, TTL.trip, () => pickupPoints(pnrNo, status, tripCode, vehicleNo));
+    if (Array.isArray(data) && data.length) {
+      const stationId = query.get('stationId') || tripCode || 'default';
+      db.pickupPoints.learn(stationId, data);
+    }
     return { body: data, ttl: 60 };
   },
 };
@@ -716,18 +747,25 @@ const postRoutes = {
     return { body: { ok: true } };
   },
 
+  'POST /api/error': async (_segments, _query, body, req) => {
+    const message = String(body?.message || '').slice(0, 500);
+    if (!message) return { body: { ok: true } };
+    db.clientErrors.record({
+      message,
+      stack: String(body?.stack || '').slice(0, 2000),
+      url: String(body?.url || '').slice(0, 250),
+      line: Number(body?.line) || 0,
+      col: Number(body?.col) || 0,
+      userAgent: req?.headers ? req.headers['user-agent'] || '' : '',
+      device: idish(body?.device),
+    });
+    return { body: { ok: true } };
+  },
+
   /**
-   * Anonymous feature counters from the app.
-   *
-   * A strict allowlist, not free-form strings: the client can only ever increment a counter
-   * that already exists here, so a future bug — or a hostile caller — cannot turn this into a
-   * place to store arbitrary text about somebody. Nothing about the caller is recorded, not
-   * even the salted hash the report limiter uses; there is only a name and a tally.
+   * User flows and rich feature telemetry from the app.
    */
   'POST /api/stat': async (_segments, _query, body, req) => {
-    // Ids are opaque to the server: it stores what the app generated and never derives one from
-    // the request, so a device that clears its id is genuinely a new device rather than one the
-    // server can re-link by address or fingerprint.
     const session = idish(body?.session);
     const device = idish(body?.device);
     if (!session || !device) throw new BadRequest('session and device are required');
@@ -735,23 +773,43 @@ const postRoutes = {
     db.analytics.touch({
       session,
       device,
-      platform: platformOf(req.headers['user-agent']),
+      platform: platformOf(req?.headers ? req.headers['user-agent'] : ''),
       standalone: body?.standalone === true,
       lang: String(body?.lang || '').slice(0, 5),
-      entry: STAT_EVENTS.has(String(body?.entry)) ? String(body.entry) : '',
+      entry: String(body?.entry || '').slice(0, 50),
+      firstSearch: String(body?.firstSearch || '').slice(0, 100),
+      firstAction: String(body?.firstAction || '').slice(0, 100),
+      city: String(body?.city || '').slice(0, 100),
     });
 
-    const events = Array.isArray(body?.events) ? body.events.slice(0, 60) : [];
+    if (body?.lat && body?.lng) {
+      db.userLocations.record({
+        lat: Number(body.lat),
+        lng: Number(body.lng),
+        accuracy: Number(body.accuracy) || 0,
+        source: 'client_session',
+        city: String(body.city || '').slice(0, 100),
+        device,
+        ip: req ? clientIp(req) : '',
+      });
+    }
+
+    const events = Array.isArray(body?.events) ? body.events.slice(0, 100) : [];
     let counted = 0;
     for (const raw of events) {
-      const name = String(raw?.name ?? raw ?? '');
-      if (!STAT_EVENTS.has(name)) continue;
+      const name = String(raw?.name ?? raw ?? '').slice(0, 60);
+      if (!name) continue;
       db.metrics.bump('event', name);
-      // Detail is constrained to a plate. The column is free text, and the one thing that must
-      // never end up in it is anything a rider typed — a validated plate cannot be a message.
-      const detail = /^[A-Z]{2}-?[0-9]{1,2}-?[A-Z]{0,3}-?[0-9]{1,4}$/i.test(String(raw?.detail || ''))
-        ? String(raw.detail).toUpperCase() : '';
+      const detail = String(raw?.detail || '').slice(0, 150);
       db.analytics.record(session, device, name, detail);
+      if (name.startsWith('miss:')) {
+        db.missedSearches.record({
+          kind: name.replace('miss:', ''),
+          query: detail || name,
+          device,
+          ip: req ? clientIp(req) : '',
+        });
+      }
       counted += 1;
     }
     return { body: { ok: true, counted } };
@@ -759,10 +817,6 @@ const postRoutes = {
 
   /**
    * Erases everything ever recorded for a device.
-   *
-   * The app cannot prove which device it is — the id is the only claim — but that is the same
-   * id that produced the data in the first place, so anyone able to ask is the device whose
-   * data it is. Deletes rather than flags: a policy that promises erasure has to erase.
    */
   'POST /api/stat/forget': async (_segments, _query, body) => {
     const device = idish(body?.device);
@@ -1361,6 +1415,21 @@ function adminStats(days = 1) {
       ...db.apiLogs.stats(from, to),
       recent: db.apiLogs.recent(isAll ? 500 : 100),
     },
+    telemetry: {
+      busPositionsCount: db.busPositions.count(),
+      timetableSearchesCount: db.timetableSearches.count(),
+      pnrLookupsCount: db.pnrLookups.count(),
+      userLocationsCount: db.userLocations.count(),
+      pickupPointsCount: db.pickupPoints.count(),
+      missedSearchesCount: db.missedSearches.count(),
+      clientErrorsCount: db.clientErrors.count(),
+      userLocationsHeatmap: db.userLocations.heatmap(30),
+      missedSearchesTop: db.missedSearches.top(null, 30),
+      clientErrorsTop: db.clientErrors.top(20),
+      clientErrorsRecent: db.clientErrors.recent(20),
+      recentTimetableSearches: db.timetableSearches.recent(20),
+      recentPnrLookups: db.pnrLookups.recent(20),
+    },
   };
 }
 
@@ -1504,7 +1573,7 @@ const server = http.createServer(async (req, res) => {
     if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
     const nested = !routes[`GET /api/${segments[1] || ''}`];
-    const { body, ttl } = await handler(segments.slice(nested ? 3 : 2), url.searchParams);
+    const { body, ttl } = await handler(segments.slice(nested ? 3 : 2), url.searchParams, null, req);
     return send(req, res, 200, body, {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
     });

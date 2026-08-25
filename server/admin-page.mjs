@@ -504,8 +504,17 @@ export function adminPage(nonce) {
       <button data-view="stations">
         <span class="nav-left"><span class="nav-icon">📍</span> Stations &amp; Gazetteer</span>
       </button>
-      <button data-view="behaviour">
-        <span class="nav-left"><span class="nav-icon">📜</span> Event Stream &amp; Errors</span>
+      <button data-view="userflows">
+        <span class="nav-left"><span class="nav-icon">🔀</span> User Flows &amp; Drops</span>
+      </button>
+      <button data-view="riderdemand">
+        <span class="nav-left"><span class="nav-icon">🗺️</span> Rider Locations &amp; Heatmap</span>
+      </button>
+      <button data-view="gpstracks">
+        <span class="nav-left"><span class="nav-icon">🛰️</span> Bus GPS Tracks Archive</span>
+      </button>
+      <button data-view="searchintel">
+        <span class="nav-left"><span class="nav-icon">🔍</span> Search Intel &amp; Crashes</span>
       </button>
       <button data-view="sqlstudio">
         <span class="nav-left"><span class="nav-icon">💻</span> SQL Query Studio</span>
@@ -1277,31 +1286,128 @@ async function load() {
           ]);
       },
 
-      behaviour: () => {
+      userflows: () => {
+        const sessions = p.sessionList || [];
+        const firstActions = {};
+        const firstSearches = {};
+        sessions.forEach((s) => {
+          if (s.first_action) firstActions[s.first_action] = (firstActions[s.first_action] || 0) + 1;
+          if (s.first_search) firstSearches[s.first_search] = (firstSearches[s.first_search] || 0) + 1;
+        });
+        const firstActionBars = Object.entries(firstActions).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => ({ key: k, n }));
+        const firstSearchBars = Object.entries(firstSearches).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => ({ key: k, n }));
+
         return grid([
-          card('Screens Viewed', bars(group('screen:').filter((r) => !['small', 'large'].includes(r.key)))),
-          card('User Actions Performed', bars(group('act:'))),
-          card('Onboarding Progress', bars(group('onboard:'))),
-          card('Settings Configured', bars(group('set:'))),
-          card('Onboarding Funnel', funnel(p.funnels && p.funnels.onboarding)),
-          card('Alert Creation Funnel', funnel(p.funnels && p.funnels.alerts)),
-          card('Error & Miss Telemetry', [...group('miss:'), ...group('err:')].length
-            ? bars([...group('miss:'), ...group('err:')])
-            : '<div class="empty">No errors or misses recorded in this period.</div>'),
+          card('Onboarding Conversion Funnel', funnel(p.funnels && p.funnels.onboarding)),
+          card('Bus Tracking & Alert Funnel', funnel(p.funnels && p.funnels.alerts)),
+          card('What Riders Do First (Immediate Action)', firstActionBars.length ? bars(firstActionBars) : '<div class="empty">No first action events recorded yet.</div>'),
+          card('First Search Performed After App Open', firstSearchBars.length ? bars(firstSearchBars) : '<div class="empty">No first search queries recorded yet.</div>'),
+          card('Dwell Attention & Drop-off Telemetry', bars(group('dwell:'))),
+          card('Inactive Features & Missed Flows', [...group('inactive:'), ...group('miss:')].length
+            ? bars([...group('inactive:'), ...group('miss:')])
+            : '<div class="empty">No inactive feature alerts recorded in this period.</div>'),
         ])
-        + wide(card('Complete Event Stream Catalog', table(
-          ['Event Identifier', 'Total Count', 'Distinct Devices'],
-          events.map((r) => ['<span class="badge neutral">' + esc(r.key) + '</span>', r.n, r.devices != null ? r.devices : '—']),
+        + wide(card('User Action Sequence Stream', table(
+          ['Action Identifier', 'Action Count', 'Unique Devices'],
+          events.filter((e) => e.key.indexOf('act:') === 0 || e.key.indexOf('inactive:') === 0).map((r) => ['<span class="badge neutral">' + esc(r.key) + '</span>', r.n, r.devices != null ? r.devices : '—']),
           'events',
           { colTemplate: '1fr 140px 140px' }
         )));
       },
 
+      riderdemand: () => {
+        const heatmap = d.telemetry?.userLocationsHeatmap || [];
+        const cities = {};
+        heatmap.forEach((h) => {
+          const name = h.city || (h.lat + ',' + h.lng);
+          cities[name] = (cities[name] || 0) + h.count;
+        });
+        const topCities = Object.entries(cities).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([k, n]) => ({ key: k, n }));
+
+        return '<div class="grid kpis">'
+          + card('Total Location Hits', big(d.telemetry?.userLocationsCount || 0, 'Rider search origins recorded'))
+          + card('Distinct Clusters', big(heatmap.length, 'Geographic coordinate hubs across Gujarat'))
+          + '</div>'
+          + wide(card('Gujarat Commuter Demand & Location Heatmap', renderUserLocationsMap(heatmap)))
+          + grid([
+            card('Top Passenger Stand Origins', topCities.length ? bars(topCities) : '<div class="empty">No location hubs recorded yet.</div>'),
+            card('Location Accuracy & Proximity', kv('Total Geo Queries', d.telemetry?.userLocationsCount || 0)
+              + kv('Located Stations Placed', d.stations?.located || 0)
+              + kv('Exploration Progress', d.stations?.progress?.explored || 0)),
+          ]);
+      },
+
+      gpstracks: () => {
+        return '<div class="card" style="margin-bottom:16px">'
+          + '<h2 style="margin:0 0 6px">Historical Bus GPS Movement Breadcrumbs</h2>'
+          + '<div class="muted" style="margin-bottom:12px">Search historical GPS coordinates, speeds, and timestamps recorded for any vehicle in SQLite (Total saved: ' + (d.telemetry?.busPositionsCount || 0) + ')</div>'
+          + '<div style="display:flex;gap:8px;max-width:500px;margin-bottom:16px">'
+          + '<input class="probe-input" id="gps-plate-input" placeholder="e.g. GJ-18-ZT-1028" value="' + esc(d.buses?.topPlates?.[0]?.key || 'GJ-18-ZT-1028') + '" style="flex:1">'
+          + '<button class="btn-sm active" onclick="loadGpsTrail()">Load GPS Trail</button>'
+          + '</div>'
+          + '<div id="gps-results-area"><div class="empty">Enter a bus plate and click Load GPS Trail.</div></div>'
+          + '</div>';
+      },
+
+      searchintel: () => {
+        const missed = d.telemetry?.missedSearchesTop || [];
+        const errors = d.telemetry?.clientErrorsTop || [];
+        const recentErrors = d.telemetry?.clientErrorsRecent || [];
+
+        return grid([
+          card('Top Missed & Zero-Result Searches (' + (d.telemetry?.missedSearchesCount || 0) + ' total)', missed.length
+            ? table(
+              ['Query', 'Kind', 'Searches'],
+              missed.map((m) => ['<b>' + esc(m.query) + '</b>', '<span class="badge warn">' + esc(m.kind) + '</span>', m.count]),
+              'missed'
+            )
+            : '<div class="empty">No missed searches recorded.</div>'),
+          card('Top Client-Side JS Crash Exceptions (' + (d.telemetry?.clientErrorsCount || 0) + ' total)', errors.length
+            ? table(
+              ['Error Message', 'Crashes'],
+              errors.map((e) => ['<span style="color:var(--alert);font-family:monospace;font-size:11px">' + esc(e.message) + '</span>', e.count]),
+              'errors'
+            )
+            : '<div class="empty">No client-side JavaScript crashes recorded.</div>'),
+        ])
+        + wide(card('Recent Client JS Crash Traces & Exceptions', recentErrors.length
+          ? table(
+            ['Time (IST)', 'Error Message', 'Stack Trace', 'User Agent'],
+            recentErrors.map((e) => [
+              new Date(e.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
+              '<b style="color:var(--alert)">' + esc(e.message) + '</b>',
+              '<pre style="font-size:10px;margin:0;max-height:60px;overflow:auto">' + esc(e.stack || '—') + '</pre>',
+              '<span class="muted" style="font-size:10px">' + esc(e.user_agent) + '</span>',
+            ]),
+            'recent-errors',
+            { colTemplate: '90px 200px 1fr 180px' }
+          )
+          : '<div class="empty">No recent client exceptions recorded.</div>'));
+      },
+
       rawdata: () => {
-        const tables = ['api_logs', 'sessions', 'events', 'stations', 'arrivals', 'reports', 'metrics', 'alerts', 'subscriptions', 'state'];
+        const tables = [
+          'bus_positions',
+          'timetable_searches',
+          'pnr_lookups',
+          'user_locations',
+          'pickup_points',
+          'missed_searches',
+          'client_errors',
+          'api_logs',
+          'sessions',
+          'events',
+          'stations',
+          'arrivals',
+          'reports',
+          'metrics',
+          'alerts',
+          'subscriptions',
+          'state',
+        ];
         return '<div class="card" style="margin-bottom:16px">'
           + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">'
-          + '<div><h2 style="margin:0 0 4px">SQLite Database &amp; Raw Data Inspector</h2><div class="muted">Query and export raw SQLite database tables</div></div>'
+          + '<div><h2 style="margin:0 0 4px">SQLite Database &amp; Complete Data Inspector</h2><div class="muted">Query, search and export all 17 SQLite tables</div></div>'
           + '<button class="btn-sm" onclick="exportFullSnapshot()">📦 Download Complete Database Snapshot (JSON)</button>'
           + '</div>'
           + '<div class="db-tabs" id="raw-db-tabs">'
@@ -1363,6 +1469,77 @@ function renderRadarMap(buses) {
     + pins
     + '<text x="14" y="24" fill="#64748b" font-size="12" font-family="monospace">📍 Live Gujarat Fleet Radar (' + withCoords.length + ' active buses)</text>'
     + '</svg></div>';
+}
+
+function renderUserLocationsMap(points) {
+  if (!points || !points.length) {
+    return '<div class="radar-map-wrap" style="display:grid;place-items:center"><div class="empty">No rider geographic search coordinates recorded yet.</div></div>';
+  }
+  const minLat = 20.1; const maxLat = 24.7;
+  const minLng = 68.6; const maxLng = 74.4;
+  const w = 760; const h = 340;
+  const toX = (lng) => Math.round(((lng - minLng) / (maxLng - minLng)) * w);
+  const toY = (lat) => Math.round((1 - (lat - minLat) / (maxLat - minLat)) * h);
+
+  const circles = points.map((pt) => {
+    const x = toX(pt.lng);
+    const y = toY(pt.lat);
+    const r = Math.min(24, Math.max(8, Math.round(Math.sqrt(pt.count || 1) * 6)));
+    return '<g>'
+      + '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#f43f5e" fill-opacity="0.4" stroke="#f43f5e" stroke-width="1.5">'
+      + '<animate attributeName="r" values="' + r + ';' + (r + 4) + ';' + r + '" dur="3s" repeatCount="indefinite"/>'
+      + '</circle>'
+      + '<text x="' + (x + r + 4) + '" y="' + (y + 4) + '" fill="#f8fafc" font-size="10" font-family="monospace">'
+      + esc(pt.city || (pt.lat + ',' + pt.lng)) + ' (' + pt.count + ')' + '</text>'
+      + '</g>';
+  }).join('');
+
+  return '<div class="radar-map-wrap">'
+    + '<svg width="100%" height="100%" viewBox="0 0 ' + w + ' ' + h + '" style="background:#09101d">'
+    + '<defs><pattern id="geo-grid" width="40" height="40" patternUnits="userSpaceOnUse">'
+    + '<path d="M 40 0 L 0 0 0 40" fill="none" stroke="#16243b" stroke-width="1"/>'
+    + '</pattern></defs>'
+    + '<rect width="100%" height="100%" fill="url(#geo-grid)"/>'
+    + circles
+    + '<text x="14" y="24" fill="#64748b" font-size="12" font-family="monospace">📍 Passenger Geographic Heatmap (' + points.length + ' clusters)</text>'
+    + '</svg></div>';
+}
+
+async function loadGpsTrail(plate) {
+  const targetPlate = plate || document.getElementById('gps-plate-input')?.value || '';
+  if (!targetPlate) return alert('Please enter a bus plate number.');
+  const area = document.getElementById('gps-results-area');
+  if (area) area.innerHTML = '<div class="empty">Loading GPS trail for ' + esc(targetPlate) + '…</div>';
+  try {
+    const res = await fetch('/admin/sql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: "SELECT id, plate, lat, lng, speed, heading, next_stop, datetime(at/1000, 'unixepoch', '+5 hours', '+30 minutes') AS ist_time FROM bus_positions WHERE plate LIKE '%" + targetPlate.replace(/[^A-Za-z0-9-]/g, '') + "%' ORDER BY at DESC LIMIT 100",
+      }),
+    });
+    const data = await res.json();
+    if (!data.success || !data.rows || !data.rows.length) {
+      if (area) area.innerHTML = '<div class="empty">No historical GPS coordinate points found for plate ' + esc(targetPlate) + '.</div>';
+      return;
+    }
+    let html = '<div style="margin-bottom:8px;font-size:12px;color:var(--ink-3)">Found <b>' + data.rows.length + '</b> recorded coordinate points in ' + data.ms + 'ms:</div>';
+    html += '<table class="upstream-table"><thead><tr><th>Time (IST)</th><th>Plate</th><th>Coordinates</th><th>Speed</th><th>Heading</th><th>Next Stop</th></tr></thead><tbody>';
+    data.rows.forEach((r) => {
+      html += '<tr>'
+        + '<td><span class="badge neutral">' + esc(r.ist_time) + '</span></td>'
+        + '<td><b>' + esc(r.plate) + '</b></td>'
+        + '<td>' + esc(r.lat) + ', ' + esc(r.lng) + '</td>'
+        + '<td><span class="badge ' + (r.speed > 35 ? 'good' : (r.speed > 0 ? 'info' : 'warn')) + '">' + r.speed + ' km/h</span></td>'
+        + '<td>' + r.heading + '°</td>'
+        + '<td>' + esc(r.next_stop || '—') + '</td>'
+        + '</tr>';
+    });
+    html += '</tbody></table>';
+    if (area) area.innerHTML = html;
+  } catch (err) {
+    if (area) area.innerHTML = '<div class="empty" style="color:var(--alert)">Failed to fetch GPS trail: ' + esc(err.message) + '</div>';
+  }
 }
 
 function switchRawTable(tableName) {

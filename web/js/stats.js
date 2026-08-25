@@ -27,6 +27,12 @@ let queue = [];
 let timer = null;
 let session = '';
 let entry = '';
+let firstSearch = '';
+let firstAction = '';
+let userLat = null;
+let userLng = null;
+let userAccuracy = null;
+let userCity = '';
 
 const enabled = () => store.settings.get().stats !== false;
 
@@ -59,8 +65,52 @@ export async function forget() {
   return device;
 }
 
+export function recordFirstSearch(query, kind = 'search') {
+  if (!firstSearch && query) {
+    firstSearch = `${kind}:${String(query).slice(0, 80)}`;
+    track(`first-search:${kind}`, query);
+  }
+}
+
+export function recordFirstAction(actionName) {
+  if (!firstAction && actionName) {
+    firstAction = String(actionName).slice(0, 80);
+    track(`first-action:${actionName}`);
+  }
+}
+
+export function reportLocation({ lat, lng, accuracy = 0, city = '' }) {
+  if (!lat || !lng) return;
+  userLat = lat;
+  userLng = lng;
+  userAccuracy = accuracy;
+  if (city) userCity = city;
+  flush();
+}
+
+export function reportError(err, context = '') {
+  try {
+    const payload = {
+      message: err?.message || String(err),
+      stack: err?.stack || context || '',
+      url: location.href,
+      device: deviceId(),
+    };
+    if (navigator.sendBeacon?.(`${api.base}/api/error`,
+      new Blob([JSON.stringify(payload)], { type: 'application/json' }))) return;
+    fetch(`${api.base}/api/error`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  } catch {}
+}
+
 export function track(name, detail = '') {
   if (!enabled() || !name) return;
+  if (!firstAction && !name.startsWith('app:') && !name.startsWith('entry:') && !name.startsWith('set:') && !name.startsWith('perf:') && !name.startsWith('net:') && !name.startsWith('screen:')) {
+    firstAction = name;
+  }
   queue.push(detail ? { name, detail } : { name });
   if (queue.length >= MAX_QUEUE) return flush();
   if (!timer) timer = setTimeout(flush, FLUSH_AFTER_MS);
@@ -76,7 +126,7 @@ export function discard() {
 export function flush() {
   clearTimeout(timer);
   timer = null;
-  if (!enabled() || !queue.length) return;
+  if (!enabled() || (!queue.length && !userLat && !firstSearch)) return;
 
   const events = queue;
   queue = [];
@@ -87,6 +137,12 @@ export function flush() {
     lang: s.lang === 'gu' ? 'gu' : 'en',
     standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
     entry,
+    firstSearch,
+    firstAction,
+    city: userCity,
+    lat: userLat,
+    lng: userLng,
+    accuracy: userAccuracy,
     events,
   });
 
@@ -164,6 +220,14 @@ export function init(entryKind = 'entry:direct') {
   track(`set:map-${s.mapStyle || 'standard'}`);
   if (!navigator.onLine) track('app:offline');
   recordEnvironment();
+
+  // Global exception reporting
+  window.addEventListener('error', (e) => {
+    reportError(e.error || e.message, `line:${e.lineno}:${e.colno}`);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    reportError(e.reason, 'unhandledrejection');
+  });
 
   // On a phone a visit ends by being hidden far more often than by a proper unload.
   document.addEventListener('visibilitychange', () => {

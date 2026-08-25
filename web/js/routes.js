@@ -113,13 +113,19 @@ async function search({ reset = false } = {}) {
   if (reset) container.innerHTML = skeletons(4);
 
   lastQuery = { from, to, date: $('#date').value || ymd(), type: filter.type };
+  const fromName = $('#from').dataset.en || $('#from').value;
+  const toName = $('#to').dataset.en || $('#to').value;
+  stats.recordFirstSearch(`${fromName} to ${toName}`, 'route');
+  stats.recordFirstAction('search-route');
+  stats.track('act:search-route', `${from}>${to}`);
   try {
     const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE });
     totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
     results = page === 1 ? rows : results.concat(rows);
+    if (!rows.length && page === 1) stats.track('inactive:no-buses-found', `${from}>${to}`);
     store.recents.pushRoute({
-      fromId: from, fromName: $('#from').dataset.en || $('#from').value,
-      toId: to, toName: $('#to').dataset.en || $('#to').value,
+      fromId: from, fromName,
+      toId: to, toName,
     });
     if (view === 'map') routemap.open({ from, to, date: lastQuery.date });
     else renderResults();

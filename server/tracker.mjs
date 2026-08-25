@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { gsrtc } from './upstream.mjs';
 import { speedFrom, movementFrom, freshness } from '../web/js/insight.js';
 import * as push from './push.mjs';
+import * as db from './db.mjs';
 
 const env = process.env;
 // Anchored to the project, not cwd — same reasoning as .env in upstream.mjs.
@@ -316,6 +317,16 @@ async function poll(entry) {
     entry.fixes.push({ lat, lng, at: Date.now() });
     if (entry.fixes.length > config.historySize) entry.fixes.shift();
     dirty = true;
+
+    db.busPositions.record({
+      plate: entry.plate,
+      lat,
+      lng,
+      speed: typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0),
+      heading: parseFloat(row.Heading) || 0,
+      nextStop: row.NextLocation || '',
+      at: Date.now(),
+    });
 
     // Arrival alerts ride on the polling we are already doing, so a subscriber costs the
     // operator nothing extra. Never let a push failure interrupt tracking.
