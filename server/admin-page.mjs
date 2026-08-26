@@ -936,8 +936,8 @@ function table(headers, rows, id, options = {}) {
     + rows.map((r, idx) => {
       const clickAttr = options.rowClick ? ' onclick="' + options.rowClick(r, idx) + '"' : '';
       return '<div class="tr' + (options.rowClick ? ' clickable' : '') + '" style="grid-template-columns:' + colTemplate + '" '
-        + 'data-k="' + esc(r.join(' ').toLowerCase()) + '"' + clickAttr + '>'
-        + r.map((c) => '<span>' + (typeof c === 'string' && c.startsWith('<') ? c : esc(c)) + '</span>').join('') + '</div>';
+        + 'data-k="' + esc(r.join(' ').toLowerCase().replace(/<[^>]+>/g, '')) + '"' + clickAttr + '>'
+        + r.map((c) => '<span>' + (typeof c === 'string' && (c.startsWith('<') || c.includes('<span') || c.includes('<b') || c.includes('<pre') || c.includes('<a') || c.includes('<div')) ? c : esc(c)) + '</span>').join('') + '</div>';
     }).join('')
     + '</div>'
     + '<div class="tbl-foot">'
@@ -1492,7 +1492,7 @@ function renderCurrentView() {
             new Date(r.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
             Math.round(((r.last_at || r.started_at) - r.started_at) / 1000) + 's',
             '<span class="badge neutral">' + r.events + '</span>',
-            r.platform + (r.standalone ? ' <span class="badge good">PWA</span>' : ''),
+            '<span class="badge neutral">' + esc(r.platform || 'Web') + '</span>' + (r.standalone ? ' <span class="badge good">PWA</span>' : ''),
             pretty(r.entry || 'direct'),
           ]),
           'sessions',
