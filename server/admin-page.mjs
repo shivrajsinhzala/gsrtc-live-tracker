@@ -1295,7 +1295,21 @@ async function saveBroadcastBanner() {
 }
 
 function renderCurrentView() {
-  if (!lastData) return;
+  const activeKey = getActiveViewKey();
+  const viewEl = document.getElementById('view');
+  if (!viewEl) return;
+
+  document.querySelectorAll('#nav button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.view === activeKey);
+  });
+  document.getElementById('title').textContent =
+    document.querySelector('#nav button.on')?.textContent.trim() || 'Overview';
+
+  if (!lastData) {
+    viewEl.innerHTML = '<div class="card" style="padding:48px;text-align:center"><div class="empty">Loading ' + esc(activeKey) + ' telemetry…</div></div>';
+    return;
+  }
+
   const d = lastData;
   const p = d.people || {};
   const ret = p.retention || {};
@@ -1303,8 +1317,6 @@ function renderCurrentView() {
   const group = (prefix) => events
     .filter((e) => e.key.indexOf(prefix) === 0)
     .map((e) => ({ key: e.key.slice(prefix.length).replace(/-/g, ' '), n: e.n }));
-
-  const activeKey = getActiveViewKey();
 
   const VIEWS = {
       overview: () => {
