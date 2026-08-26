@@ -49,10 +49,10 @@ const SHELL_CSS = `
   /* App Shell */
   .app { display: flex; min-height: 100vh; }
   .side {
-    width: 254px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
+    width: 268px; flex: none; position: sticky; top: 0; align-self: flex-start; height: 100vh;
     display: flex; flex-direction: column;
     padding: 18px 14px; border-right: 1px solid var(--line); background: var(--panel);
-    z-index: 50; transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 85; transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .brand-wrap {
     display: flex; align-items: center; justify-content: space-between;
@@ -83,7 +83,7 @@ const SHELL_CSS = `
   /* Mobile Backdrop */
   .side-backdrop {
     display: none; position: fixed; inset: 0; background: rgba(4, 7, 14, 0.75);
-    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 40;
+    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 80;
     opacity: 0; transition: opacity .25s ease; pointer-events: none;
   }
   .side-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -92,16 +92,17 @@ const SHELL_CSS = `
   #nav button {
     text-align: left; border: 0; background: none; color: var(--ink-2); cursor: pointer;
     padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; width: 100%;
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
     transition: background .12s, color .12s; min-height: 38px;
   }
-  #nav button .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  #nav button .nav-icon { font-size: 14px; width: 18px; text-align: center; opacity: .85; }
+  #nav button .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #nav button .nav-icon { font-size: 14px; width: 18px; text-align: center; opacity: .85; flex: none; }
   #nav button:hover { background: var(--panel-hover); color: var(--ink); }
   #nav button.on { background: var(--brand-bg); color: var(--brand); font-weight: 650; }
   .nav-count {
-    font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--panel-2);
-    color: var(--ink-3); font-weight: 600; font-family: var(--font-mono);
+    font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2);
+    color: var(--ink-3); font-weight: 600; font-family: var(--font-mono); flex: none;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
   }
   #nav button.on .nav-count { background: var(--brand); color: #070b12; }
 
@@ -119,7 +120,7 @@ const SHELL_CSS = `
   
   /* Top Control Bar */
   .top-bar {
-    position: sticky; top: 0; z-index: 30; background: rgba(11, 17, 32, 0.88);
+    position: sticky; top: 0; z-index: 80; background: rgba(11, 17, 32, 0.94);
     backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--line); padding: 12px 24px;
     display: flex; flex-direction: column; gap: 10px;
@@ -457,9 +458,38 @@ const SHELL_CSS = `
   .table-search:focus, .probe-input:focus, .sql-box:focus {
     box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
   }
-  .tr:nth-child(even):not(.th) {
-    background: rgba(255, 255, 255, 0.015);
+  /* Leaflet Scoped Overrides & Z-Index Containment */
+  .leaflet-container {
+    background: #080d18 !important;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    z-index: 1 !important;
   }
+  .leaflet-pane { z-index: 2 !important; }
+  .leaflet-tile-pane { z-index: 2 !important; }
+  .leaflet-overlay-pane { z-index: 3 !important; }
+  .leaflet-shadow-pane { z-index: 4 !important; }
+  .leaflet-marker-pane { z-index: 5 !important; }
+  .leaflet-tooltip-pane { z-index: 6 !important; }
+  .leaflet-popup-pane { z-index: 7 !important; }
+  .leaflet-top, .leaflet-bottom { z-index: 8 !important; }
+  .leaflet-control { z-index: 8 !important; }
+  .admin-map-tooltip, .leaflet-tooltip {
+    background: #0b1120 !important; color: #f8fafc !important;
+    border: 1px solid #2b446e !important; border-radius: 8px !important;
+    padding: 5px 9px !important; font-size: 11.5px !important;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5) !important;
+  }
+  .leaflet-tooltip-top:before { border-top-color: #2b446e !important; }
+  .leaflet-tooltip-bottom:before { border-bottom-color: #2b446e !important; }
+  .leaflet-bar {
+    border: 1px solid var(--line-bright) !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4) !important;
+    border-radius: 8px !important; overflow: hidden;
+  }
+  .leaflet-bar a {
+    background-color: #131f3b !important; border-bottom: 1px solid #1a2942 !important; color: #f8fafc !important;
+  }
+  .leaflet-bar a:hover { background-color: #18284c !important; color: var(--brand) !important; }
 
   /* Responsive Rules: Tablet & Mobile down to 360px */
   @media (max-width: 900px) {
@@ -1750,9 +1780,15 @@ async function load() {
     document.getElementById('side-up').textContent = Math.floor(server.uptimeSec / 3600) + 'h up';
 
     const p = d.people || {};
-    document.getElementById('cnt-watching').textContent = d.tracker?.watching || 0;
-    document.getElementById('cnt-sessions').textContent = p.sessions || 0;
-    document.getElementById('cnt-apilogs').textContent = d.apiLogs?.total || 0;
+    const fmtBadge = (num) => {
+      const n = Number(num) || 0;
+      if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+      if (n >= 10000) return (n / 1000).toFixed(1) + 'k';
+      return String(n);
+    };
+    document.getElementById('cnt-watching').textContent = fmtBadge(d.tracker?.watching || 0);
+    document.getElementById('cnt-sessions').textContent = fmtBadge(p.sessions || 0);
+    document.getElementById('cnt-apilogs').textContent = fmtBadge(d.apiLogs?.total || 0);
 
     renderCurrentView();
   } catch (err) {
