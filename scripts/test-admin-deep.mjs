@@ -28,6 +28,7 @@ test('all views render without error against live stats and empty stats', async 
     style: {},
     addEventListener() {},
     removeEventListener() {},
+    appendChild() {},
     querySelector() { return makeEl(); },
     querySelectorAll() { return []; },
   });

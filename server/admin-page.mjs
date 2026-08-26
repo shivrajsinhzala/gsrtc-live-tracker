@@ -429,28 +429,37 @@ const SHELL_CSS = `
     text-align: center; display: inline-block; min-width: 34px;
   }
 
-  /* Leaflet Overrides */
-  .leaflet-container {
-    background: #080d18 !important;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  /* Toast Notification System */
+  .toast-container {
+    position: fixed; bottom: 24px; right: 24px; z-index: 300;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
   }
-  .admin-map-tooltip, .leaflet-tooltip {
-    background: #0b1120 !important; color: #f8fafc !important;
-    border: 1px solid #2b446e !important; border-radius: 8px !important;
-    padding: 5px 9px !important; font-size: 11.5px !important;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.5) !important;
+  @media (max-width: 480px) {
+    .toast-container { bottom: 16px; right: 14px; left: 14px; }
   }
-  .leaflet-tooltip-top:before { border-top-color: #2b446e !important; }
-  .leaflet-tooltip-bottom:before { border-bottom-color: #2b446e !important; }
-  .leaflet-bar {
-    border: 1px solid var(--line-bright) !important;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4) !important;
-    border-radius: 8px !important; overflow: hidden;
+  .toast {
+    background: #0d1527; border: 1px solid var(--line-bright); color: var(--ink);
+    padding: 10px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 550;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; align-items: center; gap: 8px;
+    pointer-events: auto; animation: toastIn .2s cubic-bezier(0.16, 1, 0.3, 1);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   }
-  .leaflet-bar a {
-    background-color: #131f3b !important; border-bottom: 1px solid #1a2942 !important; color: #f8fafc !important;
+  .toast.good { border-color: var(--good-line); color: #ecfdf5; background: rgba(6, 44, 30, 0.95); }
+  .toast.warn { border-color: var(--warn-line); color: #fffbeb; background: rgba(53, 34, 4, 0.95); }
+  .toast.bad { border-color: var(--bad-line); color: #fff1f2; background: rgba(56, 9, 20, 0.95); }
+  .toast.out { opacity: 0; transform: translateY(8px); transition: all .2s ease; }
+  @keyframes toastIn { 0% { opacity: 0; transform: translateY(12px); } 100% { opacity: 1; transform: translateY(0); } }
+
+  /* Tactile Interactive Micro-interactions */
+  .btn-sm:active, .preset-btn:active, .db-tab:active, .range button:active {
+    transform: scale(0.96);
   }
-  .leaflet-bar a:hover { background-color: #18284c !important; color: var(--brand) !important; }
+  .table-search:focus, .probe-input:focus, .sql-box:focus {
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+  }
+  .tr:nth-child(even):not(.th) {
+    background: rgba(255, 255, 255, 0.015);
+  }
 
   /* Responsive Rules: Tablet & Mobile down to 360px */
   @media (max-width: 900px) {
@@ -689,7 +698,24 @@ export function adminPage(nonce) {
   <div class="drawer-body" id="d-body"></div>
 </div>
 
+<!-- Floating Toast Notification System -->
+<div class="toast-container" id="toast-container"></div>
+
 <script nonce="${nonce}">
+function showAdminToast(msg, type = 'good') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  const icon = type === 'good' ? '✅' : (type === 'bad' ? '⚠️' : 'ℹ️');
+  t.innerHTML = '<span>' + icon + '</span><span>' + esc(msg) + '</span>';
+  container.appendChild(t);
+  setTimeout(() => {
+    t.classList.add('out');
+    setTimeout(() => t.remove(), 220);
+  }, 2600);
+}
+
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -755,10 +781,14 @@ const clockRows = (rows) => (rows || []).map((r) => ({ key: String(r.hour).padSt
 function bars(rows, label = (r) => r.key) {
   if (!rows || !rows.length) return '<div class="empty">No records in this period.</div>';
   const max = Math.max(...rows.map((r) => r.n), 1);
-  return rows.map((r) =>
-    '<div class="row"><span class="name">' + esc(label(r)) + '</span>'
-    + '<div class="bar-bg"><div class="bar" style="width:' + Math.round((r.n / max) * 100) + '%"></div></div>'
-    + '<span class="n">' + r.n + '</span></div>').join('');
+  return rows.map((r) => {
+    const lbl = String(label(r)).trim();
+    const isBus = /^[A-Z]{2}[-\s]?[0-9]{1,2}[-\s]?[A-Z]{1,3}[-\s]?[0-9]{1,4}$/i.test(lbl) || /^[0-9]{4}$/.test(lbl);
+    const clickAttr = isBus ? ' style="cursor:pointer" onclick="inspectPlate(\\'' + esc(lbl) + '\\')"' : '';
+    return '<div class="row"' + clickAttr + ' title="' + esc(lbl + ' (' + r.n + ')') + '"><span class="name">' + esc(lbl) + '</span>'
+      + '<div class="bar-bg"><div class="bar" style="width:' + Math.round((r.n / max) * 100) + '%"></div></div>'
+      + '<span class="n">' + r.n + '</span></div>';
+  }).join('');
 }
 
 function hours(rows) {
@@ -801,7 +831,7 @@ function line(rows, pick, label) {
   const gridLines = [0, 0.5, 1].map((q) =>
     '<line class="grid-line" x1="0" y1="' + y(max * q) + '" x2="' + w + '" y2="' + y(max * q) + '"/>').join('');
   const dots = vals.map((v, i) =>
-    '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="3" data-val="' + v + '" data-day="' + (rows[i]?.day || '') + '"/>').join('');
+    '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="3.5" data-val="' + v + '" data-day="' + (rows[i]?.day || '') + '"><title>' + esc(rows[i]?.day || '') + ': ' + v + ' ' + esc(label) + '</title></circle>').join('');
 
   return '<div class="chart-wrap">'
     + '<div class="chart-head"><span>' + esc(label) + ' · ' + total + ' total</span><b>Peak: ' + max + '</b></div>'
@@ -897,7 +927,7 @@ function copyCsv(id) {
     return obj;
   });
   navigator.clipboard.writeText(JSON.stringify(data, null, 2));
-  alert('Copied ' + data.length + ' records to clipboard as JSON');
+  showAdminToast('Copied ' + data.length + ' records to clipboard (JSON)', 'good');
 }
 
 function downloadCsv(id) {
@@ -909,6 +939,7 @@ function downloadCsv(id) {
   a.href = url;
   a.download = id + '-' + new Date().toISOString().slice(0, 10) + '.csv';
   a.click();
+  showAdminToast('Exported ' + id + '.csv', 'good');
 }
 
 function openDrawer(title, sub, bodyHtml) {
@@ -1013,7 +1044,7 @@ async function inspectSession(sessionId) {
     html += '<div class="empty">No deep event hops recorded for this session.</div>';
   }
 
-  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify({ session: s, events }, null, 2))) + ');alert(\\'Copied raw session and events JSON\\')">📋 Copy Full Journey JSON</button></div>';
+  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify({ session: s, events }, null, 2))) + ');showAdminToast(\\'Copied journey &amp; events JSON\\', \\'good\\')">📋 Copy Full Journey JSON</button></div>';
 
   openDrawer('Session ' + safeId.slice(0, 8), deviceId + ' · ' + platform, html);
 }
@@ -1065,7 +1096,7 @@ function inspectApiLog(idxOrLog) {
       + '<div class="code-box">' + esc(l.res_body) + '</div>';
   }
 
-  html += '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(l, null, 2))) + ');alert(\\'Copied log JSON\\')">📋 Copy Complete Log JSON</button></div>';
+  html += '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(l, null, 2))) + ');showAdminToast(\\'Copied API log JSON\\', \\'good\\')">📋 Copy Complete Log JSON</button></div>';
 
   openDrawer((l.method || 'GET') + ' ' + l.endpoint, 'HTTP ' + l.status + ' · ' + l.duration_ms + 'ms', html);
 }
@@ -1085,7 +1116,7 @@ function inspectRawRowByIndex(tableName, idx) {
     html += '<tr><td><b>' + esc(k) + '</b></td><td><pre style="margin:0;font-family:var(--font-mono);font-size:11.5px;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word">' + display + '</pre></td></tr>';
   });
   html += '</tbody></table>'
-    + '<div><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');alert(\\'Copied JSON\\')">📋 Copy Full Row JSON</button></div>';
+    + '<div><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');showAdminToast(\\'Copied row JSON\\', \\'good\\')">📋 Copy Full Row JSON</button></div>';
   openDrawer(tableName + ' record', 'Row ID: ' + (row.id || row.key || '#' + (idx + 1)), html);
 }
 
@@ -1160,18 +1191,19 @@ function searchRawTable(val) {
 
 async function exportActiveTableJson() {
   const res = await fetch('/admin/raw/' + encodeURIComponent(activeRawTable) + '?page=1&limit=500&search=' + encodeURIComponent(rawSearch));
-  if (!res.ok) return alert('Failed to export table');
+  if (!res.ok) return showAdminToast('Failed to export table JSON', 'bad');
   const data = await res.json();
   const blob = new Blob([JSON.stringify(data.rows, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = activeRawTable + '-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
+  showAdminToast('Exported ' + activeRawTable + ' JSON', 'good');
 }
 
 async function exportActiveTableCsv() {
   const res = await fetch('/admin/raw/' + encodeURIComponent(activeRawTable) + '?page=1&limit=500&search=' + encodeURIComponent(rawSearch));
-  if (!res.ok) return alert('Failed to export table');
+  if (!res.ok) return showAdminToast('Failed to export table CSV', 'bad');
   const data = await res.json();
   const cols = data.columns || [];
   const csv = cols.join(',') + '\\n' + (data.rows || []).map((r) => cols.map((c) => '"' + String(r[c] ?? '').replace(/"/g, '""') + '"').join(',')).join('\\n');
@@ -1180,6 +1212,7 @@ async function exportActiveTableCsv() {
   a.href = URL.createObjectURL(blob);
   a.download = activeRawTable + '-' + new Date().toISOString().slice(0, 10) + '.csv';
   a.click();
+  showAdminToast('Exported ' + activeRawTable + ' CSV', 'good');
 }
 
 async function runSqlQuery(presetSql) {
@@ -1257,7 +1290,8 @@ async function saveBroadcastBanner() {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ enabled, message, type }),
   });
-  if (res.ok) alert('Broadcast banner updated successfully!');
+  if (res.ok) showAdminToast('Broadcast banner updated successfully!', 'good');
+  else showAdminToast('Failed to update broadcast banner', 'bad');
 }
 
 function renderCurrentView() {
@@ -1876,7 +1910,7 @@ function renderUserLocationsMap(points) {
 
 async function loadGpsTrail(plate) {
   const targetPlate = plate || document.getElementById('gps-plate-input')?.value || '';
-  if (!targetPlate) return alert('Please enter a bus plate number.');
+  if (!targetPlate) return showAdminToast('Please enter a bus plate number', 'warn');
   const area = document.getElementById('gps-results-area');
   if (area) area.innerHTML = '<div class="empty">Loading GPS trail for <b>' + esc(targetPlate) + '</b>…</div>';
   try {
@@ -1959,7 +1993,7 @@ function switchRawTable(tableName) {
 }
 
 async function exportFullSnapshot() {
-  if (!lastData) return alert('Data not loaded yet.');
+  if (!lastData) return showAdminToast('Data not loaded yet', 'warn');
   const full = { exported_at: new Date().toISOString(), stats: lastData };
   const blob = new Blob([JSON.stringify(full, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -1967,6 +2001,7 @@ async function exportFullSnapshot() {
   a.href = url;
   a.download = 'st-tracker-full-export-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
+  showAdminToast('Full database snapshot exported!', 'good');
 }
 
 function renderUpstreamTable(list) {
