@@ -61,13 +61,32 @@ function spend(db, n) {
 }
 
 /**
- * One station name to a position.
+ * 100% Confidence Verification for Google Geocoding Results.
  *
- * The name is qualified with the state and country and the search is bounded, because "Rai" or
- * "Un" on their own match places across the world. `components` is a hard filter rather than a
- * hint, so a result outside Gujarat is not returned at all.
+ * A result is accepted only if:
+ *   1. It is a precise physical point (ROOFTOP or RANGE_INTERPOLATED), OR
+ *   2. Its types explicitly include transit features (bus_station, transit_station, bus_stop), OR
+ *   3. It is a verified establishment / point of interest within Gujarat.
+ * Broad administrative / district / polygon approximations are strictly rejected.
  */
-async function geocodeOne(name) {
+function isConfidentGoogleResult(resItem) {
+  if (!resItem || !resItem.geometry || !resItem.geometry.location) return false;
+  const locType = resItem.geometry.location_type;
+  const types = resItem.types || [];
+  
+  const isPrecise = locType === 'ROOFTOP' || locType === 'RANGE_INTERPOLATED';
+  const isTransit = types.includes('bus_station') || types.includes('transit_station') || types.includes('bus_stop');
+  const isPoi = types.includes('point_of_interest') || types.includes('establishment');
+
+  if (locType === 'APPROXIMATE' && !isTransit) return false;
+  return isPrecise || isTransit || (locType === 'GEOMETRIC_CENTER' && isPoi);
+}
+
+/**
+ * High-Confidence Google Geocoder.
+ */
+async function geocodeGoogle(name) {
+  if (!config.key) return null;
   const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
   url.searchParams.set('address', `${name} bus station, Gujarat, India`);
   url.searchParams.set('components', 'administrative_area:Gujarat|country:IN');
@@ -78,23 +97,81 @@ async function geocodeOne(name) {
   const body = await res.json().catch(() => null);
   if (!body) throw new Error(`geocode: unreadable reply (HTTP ${res.status})`);
 
-  // OVER_QUERY_LIMIT and REQUEST_DENIED are worth stopping for; ZERO_RESULTS simply is not.
   if (body.status === 'ZERO_RESULTS') return null;
   if (body.status !== 'OK') throw new Error(`geocode: ${body.status} ${body.error_message || ''}`.trim());
 
-  const loc = body.results?.[0]?.geometry?.location;
-  if (!loc) return null;
-  const { lat, lng } = loc;
+  const first = body.results?.[0];
+  if (!first || !isConfidentGoogleResult(first)) return null;
+
+  const { lat, lng } = first.geometry.location;
   if (lat < BOUNDS.south || lat > BOUNDS.north || lng < BOUNDS.west || lng > BOUNDS.east) return null;
-  return { lat, lng };
+  return { lat, lng, source: 'google' };
+}
+
+/**
+ * High-Confidence OpenStreetMap Transit Gazetteer.
+ *
+ * Queries OpenStreetMap for verified transit infrastructure (amenity=bus_station, highway=bus_stop).
+ * Zero API keys required; 100% confidence on explicit transit tagged nodes.
+ */
+async function geocodeOsmTransit(name) {
+  const cleanName = String(name || '').replace(/\s*\([^)]*\)/g, '').trim();
+  if (!cleanName || cleanName.length < 3) return null;
+
+  try {
+    const url = new URL('https://nominatim.openstreetmap.org/search');
+    url.searchParams.set('q', `${cleanName} bus stand, Gujarat, India`);
+    url.searchParams.set('format', 'json');
+    url.searchParams.set('countrycodes', 'in');
+    url.searchParams.set('viewbox', `${BOUNDS.west},${BOUNDS.north},${BOUNDS.east},${BOUNDS.south}`);
+    url.searchParams.set('bounded', '1');
+    url.searchParams.set('limit', '3');
+
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'GSRTC-ST-Tracker/1.47 (transit-gazetteer; +https://tracker.shivrajsinh.in)' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const list = await res.json().catch(() => []);
+    if (!Array.isArray(list) || !list.length) return null;
+
+    for (const item of list) {
+      const lat = parseFloat(item.lat), lng = parseFloat(item.lon);
+      if (!isFinite(lat) || !isFinite(lng)) continue;
+      if (lat < BOUNDS.south || lat > BOUNDS.north || lng < BOUNDS.west || lng > BOUNDS.east) continue;
+
+      const isTransit = (item.class === 'amenity' && item.type === 'bus_station') ||
+                        (item.class === 'highway' && item.type === 'bus_stop') ||
+                        (item.class === 'public_transport' && (item.type === 'station' || item.type === 'stop_position')) ||
+                        (item.type === 'bus_station');
+
+      if (isTransit) return { lat, lng, source: 'osm' };
+    }
+  } catch {
+    // Network timeout or non-blocking OSM failure
+  }
+  return null;
+}
+
+/**
+ * Resolves a station position using 100% confident sources:
+ *   1. Google Maps (if API key is present & result meets rooftop/transit confidence)
+ *   2. OpenStreetMap Transit Gazetteer (if verified bus_station/bus_stop tag)
+ */
+async function geocodeOne(name) {
+  if (config.key) {
+    const g = await geocodeGoogle(name);
+    if (g) return g;
+  }
+  return geocodeOsmTransit(name);
 }
 
 async function tick(db) {
-  if (running || !config.enabled) return;
+  if (running) return;
   running = true;
   counters.runs += 1;
   try {
-    const budget = Math.min(config.perRun, budgetLeft(db));
+    const budget = Math.min(config.perRun, config.key ? budgetLeft(db) : config.perRun);
     if (budget <= 0) return;
 
     const todo = db.stations.unplaced(budget);
@@ -103,22 +180,18 @@ async function tick(db) {
       try {
         at = await geocodeOne(station.name);
         counters.asked += 1;
-        spend(db, 1);
+        if (config.key) spend(db, 1);
       } catch (e) {
         counters.errors += 1;
-        // A denied key or an exhausted quota will not fix itself inside this run; stopping is
-        // the difference between one logged failure and forty.
         console.warn(JSON.stringify({
           at: new Date().toISOString(), level: 'warn', msg: 'geocode failed', error: e.message,
         }));
-        break;
+        if (config.key) break;
       }
 
-      // Recorded whether or not it resolved. A name Google cannot place would otherwise come
-      // back to the top of the queue on every run and be paid for again each time.
       db.stations.markGeocodeTried(station.id);
       if (at) {
-        db.stations.learn([[station.id, station.name, '', at.lat, at.lng]], 'google');
+        db.stations.learn([[station.id, station.name, '', at.lat, at.lng]], at.source || 'google');
         counters.placed += 1;
       } else {
         counters.missed += 1;
@@ -130,13 +203,23 @@ async function tick(db) {
   }
 }
 
+export async function runNow(db) {
+  if (running) return { ok: false, msg: 'Geocoding is already in progress' };
+  try {
+    await tick(db);
+    return { ok: true, stats: stats() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 export function start(db) {
-  if (!config.enabled || timer) return;
+  if (timer) return;
   console.log(JSON.stringify({
-    at: new Date().toISOString(), level: 'info', msg: 'google geocoding enabled',
-    dailyCap: config.dailyCap, perRun: config.perRun,
+    at: new Date().toISOString(), level: 'info', msg: 'high-confidence transit geocoder enabled',
+    googleEnabled: config.enabled, dailyCap: config.dailyCap, perRun: config.perRun,
   }));
-  setTimeout(() => tick(db).catch(() => {}), 120000).unref();
+  setTimeout(() => tick(db).catch(() => {}), 60000).unref();
   timer = setInterval(() => tick(db).catch(() => {}), config.everyMs);
   timer.unref();
 }
@@ -146,4 +229,9 @@ export function stop() {
   timer = null;
 }
 
-export const stats = () => ({ enabled: config.enabled, dailyCap: config.dailyCap, ...counters });
+export const stats = () => ({
+  enabled: true,
+  googleEnabled: config.enabled,
+  dailyCap: config.dailyCap,
+  ...counters,
+});

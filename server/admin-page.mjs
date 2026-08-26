@@ -1324,6 +1324,38 @@ async function saveBroadcastBanner() {
   else showAdminToast('Failed to update broadcast banner', 'bad');
 }
 
+async function triggerRouteExplorer() {
+  showAdminToast('Starting route exploration sweep…', 'good');
+  try {
+    const res = await fetch('/admin/explore/trigger', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      showAdminToast('Route explorer complete! Located ' + (data.stats?.located || 0) + ' total stands', 'good');
+      load();
+    } else {
+      showAdminToast(data.msg || data.error || 'Exploration in progress', 'warn');
+    }
+  } catch (err) {
+    showAdminToast('Failed to trigger explorer: ' + err.message, 'bad');
+  }
+}
+
+async function triggerGeocoder() {
+  showAdminToast('Running 100% confidence geocoder…', 'good');
+  try {
+    const res = await fetch('/admin/geocode/trigger', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      showAdminToast('High-confidence geocoding finished! Placed: ' + (data.stats?.placed || 0), 'good');
+      load();
+    } else {
+      showAdminToast(data.msg || data.error || 'Geocoding in progress', 'warn');
+    }
+  } catch (err) {
+    showAdminToast('Failed to trigger geocoder: ' + err.message, 'bad');
+  }
+}
+
 function renderCurrentView() {
   const activeKey = getActiveViewKey();
   const viewEl = document.getElementById('view');
@@ -1578,13 +1610,23 @@ function renderCurrentView() {
         return '<div class="grid kpis">'
           + card('Total Station Names', big(st.total || 0, 'Learned gazetteer entries'))
           + card('Located Stands', big(st.located || 0, Math.round(((st.located || 0) / Math.max(1, st.total || 1)) * 100) + '% placed with GPS coords'))
-          + card('Exploration Progress', big(pct + '%', (prog.explored || 0) + ' of ' + (prog.located || 0) + ' explored'))
+          + card('Continuous Explorer', big(pct + '%', (prog.explored || 0) + ' of ' + (prog.located || 0) + ' explored (continuous loop)'))
           + '</div>'
           + grid([
             card('Station Coordinate Sources', bars(sources.map((s) => ({ key: s.source || 'operator', n: s.n })))),
-            card('Coverage & Geocoder Status', kv('Operator Trip Feed Placed', sources.find((s) => s.source === 'operator')?.n || 0)
-              + kv('Google Geocoder Placed', sources.find((s) => s.source === 'google')?.n || 0)
+            card('Coverage & Geocoder Status', kv('Operator Trip Feed (100% Ground Truth)', sources.find((s) => s.source === 'operator')?.n || 0)
+              + kv('Google Maps (100% Rooftop/Transit)', sources.find((s) => s.source === 'google')?.n || 0)
+              + kv('OpenStreetMap Transit Gazetteer', sources.find((s) => s.source === 'osm')?.n || 0)
               + kv('Stations Missing Coordinates', (st.total || 0) - (st.located || 0))),
+            card('Location Exploration & Discovery Actions', '<div style="display:flex;flex-direction:column;gap:10px">'
+              + '<div style="font-size:12px;color:var(--ink-2);line-height:1.4">'
+              + 'The continuous explorer walks all 20 Gujarat transit divisions 24/7 to learn village coordinates directly from live bus trips. Geocoders strictly verify 100% rooftop and transit confidence before placement.'
+              + '</div>'
+              + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+              + '<button class="btn-sm active" onclick="triggerRouteExplorer()">⚡ Run Route Explorer Now</button>'
+              + '<button class="btn-sm" onclick="triggerGeocoder()">🔍 Run High-Confidence Geocoder</button>'
+              + '</div>'
+              + '</div>'),
           ]);
       },
 

@@ -1055,11 +1055,16 @@ export const stations = {
    * exhaustive; counting into a list that is still growing is neither.
    */
   toExplore(limit) {
-    // Positions included: the caller pairs each anchor against the *furthest* hub, and cannot
-    // work out which that is without knowing where the anchor is.
-    const rows = stmt(`SELECT id, name, lat, lng FROM stations
-                       WHERE lat IS NOT NULL AND explored_at IS NULL
-                       ORDER BY lat ASC, lng ASC LIMIT ?`).all(limit);
+    // 1. Try unexplored stations first
+    let rows = stmt(`SELECT id, name, lat, lng FROM stations
+                     WHERE lat IS NOT NULL AND explored_at IS NULL
+                     ORDER BY lat ASC, lng ASC LIMIT ?`).all(limit);
+    // 2. If all current stations have been explored, roll over to least-recently explored so discovery never stalls
+    if (!rows.length) {
+      rows = stmt(`SELECT id, name, lat, lng FROM stations
+                   WHERE lat IS NOT NULL
+                   ORDER BY explored_at ASC, lat ASC LIMIT ?`).all(limit);
+    }
     if (rows.length) {
       const mark = stmt('UPDATE stations SET explored_at = ? WHERE id = ?');
       for (const r of rows) mark.run(Date.now(), r.id);

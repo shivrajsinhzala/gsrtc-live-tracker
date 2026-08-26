@@ -1326,6 +1326,18 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, banner, { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/explore/trigger' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const result = await harvest.runNow(db);
+    return send(req, res, 200, result, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/geocode/trigger' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const result = await geocode.runNow(db);
+    return send(req, res, 200, result, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
   return sendHtml(req, res, 200, authed ? adminPage(nonce) : adminLogin(nonce), nonce);
 }

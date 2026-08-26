@@ -188,13 +188,11 @@ async function topPlates(db) {
  * Two pairs a cycle, cursor kept in the database so a restart continues rather than restarting.
  */
 /**
- * The far ends of the network, for pairing anchors against.
- *
  * Verified ids: Rajkot 470, Ahmedabad 464, Surat 505, Bhuj 594, Junagadh 1052, Jamnagar 497,
- * Bhavnagar 595, Palanpur 576, Godhra 529. Spread deliberately across the state so that
- * whichever anchor comes up, at least one hub is a long way from it.
+ * Bhavnagar 595, Palanpur 576, Godhra 529, Vadodara 463, Mehsana 496, Surendranagar 498,
+ * Amreli 500, Bharuch 504, Navsari 506, Valsad 507, Himatnagar 575, Patan 577, Dahod 530.
  */
-const HUBS = (env.HARVEST_HUBS || '470,464,505,594,1052,497,595,576,529')
+const HUBS = (env.HARVEST_HUBS || '470,464,505,594,1052,497,595,576,529,463,496,498,500,504,506,507,575,577,530')
   .split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
 
 /** Rough distance in degrees; only ever used to pick the *further* of two options. */
@@ -415,6 +413,16 @@ let progressDb = null;
 const exploreProgress = () => {
   try { return progressDb ? progressDb.stations.exploreProgress() : null; } catch { return null; }
 };
+
+export async function runNow(db) {
+  if (running) return { ok: false, msg: 'Exploration is already in progress' };
+  try {
+    await tick(db);
+    return { ok: true, stats: stats() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
 
 export const stats = () => ({
   enabled: config.enabled,
