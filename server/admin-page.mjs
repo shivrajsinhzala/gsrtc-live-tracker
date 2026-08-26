@@ -83,7 +83,7 @@ const SHELL_CSS = `
   /* Mobile Backdrop */
   .side-backdrop {
     display: none; position: fixed; inset: 0; background: rgba(4, 7, 14, 0.75);
-    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 80;
+    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 90;
     opacity: 0; transition: opacity .25s ease; pointer-events: none;
   }
   .side-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -323,13 +323,13 @@ const SHELL_CSS = `
 
   /* Slide-Over Detail Inspector Drawer */
   .drawer-overlay {
-    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); z-index: 100;
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); z-index: 110;
     backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity .2s;
   }
   .drawer-overlay.open { opacity: 1; pointer-events: auto; }
   .drawer {
     position: fixed; top: 0; right: 0; width: min(640px, 95vw); height: 100vh; height: 100dvh;
-    background: var(--panel); border-left: 1px solid var(--line); z-index: 101;
+    background: var(--panel); border-left: 1px solid var(--line); z-index: 120;
     display: flex; flex-direction: column; transform: translateX(100%);
     transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: -8px 0 32px rgba(0,0,0,.6);
   }
@@ -496,7 +496,7 @@ const SHELL_CSS = `
     .app { flex-direction: column; }
     .side {
       position: fixed; top: 0; left: 0; bottom: 0; width: min(300px, 85vw); height: 100vh; height: 100dvh;
-      z-index: 50; background: var(--panel); border-right: 1px solid var(--line);
+      z-index: 100 !important; background: #0b1120 !important; border-right: 1px solid var(--line);
       transform: translateX(-100%); box-shadow: 0 0 40px rgba(0, 0, 0, 0.7);
     }
     .side.open { transform: translateX(0); }
