@@ -213,7 +213,7 @@ async function openTicketSheet(pnrNo) {
     try {
       const rows = await api.ticket({ pnr: pnrNo, mobile });
       const row = Array.isArray(rows) ? rows[0] : rows;
-      if (!row || (!row.seatNo && !row.fromPlace)) {
+      if (!row || (!row.SeatNo && !row.FromPlace)) {
         if (resEl) resEl.innerHTML = `<div class="note warn">${icon('alert', 'i i-sm')}<div>${esc(t('pnrNotFound'))}</div></div>`;
         return;
       }
@@ -221,25 +221,25 @@ async function openTicketSheet(pnrNo) {
         resEl.innerHTML = `
           <div class="card pad flow">
             <div class="row" style="justify-content:space-between;align-items:center;">
-              <strong>${esc(row.fromPlace || '')} &rarr; ${esc(row.toPlace || '')}</strong>
-              <span class="badge live">${esc(row.classofService || '')}</span>
+              <strong>${esc(row.FromPlace || '')} &rarr; ${esc(row.ToPlace || '')}</strong>
+              <span class="badge live">${esc(row.ClassofService || '')}</span>
             </div>
-            <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(row.seatNo || '')}</span></div>
-            <div class="kv"><span class="k">${esc(t('fare'))}</span><span class="v">₹${esc(row.totalFare || '')}</span></div>
-            ${row.pickupPointName ? `<div class="kv"><span class="k">${esc(t('pickup'))}</span><span class="v">${esc(row.pickupPointName)} (${esc(row.pickupPointTime || '')})</span></div>` : ''}
-            ${row.dropoffPoint ? `<div class="kv"><span class="k">${esc(t('dropoff'))}</span><span class="v">${esc(row.dropoffPoint)}</span></div>` : ''}
-            ${row.dateofJourney ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.dateofJourney)} ${esc(row.dateTime || '')}</span></div>` : ''}
+            <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(row.SeatNo || '')}</span></div>
+            <div class="kv"><span class="k">${esc(t('fare'))}</span><span class="v">₹${esc(row.TotalFare || '')}</span></div>
+            ${row.PickupPointName ? `<div class="kv"><span class="k">${esc(t('pickup'))}</span><span class="v">${esc(row.PickupPointName)} (${esc(row.PickupPointTime || '')})</span></div>` : ''}
+            ${row.DropoffPoint ? `<div class="kv"><span class="k">${esc(t('dropoff'))}</span><span class="v">${esc(row.DropoffPoint)}</span></div>` : ''}
+            ${row.DateofJourney ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.DateofJourney)} ${esc(row.DateTime || '')}</span></div>` : ''}
           </div>
         `;
 
         try {
-          const points = await api.pickupPoints({ pnr: pnrNo, trip: row.tripCode || '0' });
+          const points = await api.pickupPoints({ pnr: pnrNo, trip: row.TripCode || '0' });
           if (points && points.length > 0) {
             const stopsHtml = points.map((p, idx) => `
               <div class="row" style="align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-2);">
                 <span class="badge sm" style="background:var(--surface-2);color:var(--ink-2);">${idx + 1}</span>
-                <span style="flex:1;font-weight:600;font-size:calc(13.5px*var(--step));">${esc(p.pickPointName || '')}</span>
-                <span style="color:var(--ink-3);font-size:calc(12px*var(--step));">${esc(p.pickupPointTime || '')}</span>
+                <span style="flex:1;font-weight:600;font-size:calc(13.5px*var(--step));">${esc(p.PickPointName || '')}</span>
+                <span style="color:var(--ink-3);font-size:calc(12px*var(--step));">${esc(p.PickupPointTime || '')}</span>
               </div>
             `).join('');
             resEl.innerHTML += `
