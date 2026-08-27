@@ -77,7 +77,11 @@ async function refresh(firstRun) {
     renderList(result);
   } catch (e) {
     if (!live) return;
-    if (firstRun) $('#routes-map-list').innerHTML = errorState(e, 'map-retry');
+    const container = $('#routes-map-list');
+    // `live` only goes false through close() — the map view can also disappear because the
+    // Routes screen re-rendered #routes-results into something else (a fresh search from the
+    // form) without going through it, and this fetch was already in flight when that happened.
+    if (firstRun && container) container.innerHTML = errorState(e, 'map-retry');
   }
 }
 
@@ -131,6 +135,7 @@ function popupHtml(bus) {
 
 function renderList(result) {
   const container = $('#routes-map-list');
+  if (!container) return;
   const title = $('#routes-map-title');
   if (title) title.textContent = t('busesOnMap', { n: buses.length });
 

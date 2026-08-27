@@ -123,6 +123,12 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
 export function destroyMap(map) {
   if (!map) return;
   maps.delete(map);
+  // Leaflet's zoom-transition-end handler is bound to a CSS transitionend event and fires
+  // asynchronously — removing the map mid-zoom (someone pinch-zooming the instant the screen
+  // changes) lets it fire after the container is already gone, reading internal pane
+  // properties that no longer exist. Finishing the transition synchronously first — a known
+  // Leaflet workaround — means there is no stray async callback left to crash later.
+  if (map._animatingZoom) map._onZoomTransitionEnd();
   map.remove();
 }
 
