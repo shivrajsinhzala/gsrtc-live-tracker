@@ -760,6 +760,27 @@ function showAdminToast(msg, type = 'good') {
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/**
+ * Plate buttons carry their value in a data attribute and are handled by one delegated
+ * listener — deliberately, rather than by interpolating into onclick="inspectPlate('…')".
+ *
+ * That inline form was wrong and the live database proves it: an act:track row holds the detail
+ * 0712 followed by a backslash — a rider's stray keystroke — which rendered as
+ * onclick="inspectPlate('0712\')". The backslash escapes the closing quote, the string never
+ * terminates, and that row's button is dead. A single quote would have been worse than dead.
+ *
+ * esc() is not a fix there, because a value inside an inline handler is parsed twice: the
+ * browser HTML-decodes the attribute, *then* the JS engine parses what comes out, so it needs
+ * JS-escaping under HTML-escaping. Getting that right here is harder still — this whole script
+ * is a template literal, so every backslash written below is halved before it ever reaches a
+ * browser, and the obvious spelling produces the invalid regex /\/g and takes the entire
+ * dashboard down with a blank body. A data attribute is read as text and parsed once, so esc()
+ * is exactly and only what it needs.
+ */
+function plateAttrs(plate) {
+  return ' class="js-plate" style="cursor:pointer" data-plate="' + esc(plate) + '"';
+}
+
 // Leaflet's SVG renderer sets stroke/fill as presentation attributes, not "style" — resolving
 // the value ourselves (same pattern the main app's applyAppearance() uses for theme-color) is
 // more certain than trusting var() to resolve inside one, and keeps map marker colors from
@@ -833,7 +854,7 @@ function bars(rows, label = (r) => r.key) {
   return rows.map((r) => {
     const lbl = String(label(r)).trim();
     const isBus = /^[A-Z]{2}[-\s]?[0-9]{1,2}[-\s]?[A-Z]{1,3}[-\s]?[0-9]{1,4}$/i.test(lbl) || /^[0-9]{4}$/.test(lbl);
-    const clickAttr = isBus ? ' style="cursor:pointer" onclick="inspectPlate(\\'' + esc(lbl) + '\\')"' : '';
+    const clickAttr = isBus ? plateAttrs(lbl) : '';
     return '<div class="row"' + clickAttr + ' title="' + esc(lbl + ' (' + r.n + ')') + '"><span class="name">' + esc(lbl) + '</span>'
       + '<div class="bar-bg"><div class="bar" style="width:' + Math.round((r.n / max) * 100) + '%"></div></div>'
       + '<span class="n">' + r.n + '</span></div>';
@@ -1595,7 +1616,7 @@ function renderCurrentView() {
         + wide(card('Bus Lookup Volume by Device', table(
           ['Plate', 'Lookups', 'Unique Devices', 'Sessions'],
           (p.busHistory || []).map((r) => [
-            '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(r.plate) + '\\')">' + esc(r.plate) + '</span>',
+            '<span class="badge brand"' + plateAttrs(r.plate) + '>' + esc(r.plate) + '</span>',
             r.lookups,
             r.devices,
             r.sessions,
@@ -1607,7 +1628,7 @@ function renderCurrentView() {
           ['Device ID', 'Plate', 'Total Lookups', 'Active Days'],
           (p.regulars || []).map((r) => [
             '<span class="badge neutral">' + esc(r.device) + '</span>',
-            '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(r.plate) + '\\')">' + esc(r.plate) + '</span>',
+            '<span class="badge brand"' + plateAttrs(r.plate) + '>' + esc(r.plate) + '</span>',
             r.n,
             r.days,
           ]),
@@ -2206,7 +2227,7 @@ function renderWatchedFleetTable(list) {
   return table(
     ['Plate', 'Fixes Count', 'Speed', 'Failures', 'Next Location', 'Coordinates', 'Last Polled'],
     list.map((w) => [
-      '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(w.plate) + '\\')">' + esc(w.plate) + '</span>',
+      '<span class="badge brand"' + plateAttrs(w.plate) + '>' + esc(w.plate) + '</span>',
       '<span class="badge neutral">' + w.fixes + ' fixes</span>',
       w.speed > 0 ? '<span class="badge good">' + w.speed + ' km/h</span>' : '<span style="color:var(--ink-3)">0 km/h</span>',
       // Consecutive poll failures before this plate is backed off — an early warning for a
@@ -2256,6 +2277,14 @@ document.addEventListener('input', (e) => {
 });
 
 // Table column sorting
+// Plate buttons, wherever a view drew them — see plateAttrs(). Delegated because the views
+// re-render wholesale on every load(), so anything bound to an individual element would be
+// thrown away with it.
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('.js-plate[data-plate]');
+  if (el) inspectPlate(el.dataset.plate);
+});
+
 document.addEventListener('click', (e) => {
   const h = e.target.closest('[data-sort]');
   if (!h) return;
