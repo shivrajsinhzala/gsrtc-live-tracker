@@ -10,14 +10,30 @@ Static, zero-dependency, no build step. Deploy the folder as-is.
   the app rather than an advertisement for it, that's the bug to fix: nothing here should try to
   show a live bus.
 - **`gsrtc-tracker.html`**, **`gsrtc-live-bus-tracking.html`**, **`st-bus-tracking.html`**,
-  **`st-bus-live-location.html`** — one page per high-intent search phrase, each with genuinely
-  different content and its own angle (comparison table, technical how-it-works, method-by-method
-  guide, step-by-step how-to) rather than reworded copies of the homepage. Search engines treat
-  near-duplicate pages built only to catch keyword variants as doorway pages and can suppress all
-  of them — the differentiation here is deliberate, not decorative. All four link back to the
-  homepage, to each other, and to the app; the homepage's `#guides` section links to all four, so
-  none of them is an orphan page discoverable only through the sitemap.
-  Adding a fifth: give it a genuinely different job, not a synonym of an existing page's title.
+  **`st-bus-live-location.html`** — hand-written, hitting the four highest-intent search phrases.
+  Each has its own angle (comparison table, technical how-it-works, method-by-method guide,
+  step-by-step how-to) rather than being a reworded copy of the homepage or of each other. Search
+  engines treat near-duplicate pages built only to catch keyword variants as doorway pages and can
+  suppress all of them — the differentiation here is deliberate, not decorative.
+- **21 more pages, generated from `pages.data.mjs` by `scripts/build-landing-pages.mjs`** — see
+  that file's own header comment for how to add or edit one. They split across three kinds, each
+  with a real reason to be a separate page rather than a copy with the keyword swapped:
+  - **Feature pages** (8): number plate format, fleet size, nearby stops, delay status, crowd
+    reports, arrival alerts, timetable search, "is there a GSRTC app" — one page per distinct
+    thing the app does.
+  - **Route pages** (6): one page per city pair, covering *both* directions on it rather than a
+    separate near-identical page per direction — the classic "X to Y" / "Y to X" duplicate trap.
+    Every link on these uses a station ID already established elsewhere in this repo (the
+    `CITY` map in `pages.data.mjs`, sourced from the same IDs `index.html`'s route chips already
+    use) — never a guessed one, since a wrong ID sends a reader to an empty search silently.
+  - **City hub pages** (7): one per city already covered by a route page, listing the real
+    routes out of it.
+
+  All of it is reachable by more than the sitemap: the homepage's `#guides` and `#routes`
+  sections link to every guide, route and city page, and each generated page links back to at
+  least two related ones. Nothing here is an orphan page found only by a crawler.
+  Adding a new one: give it a genuinely different job, not a synonym of an existing page's title,
+  and re-run the generator (`node scripts/build-landing-pages.mjs`) plus add it to `sitemap.xml`.
 
 Intended host: **https://gsrtc.shivrajsinh.in** — that hostname is baked into `canonical`,
 `hreflang`, the Open Graph tags, `robots.txt` and `sitemap.xml`. **If you host it anywhere else,

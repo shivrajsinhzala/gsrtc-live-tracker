@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>GSRTC Bus Number Plate Format Explained | ST Tracker</title>
+<meta name="description" content="How GSRTC bus number plates are structured, how to read one on the front of a bus, and why the exact plate matters for live tracking.">
+
+<link rel="canonical" href="https://gsrtc.shivrajsinh.in/gsrtc-bus-number-plate-format.html">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ST Tracker">
+<meta property="og:url" content="https://gsrtc.shivrajsinh.in/gsrtc-bus-number-plate-format.html">
+<meta property="og:title" content="GSRTC Bus Number Plate Format Explained | ST Tracker">
+<meta property="og:description" content="How GSRTC bus number plates are structured, how to read one on the front of a bus, and why the exact plate matters for live tracking.">
+<meta property="og:image" content="https://gsrtc.shivrajsinh.in/icons/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<link rel="preconnect" href="https://tracker.shivrajsinh.in">
+<link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
+<link rel="stylesheet" href="styles.css?v=2">
+<script src="analytics.js?v=1" async></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "ST Tracker",
+      "item": "https://gsrtc.shivrajsinh.in/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "GSRTC bus number plate format",
+      "item": "https://gsrtc.shivrajsinh.in/gsrtc-bus-number-plate-format.html"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What does GJ-18 mean on a GSRTC bus?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "GJ is the Gujarat state code, and 18 is the RTO (registration) code for where the bus was first registered — Rajkot, in that example. It says nothing about which route the bus currently runs."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I track a bus with only part of the plate?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No — tracking needs the full registration to match the operator’s records. If you only caught part of it, search by route instead and pick the bus from the departure list."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does it matter if I type the plate with or without dashes?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. ST Tracker normalises spacing and dashes automatically before searching, so GJ18ZT1028 and GJ-18-ZT-1028 both work."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="ST Tracker home">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
+  </a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="/#features">Features</a>
+    <a href="/#guides">Guides</a>
+    <a href="/#faq">FAQ</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
+    <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap section narrow">
+  <p class="eyebrow">Guide</p>
+  <h1>GSRTC bus number plate format, explained</h1>
+  <p class="lede">Every GSRTC bus carries a plate like <code>GJ-18-ZT-1028</code>. Here is what each part means, and why getting it exactly right matters when you search.</p>
+
+  <form class="plate" id="plate-form" style="margin-top:1.5rem">
+    <label class="sr" for="plate">Bus number plate</label>
+    <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
+    <button class="btn primary" type="submit">Track</button>
+  </form>
+</section>
+
+<section class="wrap section narrow">
+
+  <h2 class="reveal">Reading the plate</h2>
+  <p class="reveal">Gujarat ST buses use the standard Indian vehicle registration format: <code>GJ</code> for the state, a two-digit RTO (registration) code, a letter series, and a four-digit number — for example <code>GJ-18-ZT-1028</code>. The RTO code identifies where the vehicle was first registered, not the route it runs — a Rajkot-registered bus (<code>GJ-3</code>) can run anywhere in the state.</p>
+  <p class="reveal">You'll usually find the plate painted on the front bumper and above the windscreen, and again on a metal plate at the rear.</p>
+
+  <h2 class="reveal">Why the exact plate matters for tracking</h2>
+  <p class="reveal">Live tracking looks the bus up by that exact registration, so a wrong digit returns nothing rather than the wrong bus. ST Tracker corrects common punctuation differences — spaces instead of dashes, lowercase letters — automatically, but a mistyped digit or letter still won't match.</p>
+  <p class="reveal">Don't have the plate, or not sure you read it right? Search by the two stations you're travelling between instead — see <a href="gsrtc-bus-timetable.html">the timetable guide</a> — and pick the right departure from the list rather than typing a plate at all.</p>
+
+  <h2 class="reveal">Related</h2>
+  <ul class="reveal">
+      <li><a href="gsrtc-live-bus-tracking.html">How GSRTC live bus tracking works</a></li>
+      <li><a href="gsrtc-bus-timetable.html">GSRTC bus timetable between any two stations</a></li>
+  </ul>
+</section>
+
+<section id="faq" class="band">
+  <div class="wrap section narrow">
+    <h2>Questions people ask</h2>
+    <div class="faq">
+      <details class="reveal" name="faq"><summary>What does GJ-18 mean on a GSRTC bus?</summary>
+        <p>GJ is the Gujarat state code, and 18 is the RTO (registration) code for where the bus was first registered — Rajkot, in that example. It says nothing about which route the bus currently runs.</p></details>
+      <details class="reveal" name="faq"><summary>Can I track a bus with only part of the plate?</summary>
+        <p>No — tracking needs the full registration to match the operator’s records. If you only caught part of it, search by route instead and pick the bus from the departure list.</p></details>
+      <details class="reveal" name="faq"><summary>Does it matter if I type the plate with or without dashes?</summary>
+        <p>No. ST Tracker normalises spacing and dashes automatically before searching, so GJ18ZT1028 and GJ-18-ZT-1028 both work.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section closer">
+  <h2>Track your bus now</h2>
+  <p class="sub">Type a plate, or search a route. Free, no account.</p>
+  <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p><b>ST Tracker</b><br><span>Live tracking for Gujarat ST (GSRTC) buses.</span></p>
+    <nav aria-label="Footer">
+      <a href="https://tracker.shivrajsinh.in">Open the app</a>
+      <a href="/">Home</a>
+      <a href="gsrtc-tracker.html">GSRTC tracker</a>
+      <a href="gsrtc-live-bus-tracking.html">GSRTC live bus tracking</a>
+      <a href="st-bus-tracking.html">ST bus tracking</a>
+      <a href="st-bus-live-location.html">ST bus live location</a>
+      <a href="https://tracker.shivrajsinh.in/privacy.html">Privacy</a>
+    </nav>
+    <p class="fine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+  </div>
+</footer>
+
+<script src="app.js?v=2" defer></script>
+</body>
+</html>

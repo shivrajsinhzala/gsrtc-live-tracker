@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>How Full Is My ST Bus? Live Crowd Reports | ST Tracker</title>
+<meta name="description" content="How crowd reports work on ST Tracker — seats, standing room, cancellations and replacements — reported by other riders before you decide which bus to wait for.">
+
+<link rel="canonical" href="https://gsrtc.shivrajsinh.in/st-bus-crowd-status.html">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ST Tracker">
+<meta property="og:url" content="https://gsrtc.shivrajsinh.in/st-bus-crowd-status.html">
+<meta property="og:title" content="How Full Is My ST Bus? Live Crowd Reports | ST Tracker">
+<meta property="og:description" content="How crowd reports work on ST Tracker — seats, standing room, cancellations and replacements — reported by other riders before you decide which bus to wait for.">
+<meta property="og:image" content="https://gsrtc.shivrajsinh.in/icons/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<link rel="preconnect" href="https://tracker.shivrajsinh.in">
+<link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
+<link rel="stylesheet" href="styles.css?v=2">
+<script src="analytics.js?v=1" async></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "ST Tracker",
+      "item": "https://gsrtc.shivrajsinh.in/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "ST bus crowd status",
+      "item": "https://gsrtc.shivrajsinh.in/st-bus-crowd-status.html"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Who reports how full a bus is?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Other riders — anyone using the app can report it in a couple of taps, anonymously, with no account needed."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What if a bus never came, or a different one ran the trip?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "That is reported separately from occupancy, as a service status: cancelled, replaced, or a no-show, so it isn’t confused with a bus that simply has no seats left."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I undo a report I made by mistake?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, for a short window right after reporting."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="ST Tracker home">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
+  </a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="/#features">Features</a>
+    <a href="/#guides">Guides</a>
+    <a href="/#faq">FAQ</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
+    <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap section narrow">
+  <p class="eyebrow">Guide</p>
+  <h1>How full is my ST bus?</h1>
+  <p class="lede">Riders report what they see, so you can decide which departure to wait for before you commit to one.</p>
+
+  <form class="plate" id="plate-form" style="margin-top:1.5rem">
+    <label class="sr" for="plate">Bus number plate</label>
+    <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
+    <button class="btn primary" type="submit">Track</button>
+  </form>
+</section>
+
+<section class="wrap section narrow">
+
+  <h2 class="reveal">Two separate things get reported</h2>
+  <p class="reveal">Crowd reports cover two different questions, kept apart deliberately: how full the bus is (seats free, standing room, packed), and its service status (cancelled, replaced by a different bus, or simply never showed up). A cancelled bus doesn't have an occupancy — mixing the two would make neither answer trustworthy.</p>
+
+  <h2 class="reveal">Where you see it</h2>
+  <p class="reveal">On the departures list for a route, each upcoming service shows what riders have reported, before you pick one to wait for. It's most useful exactly there — deciding between two buses fifteen minutes apart is a different decision when one is reported standing-room-only and the other has seats.</p>
+
+  <h2 class="reveal">Reporting one yourself</h2>
+  <p class="reveal">If you're on a bus or waiting at a stand, you can report what you see in a couple of taps — no account, and a report can be withdrawn shortly after if you made a mistake. It's anonymous: nothing about who reported is stored, only the bus, what was reported, and the day.</p>
+
+  <h2 class="reveal">Related</h2>
+  <ul class="reveal">
+      <li><a href="gsrtc-bus-timetable.html">GSRTC bus timetable between any two stations</a></li>
+      <li><a href="gsrtc-bus-delay-status.html">Is my GSRTC bus running late?</a></li>
+  </ul>
+</section>
+
+<section id="faq" class="band">
+  <div class="wrap section narrow">
+    <h2>Questions people ask</h2>
+    <div class="faq">
+      <details class="reveal" name="faq"><summary>Who reports how full a bus is?</summary>
+        <p>Other riders — anyone using the app can report it in a couple of taps, anonymously, with no account needed.</p></details>
+      <details class="reveal" name="faq"><summary>What if a bus never came, or a different one ran the trip?</summary>
+        <p>That is reported separately from occupancy, as a service status: cancelled, replaced, or a no-show, so it isn’t confused with a bus that simply has no seats left.</p></details>
+      <details class="reveal" name="faq"><summary>Can I undo a report I made by mistake?</summary>
+        <p>Yes, for a short window right after reporting.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section closer">
+  <h2>Track your bus now</h2>
+  <p class="sub">Type a plate, or search a route. Free, no account.</p>
+  <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p><b>ST Tracker</b><br><span>Live tracking for Gujarat ST (GSRTC) buses.</span></p>
+    <nav aria-label="Footer">
+      <a href="https://tracker.shivrajsinh.in">Open the app</a>
+      <a href="/">Home</a>
+      <a href="gsrtc-tracker.html">GSRTC tracker</a>
+      <a href="gsrtc-live-bus-tracking.html">GSRTC live bus tracking</a>
+      <a href="st-bus-tracking.html">ST bus tracking</a>
+      <a href="st-bus-live-location.html">ST bus live location</a>
+      <a href="https://tracker.shivrajsinh.in/privacy.html">Privacy</a>
+    </nav>
+    <p class="fine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+  </div>
+</footer>
+
+<script src="app.js?v=2" defer></script>
+</body>
+</html>
