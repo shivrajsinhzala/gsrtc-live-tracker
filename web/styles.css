@@ -1276,6 +1276,14 @@ body.tour-open { overflow: hidden; }
 .note.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 .note svg { flex: none; margin-top: 1px; }
 
+/* The alert sheet's pin map. Shorter than a full map because it sits inside a sheet that also
+   has to show the radius chips above it and keep the confirm button reachable below. */
+.map.pin-map {
+  height: 240px; margin-top: var(--space-2);
+  border-radius: var(--r); overflow: hidden; border: 1px solid var(--line);
+}
+#alert-pin-wrap .hint { margin-top: var(--space-2); }
+
 /* The alert suggestion, offered to someone who has been watching a bus for two minutes. Tinted
    toward the brand so it reads as an offer rather than the neutral advisory notes around it,
    and laid out so the dismiss sits clear of the action — a mis-tap here costs the rider the

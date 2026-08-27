@@ -20,7 +20,7 @@ import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
+import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
 
 const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
@@ -1566,6 +1566,79 @@ function clearAlert() {
   render(lastRow, fixes[fixes.length - 1] || null);
 }
 
+/**
+ * The pin map inside the alert sheet.
+ *
+ * Held in module scope rather than inside openAlertSheet so the sheet's teardown can destroy it:
+ * a Leaflet map left attached to removed DOM keeps its resize and zoom handlers alive, which is
+ * exactly the crash already fixed once in destroyMap().
+ */
+let pinMap = null;
+let pinMarker = null;
+/** Set by openAlertSheet so the module-scope map can write into the sheet's own selection. */
+let onPinPicked = null;
+
+function setPinTarget(latlng) {
+  onPinPicked?.({
+    lat: latlng.lat, lng: latlng.lng, label: labelForPin(latlng), index: -1,
+  });
+}
+
+function destroyPinMap() {
+  if (pinMap) destroyMap(pinMap);
+  pinMap = null;
+  pinMarker = null;
+}
+
+/**
+ * Names a dropped pin by the nearest bus stand, when there is one close enough to be what the
+ * rider meant. A bare coordinate is a poor thing to see in a notification an hour later, but
+ * claiming a stand half a district away would be worse — so it stays "Pinned location" beyond
+ * 700m rather than guessing.
+ */
+function labelForPin(latlng) {
+  let best = null;
+  for (const s of stops) {
+    if (s.lat == null || s.lng == null) continue;
+    const km = haversineKm({ lat: latlng.lat, lng: latlng.lng }, { lat: s.lat, lng: s.lng });
+    if (!best || km < best.km) best = { km, name: localName(clean(s.name), clean(s.nameGu)) };
+  }
+  return best && best.km <= 0.7 && best.name
+    ? t('alertPinnedNear', { name: shorten(best.name, 22) })
+    : t('alertPinned');
+}
+
+/** Reveals the pin map, seeding it wherever the rider most likely means: their stop, the bus. */
+function togglePinMap() {
+  const wrap = $('#alert-pin-wrap');
+  const label = $('#alert-pin-label');
+  if (!wrap) return;
+  const opening = wrap.hasAttribute('hidden');
+  wrap.toggleAttribute('hidden', !opening);
+  if (label) label.textContent = opening ? t('alertPinHide') : t('alertPinOpen');
+  if (!opening) { destroyPinMap(); return; }
+
+  const seed = pinSeed();
+  pinMap = createMap('alert-pin-map', { zoom: 13, centre: [seed.lat, seed.lng] });
+  showBusStands(pinMap);
+  pinMarker = L.marker([seed.lat, seed.lng], { icon: meIcon(), draggable: true }).addTo(pinMap);
+  setPinTarget(pinMarker.getLatLng());
+
+  pinMap.on('click', (ev) => { pinMarker.setLatLng(ev.latlng); setPinTarget(ev.latlng); });
+  pinMarker.on('dragend', () => setPinTarget(pinMarker.getLatLng()));
+  // A map revealed inside a sheet measures itself as zero-height unless told to re-measure
+  // after the reveal has actually laid out.
+  setTimeout(() => pinMap?.invalidateSize(), 120);
+}
+
+/** Where to open the pin map: the bus if we have it, else the rider, else Gujarat. */
+function pinSeed() {
+  const last = fixes[fixes.length - 1];
+  if (last) return { lat: last.lat, lng: last.lng };
+  if (myPos) return { lat: myPos.lat, lng: myPos.lng };
+  return { lat: 22.6, lng: 71.6 };
+}
+
 async function openAlertSheet() {
   const perm = await alerts.requestPermission();
   const body = document.createElement('div');
@@ -1574,6 +1647,14 @@ async function openAlertSheet() {
   let selectedRadius = 0.5;
   let selectedType = 'approaching';
   let selectedTarget = null;
+
+  // The pin map lives at module scope (so teardown can reach it) but selects into this sheet.
+  onPinPicked = (target) => {
+    selectedTarget = target;
+    const input = body.querySelector('#alert-custom-station');
+    if (input) input.value = target.label;
+    body.querySelector('#alert-use-my-loc')?.classList.remove('on');
+  };
 
   const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
   const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
@@ -1776,6 +1857,17 @@ async function openAlertSheet() {
       ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
     </button>
 
+    <!-- Anywhere at all, not just a station. The alerts table has only lat/lng/radius in it —
+         it never referenced a station — so a dropped pin is the same kind of target the stop
+         picker above already produces, and needs nothing new on the server. -->
+    <button class="btn ghost block" data-go="pin" id="alert-pin-btn">
+      ${icon('pin', 'i i-sm')}<span id="alert-pin-label">${esc(t('alertPinOpen'))}</span>
+    </button>
+    <div id="alert-pin-wrap" hidden>
+      <div id="alert-pin-map" class="map pin-map"></div>
+      <p class="hint">${esc(t('alertPinHint'))}</p>
+    </div>
+
     <div class="sheet-sticky-cta">
       <button class="btn block" id="alert-confirm-btn">
         ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
@@ -1845,6 +1937,10 @@ async function openAlertSheet() {
     if (rChip) {
       selectedRadius = +rChip.dataset.r;
       body.querySelectorAll('[data-r]').forEach((c) => c.classList.toggle('on', c === rChip));
+      return;
+    }
+    if (e.target.closest('[data-go="pin"]')) {
+      togglePinMap();
       return;
     }
     if (e.target.closest('[data-go="me"]')) {
@@ -1917,7 +2013,14 @@ async function openAlertSheet() {
     }
   });
 
-  openSheet({ title: t('notifyMe'), subtitle: plate, body });
+  openSheet({
+    title: t('notifyMe'),
+    subtitle: plate,
+    body,
+    // Without this the pin map outlives the DOM it is attached to, keeping its own resize and
+    // zoom handlers alive against a detached container.
+    onClose: () => { destroyPinMap(); onPinPicked = null; },
+  });
 }
 
 /**
