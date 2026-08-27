@@ -664,8 +664,13 @@ function drawRoute() {
     ? roadIndex.points
     : placed.map((s) => [s.lat, s.lng]);
   if (line.length > 1) {
-    L.polyline(line, { color: mutedColour(), weight: 5, opacity: .45, lineJoin: 'round' })
-      .addTo(group);
+    // Dashed and faint on purpose: this is the *planned* route, drawn once and never moving.
+    // At the same weight and opacity as the bus's own solid trail below, the two read as one
+    // line rendered twice — a glitch, not two different things — rather than "the road" versus
+    // "where the bus has actually driven."
+    L.polyline(line, {
+      color: mutedColour(), weight: 4, opacity: .55, lineJoin: 'round', dashArray: '1 9',
+    }).addTo(group);
   }
 
   // Hand the stand layer the stops this route already draws, so it does not draw them a second
@@ -743,13 +748,20 @@ function drawBus(pos, row) {
   if (fixes.length > 1) {
     const line = fixes.map((f) => [f.lat, f.lng]);
     if (trailLine) trailLine.setLatLngs(line);
-    else trailLine = L.polyline(line, { color: brandColour(), weight: 4, opacity: .45, lineJoin: 'round' }).addTo(map);
+    // Solid and bold, well above the dashed route line's opacity — this is the one line on the
+    // map that means "the bus was actually here," and it needs to read as unmistakably live.
+    else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
   }
   if (!map._stUserMoved) map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
   // So the stand the bus is drawing level with names itself, which is the question a rider
   // standing at that stop is actually asking.
   markStandsNearBus(map, L.latLng(pos.lat, pos.lng));
   maybeDrawRoute();
+  // maybeDrawRoute() rebuilds the route line's layer group from scratch whenever it redraws,
+  // which puts it back above the trail — bring the trail forward every time, or the dashed
+  // route cuts visible notches into the solid line wherever the two exactly coincide (most of
+  // the trail's length, since the bus is driving the route it draws).
+  trailLine?.bringToFront();
 }
 
 /**
