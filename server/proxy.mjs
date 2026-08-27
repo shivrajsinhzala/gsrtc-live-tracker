@@ -841,6 +841,13 @@ const postRoutes = {
     for (const raw of events) {
       const name = String(raw?.name ?? raw ?? '').slice(0, 60);
       if (!name) continue;
+      // STAT_EVENTS was declared and then never consulted, so this endpoint accepted any string
+      // as an event name and stored it. Verified against the live server: a POST of
+      // "call me on 9925645826 now" was accepted and written to events.name. CLAUDE.md calls
+      // this list "the safeguard ... neither a bug nor a hostile caller can turn /api/stat into
+      // somewhere to store text about a person", and web/privacy.html promises free text is
+      // never recorded. Both were true only by luck of nobody trying.
+      if (!STAT_EVENTS.has(name)) continue;
       db.metrics.bump('event', name);
       const detail = safeDetail(name, raw?.detail);
       db.analytics.record(session, device, name, detail);
@@ -1208,7 +1215,16 @@ const STAT_EVENTS = new Set([
   // features whose usage decides whether they earn their maintenance
   'act:track', 'act:track-from-home', 'act:show-departed',
   'act:pnr-found', 'act:pnr-missing', 'act:map-fullscreen', 'act:routes-map',
-  'act:filter-service', 'act:sort-change', 'act:try-tomorrow', 'act:swap-stations', 'act:recent-tap',
+  'act:filter-service', 'act:sort-change', 'act:try-tomorrow',
+  // Emitted by the client since before this list existed, but never added to it — so enforcing
+  // the list without them would have silently deleted five real signals, including the entire
+  // first-search/first-action funnel. `first-action:*` and `first-search:*` are built from a
+  // template in stats.js; every value either call site can produce is spelled out here, which
+  // is the point of a closed list.
+  'act:search-route', 'inactive:no-buses-found',
+  'first-search:plate', 'first-search:route',
+  'first-action:track-plate', 'first-action:track-from-home',
+  'first-action:nearby-locate', 'first-action:search-route', 'act:swap-stations', 'act:recent-tap',
   'act:support-tap', 'act:test-notification',
   // things going wrong where only the client can see them
   'err:api', 'err:offline-view', 'err:no-data', 'err:location-denied', 'err:push-denied',

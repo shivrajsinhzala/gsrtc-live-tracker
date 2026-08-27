@@ -89,3 +89,60 @@ test('an event with no declared detail shape carries none', () => {
     assert.equal(safeDetail(name, 'anything at all'), '', `${name} was allowed a detail`);
   }
 });
+
+/**
+ * The event-name allowlist, which must actually be consulted.
+ *
+ * `STAT_EVENTS` was declared and then never used. Verified against the running server on
+ * 2026-08-27: a POST of `{"name":"call me on 9925645826 now"}` was accepted and written to
+ * `events.name`, and counted in `metrics`. CLAUDE.md describes this list as "the safeguard —
+ * the client cannot increment a counter that does not already exist server-side, so neither a
+ * bug nor a hostile caller can turn /api/stat into somewhere to store text about a person".
+ * That was true only because nobody had tried.
+ *
+ * The list is closed on purpose: dynamic names (`first-action:*`) are spelled out rather than
+ * pattern-matched, so adding one is a decision somebody makes on this line.
+ */
+const allowStart = source.indexOf('const STAT_EVENTS = new Set([');
+const allowEnd = source.indexOf(']);', allowStart);
+assert.ok(allowStart > -1 && allowEnd > allowStart, 'STAT_EVENTS is no longer where this test looks');
+const STAT_EVENTS = new Set(
+  [...source.slice(allowStart, allowEnd).matchAll(/'([^']+)'/g)].map((m) => m[1]),
+);
+
+test('the allowlist is actually enforced, not merely declared', () => {
+  // The guard must exist at the point events are recorded — the bug was a list nobody read.
+  assert.match(source, /if \(!STAT_EVENTS\.has\(name\)\) continue;/,
+    '/api/stat no longer checks the allowlist before recording an event name');
+});
+
+test('free text cannot become an event name', () => {
+  for (const attempt of [
+    'call me on 9925645826 now',
+    'totally:not-a-real-event',
+    '<script>alert(1)</script>',
+    'screen:track extra words',
+  ]) {
+    assert.equal(STAT_EVENTS.has(attempt), false, `allowlisted by accident: ${attempt}`);
+  }
+});
+
+test('every event the client can emit is on the list', () => {
+  // The five below were emitted for months while absent from the list. Enforcing it without
+  // them would have silently deleted the whole first-search/first-action funnel.
+  for (const name of [
+    'screen:track', 'screen:home', 'screen:routes', 'screen:nearby', 'screen:settings',
+    'act:track', 'act:save', 'act:share', 'act:commute-add', 'act:locate', 'act:routes-map',
+    'act:search-route', 'inactive:no-buses-found', 'act:try-tomorrow',
+    'first-search:plate', 'first-search:route',
+    'first-action:track-plate', 'first-action:track-from-home',
+    'first-action:nearby-locate', 'first-action:search-route',
+    'act:alert-nudge-shown', 'act:alert-nudge-off',
+    'dwell:track-long', 'dwell:routes-long', 'dwell:home-long',
+    'set:lang-en', 'set:lang-gu', 'set:theme-system', 'set:theme-dark', 'set:theme-light',
+    'set:map-standard', 'set:map-detailed', 'set:map-satellite',
+    'err:track-failed', 'err:timeout',
+  ]) {
+    assert.ok(STAT_EVENTS.has(name), `client emits ${name} but the allowlist would drop it`);
+  }
+});
