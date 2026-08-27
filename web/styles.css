@@ -463,14 +463,17 @@ select.input {
 /* Stacked From/To, not an inline "A → B" row: a real station name ("RAJKOT MADHAPAR BUSSTAND")
    left no room for a second one plus an arrow plus a badge on one line at phone width, and
    `overflow-wrap: anywhere` was breaking mid-word ("MORB" / "I NEW") rather than at a space. */
-.ticket-route { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 7px; }
-.ticket-leg { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ticket-route { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+/* Label above value, not side by side — a label and a long station name sharing one line
+   either cramped the name onto the same baseline as "FROM"/"TO" or, at the width a label column
+   needed, left too little room for the name itself. Stacked, each gets the full card width. */
+.ticket-leg { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ticket-leg .leg-k {
-  flex: none; width: 30px; font-size: calc(10.5px * var(--step)); font-weight: 700;
-  letter-spacing: .3px; text-transform: uppercase; color: var(--ink-3);
+  font-size: calc(10.5px * var(--step)); font-weight: 700;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-3);
 }
 .ticket-leg .leg-v {
-  min-width: 0; font-weight: 700; font-size: calc(14.5px * var(--step)); letter-spacing: -.1px;
+  min-width: 0; font-weight: 700; font-size: calc(15px * var(--step)); letter-spacing: -.1px;
   overflow-wrap: break-word;
 }
 .ticket-stats { display: grid; grid-template-columns: 1fr 1fr; }
