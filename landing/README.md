@@ -1,6 +1,39 @@
 # ST Tracker — landing page
 
-Static, zero-dependency, no build step. Three files plus icons. Deploy the folder as-is.
+Static, zero-dependency, no build step. Deploy the folder as-is.
+
+## Pages
+
+- **`index.html`** — the marketing homepage: hero, comparison against the official app, features,
+  screenshots, popular routes, guides, FAQ. Every CTA on it links out to `tracker.shivrajsinh.in`
+  — this domain never runs the tracker itself, on purpose. If this page ever starts to feel like
+  the app rather than an advertisement for it, that's the bug to fix: nothing here should try to
+  show a live bus.
+- **`gsrtc-tracker.html`**, **`gsrtc-live-bus-tracking.html`**, **`st-bus-tracking.html`**,
+  **`st-bus-live-location.html`** — hand-written, hitting the four highest-intent search phrases.
+  Each has its own angle (comparison table, technical how-it-works, method-by-method guide,
+  step-by-step how-to) rather than being a reworded copy of the homepage or of each other. Search
+  engines treat near-duplicate pages built only to catch keyword variants as doorway pages and can
+  suppress all of them — the differentiation here is deliberate, not decorative.
+- **21 more pages, generated from `pages.data.mjs` by `scripts/build-landing-pages.mjs`** — see
+  that file's own header comment for how to add or edit one. They split across three kinds, each
+  with a real reason to be a separate page rather than a copy with the keyword swapped:
+  - **Feature pages** (8): number plate format, fleet size, nearby stops, delay status, crowd
+    reports, arrival alerts, timetable search, "is there a GSRTC app" — one page per distinct
+    thing the app does.
+  - **Route pages** (6): one page per city pair, covering *both* directions on it rather than a
+    separate near-identical page per direction — the classic "X to Y" / "Y to X" duplicate trap.
+    Every link on these uses a station ID already established elsewhere in this repo (the
+    `CITY` map in `pages.data.mjs`, sourced from the same IDs `index.html`'s route chips already
+    use) — never a guessed one, since a wrong ID sends a reader to an empty search silently.
+  - **City hub pages** (7): one per city already covered by a route page, listing the real
+    routes out of it.
+
+  All of it is reachable by more than the sitemap: the homepage's `#guides` and `#routes`
+  sections link to every guide, route and city page, and each generated page links back to at
+  least two related ones. Nothing here is an orphan page found only by a crawler.
+  Adding a new one: give it a genuinely different job, not a synonym of an existing page's title,
+  and re-run the generator (`node scripts/build-landing-pages.mjs`) plus add it to `sitemap.xml`.
 
 Intended host: **https://gsrtc.shivrajsinh.in** — that hostname is baked into `canonical`,
 `hreflang`, the Open Graph tags, `robots.txt` and `sitemap.xml`. **If you host it anywhere else,
@@ -38,6 +71,32 @@ the product it is selling reads as a different product.
   hides its own text when a script fails is worse than a page with no animation.
 - **Theme has three states**, not two: auto, light, dark. Someone who has never chosen should
   follow their phone at dusk; someone who has chosen should be obeyed.
+
+## Google Tag Manager / GA4
+
+`analytics.js` is a same-origin loader shared by every page in this folder — one line to edit,
+not one per page. It is **inert by default**: `GTM_ID` is a placeholder (`GTM-XXXXXXX`), and the
+file checks for that placeholder before doing anything, so nothing is fetched and no phantom
+container ID is ever pinged until it is actually configured.
+
+To turn it on:
+1. Create a GTM container (and a GA4 property + tag inside it, if that's the goal) in
+   [Google Tag Manager](https://tagmanager.google.com).
+2. Put the real container ID (`GTM-XXXXXXX`) into the `GTM_ID` constant at the top of
+   `analytics.js`. That's the only file that needs it — every page picks it up automatically.
+3. Deploy. `landing/_headers` already allows `googletagmanager.com` and `google-analytics.com`
+   in its CSP, so there is no second file to update.
+
+Deliberately **not** Google's own inline bootstrap snippet: that snippet is an inline `<script>`,
+which would need `'unsafe-inline'` in `script-src` to run. Loading it from this same-origin file
+instead keeps the CSP to `'self'` plus one named external host — same discipline the app itself
+uses for its own CSP (see `server/proxy.mjs`).
+
+**This is scoped to the landing pages only, not the tracker app at `tracker.shivrajsinh.in`.**
+The app's own `web/privacy.html` explicitly promises "no advertising IDs, cross-site trackers, or
+anything given to a third party" — adding Google Analytics there would need that promise rewritten
+first, and its CSP is `script-src 'self'` with no exceptions carved out yet. That's a product
+decision for the owner to make deliberately, not a side effect of a landing-page analytics change.
 
 ## Releasing a change
 

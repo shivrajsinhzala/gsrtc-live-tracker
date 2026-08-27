@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>Rajkot ST Bus Tracker — Live GSRTC Bus Tracking | ST Tracker</title>
+<meta name="description" content="Track any GSRTC ST bus to or from Rajkot live on a map, or search the timetable to and from Rajkot's stations.">
+
+<link rel="canonical" href="https://gsrtc.shivrajsinh.in/rajkot-st-bus-tracker.html">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ST Tracker">
+<meta property="og:url" content="https://gsrtc.shivrajsinh.in/rajkot-st-bus-tracker.html">
+<meta property="og:title" content="Rajkot ST Bus Tracker — Live GSRTC Bus Tracking | ST Tracker">
+<meta property="og:description" content="Track any GSRTC ST bus to or from Rajkot live on a map, or search the timetable to and from Rajkot's stations.">
+<meta property="og:image" content="https://gsrtc.shivrajsinh.in/icons/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<link rel="preconnect" href="https://tracker.shivrajsinh.in">
+<link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
+<link rel="stylesheet" href="styles.css?v=2">
+<script src="analytics.js?v=1" async></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "ST Tracker",
+      "item": "https://gsrtc.shivrajsinh.in/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Rajkot ST bus tracker",
+      "item": "https://gsrtc.shivrajsinh.in/rajkot-st-bus-tracker.html"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Can I track any GSRTC bus that passes through Rajkot, or only ones starting there?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Any of them — search by plate for a specific bus, or by route for a full departure list, whether Rajkot is the origin, the destination, or a stop along the way."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does this cover buses from other operators serving Rajkot?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No — only GSRTC’s own ST fleet, since that is the operator whose live position data this tool reads."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="ST Tracker home">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
+  </a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="/#features">Features</a>
+    <a href="/#guides">Guides</a>
+    <a href="/#faq">FAQ</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
+    <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap section narrow">
+  <p class="eyebrow">Guide</p>
+  <h1>Rajkot ST bus tracker</h1>
+  <p class="lede">Track any GSRTC bus running to or from Rajkot, live — by plate, or by picking a route below.</p>
+
+  <form class="plate" id="plate-form" style="margin-top:1.5rem">
+    <label class="sr" for="plate">Bus number plate</label>
+    <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
+    <button class="btn primary" type="submit">Track</button>
+  </form>
+</section>
+
+<section class="wrap section narrow">
+
+  <h2 class="reveal">Popular routes from Rajkot</h2>
+  <ul class="reveal">
+      <li><a href="https://tracker.shivrajsinh.in/?from=470&amp;to=462&amp;fromName=Rajkot&amp;toName=Morbi">Rajkot → Morbi</a></li>
+      <li><a href="https://tracker.shivrajsinh.in/?from=470&amp;to=464&amp;fromName=Rajkot&amp;toName=Ahmedabad">Rajkot → Ahmedabad</a></li>
+      <li><a href="https://tracker.shivrajsinh.in/?from=470&amp;to=497&amp;fromName=Rajkot&amp;toName=Jamnagar">Rajkot → Jamnagar</a></li>
+      <li><a href="https://tracker.shivrajsinh.in/?from=470&amp;to=1052&amp;fromName=Rajkot&amp;toName=Junagadh">Rajkot → Junagadh</a></li>
+  </ul>
+  <p class="reveal">Each link opens the live departure list for that route — running buses show a countdown, the rest show their scheduled time. Don't see your route? Search any station pair directly in the app.</p>
+
+  <h2 class="reveal">Track a specific bus</h2>
+  <p class="reveal">If you already have the plate of a bus headed to or from Rajkot, type it above rather than searching by route — it goes straight to that bus's live map.</p>
+
+  <h2 class="reveal">Finding a stand in Rajkot</h2>
+  <p class="reveal">Not sure which Rajkot stop is closest to you right now? See <a href="nearby-st-bus-stops.html">finding ST bus stops near you</a> for a map of stations around your current location, rather than searching by name.</p>
+
+  <h2 class="reveal">Related</h2>
+  <ul class="reveal">
+      <li><a href="gsrtc-bus-timetable.html">GSRTC bus timetable between any two stations</a></li>
+      <li><a href="nearby-st-bus-stops.html">Find ST bus stops near you</a></li>
+  </ul>
+</section>
+
+<section id="faq" class="band">
+  <div class="wrap section narrow">
+    <h2>Questions people ask</h2>
+    <div class="faq">
+      <details class="reveal" name="faq"><summary>Can I track any GSRTC bus that passes through Rajkot, or only ones starting there?</summary>
+        <p>Any of them — search by plate for a specific bus, or by route for a full departure list, whether Rajkot is the origin, the destination, or a stop along the way.</p></details>
+      <details class="reveal" name="faq"><summary>Does this cover buses from other operators serving Rajkot?</summary>
+        <p>No — only GSRTC’s own ST fleet, since that is the operator whose live position data this tool reads.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section closer">
+  <h2>Track your bus now</h2>
+  <p class="sub">Type a plate, or search a route. Free, no account.</p>
+  <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p><b>ST Tracker</b><br><span>Live tracking for Gujarat ST (GSRTC) buses.</span></p>
+    <nav aria-label="Footer">
+      <a href="https://tracker.shivrajsinh.in">Open the app</a>
+      <a href="/">Home</a>
+      <a href="gsrtc-tracker.html">GSRTC tracker</a>
+      <a href="gsrtc-live-bus-tracking.html">GSRTC live bus tracking</a>
+      <a href="st-bus-tracking.html">ST bus tracking</a>
+      <a href="st-bus-live-location.html">ST bus live location</a>
+      <a href="https://tracker.shivrajsinh.in/privacy.html">Privacy</a>
+    </nav>
+    <p class="fine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+  </div>
+</footer>
+
+<script src="app.js?v=2" defer></script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>How GSRTC Live Bus Tracking Works | ST Tracker</title>
+<meta name="description" content="How GSRTC live bus tracking actually works: where the GPS position comes from, how often it updates, why a bus sometimes can't be found, and how to read it in seconds.">
+
+<link rel="canonical" href="https://gsrtc.shivrajsinh.in/gsrtc-live-bus-tracking.html">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ST Tracker">
+<meta property="og:url" content="https://gsrtc.shivrajsinh.in/gsrtc-live-bus-tracking.html">
+<meta property="og:title" content="How GSRTC Live Bus Tracking Works">
+<meta property="og:description" content="Where the GPS position comes from, how fresh it is, and why a bus sometimes can't be found.">
+<meta property="og:image" content="https://gsrtc.shivrajsinh.in/icons/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<link rel="preconnect" href="https://tracker.shivrajsinh.in">
+<link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
+<link rel="stylesheet" href="styles.css?v=2">
+<script src="analytics.js?v=1" async></script>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "ST Tracker", "item": "https://gsrtc.shivrajsinh.in/" },
+    { "@type": "ListItem", "position": 2, "name": "How GSRTC live bus tracking works", "item": "https://gsrtc.shivrajsinh.in/gsrtc-live-bus-tracking.html" }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How often does the live position update?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Every few seconds while the bus is on a trip. ST Tracker polls the position roughly every 20 seconds and animates the marker smoothly between fixes rather than jumping." }
+    },
+    {
+      "@type": "Question",
+      "name": "How accurate is a GSRTC bus's GPS position?",
+      "acceptedAnswer": { "@type": "Answer", "text": "As accurate as the GPS unit fitted to that bus, typically within a few tens of metres on the road. Arrival time estimates carry more uncertainty because they also depend on traffic and stops." }
+    },
+    {
+      "@type": "Question",
+      "name": "Why does live tracking sometimes say a bus is not available?",
+      "acceptedAnswer": { "@type": "Answer", "text": "The operator only reports a position for a bus that is currently running a trip. A bus at the depot, between trips, or not yet started shows nothing to track — not because tracking failed, but because there is nothing running yet." }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="ST Tracker home">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
+  </a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="/#features">Features</a>
+    <a href="/#guides">Guides</a>
+    <a href="/#faq">FAQ</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
+    <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap section narrow">
+  <p class="eyebrow">Guide</p>
+  <h1>How GSRTC live bus tracking works</h1>
+  <p class="lede">Behind "the bus is 4 minutes away" is a GPS unit, a public data feed, and some maths against the timetable. Here's what actually happens between the bus and your screen.</p>
+
+  <form class="plate" id="plate-form" style="margin-top:1.5rem">
+    <label class="sr" for="plate">Bus number plate</label>
+    <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
+    <button class="btn primary" type="submit">Track</button>
+  </form>
+</section>
+
+<section class="wrap section narrow">
+  <h2 class="reveal">Where the position comes from</h2>
+  <p class="reveal">Every GSRTC bus running a scheduled trip carries a GPS unit that reports its position back to the operator's systems. That's the same raw data every live-tracking tool works from — GSRTC's own tracking page, the official app, and independent tools like ST Tracker all read the same feed rather than each running their own GPS network.</p>
+  <p class="reveal">ST Tracker asks for a bus's position by its number plate, gets back a latitude and longitude, and places it on the map. It refreshes roughly every 20 seconds — a live position is only useful if it stays live, so the app keeps asking for as long as you're watching that bus.</p>
+
+  <h2 class="reveal">How "4 minutes away" gets calculated</h2>
+  <p class="reveal">A raw GPS point on its own doesn't tell you much. ST Tracker combines it with the bus's route and timetable to work out three things: which stop it just left, how fast it's moving, and how long it should take to reach the stop you picked. When the operator's own feed already states the next stop directly, that answer wins over anything worked out locally — it's the more trustworthy number.</p>
+  <p class="reveal">Not every number is shown. If the data doesn't support a confident estimate — the bus has been stationary a long time, or the delay looks larger than a real bus would ever run — the app stays quiet rather than showing a figure it can't back up. A blank field is more honest than a wrong one.</p>
+
+  <h2 class="reveal">Why a bus sometimes can't be found</h2>
+  <p class="reveal">Live tracking only works for a bus that is actually on a trip. Three common cases show nothing to track, and none of them mean tracking is broken:</p>
+  <ul class="reveal">
+    <li>The bus is still at the depot and hasn't started its scheduled run yet.</li>
+    <li>The trip already finished and the bus is now parked or on standby.</li>
+    <li>The plate was typed with a small difference from how it's registered — GSRTC plates follow a strict format, and the app corrects common punctuation differences but not a wrong digit.</li>
+  </ul>
+  <p class="reveal">For the full walkthrough on troubleshooting a bus that won't show up, see <a href="st-bus-live-location.html">finding your ST bus's live location, step by step</a>.</p>
+
+  <h2 class="reveal">Reading the whole route, not just one point</h2>
+  <p class="reveal">A single position is useful, but the fuller picture — every stop on the route, which ones the bus has already reached, and the real time it reached each — is what turns "somewhere on the highway" into "past Wankaner, running about 8 minutes late." That comes from the same trip data, read stop by stop rather than as one live point. See it on the <a href="/#features">Routes screen</a>.</p>
+</section>
+
+<section id="faq" class="band">
+  <div class="wrap section narrow">
+    <h2>Questions people ask</h2>
+    <div class="faq">
+      <details class="reveal" name="faq"><summary>How often does the live position update?</summary>
+        <p>Every few seconds while the bus is on a trip. ST Tracker polls the position roughly every 20 seconds and animates the marker smoothly between fixes rather than jumping.</p></details>
+      <details class="reveal" name="faq"><summary>How accurate is a GSRTC bus's GPS position?</summary>
+        <p>As accurate as the GPS unit fitted to that bus, typically within a few tens of metres on the road. Arrival time estimates carry more uncertainty because they also depend on traffic and stops.</p></details>
+      <details class="reveal" name="faq"><summary>Why does live tracking sometimes say a bus is not available?</summary>
+        <p>The operator only reports a position for a bus that is currently running a trip. A bus at the depot, between trips, or not yet started shows nothing to track — not because tracking failed, but because there is nothing running yet.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section closer">
+  <h2>See it live for yourself</h2>
+  <p class="sub">Type a plate, or search a route. Free, no account.</p>
+  <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p><b>ST Tracker</b><br><span>Live tracking for Gujarat ST (GSRTC) buses.</span></p>
+    <nav aria-label="Footer">
+      <a href="https://tracker.shivrajsinh.in">Open the app</a>
+      <a href="/">Home</a>
+      <a href="gsrtc-tracker.html">GSRTC tracker</a>
+      <a href="st-bus-tracking.html">ST bus tracking</a>
+      <a href="st-bus-live-location.html">ST bus live location</a>
+      <a href="https://tracker.shivrajsinh.in/privacy.html">Privacy</a>
+    </nav>
+    <p class="fine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+  </div>
+</footer>
+
+<script src="app.js?v=2" defer></script>
+</body>
+</html>
