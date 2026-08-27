@@ -46,6 +46,7 @@ let crowd = null;            // { total, occupancy, status, replacement } — wh
 let undoUntil = 0;           // epoch ms until which the last report can be taken back
 let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
+let repStops = {};           // stop name -> observed on-time reputation, for the current route
 
 /* ------------------------------------------------------------------ setup */
 export function init() {
@@ -67,15 +68,10 @@ export function init() {
     if (e.key === 'Enter' && $('#plate-ac').getAttribute('aria-expanded') !== 'true') start($('#plate').value);
   });
 
-  $('#pnr-toggle')?.addEventListener('click', () => {
-    const row = $('#pnr-row');
-    const toggle = $('#pnr-toggle');
-    const opening = row.hasAttribute('hidden');
-    row.toggleAttribute('hidden', !opening);
-    toggle.setAttribute('aria-expanded', String(opening));
-    toggle.classList.toggle('open', opening);
-    if (opening) $('#pnr')?.focus();
-    else { $('#pnr-card').style.display = 'none'; }
+  $('#track-mode')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (!btn) return;
+    setTrackMode(btn.dataset.mode);
   });
 
   // The occupancy slider. `input` only repaints; `change` fires on release and is what reports,
@@ -123,6 +119,16 @@ export function init() {
 
   renderChips();
   renderIdle();
+}
+
+function setTrackMode(mode) {
+  const isPnr = mode === 'pnr';
+  $('#plate-row')?.toggleAttribute('hidden', isPnr);
+  $('#pnr-row')?.toggleAttribute('hidden', !isPnr);
+  $('#track-mode-plate')?.classList.toggle('on', !isPnr);
+  $('#track-mode-pnr')?.classList.toggle('on', isPnr);
+  if (!isPnr) $('#pnr-card').style.display = 'none';
+  (isPnr ? $('#pnr') : $('#plate'))?.focus();
 }
 
 async function lookupPnr(rawPnr) {
@@ -291,6 +297,7 @@ export function start(nextPlate, context = null) {
     renderFabs();   // a new bus has no position yet, so nothing to recentre on
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+    repStops = {};
     occupancyOpen = false;
     clearUndo();
     roadIndex = null;
@@ -326,6 +333,25 @@ export function start(nextPlate, context = null) {
   requestWakeLock();
   ensureMyLocation();
   poll();
+  maybeNudgeSave(next);
+}
+
+const SAVE_NUDGE_KEY = 'st.track.saveNudge';
+const SAVE_NUDGE_AT = 3; // asked after the 3rd manual track — enough to be a pattern, not a fluke
+
+/** A rider who keeps re-typing the same plate has the exact problem "save this bus" solves. */
+function maybeNudgeSave(forPlate) {
+  if (store.buses.has(forPlate)) return;
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem(SAVE_NUDGE_KEY) || '{}'); } catch { /* ignore */ }
+  const entry = map[forPlate] || { n: 0, asked: false };
+  entry.n += 1;
+  if (entry.n === SAVE_NUDGE_AT && !entry.asked) {
+    entry.asked = true;
+    toast(t('saveNudge'), 'star');
+  }
+  map[forPlate] = entry;
+  try { localStorage.setItem(SAVE_NUDGE_KEY, JSON.stringify(map)); } catch { /* private mode */ }
 }
 
 const normalise = (v) => (v || '').toString().trim().toUpperCase().replace(/\s+/g, '');
@@ -412,6 +438,18 @@ async function refreshTrip(forPlate) {
     render(lastRow, fixes[fixes.length - 1] || null);
     drawRoute();
     loadRoad(forPlate);
+    // What this route has actually done at each stop, on this same scheduled service — cheap,
+    // local, and simply absent on a route nobody has tracked enough times yet. One fetch per
+    // trip is enough; the same object is looked up per stop as the target changes.
+    if (trip.route && !Object.keys(repStops).length) {
+      api.routeReputation(trip.route, trip.start)
+        .then((r) => {
+          if (forPlate !== plate) return;
+          repStops = r?.stops || {};
+          if (Object.keys(repStops).length) render(lastRow, fixes[fixes.length - 1] || null);
+        })
+        .catch(() => {});
+    }
   } catch {
     // A trip that has finished stops answering; the position alone still works.
     stops = [];
@@ -466,7 +504,7 @@ function handleRow(row) {
   if (!row) return render(null, null);
 
   if (trip && !hasLiveRouteInfo(row)) {
-    trip = null; stops = []; roadIndex = null; targetIndex = -1;
+    trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
     if (routeLayer && map) map.removeLayer(routeLayer);
     routeLayer = null; routeDrawnFor = null;
   }
@@ -519,6 +557,21 @@ function currentEta() {
     speedKmh: insight.speedFrom(fixes).kmh,
   });
   return eta ? { ...eta, stop: stops[index], chosen: targetIndex >= 0 } : null;
+}
+
+/**
+ * What this route has actually done at the rider's stop, on this same scheduled service — or
+ * nothing, below the sample threshold the server already enforces. A number the data cannot
+ * support is worse than no number at all.
+ */
+function onTimeNote(eta) {
+  const stopName = eta?.stop?.name?.trim();
+  if (!stopName) return '';
+  const rep = repStops[stopName];
+  if (!rep || !rep.samples || !Number.isFinite(eta.stop.scheduled)) return '';
+  const delayMin = Math.round(rep.typicalArrivalMin - eta.stop.scheduled);
+  const text = delayMin > 3 ? t('usuallyLate', { n: delayMin }) : t('usuallyOnTime');
+  return `<div class="pad-3 pad-tight">${note('info', '', text)}</div>`;
 }
 
 /** Station names carry a parenthesised city that adds nothing inside a narrow metric cell. */
@@ -897,6 +950,7 @@ function render(row, pos) {
           ${m.sub ? `<div class="m-s">${esc(m.sub)}</div>` : ''}
         </div>`).join('')}</div>`
     + (eta ? `<div class="pad-3 pad-tight">${note('info', '', t('etaHint'))}</div>` : '')
+    + onTimeNote(eta)
     + (rows.length
       ? rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')
       : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))

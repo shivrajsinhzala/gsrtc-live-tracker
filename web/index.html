@@ -84,7 +84,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.47.29" />
+<link rel="stylesheet" href="styles.css?v=1.47.30" />
 </head>
 <body>
 
@@ -163,7 +163,17 @@
 
   <!-- ------------------------------------------------------------ track -->
   <section id="s-track" class="screen flow" aria-label="Track">
-    <div class="row">
+    <!--
+      Plate and PNR are both first-class ways to find a bus — a plate lookup is more common, but
+      PNR was previously a collapsed text link under it and easy to miss on a first visit. A
+      segmented switch keeps the same one-row footprint either way, rather than growing the
+      screen by stacking both fields permanently.
+    -->
+    <div class="seg" id="track-mode" role="group" aria-label="Look up by">
+      <button class="on" data-mode="plate" id="track-mode-plate"></button>
+      <button data-mode="pnr" id="track-mode-pnr"></button>
+    </div>
+    <div class="row" id="plate-row">
       <div class="field grow">
         <span class="lead">
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -177,21 +187,6 @@
       </div>
       <button class="btn" id="track-go">Track</button>
     </div>
-    <!--
-      Most riders track by plate; a PNR lookup is for the minority who booked online. It had a
-      permanent search row of its own, which spent the most valuable space on the screen on the
-      rarest action. Collapsed behind one line that says what it is for.
-    -->
-    <button class="pnr-toggle" id="pnr-toggle" aria-expanded="false" aria-controls="pnr-row">
-      <svg class="i i-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
-        <path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/>
-      </svg>
-      <span id="pnr-toggle-label">Booked online? Look up by PNR</span>
-      <svg class="i i-sm chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 9 6.5 6.5L18.5 9"/></svg>
-    </button>
     <div class="row" id="pnr-row" hidden>
       <div class="field grow">
         <span class="lead">
@@ -325,6 +320,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.47.29"></script>
+<script type="module" src="js/app.js?v=1.47.30"></script>
 </body>
 </html>

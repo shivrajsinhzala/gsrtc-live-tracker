@@ -48,6 +48,8 @@ function paintStaticText() {
   $('#plate').placeholder = t('platePlaceholder');
   $('#plate').setAttribute('aria-label', t('plateLabel'));
   $('#track-go').textContent = t('track');
+  $('#track-mode-plate').textContent = t('trackByPlate');
+  $('#track-mode-pnr').textContent = t('trackByPnr');
   $('#pnr').placeholder = t('pnrPlaceholder');
   $('#pnr').setAttribute('aria-label', t('pnrLabel'));
   $('#pnr-go').textContent = t('lookup');

@@ -607,18 +607,6 @@ select.input {
 /* A chip row inside a card or sheet should respect that container, not bleed past it. */
 .chips.no-bleed { margin-inline: 0; padding-inline: 0; }
 
-/* A quiet way in to a rare action, without spending a whole row on it. */
-.pnr-toggle {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  min-height: var(--tap); padding: 0 var(--space-2);
-  background: none; border: 0; color: var(--ink-2);
-  font-size: calc(13.5px * var(--step)); font-weight: 600; text-align: left;
-}
-.pnr-toggle:hover { color: var(--ink); }
-.pnr-toggle .chev { margin-left: auto; transition: transform .2s; }
-.pnr-toggle.open .chev { transform: rotate(180deg); }
-.pnr-toggle.open { color: var(--brand); }
-
 /* ---------------------------------------------------------------- walkthrough */
 #tour { position: fixed; inset: 0; z-index: calc(var(--z-toast) + 10); }
 .tour-scrim { position: absolute; inset: 0; background: rgba(6, 10, 18, .62); }

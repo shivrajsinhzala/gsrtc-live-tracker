@@ -40,6 +40,7 @@ const en = {
   moving: 'Moving', stopped: 'Stopped', unknown: 'Unknown',
   kmh: 'km/h', km: 'km', min: 'min',
   viewRoute: 'Whole route', notifyMe: 'Alert me', alertOn: 'Alert set', saveBus: 'Save', savedBus: 'Saved',
+  saveNudge: 'Checking this bus a lot? Tap Save below to keep it one tap away.',
   shareLive: 'Share', copyLink: 'Link copied',
   noDataToday: 'No data for this bus today',
   noDataTodayB: 'The plate may be idle, off duty, or not reporting GPS. Check the number and try again.',
@@ -275,7 +276,8 @@ const en = {
   version: 'Version',
 
   // pnr & tickets
-  trackByPnr: 'Track by PNR',
+  trackByPlate: 'Bus number',
+  trackByPnr: 'PNR',
   pnrLabel: 'PNR number',
   pnrPlaceholder: 'e.g. G12006883',
   lookup: 'Lookup',
@@ -362,6 +364,7 @@ const gu = {
   moving: 'ચાલુ છે', stopped: 'ઊભી છે', unknown: 'ખબર નથી',
   kmh: 'કિમી/કલાક', km: 'કિમી', min: 'મિનિટ',
   viewRoute: 'આખો રૂટ', notifyMe: 'મને જાણ કરો', alertOn: 'એલર્ટ ચાલુ', saveBus: 'સાચવો', savedBus: 'સાચવેલી',
+  saveNudge: 'આ બસ વારંવાર ચેક કરો છો? નીચે સાચવો પર ટેપ કરી તેને એક ટેપમાં રાખો.',
   shareLive: 'શેર કરો', copyLink: 'લિંક કોપી થઈ',
   noDataToday: 'આજે આ બસનો ડેટા નથી',
   noDataTodayB: 'આ બસ કદાચ બંધ છે, ડ્યુટી પર નથી, અથવા GPS મોકલતી નથી. નંબર તપાસીને ફરી પ્રયાસ કરો.',
@@ -586,7 +589,8 @@ const gu = {
   version: 'આવૃત્તિ',
 
   // pnr & tickets
-  trackByPnr: 'PNR થી ટ્રેક કરો',
+  trackByPlate: 'બસ નંબર',
+  trackByPnr: 'PNR',
   pnrLabel: 'PNR નંબર',
   pnrPlaceholder: 'દા.ત. G12006883',
   lookup: 'જુઓ',
