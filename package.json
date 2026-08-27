@@ -1,6 +1,6 @@
 {
   "name": "st-tracker",
-  "version": "1.47.41",
+  "version": "1.47.42",
   "description": "Live tracker for Gujarat ST (GSRTC) buses — built for daily commuters.",
   "type": "module",
   "private": true,

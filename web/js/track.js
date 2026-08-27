@@ -1026,7 +1026,7 @@ function render(row, pos) {
     el.innerHTML = plate
       ? head('idle') + emptyState({
         glyph: 'alert', title: t('noDataToday'), body: t('noDataTodayB'),
-      })
+      }) + plateFormatHint()
       : emptyState({ glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB') });
     renderChips();
     return;
@@ -1445,6 +1445,24 @@ function note(glyph, title, body) {
     title ? `<strong>${esc(title)}</strong><br>` : ''}${esc(body)}</div></div>`;
 }
 
+/**
+ * Whether what was typed even looks like a Gujarat plate.
+ *
+ * err:track-failed fired 389 times against 2,439 tracks in seven days — better than one attempt
+ * in six. The analytics table shows why: people type half a plate ("0363"), a PNR, and in one
+ * case a GSTIN into this box. The operator answers all of those the same unhelpful way, so the
+ * app said "no data for this bus today" to someone who had not entered a bus at all.
+ *
+ * Deliberately only used to *add* a hint, never to block a search: the fleet is the operator's
+ * and an unusual but valid plate must still reach it.
+ */
+const LOOKS_LIKE_PLATE = /^GJ-?\d{1,2}-?[A-Z]{1,3}-?\d{1,4}$/;
+
+function plateFormatHint() {
+  if (!plate || LOOKS_LIKE_PLATE.test(plate)) return '';
+  return `<div class="pad-3 pad-tight">${note('info', t('plateHintT'), t('plateHintB'))}</div>`;
+}
+
 function renderOfflineOrError(err) {
   const cached = store.lastSeen.get(plate);
   if (cached?.row) {
@@ -1456,7 +1474,7 @@ function renderOfflineOrError(err) {
         .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('');
     return;
   }
-  $('#track-status').innerHTML = errorState(err, 'retry');
+  $('#track-status').innerHTML = errorState(err, 'retry') + plateFormatHint();
 }
 
 /* ------------------------------------------------------------------ actions */

@@ -1208,7 +1208,7 @@ const STAT_EVENTS = new Set([
   // features whose usage decides whether they earn their maintenance
   'act:track', 'act:track-from-home', 'act:show-departed',
   'act:pnr-found', 'act:pnr-missing', 'act:map-fullscreen', 'act:routes-map',
-  'act:filter-service', 'act:sort-change', 'act:swap-stations', 'act:recent-tap',
+  'act:filter-service', 'act:sort-change', 'act:try-tomorrow', 'act:swap-stations', 'act:recent-tap',
   'act:support-tap', 'act:test-notification',
   // things going wrong where only the client can see them
   'err:api', 'err:offline-view', 'err:no-data', 'err:location-denied', 'err:push-denied',
