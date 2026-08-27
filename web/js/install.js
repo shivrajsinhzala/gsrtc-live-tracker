@@ -18,9 +18,25 @@ const DISMISS_KEY = 'st.install.dismissed';
 const DISMISS_DAYS = 21;
 const SHOW_AFTER_MS = 12000;   // long enough not to ambush, short enough to still be there
 const RETRY_MS = 4000;         // how often to re-check when something else owns the screen
+/**
+ * How long to wait for the app to prove itself before asking anyway.
+ *
+ * The prompt used to fire on the 12s timer alone, which on a quick first session lands before
+ * the rider has seen a bus move — asking someone to install something they have not yet watched
+ * work. Measured: 242 prompts shown against 27 accepted. So it now waits for one real result —
+ * a bus found, or a timetable returned — and only falls back to the timer if neither happens,
+ * because someone who opened the app and never got an answer is not a lost install, and a
+ * prompt that never appears at all cannot be accepted either.
+ */
+const PATIENT_MS = 120000;
 
 let shown = false;
 let timer = null;
+let engaged = false;
+const openedAt = Date.now();
+
+/** Called when the app has actually answered something — a bus located, or a route found. */
+export function markEngaged() { engaged = true; }
 
 function el() {
   return document.getElementById('pwa-install');
@@ -110,6 +126,13 @@ export function show(force = false) {
   // answering either. Wait for a free screen rather than dropping the banner altogether —
   // whatever is open now is the more important question, and this one keeps.
   if (!force && somethingElseIsAsking()) {
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; show(); }, RETRY_MS);
+    return;
+  }
+
+  // Wait for the app to have worked at least once — but not for ever.
+  if (!force && !engaged && Date.now() - openedAt < PATIENT_MS) {
     clearTimeout(timer);
     timer = setTimeout(() => { timer = null; show(); }, RETRY_MS);
     return;

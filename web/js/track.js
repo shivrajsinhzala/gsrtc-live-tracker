@@ -14,6 +14,7 @@ import * as alerts from './alerts.js';
 import * as push from './push.js';
 import * as permissions from './permissions.js';
 import * as stats from './stats.js';
+import * as install from './install.js';
 import * as insight from './insight.js';
 import { emit } from './events.js';
 import {
@@ -1031,6 +1032,10 @@ function render(row, pos) {
     renderChips();
     return;
   }
+
+  // The app has just answered the question it exists for; that is the moment an install is
+  // worth suggesting, rather than a bare timer that can fire before anything has worked.
+  install.markEngaged();
 
   const fresh = insight.freshness(fixes[fixes.length - 1]?.at);
   const saved = store.buses.has(plate);

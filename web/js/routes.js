@@ -7,6 +7,7 @@ import { t, localName, getLang, occupancyLabel } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
 import * as stats from './stats.js';
+import * as install from './install.js';
 import * as routemap from './routemap.js';
 import {
   $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
@@ -242,6 +243,7 @@ const parseDur = (s) => {
 
 function renderResults() {
   const rows = visibleRows();
+  if (rows.length) install.markEngaged();
   const container = $('#routes-results');
   if (!rows.length) {
     // A search that returns nothing is a rider who did not get an answer, and the count of
