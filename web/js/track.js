@@ -188,6 +188,12 @@ async function lookupPnr(rawPnr) {
   }
 }
 
+/** The operator sends seat numbers as a comma-joined list with a stray leading comma
+ * when there is only one (e.g. ",16"): strip the leading/trailing punctuation, keep the seats. */
+function cleanSeatNo(value) {
+  return String(value || '').replace(/^[,\s]+|[,\s]+$/g, '');
+}
+
 async function openTicketSheet(pnrNo) {
   const body = document.createElement('div');
   body.className = 'pad-3 flow';
@@ -224,11 +230,17 @@ async function openTicketSheet(pnrNo) {
               <strong>${esc(row.FromPlace || '')} &rarr; ${esc(row.ToPlace || '')}</strong>
               <span class="badge live">${esc(row.ClassofService || '')}</span>
             </div>
-            <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(row.SeatNo || '')}</span></div>
+            <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(cleanSeatNo(row.SeatNo))}</span></div>
             <div class="kv"><span class="k">${esc(t('fare'))}</span><span class="v">₹${esc(row.TotalFare || '')}</span></div>
             ${row.PickupPointName ? `<div class="kv"><span class="k">${esc(t('pickup'))}</span><span class="v">${esc(row.PickupPointName)} (${esc(row.PickupPointTime || '')})</span></div>` : ''}
             ${row.DropoffPoint ? `<div class="kv"><span class="k">${esc(t('dropoff'))}</span><span class="v">${esc(row.DropoffPoint)}</span></div>` : ''}
-            ${row.DateofJourney ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.DateofJourney)} ${esc(row.DateTime || '')}</span></div>` : ''}
+            ${
+              // DateTime already carries the full date (and, unlike DateofJourney, the time of
+              // booking) — showing both stitched "26-08-2026 26-08-2026 14:52:01" the date twice.
+              (row.DateTime || row.DateofJourney)
+                ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.DateTime || row.DateofJourney)}</span></div>`
+                : ''
+            }
           </div>
         `;
 
