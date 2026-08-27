@@ -41,7 +41,7 @@ export function onShow() {
 function renderIdle() {
   $('#nearby-title').textContent = t('nearbyT');
   $('#nearby-body').innerHTML = emptyState({
-    glyph: 'compass', title: t('nearbyT'), body: t('nearbyEmptyB'),
+    glyph: 'compass', title: t('nearbyT'), body: t('nearbyIdleB'),
   }) + searchFallback();
   wireSearch();
 }

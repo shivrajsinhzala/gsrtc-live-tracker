@@ -80,15 +80,8 @@ function render() {
     -->
     ${installable === 'installed' ? '' : `
     <div class="sec-title">${esc(t('install'))}</div>
-    ${installable === 'available'
-      // Only offer a button when there is a real prompt behind it. Otherwise say where the
-      // option actually lives on this platform, rather than opening a panel that cannot help.
-      ? `<button class="btn block" data-act="install">${
-        icon('download', 'i i-sm')}${esc(t('install'))}</button>`
-      : `<div class="note">${icon('info', 'i i-sm')}<div>${esc(
-        installable === 'ios' ? `${t('iosStep1')} ${t('iosStep2')}`
-          : installable === 'ios-wrong-browser' ? t('iosOpenInSafari')
-            : t('installMenuHint'))}</div></div>`}`}
+    <button class="btn block" data-act="install">${
+      icon('download', 'i i-sm')}${esc(t('install'))}</button>`}
 
     <div class="list">
       <button class="list-row" data-act="tour">

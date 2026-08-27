@@ -72,18 +72,17 @@ the product it is selling reads as a different product.
 - **Theme has three states**, not two: auto, light, dark. Someone who has never chosen should
   follow their phone at dusk; someone who has chosen should be obeyed.
 
-## Google Tag Manager / GA4
+## Google Analytics 4 (gtag.js)
 
 `analytics.js` is a same-origin loader shared by every page in this folder — one line to edit,
-not one per page. It is **inert by default**: `GTM_ID` is a placeholder (`GTM-XXXXXXX`), and the
-file checks for that placeholder before doing anything, so nothing is fetched and no phantom
-container ID is ever pinged until it is actually configured.
+not one per page. It is **live**, wired to the site's real GA4 property (`G-01KB3Z78PW`) via
+`gtag.js`. The same file still checks the ID against a placeholder pattern before doing anything,
+so if `GA_ID` is ever blanked back out (a fork, a staging copy) nothing is fetched and no phantom
+ID is pinged.
 
-To turn it on:
-1. Create a GTM container (and a GA4 property + tag inside it, if that's the goal) in
-   [Google Tag Manager](https://tagmanager.google.com).
-2. Put the real container ID (`GTM-XXXXXXX`) into the `GTM_ID` constant at the top of
-   `analytics.js`. That's the only file that needs it — every page picks it up automatically.
+To point it at a different property: put the real measurement ID (`G-XXXXXXXXXX`) into the
+`GA_ID` constant at the top of `analytics.js`. That's the only file that needs it — every page
+picks it up automatically.
 3. Deploy. `landing/_headers` already allows `googletagmanager.com` and `google-analytics.com`
    in its CSP, so there is no second file to update.
 

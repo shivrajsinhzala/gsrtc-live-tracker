@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.47.28';
+const VERSION = 'v1.47.29';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -16,6 +16,7 @@ const SHELL_FILES = [
   'manifest.webmanifest',
   'vendor/leaflet.js',
   'vendor/leaflet.css',
+  'vendor/pwa-install/pwa-install.bundle.js',
   'js/app.js',
   'js/api.js',
   'js/alerts.js',

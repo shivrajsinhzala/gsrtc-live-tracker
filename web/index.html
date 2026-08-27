@@ -84,7 +84,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.47.28" />
+<link rel="stylesheet" href="styles.css?v=1.47.29" />
 </head>
 <body>
 
@@ -317,11 +317,14 @@
   <div class="sheet-body" id="sheet-body"></div>
 </div>
 
-<div class="install-banner" id="install-banner"></div>
+<pwa-install id="pwa-install" manual-apple manual-chrome use-local-storage
+  manifest-url="manifest.webmanifest" name="ST Tracker"
+  description="Gujarat ST buses, live" icon="icons/icon-192.png"></pwa-install>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
-<script type="module" src="js/app.js?v=1.47.28"></script>
+<script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
+<script type="module" src="js/app.js?v=1.47.29"></script>
 </body>
 </html>

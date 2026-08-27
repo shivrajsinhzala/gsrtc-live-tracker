@@ -165,6 +165,7 @@ const en = {
   stationUnplacedB: 'This app learns where stations are from buses that pass them, and has not seen one at this stop yet. You can still see what departs from here.',
   seeDepartures: 'See departures',
   nearbySearchPh: 'Station name',
+  nearbyIdleB: 'Search a station by name, or use your location to see what is nearby.',
   nearbyEmptyB: 'We could not find ST stations near this position.',
   departuresFrom: 'Departures from here',
   openInMaps: 'Directions',
@@ -180,9 +181,10 @@ const en = {
   cleared: 'Saved data cleared',
   aboutData: 'Where this data comes from',
   aboutDataB: 'Positions come from the GSRTC vehicle-tracking backend operated by Infinium/Amnex. ST Tracker is an independent app and is not affiliated with or endorsed by GSRTC. Data is provided as-is and can be delayed or unavailable.',
-  privacyB: 'Your location never leaves your device except to ask the operator for nearby stations, '
-    + 'and is never stored. Saved buses and commutes stay in this browser. No accounts, no ads, '
-    + 'nothing sold. How you use the app is recorded against a random ID you can reset.',
+  privacyB: 'Your location is used on this device to work out how far a bus is and to sort nearby '
+    + 'stops. A position fix is also sent to this server and kept indefinitely, tied to a random ID '
+    + 'for this install, not to you. Saved buses and commutes stay in this browser. No accounts, no '
+    + 'ads, nothing sold. How you use the app is recorded against that same random ID, which you can reset.',
   on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
   yourBuses: 'Your buses',
   commuteRemoved: 'Commute removed',
@@ -477,6 +479,7 @@ const gu = {
   stationUnplacedB: 'આ એપ પસાર થતી બસ પરથી સ્ટેશનનું સ્થાન શીખે છે, અને આ સ્ટોપ પર હજી કોઈ બસ જોઈ નથી. તમે અહીંથી ઉપડતી બસ જોઈ શકો છો.',
   seeDepartures: 'ઉપડતી બસ જુઓ',
   nearbySearchPh: 'સ્ટેશનનું નામ',
+  nearbyIdleB: 'નામથી સ્ટેશન શોધો, અથવા નજીકના સ્ટેશન જોવા માટે તમારું લોકેશન વાપરો.',
   nearbyEmptyB: 'આ જગ્યાની નજીક કોઈ એસટી સ્ટેશન મળ્યું નથી.',
   departuresFrom: 'અહીંથી ઉપડતી બસો',
   openInMaps: 'રસ્તો બતાવો',
@@ -491,9 +494,10 @@ const gu = {
   cleared: 'સાચવેલો ડેટા ભૂંસાયો',
   aboutData: 'આ ડેટા ક્યાંથી આવે છે',
   aboutDataB: 'બસનું લોકેશન ઇન્ફિનિયમ/એમ્નેક્સ દ્વારા સંચાલિત GSRTC વાહન-ટ્રેકિંગ સિસ્ટમમાંથી આવે છે. એસટી ટ્રેકર એક સ્વતંત્ર એપ છે અને GSRTC સાથે જોડાયેલી નથી. ડેટા જેમ છે તેમ આપવામાં આવે છે અને મોડો કે અનુપલબ્ધ હોઈ શકે છે.',
-  privacyB: 'નજીકના સ્ટેશન પૂછવા સિવાય તમારું લોકેશન ડિવાઇસની બહાર જતું નથી, અને ક્યારેય સાચવાતું નથી. '
-    + 'સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, જાહેરાત નહીં, કશું વેચાતું નહીં. '
-    + 'તમે એપ કેવી રીતે વાપરો છો તે એક રેન્ડમ ID સાથે નોંધાય છે, જે તમે રીસેટ કરી શકો છો.',
+  privacyB: 'બસ કેટલી દૂર છે અને નજીકના સ્ટોપ ગોઠવવા માટે તમારું લોકેશન આ ડિવાઇસ પર વપરાય છે. એક '
+    + 'પોઝિશન ફિક્સ આ સર્વર પર પણ મોકલાય છે અને કાયમ માટે સચવાય છે — તમારી સાથે નહીં, પણ આ ઇન્સ્ટોલના '
+    + 'એક રેન્ડમ ID સાથે જોડાયેલો. સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, '
+    + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે નોંધાય છે, જે તમે રીસેટ કરી શકો છો.',
   on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
   yourBuses: 'તમારી બસ',
   commuteRemoved: 'મુસાફરી દૂર કરી',
