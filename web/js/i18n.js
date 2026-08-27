@@ -185,7 +185,8 @@ const en = {
   privacyB: 'Your location is used on this device to work out how far a bus is and to sort nearby '
     + 'stops. A position fix is also sent to this server and kept indefinitely, tied to a random ID '
     + 'for this install, not to you. Saved buses and commutes stay in this browser. No accounts, no '
-    + 'ads, nothing sold. How you use the app is recorded against that same random ID.',
+    + 'ads, nothing sold. How you use the app is recorded against that same random ID, and against '
+    + 'Google Analytics, a third-party service — see the full policy for what that means.',
   on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
   yourBuses: 'Your buses',
   commuteRemoved: 'Commute removed',
@@ -493,7 +494,8 @@ const gu = {
   privacyB: 'બસ કેટલી દૂર છે અને નજીકના સ્ટોપ ગોઠવવા માટે તમારું લોકેશન આ ડિવાઇસ પર વપરાય છે. એક '
     + 'પોઝિશન ફિક્સ આ સર્વર પર પણ મોકલાય છે અને કાયમ માટે સચવાય છે — તમારી સાથે નહીં, પણ આ ઇન્સ્ટોલના '
     + 'એક રેન્ડમ ID સાથે જોડાયેલો. સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, '
-    + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે નોંધાય છે.',
+    + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે, અને Google '
+    + 'Analytics (એક તૃતીય-પક્ષ સેવા) સાથે નોંધાય છે — સંપૂર્ણ વિગત માટે નીતિ જુઓ.',
   on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
   yourBuses: 'તમારી બસ',
   commuteRemoved: 'મુસાફરી દૂર કરી',

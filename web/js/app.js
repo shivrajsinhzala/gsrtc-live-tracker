@@ -15,6 +15,7 @@ import * as settings from './settings.js';
 import * as stats from './stats.js';
 import * as trip from './trip.js';
 import * as install from './install.js';
+import * as ga from './ga.js';
 
 const SCREENS = { home, track, routes, nearby, settings };
 const TABS = ['home', 'track', 'routes', 'nearby'];
@@ -80,7 +81,10 @@ function go(name, { push = true } = {}) {
   // `go('home')` on boot lands here, because `current` already starts as 'home'. Without this
   // the opening screen was never recorded at all, so "where people start" showed Track for
   // everyone and Home for nobody.
-  if (name === current) { SCREENS[name].onShow?.(); stats.track(`screen:${name}`); stats.enterScreen(name); return; }
+  if (name === current) {
+    SCREENS[name].onShow?.(); stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
+    return;
+  }
   SCREENS[current]?.onHide?.();
   current = name;
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === `s-${name}`));
@@ -95,6 +99,7 @@ function go(name, { push = true } = {}) {
   SCREENS[name].onShow?.();
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
+  ga.trackScreen(name);
   if (push) history.pushState({ screen: name }, '', screenUrl(name));
 }
 
@@ -116,6 +121,7 @@ const START_AT = performance.now();
 function boot() {
   applyLanguage();
   applyAppearance();
+  ga.init();
 
   Object.values(SCREENS).forEach((s) => s.init?.());
 

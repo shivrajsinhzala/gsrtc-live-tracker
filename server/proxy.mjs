@@ -1066,12 +1066,14 @@ function baseHeaders(req) {
       "frame-ancestors 'none'",
       "form-action 'self'",
       "object-src 'none'",
-      "script-src 'self'",
+      // GA4's own loader (gtag.js) is exempt from being vendored — it's a live,
+      // server-rendered script, not a static asset — so it's named here instead.
+      "script-src 'self' https://www.googletagmanager.com",
       "style-src 'self' 'unsafe-inline'",
       // Tile hosts, and nothing else. Named explicitly rather than widened to https: so that a
       // future style cannot quietly start fetching images from anywhere.
       "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com",
-      "connect-src 'self'",
+      "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
       "font-src 'self'",
       "manifest-src 'self'",
     ].join('; '),
