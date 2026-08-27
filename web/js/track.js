@@ -294,6 +294,12 @@ export function start(nextPlate, context = null) {
     occupancyOpen = false;
     clearUndo();
     roadIndex = null;
+    // `trip` was never reset here — only ever overwritten by a new context.trip (start.js:~320).
+    // Switching to a bus by plate (no trip context, e.g. a saved-bus tile) left the previous
+    // bus's tripId in place, so poll() kept refetching *that* trip's stops and drawing its route
+    // — sometimes a single sparse stop-to-stop chord — on top of an unrelated bus that the live
+    // feed itself was reporting as having no route or stop details at all.
+    trip = null;
 
     // A different bus is somewhere else entirely, so the map has to let go of the old one.
     // Dropping the marker makes the first fix a clean jump; keeping it would glide the previous
@@ -443,8 +449,27 @@ async function loadRoad(forPlate) {
   } catch { /* straight lines still work, just less precisely */ }
 }
 
+/**
+ * Whether the operator's own feed is reporting anything about this bus's trip at all — the
+ * same fields render() checks to decide whether to show `positionOnly`. A trip fetched earlier
+ * (from a timetable departure, say) can still be sitting in `stops`/`trip` after the live feed
+ * has gone quiet on it — e.g. the service has not actually started yet, or has ended — and
+ * drawing that stale route while telling the rider "no route info" in the same breath was the
+ * map showing a straight line to a stop that had nothing to do with what was on screen.
+ */
+function hasLiveRouteInfo(row) {
+  return Boolean(clean(row.Status) || clean(row.RouteName) || clean(row.NextLocation)
+    || clean(row.ETA) || clean(row.LastBusStation) || clean(row.DepartureDateTime));
+}
+
 function handleRow(row) {
   if (!row) return render(null, null);
+
+  if (trip && !hasLiveRouteInfo(row)) {
+    trip = null; stops = []; roadIndex = null; targetIndex = -1;
+    if (routeLayer && map) map.removeLayer(routeLayer);
+    routeLayer = null; routeDrawnFor = null;
+  }
 
   const lat = parseFloat(row.Latitude), lng = parseFloat(row.Longitude);
   const hasFix = isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0);

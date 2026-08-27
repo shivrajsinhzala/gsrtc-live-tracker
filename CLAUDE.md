@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.47.25**.
+Owner: the user. Started 2026-08-23. Current version: **1.47.27**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -160,9 +160,13 @@ Two things happen on those routes that do not happen elsewhere:
   demand-driven: a plate is polled only while somebody is looking at it and dropped five minutes
   later, so the corridor was only observed when a rider happened to have it open. The plates come
   out of a timetable the harvester is already fetching, so this costs **no extra upstream
-  request** — only the position polls themselves. Capped at `HARVEST_TRACK_MAX` (25): the tracker
-  is a budget against somebody else's API, and an unbounded watch list is the fleet-wide polling
-  this codebase refuses to do everywhere else.
+  request** — only the position polls themselves. Capped at `HARVEST_TRACK_MAX` (default **40**,
+  code default in `harvest.mjs` — corrected 2026-08-26, this previously said 25 which no longer
+  matched the source and no `.env` override exists): the tracker is a budget against somebody
+  else's API, and an unbounded watch list is the fleet-wide polling this codebase refuses to do
+  everywhere else. Now surfaced on the admin dashboard's Telemetry view ("Corridor Buses Live")
+  reading the live configured value rather than a hardcoded number, so this can't drift silently
+  out of sync with the code again.
 - **Services already read today are skipped before the request, not after.** The unique index
   refuses duplicate rows, but only once a trip has been fetched — so the same fifteen
   recently-departed services were re-read every two minutes for ever and the rest of the day was
@@ -494,10 +498,19 @@ React Native  ─► src/api/gsrtc.ts  ─────────────�
 - `insight.js` must stay **DOM-free** — the server imports it for the shared speed/movement maths.
 - **Nothing leaves the device.** Commutes, saved buses, recents and alerts live in `localStorage`
   (`store.js`, `alerts.js`). No analytics, no accounts.
-- Service worker: live `/api/` responses are **never** cached; app code is network-first with
-  `cache: 'no-cache'` (filenames are not content-hashed, so a stale script could outlive its markup);
-  images and vendor files are cache-first. Cross-origin tiles are deliberately not cached — opaque
-  responses are charged against the storage quota at a padded size.
+- Service worker: live `/api/` responses are **never** cached; app code (JS/CSS) is network-first
+  with `cache: 'no-cache'` (filenames are not content-hashed, so a stale script could outlive its
+  markup); images and vendor files are cache-first. Cross-origin tiles are deliberately not
+  cached — opaque responses are charged against the storage quota at a padded size.
+- **The navigation itself (`index.html`) is cache-first with background revalidation, not
+  network-first** (changed 2026-08-26). It used to block every launch on a fresh fetch before
+  painting anything, reasoned as "a deploy should never be one load behind its own scripts" — but
+  on a real cold app-icon launch that fetch, not `boot()`, was the entire multi-second delay behind
+  the OS splash; the precached shell sat unused the whole time. Now the cached shell paints
+  immediately and a background fetch updates it for the *next* launch. Traded deliberately: a
+  deploy can be one extra launch behind on the shell's own markup (the JS/CSS it loads are still
+  network-first, so it never serves stale *code*). Do not revert this to network-first without
+  re-measuring — the freshness argument was real but the cost was worse.
 
 ## Run it
 ```bash
@@ -558,12 +571,22 @@ and neither runs an engine.
 - Motion is one shared vocabulary near the end of `styles.css` (things rise in, pressed things
   give slightly), all of it collapsing under the `prefers-reduced-motion` block — which also
   has to stop infinite animations, not just shorten them.
-- The map basemap is a rider setting (`mapStyle`): **standard / detailed / satellite**, all
-  keyless raster sources, with **detailed** the default. Tile layers are built in exactly one
-  function (`map.paint`), so a style applies to all map screens by construction. **Never add
-  Google's tile URLs to `MAP_STYLES`** — their terms only permit that data through Google's own
-  APIs, so real Google support means a second rendering engine, not a URL.
-  `tile.openstreetmap.org` is likewise barred by OSM's own tile policy for a distributed app.
+- The map basemap is a rider setting (`mapStyle`): **standard / detailed / satellite**, with
+  **detailed** the default. Tile layers are built in exactly one function (`map.paint`), so a
+  style applies to all map screens by construction. **Never add Google's tile URLs to
+  `MAP_STYLES`** — their terms only permit that data through Google's own APIs, so real Google
+  support means a second rendering engine, not a URL. `tile.openstreetmap.org` is likewise
+  barred by OSM's own tile policy for a distributed app.
+
+  **The CARTO styles (standard/detailed + the satellite label overlay) are no longer keyless**
+  (changed 2026-08-27). CARTO retired anonymous access to `basemaps.cartocdn.com`; unkeyed tiles
+  now render with an "API KEY REQUIRED" watermark instead of failing loudly, so this went
+  unnoticed until someone actually looked at the map. `CARTO_KEY` in `web/js/map.js` is a free
+  Basemaps-only key (5M tile loads/month) appended as `?key=` on every CARTO URL. Esri's
+  satellite imagery still needs no key. This key is meant to live in shipped client code —
+  CARTO's own basemap key model expects it there and relies on domain restriction (set in the
+  CARTO dashboard) rather than secrecy, unlike the server-side credentials elsewhere in this
+  file — so this is not a leak to fix, and there is no server-side env var for it.
 
   A fourth style ("Roads", Esri World_Topo) existed only because it wrote road names out. It is
   gone: Voyager names roads as you zoom in, which is where a rider needs them.

@@ -10,8 +10,15 @@ import * as store from './store.js';
 /**
  * The map styles a rider can pick between.
  *
- * Every one of these is a raster tile source that permits app use and needs no API key, so the
- * picker costs nothing and adds no key to ship to the browser. Two deliberate absences:
+ * `satellite` (Esri) still needs no key. The CARTO-hosted styles below did not either, until
+ * CARTO retired anonymous access to `basemaps.cartocdn.com` — unkeyed requests now come back
+ * tiled with an "API KEY REQUIRED" watermark instead of a 4xx, which is why this went unnoticed
+ * until someone actually looked at the map. `CARTO_KEY` is a free Basemaps-only key (5M tile
+ * loads/month), not a full platform key — CARTO's own basemap key model treats this key as
+ * meant to sit in shipped client code and be restricted by domain in the CARTO dashboard, not
+ * kept secret, so hardcoding it here (rather than routing every tile request through our own
+ * server, which is the proxying this file already avoids for cost and quota reasons) matches
+ * how it is meant to be used. Two deliberate absences remain:
  *
  *   - `tile.openstreetmap.org` is NOT here. Their tile usage policy forbids distributing an app
  *     that draws from it; the polite and correct route to OSM data is a provider who serves it
@@ -22,6 +29,8 @@ import * as store from './store.js';
  *
  * `dark` is optional: satellite imagery looks the same at night, so it simply has no variant.
  */
+const CARTO_KEY = 'cb1_299e_1_1df653963692c79a973cfc13';
+
 /**
  * Place and village names, transparent, for a basemap that carries none of its own.
  *
@@ -30,12 +39,12 @@ import * as store from './store.js';
  * purple-haloed text fighting everything beneath it. Voyager already names roads as you zoom
  * in; that is the right place for road names, not an overlay.
  */
-const PLACE_LABELS = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png';
+const PLACE_LABELS = `https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`;
 
 export const MAP_STYLES = {
   standard: {
-    light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    light: `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
+    dark: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
     attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
   },
@@ -48,7 +57,7 @@ export const MAP_STYLES = {
     // picking "Detailed" at night would silently hand back the Standard map and look like the
     // setting was ignored. Someone who chose Detailed wants the extra information; showing it
     // is more useful than matching the UI.
-    light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    light: `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
     attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
   },

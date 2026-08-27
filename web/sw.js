@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.47.25';
+const VERSION = 'v1.47.27';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -71,18 +71,25 @@ self.addEventListener('fetch', (event) => {
   // Live API: network only. Never serve a cached bus position.
   if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
 
-  // Navigations: network first, shell as the fallback.
+  // Navigations: cached shell first, revalidated in the background.
+  //
+  // This used to be network-first — block on a fresh fetch of index.html before painting
+  // anything — on the reasoning that a deploy should never be one load behind its own scripts.
+  // Measured on a real cold app-icon launch: that network wait, not our own boot code, was the
+  // whole visible delay — the OS splash sat on screen for 4+ seconds waiting on this single
+  // request while boot() itself (below) runs in under a second once the document exists. The
+  // precached shell already sitting in `caches` was correct and unused the entire time.
+  // Trade-off accepted: a deploy can now be one extra launch behind on the very shell markup
+  // (app code/CSS below are still network-first, so a stale index.html still loads current
+  // scripts) — the background revalidation below means the *next* open is already caught up.
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
-      try {
-        // Same reasoning as networkFirst: revalidate the shell rather than trusting a
-        // heuristic cache, so a deploy is never one load behind its own scripts.
-        const net = await fetch(request, { cache: 'no-cache' });
-        (await caches.open(SHELL)).put('index.html', net.clone());
-        return net;
-      } catch {
-        return (await caches.match('index.html')) || (await caches.match('./')) || Response.error();
-      }
+      const cache = await caches.open(SHELL);
+      const cached = await cache.match('index.html');
+      const revalidate = fetch(request, { cache: 'no-cache' })
+        .then((net) => { if (net.ok) cache.put('index.html', net.clone()); return net; })
+        .catch(() => null);
+      return cached || (await revalidate) || (await caches.match('./')) || Response.error();
     })());
     return;
   }
