@@ -512,6 +512,18 @@ React Native  ─► src/api/gsrtc.ts  ─────────────�
   network-first, so it never serves stale *code*). Do not revert this to network-first without
   re-measuring — the freshness argument was real but the cost was worse.
 
+  **That branch must stay scoped to `/` and `/index.html`, and its revalidation must stay pinned
+  to the literal `'index.html'`** (fixed 2026-08-28). It originally matched on `request.mode ===
+  'navigate'` alone, so it answered *every* same-origin navigation with the app shell — both
+  other pages on this origin were unreachable to anyone with the SW installed: `/admin` rendered
+  the tracker, and so did `privacy.html`, which Settings links to and which we are obliged to be
+  able to show. Worse, the revalidation refetched `request` and wrote the result into the shell's
+  `index.html` slot, so one visit to `/admin` stored **the admin login page as the app** — and
+  because navigations are cache-first, the next cold launch painted a login form instead of the
+  tracker. Reproduced on the live site before the fix (the cached `index.html` was 30,672 bytes
+  titled "ST Tracker — Admin Login"). The app routes on the hash, so those two paths are the only
+  documents it ever navigates to; anything else here is a real page and must fall through.
+
 ## Run it
 ```bash
 npm install
