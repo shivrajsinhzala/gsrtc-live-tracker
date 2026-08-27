@@ -689,13 +689,16 @@ const routes = {
     const ip = req ? clientIp(req) : '';
     const item = Array.isArray(data) ? data[0] : data;
     if (item && item.PnrNo) {
+      // Only what GetPnrDetails actually returns. The previous version read FromStationName,
+      // SourceStationName, Passengers and SeatDetails — none of which exist on this response —
+      // and defaulted Status to a fabricated 'Found', so every row landed empty but confident.
+      // `upstreamText` strips the operator's literal "N/A" so an absent value stays absent.
       db.pnrLookups.record({
         pnr,
-        status: item.Status || 'Found',
-        fromStation: item.FromStationName || item.SourceStationName || '',
-        toStation: item.ToStationName || item.DestinationStationName || '',
-        journeyDate: item.JourneyDate || '',
-        passengers: JSON.stringify(item.Passengers || item.SeatDetails || []),
+        status: upstreamText(item.Status),
+        route: upstreamText(item.RounteName),
+        vehicle: upstreamText(item.VehicleNo),
+        journeyDate: upstreamText(item.JourneyDate) || upstreamText(item.DepartureDateTime),
         ip,
       });
     } else {
@@ -727,7 +730,12 @@ const routes = {
       return { body: [], ttl: 300 };
     }
     const key = `pickups:${pnrNo}:${status}:${tripCode}:${vehicleNo}`;
-    const { data } = await cached(key, TTL.trip, () => pickupPoints(pnrNo, status, tripCode, vehicleNo));
+    // `pnrPickupPoints`, not `pickupPoints` — the latter is not imported and never was, so every
+    // call to this endpoint threw a ReferenceError and answered 500. Silent because the one
+    // caller (the ticket sheet) treats these as an optional enhancement and swallows the failure.
+    const { data } = await cached(key, TTL.trip, () => pnrPickupPoints({
+      pnrNo, status, tripCode, vehicleNo,
+    }));
     if (Array.isArray(data) && data.length) {
       const stationId = query.get('stationId') || tripCode || 'default';
       db.pickupPoints.learn(stationId, data);
@@ -834,7 +842,7 @@ const postRoutes = {
       const name = String(raw?.name ?? raw ?? '').slice(0, 60);
       if (!name) continue;
       db.metrics.bump('event', name);
-      const detail = String(raw?.detail || '').slice(0, 150);
+      const detail = safeDetail(name, raw?.detail);
       db.analytics.record(session, device, name, detail);
       if (name.startsWith('miss:')) {
         db.missedSearches.record({
@@ -948,6 +956,16 @@ const postRoutes = {
 };
 
 /** "4:59PM" / " 4:59:14 PM" -> minutes past midnight, or null. */
+/**
+ * An upstream string, or ''. The operator uses the literal "N/A" (and "0", and "null") to mean
+ * "no value", so storing those verbatim fills a column with text that reads like data.
+ * Mirrors `clean()` in web/js/ui.js, which does the same job before anything reaches the DOM.
+ */
+function upstreamText(value) {
+  const s = String(value ?? '').trim();
+  return !s || s === 'N/A' || s === 'null' || s === '0' ? '' : s;
+}
+
 function clockToMinutes(value) {
   const m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP])M/i.exec(String(value || '').trim());
   if (!m) return null;
@@ -1113,6 +1131,64 @@ async function sendBuffer(req, res, status, buffer, headers) {
  * point: the set of things measured stays small, readable, and obviously free of anything that
  * describes a person rather than a feature.
  */
+/* ------------------------------------------------------------------ event detail
+ *
+ * `detail` is the one free-text-shaped column in `events`, and both CLAUDE.md and
+ * web/privacy.html promise a rider that what they type never reaches it — that a bus number is
+ * "checked to be a valid number plate before it is stored, so it cannot carry a message".
+ *
+ * That check did not exist. The client's raw input was sliced to 150 characters and stored, so
+ * the live table holds `0712\`, `GJ--18---ZT---1865`, a PNR, and `24AAACG5587H1ZL` — a GSTIN
+ * tax-ID shape — all typed into the plate box by people who then gave up. Every one of those is
+ * exactly the "anything else you type" the policy says is never recorded.
+ *
+ * So detail is now allowlisted by shape, per event, here on the server: the same reasoning as
+ * STAT_EVENTS below, and for the same reason it lives server-side — a client bug or a hostile
+ * caller must not be able to turn this column into somewhere to keep text about a person.
+ * A value that does not match its event's shape is dropped; the event itself still counts.
+ */
+const GJ_PLATE_RE = /^GJ-?\d{1,2}-?[A-Z]{1,3}-?\d{1,4}$/;
+const ROUTE_PAIR_RE = /^\d{1,7}>\d{1,7}$/;
+const ALERT_KIND_RE = /^(approaching|departed)$/;
+/** A plate plus why the poll failed, e.g. `GJ-18-Z-9339:http-502`. */
+const TRACK_FAIL_RE = /^GJ-?\d{1,2}-?[A-Z]{1,3}-?\d{1,4}:[a-z]+(-\d{3})?$/;
+/** Two gazetteer station names, never typed text — Routes only emits names it picked itself. */
+const STATION_PAIR_RE = /^[A-Za-z઀-૿][A-Za-z઀-૿ ().-]{0,60} to [A-Za-z઀-૿][A-Za-z઀-૿ ().-]{0,60}$/;
+
+const PLATE_DETAIL_EVENTS = new Set([
+  'act:track', 'act:track-from-home', 'first-search:plate', 'act:share', 'act:save',
+]);
+
+function safeDetail(name, raw) {
+  const value = String(raw ?? '').trim().slice(0, 150);
+  if (!value) return '';
+
+  if (PLATE_DETAIL_EVENTS.has(name)) {
+    // Collapse the repeated dashes and stray spacing a thumb produces, then require a real
+    // Gujarat plate. `GJ--18---ZT---1865` is recovered; `0712\` and a GSTIN are not.
+    const plate = value.toUpperCase().replace(/\s+/g, '').replace(/-{2,}/g, '-');
+    return GJ_PLATE_RE.test(plate) ? plate : '';
+  }
+  if (name === 'err:track-failed' || name === 'err:timeout') {
+    // Only the plate half is normalised. Whitespace must NOT be stripped from the whole value:
+    // doing that collapsed "whatever they typed" into one `[a-z]+` token that matched, which is
+    // precisely the free-text leak this function exists to close.
+    const [rawPlate, ...rest] = value.split(':');
+    const plate = rawPlate.trim().toUpperCase().replace(/\s+/g, '').replace(/-{2,}/g, '-');
+    const candidate = `${plate}:${rest.join(':')}`;
+    return TRACK_FAIL_RE.test(candidate) ? candidate : '';
+  }
+  if (name === 'act:search-route' || name === 'inactive:no-buses-found') {
+    return ROUTE_PAIR_RE.test(value) ? value : '';
+  }
+  if (name === 'first-search:route') return STATION_PAIR_RE.test(value) ? value : '';
+  if (name === 'act:alert-on') return ALERT_KIND_RE.test(value) ? value : '';
+
+  // Everything else carries no detail at all. Deliberately a closed list: a new event that
+  // wants one has to say so here, which is the moment to ask whether it should.
+  return '';
+}
+
 const STAT_EVENTS = new Set([
   // which screens get used
   'screen:home', 'screen:track', 'screen:routes', 'screen:nearby', 'screen:settings',

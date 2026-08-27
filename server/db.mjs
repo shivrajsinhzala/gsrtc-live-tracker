@@ -303,6 +303,19 @@ function migrate() {
   addColumn('sessions', 'city', "TEXT NOT NULL DEFAULT ''");
   addColumn('alerts', 'alert_type', "TEXT NOT NULL DEFAULT 'approaching'");
   addColumn('alerts', 'was_near', "INTEGER NOT NULL DEFAULT 0");
+  // See pnrLookups.record(): this table's original columns described a response GetPnrDetails
+  // does not return. These two hold what it actually gives back.
+  addColumn('pnr_lookups', 'route', "TEXT NOT NULL DEFAULT ''");
+  addColumn('pnr_lookups', 'vehicle', "TEXT NOT NULL DEFAULT ''");
+  // Every row written before that was understood carries a fabricated status ('Found', or a
+  // literal 'N/A' passed straight through) and empty station columns. The pnr and timestamp on
+  // those rows are real and worth keeping — "someone looked this up, then" is genuine signal —
+  // so the junk fields are blanked rather than the rows deleted.
+  try {
+    db.exec(`UPDATE pnr_lookups SET status = '', from_station = '', to_station = '',
+             journey_date = '', passengers = ''
+             WHERE status IN ('Found', 'N/A') OR passengers = '[]'`);
+  } catch { /* a fresh database has nothing to clean */ }
 
   // `arrivals` shipped with `delay_min NOT NULL`, before it was understood that the operator
   // rewrites ETA to the actual arrival time — which makes a delay against that schedule
@@ -1521,11 +1534,18 @@ export const timetableSearches = {
 };
 
 export const pnrLookups = {
-  record({ pnr, status = '', fromStation = '', toStation = '', journeyDate = '', passengers = '', device = '', ip = '', at = Date.now() }) {
+  /**
+   * `route` and `vehicle` exist because the columns this table shipped with described a response
+   * shape `GetPnrDetails` does not have. It returns RounteName/VehicleNo/Status — never a
+   * from/to station or a passenger list — so from_station, to_station and passengers were
+   * written empty on all 62 rows recorded before this was noticed, and would have stayed empty
+   * for ever. They are kept (a future endpoint may fill them) but no longer pretended at.
+   */
+  record({ pnr, status = '', route = '', vehicle = '', fromStation = '', toStation = '', journeyDate = '', passengers = '', device = '', ip = '', at = Date.now() }) {
     try {
-      stmt(`INSERT INTO pnr_lookups (pnr, status, from_station, to_station, journey_date, passengers, device, ip, at, day)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(String(pnr || ''), String(status || ''), String(fromStation || ''), String(toStation || ''), String(journeyDate || ''), String(passengers || ''), String(device || ''), String(ip || ''), at, today());
+      stmt(`INSERT INTO pnr_lookups (pnr, status, route, vehicle, from_station, to_station, journey_date, passengers, device, ip, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(pnr || ''), String(status || ''), String(route || ''), String(vehicle || ''), String(fromStation || ''), String(toStation || ''), String(journeyDate || ''), String(passengers || ''), String(device || ''), String(ip || ''), at, today());
     } catch {}
   },
   recent(limit = 50) {

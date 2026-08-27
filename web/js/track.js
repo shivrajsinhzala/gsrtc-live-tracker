@@ -194,6 +194,48 @@ function cleanSeatNo(value) {
   return String(value || '').replace(/^[,\s]+|[,\s]+$/g, '');
 }
 
+/**
+ * A ticket's boarding point, resolved to a station in the gazetteer.
+ *
+ * A ticket names a *pickup point* ("RAJKOT MADHAPAR BUSSTAND", "MORBI NEW"); the timetable is
+ * keyed on *stations* ("Rajkot", "Morbi"). Neither of those pickup names matches anything in
+ * the station list, so the full string is tried first and trailing words are dropped until
+ * something does — "RAJKOT MADHAPAR BUSSTAND" → "RAJKOT MADHAPAR" → "RAJKOT".
+ *
+ * This is a best guess and is deliberately treated as one. "SURAT KAMREJ" resolves to Surat,
+ * the city, not Kamrej — so nothing here ever writes a commute by itself. It fills in the
+ * Routes search and stops, leaving the rider looking at exactly which two stations were chosen
+ * with the existing Save-commute button one tap away once they agree.
+ */
+async function resolveStation(name) {
+  const words = clean(name).split(/\s+/).filter(Boolean);
+  for (let i = words.length; i > 0; i -= 1) {
+    try {
+      const rows = await api.stations(words.slice(0, i).join(' '));
+      if (rows?.length) return rows[0];
+    } catch { /* try a shorter query */ }
+  }
+  return null;
+}
+
+/** Fills the Routes search with a ticket's two ends, for the rider to confirm. */
+async function routeFromTicket(fromPlace, toPlace, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = t('loading'); }
+  try {
+    const [from, to] = await Promise.all([resolveStation(fromPlace), resolveStation(toPlace)]);
+    if (!from || !to) { toast(t('ticketRouteUnknown'), 'alert'); return; }
+    closeSheet();
+    emit('set-stations', {
+      fromId: String(from.StationId), fromName: clean(from.StationName), fromGu: clean(from.StationNameGuj),
+      toId: String(to.StationId), toName: clean(to.StationName), toGu: clean(to.StationNameGuj),
+    }, true);
+  } catch {
+    toast(t('errGeneric'), 'alert');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon('route', 'i i-sm')}${esc(t('ticketFindBuses'))}`; }
+  }
+}
+
 async function openTicketSheet(pnrNo) {
   const body = document.createElement('div');
   body.className = 'pad-3 flow';
@@ -259,6 +301,11 @@ async function openTicketSheet(pnrNo) {
                   </div>`).join('')}
               </div>` : ''}
           </div>
+          ${row.FromPlace && row.ToPlace ? `
+            <button class="btn ghost block" data-act="ticket-route"
+              data-from="${esc(row.FromPlace)}" data-to="${esc(row.ToPlace)}"
+              style="margin-top:var(--space-2);">
+              ${icon('route', 'i i-sm')}${esc(t('ticketFindBuses'))}</button>` : ''}
         `;
 
         try {
@@ -289,6 +336,11 @@ async function openTicketSheet(pnrNo) {
 
   $('#tkt-fetch', body)?.addEventListener('click', doFetch);
   $('#tkt-mobile', body)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doFetch(); });
+  // Delegated: the ticket card is re-rendered by doFetch(), so a direct listener would be lost.
+  body.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-act="ticket-route"]');
+    if (go) routeFromTicket(go.dataset.from, go.dataset.to, go);
+  });
 
   openSheet({
     title: t('ticketDetails'),
@@ -1404,12 +1456,37 @@ function onStatusClick(e) {
   }
 }
 
+/**
+ * The message a shared link actually arrives as.
+ *
+ * This used to be the plate plus the app's own tagline — the same sentence whichever bus was
+ * being shared, which told the person receiving it nothing about why. Whoever is being sent
+ * this is usually waiting for *this* bus, so the line leads with what the sender can see and
+ * they cannot: where it is heading and how long it has. Everything is confidence-gated exactly
+ * as the on-screen card is — an ETA the data cannot support is left out rather than guessed at,
+ * and with nothing known it falls back to the plain plate.
+ */
+function shareText() {
+  const parts = [plate];
+  const next = clean(lastRow?.NextLocation);
+  if (next) parts.push(`→ ${shorten(next, 24)}`);
+
+  // `etaToStop` is the confidence gate: it returns null rather than a figure the data cannot
+  // support, so an ETA existing at all is what makes it safe to put in someone else's message.
+  const eta = currentEta();
+  if (eta && eta.minutes != null) {
+    parts.push(`· ${t('inMinutes', { n: Math.max(0, Math.round(eta.minutes)) })}`);
+  }
+  return parts.length > 1 ? parts.join(' ') : `${plate} — ${t('tagline')}`;
+}
+
 async function share() {
   const url = `${location.origin}${location.pathname}?plate=${encodeURIComponent(plate)}`;
-  const data = { title: `${t('appName')} · ${plate}`, text: `${plate} — ${t('tagline')}`, url };
+  const data = { title: `${t('appName')} · ${plate}`, text: `${shareText()}\n${t('shareTail')}`, url };
   try {
     if (navigator.share) await navigator.share(data);
     else { await navigator.clipboard.writeText(url); toast(t('copyLink'), 'copy'); }
+    stats.track('act:share', plate);
   } catch { /* user dismissed the share sheet */ }
 }
 

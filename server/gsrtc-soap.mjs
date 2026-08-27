@@ -84,7 +84,16 @@ function unwrap(xml, method) {
   if (fault) {
     const fs = fault[1].match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
     const detail = fs ? fs[1].trim() : fault[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    const status = /invalid|no data|not found|please try/i.test(detail) ? 400 : 502;
+
+    // "No Data" is the operator saying the query was fine and there is simply nothing to return,
+    // exactly like the plain-text NO DATA FOUND bodies the ASMX host sends (see upstream.mjs).
+    // It arrives dressed as a SOAP fault because this service reports an empty stored-procedure
+    // result as a Java exception — a trip with no published pickup points answers
+    // "ResultSet is from UPDATE. No Data." That is an empty list, not a failure, and turning it
+    // into one told riders the service was broken when it was working correctly.
+    if (/\bno data\b|\bno record/i.test(detail)) return [];
+
+    const status = /invalid|not found|please try/i.test(detail) ? 400 : 502;
     throw new SoapError(detail, status, detail);
   }
 
@@ -133,11 +142,18 @@ async function send(method, fetchUrl, fetchOpts) {
       const text = await res.text();
 
       if (!res.ok) {
+        // The body is parsed before the status code is believed. This service returns HTTP 500
+        // for an empty stored-procedure result as well as for a real fault, so the envelope is
+        // the only thing that distinguishes "nothing to return" from "something broke" — and
+        // unwrap() answers `[]` for the first. Its return value was previously discarded here,
+        // so an empty result still surfaced as "operator returned HTTP 500".
+        let parsed;
         try {
-          unwrap(text, method);
+          parsed = unwrap(text, method);
         } catch (e) {
           if (e instanceof SoapError) throw e;
         }
+        if (parsed !== undefined) return parsed;
         const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
         throw new SoapError(`${method}: operator returned HTTP ${res.status}`, res.status, snippet);
       }
