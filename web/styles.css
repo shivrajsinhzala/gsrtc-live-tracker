@@ -1066,6 +1066,22 @@ body.tour-open { overflow: hidden; }
 .me-title { font-weight: 650; font-size: calc(14px * var(--step)); }
 .me-text { font-size: calc(12.5px * var(--step)); color: var(--ink-3); line-height: 1.4; }
 
+/* Shown once, on a genuinely empty first launch — explains what the app does before asking for
+   any commitment (a saved commute, a saved bus). Quiet on purpose: this is a courtesy line, not
+   a hero banner, and it never appears again once any section below has something in it. */
+.first-run {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 24%, var(--line));
+}
+.first-run .fr-glyph {
+  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--surface); color: var(--brand-soft-ink);
+}
+.first-run .fr-title { font-weight: 700; font-size: calc(15px * var(--step)); }
+.first-run .fr-body {
+  font-size: calc(13px * var(--step)); color: var(--ink-2); line-height: 1.45; max-width: 44ch;
+}
+
 /* The status pill sits between the search box and the first section, and needs to belong to
    neither — without its own space it reads as an attachment to the input above it. */
 .status-dot { margin: var(--space-3) 0 var(--space-1); }

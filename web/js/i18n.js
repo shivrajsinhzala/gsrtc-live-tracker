@@ -10,6 +10,8 @@ const en = {
   retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search',
 
   // home
+  firstRunTitle: 'Track any GSRTC bus, live',
+  firstRunBody: 'Type its number plate above to see it move on the map — or search a timetable between two stations from the Routes tab.',
   yourCommutes: 'Your commutes',
   savedBuses: 'Saved buses',
   recent: 'Recent',
@@ -329,6 +331,8 @@ const gu = {
   settings: 'સેટિંગ્સ', back: 'પાછળ', close: 'બંધ કરો', cancel: 'રદ કરો', save: 'સાચવો',
   retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો',
 
+  firstRunTitle: 'કોઈપણ GSRTC બસ, લાઈવ ટ્રેક કરો',
+  firstRunBody: 'નકશા પર જોવા માટે ઉપર બસ નંબર પ્લેટ લખો — અથવા Routes ટેબમાં બે સ્ટેશન વચ્ચેનું ટાઈમટેબલ શોધો.',
   yourCommutes: 'તમારી મુસાફરી',
   savedBuses: 'સાચવેલી બસ',
   recent: 'તાજેતરના',

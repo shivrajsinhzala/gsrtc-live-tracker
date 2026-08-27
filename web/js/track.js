@@ -436,7 +436,13 @@ async function poll() {
   } catch (e) {
     if (e instanceof ApiError && e.kind === 'abort') return;
     if (mine !== plate) return;
-    stats.track(e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed');
+    // Plate + upstream status, not just the event name — this was previously a bare count with
+    // nothing to diagnose from. `kind` distinguishes a genuine operator error (status carries
+    // its code) from a network/abort failure on this end, which "err:track-failed" alone did not.
+    stats.track(
+      e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed',
+      `${mine}:${e instanceof ApiError ? `${e.kind}${e.status ? `-${e.status}` : ''}` : 'unknown'}`,
+    );
     renderOfflineOrError(e);
   } finally {
     if (mine === plate) schedule();
@@ -998,7 +1004,7 @@ function render(row, pos) {
     + `<div class="actions">
         ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
           esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</button>` : ''}
-        <button class="btn ghost${alerted ? ' on' : ''}" data-act="alert">${icon('bell', 'i i-sm')}${
+        <button class="btn${alerted ? ' ghost on' : ''}" data-act="alert">${icon('bell', 'i i-sm')}${
           esc(alerted ? t('alertOn') : t('notifyMe'))}</button>
         <button class="btn ghost" data-act="save">${
           (saved ? iconFilled : icon)('star', 'i i-sm')}${esc(saved ? t('savedBus') : t('saveBus'))}</button>

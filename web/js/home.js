@@ -149,11 +149,27 @@ async function loadStatus(plate) {
 
 /* ------------------------------------------------------------------ render */
 function render() {
+  const frequent = store.recents.frequentPlates();
+  const commutes = store.commutes.list();
+  const buses = store.buses.list();
+  const recents = store.recents.plates();
+
   $('#home-body').innerHTML = [
-    frequentSection(store.recents.frequentPlates()),
-    commuteSection(store.commutes.list()),
-    busSection(store.buses.list()),
-    recentSection(store.recents.plates(), store.buses.list()),
+    // Every section below has its own empty state explaining the one thing *it* is missing —
+    // right on a genuinely first-ever launch, that stacked into a screen that was nothing but
+    // instructions about features nobody had used yet, with no explanation of what the app
+    // actually does before asking for that commitment. Only appears when every section below is
+    // empty, so a returning rider never sees it again once any one of them has something in it.
+    (!frequent.length && !commutes.length && !buses.length && !recents.length)
+      ? `<div class="card pad flow first-run">
+          <span class="fr-glyph">${icon('bus')}</span>
+          <span class="fr-title">${esc(t('firstRunTitle'))}</span>
+          <span class="fr-body">${esc(t('firstRunBody'))}</span>
+        </div>` : '',
+    frequentSection(frequent),
+    commuteSection(commutes),
+    busSection(buses),
+    recentSection(recents, buses),
   ].filter(Boolean).join('');
 }
 
