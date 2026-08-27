@@ -94,7 +94,7 @@ function page(p) {
 <meta property="og:url" content="${canonical}">
 <meta property="og:title" content="${p.ogTitle || p.title}">
 <meta property="og:description" content="${p.ogDescription || p.description}">
-<meta property="og:image" content="${SITE}/icons/icon-512.png">
+<meta property="og:image" content="${SITE}/icons/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 
 <meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
