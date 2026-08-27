@@ -224,23 +224,40 @@ async function openTicketSheet(pnrNo) {
         return;
       }
       if (resEl) {
+        const rows = [
+          ['signpost', t('pickup'), row.PickupPointName
+            ? `${esc(row.PickupPointName)}${row.PickupPointTime ? ` &middot; ${esc(row.PickupPointTime)}` : ''}` : ''],
+          ['flag', t('dropoff'), row.DropoffPoint ? esc(row.DropoffPoint) : ''],
+          // DateTime already carries the full date (and, unlike DateofJourney, the time of
+          // booking) — showing both stitched "26-08-2026 26-08-2026 14:52:01" the date twice.
+          ['calendar', t('date'), (row.DateTime || row.DateofJourney) ? esc(row.DateTime || row.DateofJourney) : ''],
+        ].filter(([, , v]) => v);
+
         resEl.innerHTML = `
-          <div class="card pad flow">
-            <div class="row" style="justify-content:space-between;align-items:center;">
-              <strong>${esc(row.FromPlace || '')} &rarr; ${esc(row.ToPlace || '')}</strong>
-              <span class="badge live">${esc(row.ClassofService || '')}</span>
+          <div class="ticket">
+            <div class="ticket-top">
+              <div class="ticket-route">
+                <div class="ticket-leg"><span class="leg-k">${esc(t('from'))}</span><span class="leg-v">${esc(row.FromPlace || '')}</span></div>
+                <div class="ticket-leg"><span class="leg-k">${esc(t('to'))}</span><span class="leg-v">${esc(row.ToPlace || '')}</span></div>
+              </div>
+              ${row.ClassofService ? `<span class="badge brand">${esc(row.ClassofService)}</span>` : ''}
             </div>
-            <div class="kv"><span class="k">${esc(t('seatNo'))}</span><span class="v" style="font-weight:700;color:var(--brand);">${esc(cleanSeatNo(row.SeatNo))}</span></div>
-            <div class="kv"><span class="k">${esc(t('fare'))}</span><span class="v">₹${esc(row.TotalFare || '')}</span></div>
-            ${row.PickupPointName ? `<div class="kv"><span class="k">${esc(t('pickup'))}</span><span class="v">${esc(row.PickupPointName)} (${esc(row.PickupPointTime || '')})</span></div>` : ''}
-            ${row.DropoffPoint ? `<div class="kv"><span class="k">${esc(t('dropoff'))}</span><span class="v">${esc(row.DropoffPoint)}</span></div>` : ''}
-            ${
-              // DateTime already carries the full date (and, unlike DateofJourney, the time of
-              // booking) — showing both stitched "26-08-2026 26-08-2026 14:52:01" the date twice.
-              (row.DateTime || row.DateofJourney)
-                ? `<div class="kv"><span class="k">${esc(t('date'))}</span><span class="v">${esc(row.DateTime || row.DateofJourney)}</span></div>`
-                : ''
-            }
+            <div class="ticket-stats">
+              <div class="t-stat"><span class="v">${esc(cleanSeatNo(row.SeatNo)) || '&mdash;'}</span><span class="k">${esc(t('seatNo'))}</span></div>
+              <div class="t-stat"><span class="v">₹${esc(row.TotalFare || '0')}</span><span class="k">${esc(t('fare'))}</span></div>
+            </div>
+            ${rows.length ? `
+              <div class="ticket-tear"></div>
+              <div class="ticket-rows">
+                ${rows.map(([g, k, v]) => `
+                  <div class="ticket-row">
+                    <span class="row-glyph">${icon(g, 'i i-sm')}</span>
+                    <span class="row-body">
+                      <span class="row-k">${esc(k)}</span>
+                      <span class="row-v">${v}</span>
+                    </span>
+                  </div>`).join('')}
+              </div>` : ''}
           </div>
         `;
 
