@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.48.1';
+const VERSION = 'v1.48.2';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -84,11 +84,28 @@ self.addEventListener('fetch', (event) => {
   // Trade-off accepted: a deploy can now be one extra launch behind on the very shell markup
   // (app code/CSS below are still network-first, so a stale index.html still loads current
   // scripts) — the background revalidation below means the *next* open is already caught up.
-  if (request.mode === 'navigate') {
+  //
+  // This applies to the app's own document only. The app routes on the hash (#track, #routes),
+  // so every navigation it makes is to '/' or '/index.html'; anything else on this origin is a
+  // real separate page and must be left alone. This branch used to answer *every* same-origin
+  // navigation with the app shell, which broke both other pages that exist here: the privacy
+  // policy linked from Settings rendered as the app, and so did /admin.
+  //
+  // The revalidation below is the reason this matters rather than merely being wrong. It
+  // refetched `request` — the URL actually asked for — and wrote the result over the shell's
+  // index.html. Visiting /admin therefore stored the admin login page *as the app*, and since
+  // navigations are cache-first, the next cold launch painted a login form instead of the
+  // tracker. Verified on the live site before this fix. So the refetch is now pinned to
+  // 'index.html' explicitly: even if the test above is ever wrong again, the only thing that
+  // can be written into the shell slot is the shell.
+  const isAppDocument = url.origin === self.location.origin
+    && (url.pathname === '/' || url.pathname === '/index.html');
+
+  if (request.mode === 'navigate' && isAppDocument) {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL);
       const cached = await cache.match('index.html');
-      const revalidate = fetch(request, { cache: 'no-cache' })
+      const revalidate = fetch('index.html', { cache: 'no-cache' })
         .then((net) => { if (net.ok) cache.put('index.html', net.clone()); return net; })
         .catch(() => null);
       return cached || (await revalidate) || (await caches.match('./')) || Response.error();
