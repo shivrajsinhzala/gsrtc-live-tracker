@@ -1331,8 +1331,20 @@ async function openAlertSheet() {
   const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
   const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
 
+  // Candidates for the picker only — never the shared `stops` used by drawRoute()/routeFix().
+  // This used to push fallback candidates straight into `stops`, which permanently corrupted
+  // the module's route state: `stops.length` went from 0 to non-zero, so drawRoute() stopped
+  // treating this bus as routeless and drew a straight chord through whatever nearby stations
+  // had been offered here — a route that does not exist, on a bus that had explicitly not
+  // resolved one. `hasRealStops` records whether a genuine trip's stops were already known
+  // *before* this sheet ran, so a selection here can only set `targetIndex` (which re-points
+  // ETA math at a real stop) when there is a real, ordered stop list for that index to mean
+  // anything in.
+  const hasRealStops = stops.length > 0;
+  const pickerStops = hasRealStops ? stops : [];
+
   // Try to load stops if they are not yet in memory
-  if (!stops.length) {
+  if (!hasRealStops) {
     if (trip?.tripId || (lastRow?.TripId && clean(lastRow?.TripId) !== 'N/A')) {
       const tId = trip?.tripId || clean(lastRow?.TripId);
       const rName = trip?.route || clean(lastRow?.RouteName);
@@ -1343,71 +1355,73 @@ async function openAlertSheet() {
         }
       } catch { /* proceed with custom search */ }
     }
+  }
+  // A real trip may have resolved just above — re-check before falling further back.
+  const effectiveStops = stops.length ? stops : pickerStops;
 
-    // If stops is still empty, resolve places from RouteName, NextLocation, LastLocationCovered, LastBusStation
-    if (!stops.length) {
-      const routeStr = clean(lastRow?.RouteName);
-      const nextLoc = clean(lastRow?.NextLocation);
-      const lastCov = clean(lastRow?.LastLocationCovered);
-      const lastStn = clean(lastRow?.LastBusStation);
+  // If stops is still empty, resolve places from RouteName, NextLocation, LastLocationCovered, LastBusStation
+  if (!stops.length) {
+    const routeStr = clean(lastRow?.RouteName);
+    const nextLoc = clean(lastRow?.NextLocation);
+    const lastCov = clean(lastRow?.LastLocationCovered);
+    const lastStn = clean(lastRow?.LastBusStation);
 
-      const placeQueries = new Set();
-      if (routeStr && routeStr !== 'N/A') {
-        routeStr.split(/\bto\b|\bvia\b|[-–—/]/i)
-          .map((s) => s.trim())
-          .filter((s) => s.length >= 2)
-          .forEach((p) => placeQueries.add(p));
-      }
-      if (nextLoc && nextLoc !== 'N/A') placeQueries.add(nextLoc);
-      if (lastCov && lastCov !== 'N/A') placeQueries.add(lastCov);
-      if (lastStn && lastStn !== 'N/A') placeQueries.add(lastStn);
+    const placeQueries = new Set();
+    if (routeStr && routeStr !== 'N/A') {
+      routeStr.split(/\bto\b|\bvia\b|[-–—/]/i)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 2)
+        .forEach((p) => placeQueries.add(p));
+    }
+    if (nextLoc && nextLoc !== 'N/A') placeQueries.add(nextLoc);
+    if (lastCov && lastCov !== 'N/A') placeQueries.add(lastCov);
+    if (lastStn && lastStn !== 'N/A') placeQueries.add(lastStn);
 
-      if (placeQueries.size > 0) {
-        for (const q of placeQueries) {
-          try {
-            const res = await api.stations(q);
-            if (res && res.length) {
-              const match = res[0];
-              const lat = parseFloat(match.Latitude ?? match.Center_Lat ?? match.lat);
-              const lng = parseFloat(match.Longitude ?? match.Center_Lon ?? match.lng);
-              if (isFinite(lat) && isFinite(lng) && !stops.some((s) => s.id === match.StationId)) {
-                stops.push({
-                  id: match.StationId,
-                  name: match.StationName,
-                  nameGu: match.StationNameGuj,
-                  lat,
-                  lng,
-                });
-              }
-            }
-          } catch {}
-        }
-      }
-
-      // When the bus has no live route context at all (RouteName/NextLocation/etc all "N/A" —
-      // which the operator returns often, not just for parked buses), the only honest source
-      // left is the bus's own GPS position: real stations actually near where it is right now.
-      //
-      // This used to fall back to a fixed list of seven named towns — Rajkot, Morbi, Tankara,
-      // Wankaner, Halvad, Chotila — injected whenever the position fell inside one large
-      // lat/lng box covering most of central Saurashtra. A bus running Rajkot-Wankaner, well
-      // inside that box, would offer Halvad and Chotila as alert targets despite never going
-      // near either — the box said nothing about the bus's actual route, only about a region
-      // of the map. "Only show the locations that the bus actually goes" rules that out by
-      // construction: `nearby()` can only ever return places that are genuinely close to the
-      // bus's real, current position.
-      if (isFinite(curLat) && isFinite(curLng)) {
+    if (placeQueries.size > 0) {
+      for (const q of placeQueries) {
         try {
-          const nearby = await api.nearby(curLat, curLng);
-          (nearby || []).slice(0, 6).forEach((st) => {
-            const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
-            const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
-            if (isFinite(lat) && isFinite(lng) && !stops.some((s) => s.id === st.StationId)) {
-              stops.push({ id: st.StationId, name: st.StationName, nameGu: st.StationNameGuj, lat, lng });
+          const res = await api.stations(q);
+          if (res && res.length) {
+            const match = res[0];
+            const lat = parseFloat(match.Latitude ?? match.Center_Lat ?? match.lat);
+            const lng = parseFloat(match.Longitude ?? match.Center_Lon ?? match.lng);
+            if (isFinite(lat) && isFinite(lng) && !pickerStops.some((s) => s.id === match.StationId)) {
+              pickerStops.push({
+                id: match.StationId,
+                name: match.StationName,
+                nameGu: match.StationNameGuj,
+                lat,
+                lng,
+              });
             }
-          });
+          }
         } catch {}
       }
+    }
+
+    // When the bus has no live route context at all (RouteName/NextLocation/etc all "N/A" —
+    // which the operator returns often, not just for parked buses), the only honest source
+    // left is the bus's own GPS position: real stations actually near where it is right now.
+    //
+    // This used to fall back to a fixed list of seven named towns — Rajkot, Morbi, Tankara,
+    // Wankaner, Halvad, Chotila — injected whenever the position fell inside one large
+    // lat/lng box covering most of central Saurashtra. A bus running Rajkot-Wankaner, well
+    // inside that box, would offer Halvad and Chotila as alert targets despite never going
+    // near either — the box said nothing about the bus's actual route, only about a region
+    // of the map. "Only show the locations that the bus actually goes" rules that out by
+    // construction: `nearby()` can only ever return places that are genuinely close to the
+    // bus's real, current position.
+    if (isFinite(curLat) && isFinite(curLng)) {
+      try {
+        const nearby = await api.nearby(curLat, curLng);
+        (nearby || []).slice(0, 6).forEach((st) => {
+          const lat = parseFloat(st.Center_Lat ?? st.Latitude ?? st.lat);
+          const lng = parseFloat(st.Center_Lon ?? st.Longitude ?? st.lng);
+          if (isFinite(lat) && isFinite(lng) && !pickerStops.some((s) => s.id === st.StationId)) {
+            pickerStops.push({ id: st.StationId, name: st.StationName, nameGu: st.StationNameGuj, lat, lng });
+          }
+        });
+      } catch {}
     }
   }
 
@@ -1417,7 +1431,7 @@ async function openAlertSheet() {
 
   // If not a sequential timetable, sort stops nearest to furthest
   if (isFinite(curLat) && isFinite(curLng) && (!trip?.tripId || clean(lastRow?.TripId) === 'N/A')) {
-    stops.sort((a, b) => {
+    effectiveStops.sort((a, b) => {
       const da = haversineKm({ lat: curLat, lng: curLng }, { lat: getStopLat(a), lng: getStopLng(a) });
       const db = haversineKm({ lat: curLat, lng: curLng }, { lat: getStopLat(b), lng: getStopLng(b) });
       return da - db;
@@ -1430,22 +1444,22 @@ async function openAlertSheet() {
     const nextLoc = (clean(lastRow?.NextLocation) || '').toLowerCase();
     const lastCov = (clean(lastRow?.LastLocationCovered) || '').toLowerCase();
     if (nextLoc) {
-      const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === nextLoc);
+      const found = effectiveStops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === nextLoc);
       if (found >= 0) firstUpcomingIndex = found;
     } else if (lastCov) {
-      const found = stops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === lastCov);
+      const found = effectiveStops.findIndex((s) => (s.name || s.LocationName || s.StationName || '').toLowerCase() === lastCov);
       if (found >= 0) firstUpcomingIndex = found + 1;
     } else {
       const loc = routeFix();
       if (loc?.km != null) {
-        const next = insight.nextStopIndex(stops, loc.km);
+        const next = insight.nextStopIndex(effectiveStops, loc.km);
         if (next >= 0) firstUpcomingIndex = next;
       }
     }
   }
 
   // Filter out invalid coordinates
-  const upcomingStops = stops
+  const upcomingStops = effectiveStops
     .map((s, originalIndex) => ({ ...s, originalIndex }))
     .filter((s) => {
       if (s.originalIndex < firstUpcomingIndex) return false;
@@ -1462,7 +1476,7 @@ async function openAlertSheet() {
       lat: getStopLat(st),
       lng: getStopLng(st),
       label: getStopName(st),
-      index: st.originalIndex,
+      index: effectiveStops === stops ? st.originalIndex : -1,
     };
   }
 
@@ -1558,13 +1572,13 @@ async function openAlertSheet() {
   if (stopSelect && upcomingStops.length) {
     stopSelect.addEventListener('change', () => {
       const idx = +stopSelect.value;
-      const st = stops[idx];
+      const st = effectiveStops[idx];
       if (st) {
         selectedTarget = {
           lat: getStopLat(st),
           lng: getStopLng(st),
           label: getStopName(st),
-          index: idx,
+          index: effectiveStops === stops ? idx : -1,
         };
         if (stInput) stInput.value = '';
       }
@@ -1626,13 +1640,13 @@ async function openAlertSheet() {
 
       if (!selectedTarget && stopSelect && upcomingStops.length) {
         const idx = +stopSelect.value;
-        const st = stops[idx] || upcomingStops[0];
+        const st = effectiveStops[idx] || upcomingStops[0];
         if (st) {
           selectedTarget = {
             lat: getStopLat(st),
             lng: getStopLng(st),
             label: getStopName(st),
-            index: st.originalIndex ?? idx,
+            index: effectiveStops === stops ? (st.originalIndex ?? idx) : -1,
           };
         }
       }
