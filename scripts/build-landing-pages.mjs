@@ -106,7 +106,7 @@ function page(p) {
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
 <link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
 <link rel="stylesheet" href="styles.css?v=${STYLE_V}">
-<script src="analytics.js?v=1" async></script>
+<script src="analytics.js?v=2" async></script>
 ${jsonLd.map((j) => `<script type="application/ld+json">\n${j}\n</script>`).join('\n')}
 </head>
 <body>
