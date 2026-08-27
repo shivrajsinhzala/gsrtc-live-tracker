@@ -399,6 +399,7 @@ function setView(next) {
   renderFilters();
   if (view === 'map') {
     if (!lastQuery) { view = 'list'; renderFilters(); return toast(t('pickBoth'), 'alert'); }
+    stats.track('act:routes-map');
     routemap.open({ from: lastQuery.from, to: lastQuery.to, date: lastQuery.date });
   } else {
     routemap.close();
@@ -423,6 +424,7 @@ function onResultClick(e) {
       fromId: $('#from').dataset.val, fromName: $('#from').dataset.en || $('#from').value, fromGu: $('#from').dataset.gu,
       toId: $('#to').dataset.val, toName: $('#to').dataset.en || $('#to').value, toGu: $('#to').dataset.gu,
     });
+    if (added) stats.track('act:commute-add');
     toast(t(added ? 'commuteSaved' : 'commuteRemoved'), added ? 'check' : 'trash');
     renderResults();
     return;

@@ -1276,6 +1276,23 @@ body.tour-open { overflow: hidden; }
 .note.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 .note svg { flex: none; margin-top: 1px; }
 
+/* The alert suggestion, offered to someone who has been watching a bus for two minutes. Tinted
+   toward the brand so it reads as an offer rather than the neutral advisory notes around it,
+   and laid out so the dismiss sits clear of the action — a mis-tap here costs the rider the
+   suggestion for the rest of the journey. */
+.note.nudge {
+  /* No wrapping: with it, the dismiss dropped onto a line of its own under the text. */
+  align-items: center; cursor: pointer; text-align: left;
+  background: var(--brand-soft); color: var(--ink);
+  border-color: color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.note.nudge > div { flex: 1; min-width: 0; }
+.note.nudge .nudge-x {
+  flex: none; width: 30px; height: 30px; color: var(--ink-3);
+  margin: -4px -6px -4px 0; align-self: flex-start;
+}
+.note.nudge:active { transform: scale(.99); }
+
 .skel { border-radius: var(--r-lg); background: var(--surface-2); position: relative; overflow: hidden; }
 .skel::after {
   content: ""; position: absolute; inset: 0;

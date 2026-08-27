@@ -47,6 +47,9 @@ let undoUntil = 0;           // epoch ms until which the last report can be take
 let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
 let repStops = {};           // stop name -> observed on-time reputation, for the current route
+let watchingSince = 0;       // when this plate started being watched, for the alert nudge
+const nudgeDismissed = new Set();   // plates the rider has waved the alert nudge away for
+let nudgeCounted = false;    // the suggestion is counted once, not once per 20s poll
 
 /* ------------------------------------------------------------------ setup */
 export function init() {
@@ -379,6 +382,8 @@ export function start(nextPlate, context = null) {
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
     repStops = {};
+    watchingSince = 0;
+    nudgeCounted = false;
     occupancyOpen = false;
     clearUndo();
     roadIndex = null;
@@ -413,6 +418,7 @@ export function start(nextPlate, context = null) {
   emit('nav', 'track');
   requestWakeLock();
   ensureMyLocation();
+  if (!watchingSince) watchingSince = Date.now();
   poll();
   maybeNudgeSave(next);
 }
@@ -1053,6 +1059,7 @@ function render(row, pos) {
     + (rows.length
       ? rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')
       : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
+    + alertNudge(alerted)
     + `<div class="actions">
         ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
           esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</button>` : ''}
@@ -1397,6 +1404,42 @@ function head(state) {
     </div>`;
 }
 
+/**
+ * Offer an alert to someone who has been watching for a while.
+ *
+ * Measured over seven days: `dwell:track-long` fired 197 times — a rider sat on this screen for
+ * 45 seconds or more, which is someone anxiously watching a bus approach — while `act:alert-on`
+ * fired 42. Four out of five people doing the exact thing the alert feature exists to end never
+ * discover it, because it is one unlabelled button among three.
+ *
+ * Two minutes, not 45 seconds: the dwell bucket is set where it is to *measure* attention, and
+ * interrupting at that point would land on people still reading the card. Shown only while
+ * there is genuinely something to alert on, never once an alert is already set, and dismissable
+ * per bus — the install banner's lesson, that a suggestion which cannot be waved away becomes a
+ * reason to close the app.
+ */
+const NUDGE_AFTER_MS = 120000;
+
+function alertNudge(alerted) {
+  if (alerted || !watchingSince || nudgeDismissed.has(plate)) return '';
+  if (Date.now() - watchingSince < NUDGE_AFTER_MS) return '';
+  // Nothing to be alerted about: no position means no distance to a stop to measure against.
+  if (!fixes.length) return '';
+  if (!nudgeCounted) { nudgeCounted = true; stats.track('act:alert-nudge-shown'); }
+  // The whole note is the target rather than carrying its own button: the actions row directly
+  // below already has a prominent "Alert me", and two identically-labelled buttons a centimetre
+  // apart reads as a rendering fault. The dismiss keeps its own data-act, which `closest()`
+  // finds first, so tapping the x never opens the sheet by accident.
+  return `<div class="pad-3 pad-tight">
+    <div class="note nudge" data-act="alert" role="button" tabindex="0">
+      ${icon('bell', 'i i-sm')}
+      <div>${esc(t('alertNudge'))}</div>
+      <button class="iconbtn nudge-x" data-act="nudge-off"
+        aria-label="${esc(t('close'))}">${icon('x', 'i i-sm')}</button>
+    </div>
+  </div>`;
+}
+
 function note(glyph, title, body) {
   return `<div class="note">${icon(glyph, 'i i-sm')}<div>${
     title ? `<strong>${esc(title)}</strong><br>` : ''}${esc(body)}</div></div>`;
@@ -1445,11 +1488,19 @@ function onStatusClick(e) {
     case 'me': showMe(); break;
     case 'save': {
       const added = store.buses.toggle({ plate });
+      // Declared in STAT_EVENTS since the allowlist was written, but never actually emitted —
+      // so "nobody saves buses" was a measurement gap, not a fact about riders.
+      if (added) stats.track('act:save', plate);
       toast(added ? t('savedBus') : t('remove'), added ? 'star' : 'trash');
       render(lastRow, fixes[fixes.length - 1] || null);
       break;
     }
     case 'share': share(); break;
+    case 'nudge-off':
+      nudgeDismissed.add(plate);
+      stats.track('act:alert-nudge-off');
+      render(lastRow, fixes[fixes.length - 1] || null);
+      break;
     case 'alert': alerts.get(plate) ? clearAlert() : openAlertSheet(); break;
     case 'route': stats.track('act:route-view'); emit('open-trip', { plate, trip }); break;
     default: break;

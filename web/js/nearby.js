@@ -25,7 +25,7 @@ export function init() {
       e.target.click();
     }
   });
-  $('#locate').addEventListener('click', run);
+  $('#locate').addEventListener('click', () => { stats.track('act:locate'); run(); });
   wireSearch();
   renderIdle();
 }

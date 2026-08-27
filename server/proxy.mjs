@@ -1193,7 +1193,7 @@ const STAT_EVENTS = new Set([
   // which screens get used
   'screen:home', 'screen:track', 'screen:routes', 'screen:nearby', 'screen:settings',
   // what people actually do
-  'act:alert-on', 'act:alert-off', 'act:save', 'act:share', 'act:route-view',
+  'act:alert-on', 'act:alert-off', 'act:alert-nudge-shown', 'act:alert-nudge-off', 'act:save', 'act:share', 'act:route-view',
   'act:report-occupancy', 'act:report-status', 'act:report-undo', 'act:report-open',
   'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add',
   // onboarding, which is where people are lost or kept
