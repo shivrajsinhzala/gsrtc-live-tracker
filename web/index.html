@@ -84,7 +84,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.47.30" />
+<link rel="stylesheet" href="styles.css?v=1.47.31" />
 </head>
 <body>
 
@@ -259,6 +259,19 @@
   <!-- ------------------------------------------------------------ nearby -->
   <section id="s-nearby" class="screen flow" aria-label="Nearby">
     <div class="sec-title" id="nearby-title">Stations near you</div>
+    <!-- Search-by-name and "use my location" are two equal ways in, always on screen — not one
+         buried at the bottom of whatever renders below (map, results, or an error state). -->
+    <div class="field">
+      <span class="lead">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round" aria-hidden="true">
+          <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z"/><path d="m20.5 20.5-4.6-4.6"/>
+        </svg>
+      </span>
+      <input id="nearby-q" class="input" type="text" autocomplete="off"
+        placeholder="Station name" aria-label="Station name" />
+      <div class="ac" id="nearby-ac"></div>
+    </div>
     <button class="btn block" id="locate">Use my location</button>
     <div id="nearby-body" class="flow"></div>
   </section>
@@ -320,6 +333,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.47.30"></script>
+<script type="module" src="js/app.js?v=1.47.31"></script>
 </body>
 </html>

@@ -201,18 +201,6 @@ function render() {
         <span class="lbl">${esc(t('dataAndPrivacy'))}
           <span class="hint">${esc(t('privacyB'))}</span></span>
       </div>
-      <div class="list-row top wraps">
-        <span class="row-glyph">${icon('gauge')}</span>
-        <span class="lbl">${esc(t('statsTitle'))}
-          <span class="hint">${esc(t('statsB'))}</span></span>
-        ${seg('stats', [['on', t('on')], ['off', t('off')]], s.stats === false ? 'off' : 'on')}
-      </div>
-      <button class="list-row" data-act="forget-device">
-        <span class="row-glyph">${icon('refresh')}</span>
-        <span class="lbl">${esc(t('forgetDevice'))}
-          <span class="hint">${esc(t('forgetDeviceHint'))}</span></span>
-        <span class="row-tail">${icon('right')}</span>
-      </button>
       <a class="list-row" href="privacy.html" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('shield')}</span>
         <span class="lbl">${esc(t('privacyPolicy'))}
@@ -262,11 +250,6 @@ function onClick(e) {
       emit('lang-changed', value);
     } else if (set === 'refresh') {
       store.settings.set({ refresh: +value });
-    } else if (set === 'stats') {
-      // Turning it off must also drop whatever is already queued — flushing on the way out
-      // would send exactly the batch the rider just said no to.
-      store.settings.set({ stats: value === 'on' });
-      if (value === 'on') stats.track('screen:settings'); else stats.discard();
     } else {
       store.settings.set({ [set]: value });
       emit('appearance-changed');
@@ -281,9 +264,6 @@ function onClick(e) {
   if (act === 'tour') tour.start();
   if (act === 'install') install.promptNow().finally(render);
   if (act === 'push-test') sendTestNotification(e.target.closest('.list-row'));
-  if (act === 'forget-device') {
-    stats.forget().then(() => toast(t('forgetDone'), 'check'));
-  }
   if (act === 'clear') {
     store.clearAll();
     localStorage.removeItem('st.alerts.v1');

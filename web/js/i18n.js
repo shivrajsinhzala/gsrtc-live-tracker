@@ -40,7 +40,7 @@ const en = {
   moving: 'Moving', stopped: 'Stopped', unknown: 'Unknown',
   kmh: 'km/h', km: 'km', min: 'min',
   viewRoute: 'Whole route', notifyMe: 'Alert me', alertOn: 'Alert set', saveBus: 'Save', savedBus: 'Saved',
-  saveNudge: 'Checking this bus a lot? Tap Save below to keep it one tap away.',
+  saveNudge: 'Save this bus for one-tap access',
   shareLive: 'Share', copyLink: 'Link copied',
   noDataToday: 'No data for this bus today',
   noDataTodayB: 'The plate may be idle, off duty, or not reporting GPS. Check the number and try again.',
@@ -185,7 +185,7 @@ const en = {
   privacyB: 'Your location is used on this device to work out how far a bus is and to sort nearby '
     + 'stops. A position fix is also sent to this server and kept indefinitely, tied to a random ID '
     + 'for this install, not to you. Saved buses and commutes stay in this browser. No accounts, no '
-    + 'ads, nothing sold. How you use the app is recorded against that same random ID, which you can reset.',
+    + 'ads, nothing sold. How you use the app is recorded against that same random ID.',
   on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
   yourBuses: 'Your buses',
   commuteRemoved: 'Commute removed',
@@ -207,13 +207,6 @@ const en = {
   statusBlurb_unknown: 'Still checking.',
   statusFootnote: 'ST Tracker shows data from GSRTC\u2019s own tracking system. When that system '
     + 'is down there is nothing this app can do but say so.',
-  statsTitle: 'Help improve the app',
-  statsHint: 'Anonymous counts only — never your identity',
-  statsB: 'Records which features you use and which buses you look up, linked to a random ID for '
-    + 'this install. No name, no account, no location. Read the policy for the full detail.',
-  forgetDevice: 'Reset my analytics ID',
-  forgetDeviceHint: 'Deletes everything recorded for this install and starts fresh',
-  forgetDone: 'Deleted. This install now looks brand new.',
   privacyPolicy: 'Privacy policy', privacyPolicyHint: 'What is collected, and what is not',
   install: 'Install app', installed: 'Installed',
   // permissions
@@ -364,7 +357,7 @@ const gu = {
   moving: 'ચાલુ છે', stopped: 'ઊભી છે', unknown: 'ખબર નથી',
   kmh: 'કિમી/કલાક', km: 'કિમી', min: 'મિનિટ',
   viewRoute: 'આખો રૂટ', notifyMe: 'મને જાણ કરો', alertOn: 'એલર્ટ ચાલુ', saveBus: 'સાચવો', savedBus: 'સાચવેલી',
-  saveNudge: 'આ બસ વારંવાર ચેક કરો છો? નીચે સાચવો પર ટેપ કરી તેને એક ટેપમાં રાખો.',
+  saveNudge: 'આ બસને એક-ટેપ ઍક્સેસ માટે સાચવો',
   shareLive: 'શેર કરો', copyLink: 'લિંક કોપી થઈ',
   noDataToday: 'આજે આ બસનો ડેટા નથી',
   noDataTodayB: 'આ બસ કદાચ બંધ છે, ડ્યુટી પર નથી, અથવા GPS મોકલતી નથી. નંબર તપાસીને ફરી પ્રયાસ કરો.',
@@ -500,7 +493,7 @@ const gu = {
   privacyB: 'બસ કેટલી દૂર છે અને નજીકના સ્ટોપ ગોઠવવા માટે તમારું લોકેશન આ ડિવાઇસ પર વપરાય છે. એક '
     + 'પોઝિશન ફિક્સ આ સર્વર પર પણ મોકલાય છે અને કાયમ માટે સચવાય છે — તમારી સાથે નહીં, પણ આ ઇન્સ્ટોલના '
     + 'એક રેન્ડમ ID સાથે જોડાયેલો. સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, '
-    + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે નોંધાય છે, જે તમે રીસેટ કરી શકો છો.',
+    + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે નોંધાય છે.',
   on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
   yourBuses: 'તમારી બસ',
   commuteRemoved: 'મુસાફરી દૂર કરી',
@@ -522,13 +515,6 @@ const gu = {
   statusBlurb_unknown: 'હજુ તપાસી રહ્યા છીએ.',
   statusFootnote: 'ST Tracker GSRTC ની પોતાની ટ્રેકિંગ સિસ્ટમનો ડેટા બતાવે છે. તે સિસ્ટમ બંધ હોય '
     + 'ત્યારે આ એપ ફક્ત તે જણાવી શકે છે.',
-  statsTitle: 'એપ સુધારવામાં મદદ કરો',
-  statsHint: 'ફક્ત અનામી ગણતરી — તમારી ઓળખ ક્યારેય નહીં',
-  statsB: 'તમે કઈ સુવિધા વાપરો છો અને કઈ બસ જુઓ છો તે નોંધે છે, આ ઇન્સ્ટોલ માટેની રેન્ડમ ID સાથે '
-    + 'જોડીને. નામ નહીં, એકાઉન્ટ નહીં, લોકેશન નહીં. પૂરી વિગત નીતિમાં વાંચો.',
-  forgetDevice: 'મારી એનાલિટિક્સ ID રીસેટ કરો',
-  forgetDeviceHint: 'આ ઇન્સ્ટોલ માટે નોંધાયેલું બધું ભૂંસે છે અને નવેસરથી શરૂ કરે છે',
-  forgetDone: 'ભૂંસાઈ ગયું. હવે આ ઇન્સ્ટોલ સાવ નવો દેખાય છે.',
   privacyPolicy: 'ગોપનીયતા નીતિ', privacyPolicyHint: 'શું એકત્ર થાય છે અને શું નહીં',
   install: 'એપ ઇન્સ્ટોલ કરો', installed: 'ઇન્સ્ટોલ થયેલ',
   tourWelcomeTitle: 'એસટી ટ્રેકરમાં આપનું સ્વાગત છે',

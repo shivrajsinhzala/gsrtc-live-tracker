@@ -35,8 +35,9 @@ export function init() {
   const plate = $('#home-plate');
   autocomplete(plate, $('#home-plate-ac'), {
     fetcher: (q) => api.plates(q),
-    render: (r) => `<span class="num">${esc(r.plate)}</span>`
-      + (r.depot ? `<span class="t2">${esc(r.depot)}</span>` : ''),
+    render: (r) => `<span class="glyph">${icon('bus', 'i i-sm')}</span>
+      <span class="grow"><span class="t1">${esc(r.plate)}</span>
+      <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`,
     onPick: (r) => trackFromHome(r.plate),
   });
   $('#home-track-go').addEventListener('click', () => trackFromHome(plate.value));

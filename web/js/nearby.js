@@ -26,6 +26,7 @@ export function init() {
     }
   });
   $('#locate').addEventListener('click', run);
+  wireSearch();
   renderIdle();
 }
 
@@ -42,8 +43,7 @@ function renderIdle() {
   $('#nearby-title').textContent = t('nearbyT');
   $('#nearby-body').innerHTML = emptyState({
     glyph: 'compass', title: t('nearbyT'), body: t('nearbyIdleB'),
-  }) + searchFallback();
-  wireSearch();
+  });
 }
 
 async function run() {
@@ -54,8 +54,7 @@ async function run() {
     me = await locate();
     location.set(me);
   } catch (e) {
-    body.innerHTML = locationProblem(e) + searchFallback();
-    wireSearch();
+    body.innerHTML = locationProblem(e);
     return;
   }
   try {
@@ -99,26 +98,10 @@ function locationProblem(e) {
 }
 
 /**
- * A way through for anyone who cannot or will not share a location.
- *
- * Nearby was a dead end without it: no position, no stations, nothing else to try. Most of the
- * gazetteer is reachable by name, and someone who knows the station they want should not have
- * to hand over their whereabouts to look it up.
+ * Search by name — always on screen, not a fallback buried under a failed location attempt.
+ * Most of the gazetteer is reachable by name, and someone who knows the station they want
+ * should not have to hand over their whereabouts, or scroll past a map, to look it up.
  */
-function searchFallback() {
-  // The same shape the Routes fields use: `.field` wrapping `.lead` + `.input` + `.ac`. The
-  // list shows itself through `.ac:empty { display: none }`, so it must not carry a `hidden`
-  // attribute — `[hidden]` is `display: none !important` here and would pin it shut for good.
-  return `<div class="sec-title">${esc(t('nearbySearch'))}</div>
-    <div class="field">
-      <span class="lead">${icon('search', 'i i-sm')}</span>
-      <input id="nearby-q" class="input" type="text" autocomplete="off"
-        placeholder="${esc(t('nearbySearchPh'))}" aria-label="${esc(t('nearbySearchPh'))}" />
-      <div class="ac" id="nearby-ac"></div>
-    </div>`;
-}
-
-/** Wires the fallback search, once its markup is on screen. */
 function wireSearch() {
   const input = $('#nearby-q');
   const pop = $('#nearby-ac');
@@ -162,9 +145,7 @@ async function showStation(row) {
       body: t('stationUnplacedB'),
     }) + `<button class="btn block" data-act="departures" data-id="${esc(id)}"
         data-name="${esc(clean(row.StationName))}" data-gu="${esc(clean(row.StationNameGuj))}">
-        ${icon('route', 'i i-sm')}${esc(t('seeDepartures'))}</button>`
-      + searchFallback();
-    wireSearch();
+        ${icon('route', 'i i-sm')}${esc(t('seeDepartures'))}</button>`;
     return;
   }
 
@@ -184,9 +165,7 @@ async function showStation(row) {
 
 function render({ around = '', centreId = '' } = {}) {
   if (!stations.length) {
-    $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') })
-      + searchFallback();
-    wireSearch();
+    $('#nearby-body').innerHTML = emptyState({ glyph: 'compass', title: t('noBuses'), body: t('nearbyEmptyB') });
     return;
   }
   // The screen already has a heading; repeating it here just pushed the list down.
@@ -219,10 +198,6 @@ function render({ around = '', centreId = '' } = {}) {
       </div>`;
     }).join('')}`;
   drawMap();
-  // Kept on screen alongside the results: someone may still want a station that is not one of
-  // the thirty nearest.
-  $('#nearby-body').insertAdjacentHTML('beforeend', searchFallback());
-  wireSearch();
 }
 
 function drawMap() {

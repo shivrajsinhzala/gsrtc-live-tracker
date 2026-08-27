@@ -1583,9 +1583,11 @@ async function openAlertSheet() {
       ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
     </button>
 
-    <button class="btn block" id="alert-confirm-btn">
-      ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
-    </button>`;
+    <div class="sheet-sticky-cta">
+      <button class="btn block" id="alert-confirm-btn">
+        ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
+      </button>
+    </div>`;
 
   const stInput = body.querySelector('#alert-custom-station');
   const stAc = body.querySelector('#alert-custom-ac');

@@ -62,6 +62,8 @@ function paintStaticText() {
   $('#route-swap').setAttribute('aria-label', t('swap'));
   $('#locate').innerHTML = icon('crosshair', 'i i-sm') + esc(t('useLocation'));
   $('#nearby-title').textContent = t('nearbyT');
+  $('#nearby-q').placeholder = t('nearbySearchPh');
+  $('#nearby-q').setAttribute('aria-label', t('nearbySearchPh'));
   $('#settings-btn').setAttribute('aria-label', t('settings'));
   $('#sheet-close').setAttribute('aria-label', t('close'));
   $('#offline-bar').textContent = t('offline');
