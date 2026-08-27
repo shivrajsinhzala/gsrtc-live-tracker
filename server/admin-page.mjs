@@ -96,7 +96,11 @@ const SHELL_CSS = `
     transition: background .12s, color .12s; min-height: 38px;
   }
   #nav button .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #nav button .nav-icon { font-size: 14px; width: 18px; text-align: center; opacity: .85; flex: none; }
+  #nav button .nav-icon {
+    width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+    opacity: .85; flex: none;
+  }
+  #nav button .nav-icon svg { width: 15px; height: 15px; }
   #nav button:hover { background: var(--panel-hover); color: var(--ink); }
   #nav button.on { background: var(--brand-bg); color: var(--brand); font-weight: 650; }
   .nav-count {
@@ -245,7 +249,8 @@ const SHELL_CSS = `
   .chart .line { fill: none; stroke: var(--brand); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
   .chart .line-2 { fill: none; stroke: var(--purple); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
   .chart .dot { fill: var(--brand); transition: r .1s; }
-  .chart .dot:hover { r: 5; }
+  .chart .dot-2 { fill: var(--purple); transition: r .1s; }
+  .chart .dot:hover, .chart .dot-2:hover { r: 5; }
   .chart-axis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-3); margin: 6px 0 10px; font-family: var(--font-mono); }
 
   /* Hours Histogram */
@@ -624,49 +629,51 @@ export function adminPage(nonce) {
     </div>
     <nav id="nav">
       <button data-view="overview" class="on">
-        <span class="nav-left"><span class="nav-icon">📊</span> Overview</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span> Overview</span>
       </button>
       <button data-view="health">
-        <span class="nav-left"><span class="nav-icon">⚡</span> Telemetry &amp; Radar</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 11-14h-7z"/></svg></span> Telemetry &amp; Radar</span>
         <span class="nav-count" id="cnt-watching">0</span>
       </button>
       <button data-view="apilogs">
-        <span class="nav-left"><span class="nav-icon">🌐</span> API Traffic &amp; Probe</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg></span> API Traffic &amp; Probe</span>
         <span class="nav-count" id="cnt-apilogs">0</span>
       </button>
       <button data-view="people">
-        <span class="nav-left"><span class="nav-icon">👥</span> Audience &amp; Riders</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.6"/><path d="M15.5 13.2a5.2 5.2 0 0 1 6 4.8"/></svg></span> Audience &amp; Riders</span>
       </button>
       <button data-view="sessions">
-        <span class="nav-left"><span class="nav-icon">🧭</span> Journeys &amp; Sessions</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15 9-5 2-2 5 5-2z"/></svg></span> Journeys &amp; Sessions</span>
         <span class="nav-count" id="cnt-sessions">0</span>
       </button>
       <button data-view="buses">
-        <span class="nav-left"><span class="nav-icon">🚌</span> Buses &amp; Timetables</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2.5"/><path d="M4 12h16"/><circle cx="8" cy="19" r="1.6"/><circle cx="16" cy="19" r="1.6"/></svg></span> Buses &amp; Timetables</span>
       </button>
       <button data-view="community">
-        <span class="nav-left"><span class="nav-icon">💬</span> Reports &amp; Alerts</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg></span> Reports &amp; Alerts</span>
+        <span class="nav-count" id="cnt-community">0</span>
       </button>
       <button data-view="stations">
-        <span class="nav-left"><span class="nav-icon">📍</span> Stations &amp; Gazetteer</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.5s7-6.2 7-11.7a7 7 0 1 0-14 0c0 5.5 7 11.7 7 11.7z"/><circle cx="12" cy="9.7" r="2.4"/></svg></span> Stations &amp; Gazetteer</span>
+        <span class="nav-count" id="cnt-stations">0</span>
       </button>
       <button data-view="userflows">
-        <span class="nav-left"><span class="nav-icon">🔀</span> User Flows &amp; Drops</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h4l6-11h8"/><path d="m17 3 4 3-4 3"/><path d="M3 7h4l2.5 4.5"/><path d="M13.5 14 15 17h6"/><path d="m17 21 4-4-4-3"/></svg></span> User Flows &amp; Drops</span>
       </button>
       <button data-view="riderdemand">
-        <span class="nav-left"><span class="nav-icon">🗺️</span> Rider Locations &amp; Heatmap</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5 6-2.5v15L15 21.5 9 19l-6 2.5z"/><path d="M9 4v15"/><path d="M15 6.5v15"/></svg></span> Rider Locations &amp; Heatmap</span>
       </button>
       <button data-view="gpstracks">
-        <span class="nav-left"><span class="nav-icon">🛰️</span> Bus GPS Tracks Archive</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="7" height="7" rx="1.2" transform="rotate(45 12 12)"/><path d="m4.5 4.5 3 3"/><path d="m16.5 16.5 3 3"/><path d="m19.5 4.5-3 3"/><path d="m7.5 16.5-3 3"/></svg></span> Bus GPS Tracks Archive</span>
       </button>
       <button data-view="searchintel">
-        <span class="nav-left"><span class="nav-icon">🔍</span> Search Intel &amp; Crashes</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6"/></svg></span> Search Intel &amp; Crashes</span>
       </button>
       <button data-view="sqlstudio">
-        <span class="nav-left"><span class="nav-icon">💻</span> SQL Query Studio</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 9-4 3.5L8 16"/><path d="m16 9 4 3.5L16 16"/><path d="m13.5 6-3 12"/></svg></span> SQL Query Studio</span>
       </button>
       <button data-view="rawdata">
-        <span class="nav-left"><span class="nav-icon">📦</span> All Data Explorer</span>
+        <span class="nav-left"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="2.7"/><path d="M4 5.5v13c0 1.5 3.6 2.7 8 2.7s8-1.2 8-2.7v-13"/><path d="M4 12c0 1.5 3.6 2.7 8 2.7s8-1.2 8-2.7"/></svg></span> All Data Explorer</span>
       </button>
     </nav>
     <div class="side-foot">
@@ -737,7 +744,11 @@ function showAdminToast(msg, type = 'good') {
   if (!container) return;
   const t = document.createElement('div');
   t.className = 'toast ' + type;
-  const icon = type === 'good' ? '✅' : (type === 'bad' ? '⚠️' : 'ℹ️');
+  const icon = type === 'good'
+    ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12.5 5.5 5.5L20 6.5"/></svg>'
+    : (type === 'bad'
+      ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 9.5v4.2"/><circle cx="12" cy="17" r=".2" fill="currentColor"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.5" r=".2" fill="currentColor"/></svg>');
   t.innerHTML = '<span>' + icon + '</span><span>' + esc(msg) + '</span>';
   container.appendChild(t);
   setTimeout(() => {
@@ -748,6 +759,14 @@ function showAdminToast(msg, type = 'good') {
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Leaflet's SVG renderer sets stroke/fill as presentation attributes, not "style" — resolving
+// the value ourselves (same pattern the main app's applyAppearance() uses for theme-color) is
+// more certain than trusting var() to resolve inside one, and keeps map marker colors from
+// silently drifting out of sync with the palette declared in :root.
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
 
 const OCCUPANCY = { 1: 'Many seats', 2: 'Some seats', 3: 'Standing', 4: 'Crowded', 5: 'Cannot board' };
 const PREFIXES = ['screen:', 'act:', 'onboard:', 'set:', 'app:', 'entry:', 'err:', 'miss:', 'perf:', 'net:', 'dwell:'];
@@ -844,7 +863,7 @@ function hours(rows) {
   return out;
 }
 
-function line(rows, pick, label) {
+function line(rows, pick, label, variant = 0) {
   const vals = (rows || []).map(pick);
   const max = Math.max(...vals, 1);
   const total = vals.reduce((a, b) => a + b, 0);
@@ -860,18 +879,25 @@ function line(rows, pick, label) {
   const pts = vals.map((v, i) => x(i) + ',' + y(v)).join(' ');
   const gridLines = [0, 0.5, 1].map((q) =>
     '<line class="grid-line" x1="0" y1="' + y(max * q) + '" x2="' + w + '" y2="' + y(max * q) + '"/>').join('');
+  // Two calls stack in the same card (Overview's "Daily Growth & Traffic Trends"): the CSS
+  // already carries a second variant (.area-2/.line-2/.dot-2, purple) for exactly this, but this
+  // function used to always render the first — both charts landed on id="g1"/class="area", so
+  // the two areas were not just visually identical but the same SVG id twice in one document.
+  const dotClass = variant ? 'dot dot-2' : 'dot';
   const dots = vals.map((v, i) =>
-    '<circle class="dot" cx="' + x(i) + '" cy="' + y(v) + '" r="3.5" data-val="' + v + '" data-day="' + (rows[i]?.day || '') + '"><title>' + esc(rows[i]?.day || '') + ': ' + v + ' ' + esc(label) + '</title></circle>').join('');
+    '<circle class="' + dotClass + '" cx="' + x(i) + '" cy="' + y(v) + '" r="3.5" data-val="' + v + '" data-day="' + (rows[i]?.day || '') + '"><title>' + esc(rows[i]?.day || '') + ': ' + v + ' ' + esc(label) + '</title></circle>').join('');
 
+  const gid = variant ? 'g2' : 'g1';
+  const color = cssVar(variant ? '--purple' : '--brand');
   return '<div class="chart-wrap">'
     + '<div class="chart-head"><span>' + esc(label) + ' · ' + total + ' total</span><b>Peak: ' + max + '</b></div>'
     + '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">'
-    + '<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">'
-    + '<stop offset="0%" stop-color="#38bdf8" stop-opacity=".36"/>'
-    + '<stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>'
+    + '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0%" stop-color="' + color + '" stop-opacity=".36"/>'
+    + '<stop offset="100%" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>'
     + gridLines
-    + '<polygon class="area" points="0,' + h + ' ' + pts + ' ' + w + ',' + h + '"/>'
-    + '<polyline class="line" points="' + pts + '"/>' + dots
+    + '<polygon class="' + (variant ? 'area-2' : 'area') + '" points="0,' + h + ' ' + pts + ' ' + w + ',' + h + '"/>'
+    + '<polyline class="' + (variant ? 'line-2' : 'line') + '" points="' + pts + '"/>' + dots
     + '</svg>'
     + '<div class="chart-axis"><span>' + esc(rows[0]?.day || '') + '</span><span>' + esc(rows[rows.length - 1]?.day || '') + '</span></div></div>';
 }
@@ -925,8 +951,8 @@ function table(headers, rows, id, options = {}) {
     + '<input class="table-search" data-filter="' + id + '" placeholder="Filter table records…">'
     + '</div>'
     + '<div class="table-actions">'
-    + '<button class="btn-sm" onclick="copyCsv(' + esc(JSON.stringify(id)) + ')">📋 Copy JSON</button>'
-    + '<button class="btn-sm" onclick="downloadCsv(' + esc(JSON.stringify(id)) + ')">📥 Export CSV</button>'
+    + '<button class="btn-sm" onclick="copyCsv(' + esc(JSON.stringify(id)) + ')">Copy JSON</button>'
+    + '<button class="btn-sm" onclick="downloadCsv(' + esc(JSON.stringify(id)) + ')">Export CSV</button>'
     + '</div></div>'
     + '<div class="tbl-container">'
     + '<div class="tbl" id="t-' + id + '" data-csv="' + esc(csvData) + '">'
@@ -1074,7 +1100,7 @@ async function inspectSession(sessionId) {
     html += '<div class="empty">No deep event hops recorded for this session.</div>';
   }
 
-  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify({ session: s, events }, null, 2))) + ');showAdminToast(\\'Copied journey &amp; events JSON\\', \\'good\\')">📋 Copy Full Journey JSON</button></div>';
+  html += '<div style="margin-top:16px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify({ session: s, events }, null, 2))) + ');showAdminToast(\\'Copied journey &amp; events JSON\\', \\'good\\')">Copy Full Journey JSON</button></div>';
 
   openDrawer('Session ' + safeId.slice(0, 8), deviceId + ' · ' + platform, html);
 }
@@ -1090,12 +1116,12 @@ function inspectPlate(plate) {
     + kv('Total Lookups in Range', history?.lookups || '—')
     + kv('Unique Devices', history?.devices || '—')
     + kv('Distinct Sessions', history?.sessions || '—')
-    + kv('Currently Watched Live', active ? 'Yes 🟢' : 'Idle')
+    + kv('Currently Watched Live', active ? 'Yes' : 'Idle')
     + (active ? kv('Next Scheduled Stop', active.nextLocation || 'N/A') : '')
     + (active ? kv('Last Speed', active.speed + ' km/h') : '')
     + (active && active.lat ? kv('GPS Fix Position', active.lat + ', ' + active.lng) : '')
     + '</div>'
-    + '<div style="margin-top:16px"><a class="btn-sm" href="/?plate=' + encodeURIComponent(plate) + '" target="_blank">🗺️ Open Live Tracker on Main App ↗</a></div>';
+    + '<div style="margin-top:16px"><a class="btn-sm" href="/?plate=' + encodeURIComponent(plate) + '" target="_blank">Open Live Tracker on Main App ↗</a></div>';
 
   openDrawer('Bus ' + plate, 'GSRTC Fleet Vehicle', html);
 }
@@ -1126,7 +1152,7 @@ function inspectApiLog(idxOrLog) {
       + '<div class="code-box">' + esc(l.res_body) + '</div>';
   }
 
-  html += '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(l, null, 2))) + ');showAdminToast(\\'Copied API log JSON\\', \\'good\\')">📋 Copy Complete Log JSON</button></div>';
+  html += '<div style="margin-top:14px"><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(l, null, 2))) + ');showAdminToast(\\'Copied API log JSON\\', \\'good\\')">Copy Complete Log JSON</button></div>';
 
   openDrawer((l.method || 'GET') + ' ' + l.endpoint, 'HTTP ' + l.status + ' · ' + l.duration_ms + 'ms', html);
 }
@@ -1146,7 +1172,7 @@ function inspectRawRowByIndex(tableName, idx) {
     html += '<tr><td><b>' + esc(k) + '</b></td><td><pre style="margin:0;font-family:var(--font-mono);font-size:11.5px;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word">' + display + '</pre></td></tr>';
   });
   html += '</tbody></table>'
-    + '<div><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');showAdminToast(\\'Copied row JSON\\', \\'good\\')">📋 Copy Full Row JSON</button></div>';
+    + '<div><button class="btn-sm" onclick="navigator.clipboard.writeText(' + esc(JSON.stringify(JSON.stringify(row, null, 2))) + ');showAdminToast(\\'Copied row JSON\\', \\'good\\')">Copy Full Row JSON</button></div>';
   openDrawer(tableName + ' record', 'Row ID: ' + (row.id || row.key || '#' + (idx + 1)), html);
 }
 
@@ -1171,12 +1197,15 @@ async function loadRawTable(tableName, page = 1) {
     return;
   }
 
+  // Cells are tagged { safe } only for markup this code built itself; every other value is a
+  // raw DB value (e.g. from the public, unauthenticated /api/error) and must always be escaped
+  // before it reaches innerHTML — it is never trusted just because it happens to start with '<'.
   const cols = data.columns || [];
   const rows = data.rows.map((r) => cols.map((c) => {
     const val = r[c];
-    if (val === null || val === undefined) return '<span style="color:var(--ink-3)">null</span>';
+    if (val === null || val === undefined) return { safe: '<span style="color:var(--ink-3)">null</span>' };
     if (typeof val === 'number' && (c.includes('at') || c.includes('time') || c.includes('created'))) {
-      if (val > 1600000000000) return new Date(val).toISOString().replace('T', ' ').slice(0, 19);
+      if (val > 1600000000000) return { safe: esc(new Date(val).toISOString().replace('T', ' ').slice(0, 19)) };
     }
     return String(val);
   }));
@@ -1198,7 +1227,7 @@ async function loadRawTable(tableName, page = 1) {
     + data.rows.map((rawRow, idx) => {
       const displayCells = rows[idx];
       return '<div class="tr clickable" style="grid-template-columns:' + colTemplate + '" onclick="inspectRawRowByIndex(\\'' + tableName + '\\', ' + idx + ')">'
-        + displayCells.map((c) => '<span>' + (c.startsWith('<') ? c : esc(c)) + '</span>').join('') + '</div>';
+        + displayCells.map((c) => '<span>' + (typeof c === 'object' ? c.safe : esc(c)) + '</span>').join('') + '</div>';
     }).join('')
     + '</div>' + paginationHtml + '</div>';
 }
@@ -1262,7 +1291,7 @@ async function runSqlQuery(presetSql) {
   const data = await res.json();
 
   if (!data.success) {
-    resultArea.innerHTML = '<div class="badge bad" style="padding:10px;font-size:13px;width:100%">⚠️ SQL Error: ' + esc(data.error) + '</div>';
+    resultArea.innerHTML = '<div class="badge bad" style="padding:10px;font-size:13px;width:100%">SQL Error: ' + esc(data.error) + '</div>';
     return;
   }
 
@@ -1277,7 +1306,7 @@ async function runSqlQuery(presetSql) {
 
   resultArea.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
     + '<span class="badge good">Returned ' + data.total + ' rows in ' + data.ms + ' ms' + (data.truncated ? ' (capped at 200)' : '') + '</span>'
-    + '<button class="btn-sm" onclick="downloadCsv(\\'sql-export\\')">📥 Export Query Results to CSV</button>'
+    + '<button class="btn-sm" onclick="downloadCsv(\\'sql-export\\')">Export Query Results to CSV</button>'
     + '</div>'
     + '<div class="tbl-container"><div class="tbl" id="t-sql-export" data-csv="' + esc(csvData) + '" style="max-height:480px">'
     + '<div class="tr th" style="grid-template-columns:' + colTemplate + '">'
@@ -1302,11 +1331,11 @@ async function sendApiProbe() {
   const data = await res.json();
 
   if (!data.ok) {
-    resArea.innerHTML = '<div class="badge bad" style="padding:10px;font-size:13px;width:100%">⚠️ Upstream Probe Failed: ' + esc(data.error) + ' (' + data.ms + ' ms)</div>';
+    resArea.innerHTML = '<div class="badge bad" style="padding:10px;font-size:13px;width:100%">Upstream Probe Failed: ' + esc(data.error) + ' (' + data.ms + ' ms)</div>';
     return;
   }
 
-  resArea.innerHTML = '<div class="badge good" style="padding:8px 12px;font-size:12.5px;margin-bottom:8px">⚡ Upstream 200 OK in ' + data.ms + ' ms</div>'
+  resArea.innerHTML = '<div class="badge good" style="padding:8px 12px;font-size:12.5px;margin-bottom:8px">Upstream 200 OK in ' + data.ms + ' ms</div>'
     + '<div class="code-box">' + esc(typeof data.response === 'object' ? JSON.stringify(data.response, null, 2) : data.response) + '</div>';
 }
 
@@ -1395,7 +1424,7 @@ function renderCurrentView() {
           + grid([
             card('Daily Growth & Traffic Trends',
               line(p.daily || [], (r) => r.devices, 'Unique Devices')
-              + line(p.daily || [], (r) => r.sessions, 'Total Visits')),
+              + line(p.daily || [], (r) => r.sessions, 'Total Visits', 1)),
             card('24-Hour Passenger Traffic Curve (IST)', hours(clockRows(p.hours))),
           ])
           + wide(card('Live Gujarat Fleet Radar Map', renderRadarMap(d.buses?.activeWatched || [])))
@@ -1410,7 +1439,7 @@ function renderCurrentView() {
 
       health: () => {
         return '<div class="grid kpis">'
-          + card('Upstream State', big(d.tracker?.backingOff ? 'Backing Off ⚠️' : 'Operational 🟢', 'Circuit breaker status'))
+          + card('Upstream State', big(d.tracker?.backingOff ? 'Backing Off' : 'Operational', 'Circuit breaker status'))
           + card('Watched Fleet', big(d.tracker?.watching || 0, (d.tracker?.withFixes || 0) + ' buses reporting live coordinates'))
           + card('Tracker Polling', big(d.tracker?.pollsPerSecond || 0, 'Polls per second (' + (d.tracker?.errors || 0) + ' upstream errors)'))
           + card('Server Memory', big((d.server?.memoryMb || 0) + ' MB', 'Node RSS · ' + (d.server?.cacheEntries || 0) + ' cache entries'))
@@ -1426,16 +1455,25 @@ function renderCurrentView() {
                 + kv('Timetable Trips Fetched', h.trips || 0)
                 + kv('Observed Arrival Times Stored', h.arrivals || 0)
                 + kv('Harvester Error Count', h.errors || 0)
-                + kv('Total Stand Gazetteers Explored', (h.explored || 0) + ' / ' + (h.located || 0));
+                + kv('Total Stand Gazetteers Explored', (h.explored || 0) + ' / ' + (h.located || 0))
+                // CLAUDE.md documents this cap as 25, but the code's actual default
+                // (HARVEST_TRACK_MAX, harvest.mjs) is 40 with no .env override set — reading the
+                // configured value here rather than repeating the stale "25" from memory.
+                + kv('Corridor Buses Live (Morbi–Rajkot)', (h.watched || 0) + ' / ' + (h.trackMax || 40));
             })()),
             card('Background Probes & Routing', (() => {
               const pr = d.probe || {};
               const geom = d.geometry || {};
+              const tr = d.tracker || {};
+              // geometry.mjs' stats() has no "misses" field — it counts hits/fetched/failed/skipped.
+              // A fetch that had to hit the routing service at all (whether it then succeeded or
+              // failed) is what "cache miss" means here.
               return kv('Probe Cadence', 'Every ' + (pr.everySec || 30) + 's')
                 + kv('Synthetic Probes Run', pr.checks || 0)
                 + kv('Estimated Probes / Day', pr.perDay || 0)
                 + kv('Road Geometry Cache Hits', geom.hits || 0)
-                + kv('Road Geometry Cache Misses', geom.misses || 0);
+                + kv('Road Geometry Cache Misses', (geom.fetched || 0) + (geom.failed || 0))
+                + kv('Tracker State on Last Restart', tr.persisted ? 'Persisted (warm)' : 'Cold');
             })()),
           ]);
       },
@@ -1448,12 +1486,13 @@ function renderCurrentView() {
           + card('Error Rate', big(d.apiLogs?.errors || 0, 'Failed (HTTP 4xx / 5xx)'))
           + card('Avg Latency', big((d.apiLogs?.avgMs || 0) + ' ms', 'Average response time'))
           + '</div>'
+          + wide(card('Daily API Request Volume', line(d.traffic?.dailyRequests || [], (r) => r.n, 'API Requests')))
           + '<div class="card" style="margin-bottom:16px">'
-          + '<h2 style="margin:0 0 6px">⚡ Live GSRTC Upstream API Tester &amp; Probe</h2>'
+          + '<h2 style="margin:0 0 6px">Live GSRTC Upstream API Tester &amp; Probe</h2>'
           + '<div class="probe-box">'
           + '<div class="probe-form">'
           + '<input class="probe-input" id="probe-plate" placeholder="Registration Plate (e.g. GJ-18-ZT-1028)" value="GJ-18-ZT-1028">'
-          + '<button class="btn-sm active" onclick="sendApiProbe()">🚀 Send Live Probe to GSRTC</button>'
+          + '<button class="btn-sm active" onclick="sendApiProbe()">Send Live Probe to GSRTC</button>'
           + '</div>'
           + '<div id="probe-result" style="margin-top:12px"></div>'
           + '</div></div>'
@@ -1479,14 +1518,14 @@ function renderCurrentView() {
 
       sqlstudio: () => {
         return '<div class="card" style="margin-bottom:16px">'
-          + '<h2 style="margin:0 0 4px">💻 Interactive SQL Studio &amp; Data Query Engine</h2>'
+          + '<h2 style="margin:0 0 4px">Interactive SQL Studio &amp; Data Query Engine</h2>'
           + '<div class="muted" style="margin-bottom:12px">Execute secure read-only SQL queries directly against SQLite database</div>'
           + '<div class="sql-presets">'
           + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT route, stop_name, COUNT(*) as observations, ROUND(AVG(CASE WHEN sched_min >= 0 THEN (arrived_min - sched_min) ELSE 0 END), 1) as avg_delay_min FROM arrivals GROUP BY route, stop_name ORDER BY observations DESC LIMIT 10\\')">⏱️ Top Bus Corridors &amp; Delays</button>'
-          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT device, COUNT(DISTINCT day) as days_active, COUNT(*) as total_events FROM events GROUP BY device HAVING days_active >= 2 ORDER BY total_events DESC LIMIT 15\\')">👥 Power Commuters</button>'
-          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT endpoint, status, COUNT(*) as calls, ROUND(AVG(duration_ms), 1) as avg_ms FROM api_logs GROUP BY endpoint, status ORDER BY calls DESC LIMIT 15\\')">🌐 API Performance Matrix</button>'
-          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT plate, kind, COUNT(*) as report_count FROM reports GROUP BY plate, kind ORDER BY report_count DESC LIMIT 15\\')">🚌 Crowd Reports &amp; Occupancy</button>'
-          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT * FROM api_logs WHERE status >= 400 ORDER BY id DESC LIMIT 20\\')">🚨 Recent Error Logs</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT device, COUNT(DISTINCT day) as days_active, COUNT(*) as total_events FROM events GROUP BY device HAVING days_active >= 2 ORDER BY total_events DESC LIMIT 15\\')">Power Commuters</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT endpoint, status, COUNT(*) as calls, ROUND(AVG(duration_ms), 1) as avg_ms FROM api_logs GROUP BY endpoint, status ORDER BY calls DESC LIMIT 15\\')">API Performance Matrix</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT plate, kind, COUNT(*) as report_count FROM reports GROUP BY plate, kind ORDER BY report_count DESC LIMIT 15\\')">Crowd Reports &amp; Occupancy</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT * FROM api_logs WHERE status >= 400 ORDER BY id DESC LIMIT 20\\')">Recent Error Logs</button>'
           + '</div>'
           + '<textarea class="sql-box" id="sql-input" placeholder="Enter SQL query (e.g. SELECT * FROM api_logs ORDER BY id DESC LIMIT 50)">SELECT * FROM api_logs ORDER BY id DESC LIMIT 50</textarea>'
           + '<div style="display:flex;gap:8px;margin-bottom:16px">'
@@ -1623,8 +1662,8 @@ function renderCurrentView() {
               + 'The continuous explorer walks all 20 Gujarat transit divisions 24/7 to learn village coordinates directly from live bus trips. Geocoders strictly verify 100% rooftop and transit confidence before placement.'
               + '</div>'
               + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
-              + '<button class="btn-sm active" onclick="triggerRouteExplorer()">⚡ Run Route Explorer Now</button>'
-              + '<button class="btn-sm" onclick="triggerGeocoder()">🔍 Run High-Confidence Geocoder</button>'
+              + '<button class="btn-sm active" onclick="triggerRouteExplorer()">Run Route Explorer Now</button>'
+              + '<button class="btn-sm" onclick="triggerGeocoder()">Run High-Confidence Geocoder</button>'
               + '</div>'
               + '</div>'),
           ]);
@@ -1707,6 +1746,8 @@ function renderCurrentView() {
         const missed = d.telemetry?.missedSearchesTop || [];
         const errors = d.telemetry?.clientErrorsTop || [];
         const recentErrors = d.telemetry?.clientErrorsRecent || [];
+        const recentSearches = d.telemetry?.recentTimetableSearches || [];
+        const recentPnr = d.telemetry?.recentPnrLookups || [];
 
         return grid([
           card('Top Missed & Zero-Result Searches (' + (d.telemetry?.missedSearchesCount || 0) + ' total)', missed.length
@@ -1719,7 +1760,7 @@ function renderCurrentView() {
           card('Top Client-Side JS Crash Exceptions (' + (d.telemetry?.clientErrorsCount || 0) + ' total)', errors.length
             ? table(
               ['Error Message', 'Crashes'],
-              errors.map((e) => ['<span style="color:var(--alert);font-family:monospace;font-size:11px">' + esc(e.message) + '</span>', e.count]),
+              errors.map((e) => ['<span style="color:var(--bad);font-family:monospace;font-size:11px">' + esc(e.message) + '</span>', e.count]),
               'errors'
             )
             : '<div class="empty">No client-side JavaScript crashes recorded.</div>'),
@@ -1729,14 +1770,40 @@ function renderCurrentView() {
             ['Time (IST)', 'Error Message', 'Stack Trace', 'User Agent'],
             recentErrors.map((e) => [
               new Date(e.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
-              '<b style="color:var(--alert)">' + esc(e.message) + '</b>',
+              '<b style="color:var(--bad)">' + esc(e.message) + '</b>',
               '<pre style="font-size:10px;margin:0;max-height:60px;overflow:auto">' + esc(e.stack || '—') + '</pre>',
               '<span class="muted" style="font-size:10px">' + esc(e.user_agent) + '</span>',
             ]),
             'recent-errors',
             { colTemplate: '90px 200px 1fr 180px' }
           )
-          : '<div class="empty">No recent client exceptions recorded.</div>'));
+          : '<div class="empty">No recent client exceptions recorded.</div>'))
+        + grid([
+          card('Recent Timetable Searches (' + (d.telemetry?.timetableSearchesCount || 0) + ' total)', recentSearches.length
+            ? table(
+              ['Time (IST)', 'From Station', 'To Station', 'Buses Found'],
+              recentSearches.map((s) => [
+                new Date(s.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
+                esc(s.from_id || '—'),
+                esc(s.to_id || '—'),
+                s.total_buses === 0 ? '<span class="badge warn">0</span>' : String(s.total_buses),
+              ]),
+              'timetable-searches'
+            )
+            : '<div class="empty">No timetable searches recorded.</div>'),
+          card('Recent PNR Lookups (' + (d.telemetry?.pnrLookupsCount || 0) + ' total)', recentPnr.length
+            ? table(
+              ['Time (IST)', 'PNR', 'Status', 'Journey Date'],
+              recentPnr.map((r) => [
+                new Date(r.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
+                '<b>' + esc(r.pnr) + '</b>',
+                esc(r.status || '—'),
+                esc(r.journey_date || '—'),
+              ]),
+              'pnr-lookups'
+            )
+            : '<div class="empty">No PNR lookups recorded.</div>'),
+        ]);
       },
 
       rawdata: () => {
@@ -1763,9 +1830,9 @@ function renderCurrentView() {
           + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">'
           + '<div><h2 style="margin:0 0 4px">SQLite Database &amp; Complete Data Inspector</h2><div class="muted">Query, search, browse and export all 17 SQLite tables in real-time</div></div>'
           + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
-          + '<button class="btn-sm" onclick="exportActiveTableJson()">📦 Export ' + esc(activeRawTable) + ' (JSON)</button>'
-          + '<button class="btn-sm" onclick="exportActiveTableCsv()">📊 Export ' + esc(activeRawTable) + ' (CSV)</button>'
-          + '<button class="btn-sm active" onclick="exportFullSnapshot()">💾 Full DB Snapshot</button>'
+          + '<button class="btn-sm" onclick="exportActiveTableJson()">Export ' + esc(activeRawTable) + ' (JSON)</button>'
+          + '<button class="btn-sm" onclick="exportActiveTableCsv()">Export ' + esc(activeRawTable) + ' (CSV)</button>'
+          + '<button class="btn-sm active" onclick="exportFullSnapshot()">Full DB Snapshot</button>'
           + '</div>'
           + '</div>'
           + '<div class="db-tabs" id="raw-db-tabs">'
@@ -1831,6 +1898,8 @@ async function load() {
     document.getElementById('cnt-watching').textContent = fmtBadge(d.tracker?.watching || 0);
     document.getElementById('cnt-sessions').textContent = fmtBadge(p.sessions || 0);
     document.getElementById('cnt-apilogs').textContent = fmtBadge(d.apiLogs?.total || 0);
+    document.getElementById('cnt-community').textContent = fmtBadge(d.community?.reports || 0);
+    document.getElementById('cnt-stations').textContent = fmtBadge(d.stations?.total || 0);
 
     renderCurrentView();
   } catch (err) {
@@ -1879,7 +1948,7 @@ function initAdminFleetMap(buses) {
     if (!b.lat || !b.lng) return;
     coords.push([b.lat, b.lng]);
     const speed = b.speed || 0;
-    const col = speed > 35 ? '#10b981' : (speed > 5 ? '#38bdf8' : '#f59e0b');
+    const col = speed > 35 ? cssVar('--good') : (speed > 5 ? cssVar('--brand') : cssVar('--warn'));
 
     const html = '<div style="background:' + col + ';width:14px;height:14px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 10px ' + col + '"></div>';
     const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [14, 14], iconAnchor: [7, 7] });
@@ -1923,9 +1992,9 @@ function initAdminHeatmap(points) {
 
     const circle = L.circleMarker([pt.lat, pt.lng], {
       radius: r,
-      fillColor: '#f43f5e',
+      fillColor: cssVar('--bad'),
       fillOpacity: 0.5,
-      color: '#fb7185',
+      color: cssVar('--bad'),
       weight: 2,
     }).addTo(adminMapInstance);
 
@@ -1970,7 +2039,7 @@ function drawGpsTrailMap(rows) {
     const isStart = idx === rows.length - 1;
     const isLatest = idx === 0;
     if (isStart || isLatest || idx % 5 === 0 || rows.length <= 10) {
-      const col = isLatest ? '#10b981' : (isStart ? '#38bdf8' : '#a855f7');
+      const col = isLatest ? cssVar('--good') : (isStart ? cssVar('--brand') : cssVar('--purple'));
       const size = (isLatest || isStart) ? 14 : 9;
       const html = '<div style="background:' + col + ';width:' + size + 'px;height:' + size + 'px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 8px ' + col + '"></div>';
       const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
@@ -1983,7 +2052,7 @@ function drawGpsTrailMap(rows) {
   });
 
   if (latLngs.length > 1) {
-    L.polyline(latLngs, { color: '#38bdf8', weight: 3.5, opacity: 0.85, dashArray: '6, 6' }).addTo(adminGpsMapInstance);
+    L.polyline(latLngs, { color: cssVar('--brand'), weight: 3.5, opacity: 0.85, dashArray: '6, 6' }).addTo(adminGpsMapInstance);
     try { adminGpsMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 14 }); } catch {}
   } else if (latLngs.length === 1) {
     adminGpsMapInstance.setView(latLngs[0], 13);
@@ -2011,12 +2080,15 @@ async function loadGpsTrail(plate) {
   if (area) area.innerHTML = '<div class="empty">Loading GPS trail for <b>' + esc(targetPlate) + '</b>…</div>';
   try {
     const cleanPlate = targetPlate.trim().toUpperCase();
+    // Stripped to A-Z0-9 the same way inspectSession() strips its id before splicing into SQL —
+    // a plate is never legitimately anything else, and this is spliced into the query string
+    // below rather than bound as a parameter.
     const cleanAlphanum = cleanPlate.replace(/[^A-Z0-9]/g, '');
     const res = await fetch('/admin/sql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        query: "SELECT id, plate, lat, lng, speed, heading, next_stop, datetime(at/1000, 'unixepoch', '+5 hours', '+30 minutes') AS ist_time FROM bus_positions WHERE UPPER(plate) LIKE '%" + cleanPlate + "%' OR REPLACE(REPLACE(UPPER(plate), '-', ''), ' ', '') LIKE '%" + cleanAlphanum + "%' ORDER BY at DESC LIMIT 100",
+        query: "SELECT id, plate, lat, lng, speed, heading, next_stop, datetime(at/1000, 'unixepoch', '+5 hours', '+30 minutes') AS ist_time FROM bus_positions WHERE UPPER(plate) LIKE '%" + cleanAlphanum + "%' OR REPLACE(REPLACE(UPPER(plate), '-', ''), ' ', '') LIKE '%" + cleanAlphanum + "%' ORDER BY at DESC LIMIT 100",
       }),
     });
     const data = await res.json();
@@ -2068,7 +2140,7 @@ async function loadGpsTrail(plate) {
         + '<td><span class="badge neutral">' + esc(r.ist_time) + '</span></td>'
         + '<td><b>' + esc(r.plate) + '</b></td>'
         + '<td>' + esc(r.lat) + ', ' + esc(r.lng) + '</td>'
-        + '<td><span class="badge ' + (r.speed > 35 ? 'good' : (r.speed > 0 ? 'info' : 'warn')) + '">' + r.speed + ' km/h</span></td>'
+        + '<td><span class="badge ' + (r.speed > 35 ? 'good' : (r.speed > 0 ? 'brand' : 'warn')) + '">' + r.speed + ' km/h</span></td>'
         + '<td>' + r.heading + '°</td>'
         + '<td>' + esc(r.next_stop || '—') + '</td>'
         + '</tr>';
@@ -2132,17 +2204,20 @@ function renderUpstreamTable(list) {
 function renderWatchedFleetTable(list) {
   if (!list || !list.length) return '<div class="empty">No fleet vehicles currently watched in memory.</div>';
   return table(
-    ['Plate', 'Fixes Count', 'Speed', 'Next Location', 'Coordinates', 'Last Polled'],
+    ['Plate', 'Fixes Count', 'Speed', 'Failures', 'Next Location', 'Coordinates', 'Last Polled'],
     list.map((w) => [
       '<span class="badge brand" style="cursor:pointer" onclick="inspectPlate(\\'' + esc(w.plate) + '\\')">' + esc(w.plate) + '</span>',
       '<span class="badge neutral">' + w.fixes + ' fixes</span>',
       w.speed > 0 ? '<span class="badge good">' + w.speed + ' km/h</span>' : '<span style="color:var(--ink-3)">0 km/h</span>',
+      // Consecutive poll failures before this plate is backed off — an early warning for a
+      // single flaky bus (or, if many rows climb together, the whole upstream going bad).
+      w.failures > 0 ? '<span class="badge warn">' + w.failures + '</span>' : '<span style="color:var(--ink-3)">0</span>',
       esc(w.nextLocation || '—'),
       w.lat ? w.lat.toFixed(4) + ', ' + w.lng.toFixed(4) : '<span style="color:var(--ink-3)">—</span>',
       w.lastPolled ? Math.round((Date.now() - w.lastPolled) / 1000) + 's ago' : '—',
     ]),
     'watchedfleet',
-    { colTemplate: '130px 100px 90px 1fr 140px 100px' }
+    { colTemplate: '130px 100px 90px 90px 1fr 140px 100px' }
   );
 }
 
@@ -2226,11 +2301,16 @@ document.getElementById('side-backdrop')?.addEventListener('click', closeMobileM
 document.getElementById('nav').addEventListener('click', (e) => {
   const b = e.target.closest('[data-view]');
   if (!b) return;
-  view = b.dataset.view;
-  location.hash = view;
+  const next = b.dataset.view;
   closeMobileMenu();
-  if (lastData) renderCurrentView();
-  else load();
+  // Setting location.hash fires 'hashchange', which renders — unless the hash isn't actually
+  // changing (re-clicking the tab you're already on), in which case that event never fires and
+  // this is the only render. Doing both unconditionally double-rendered (and double-fetched)
+  // every ordinary nav click.
+  const changed = view !== next;
+  view = next;
+  location.hash = view;
+  if (!changed) { if (lastData) renderCurrentView(); else load(); }
 });
 
 // Hash change listener (Back/Forward / Direct links)

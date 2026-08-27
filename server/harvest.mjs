@@ -428,6 +428,7 @@ export const stats = () => ({
   enabled: config.enabled,
   everyMin: Math.round(config.everyMs / 60000),
   routes: config.routes,
+  trackMax: config.trackMax,
   ...counters,
   ...(exploreProgress() || {}),
 });
