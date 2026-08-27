@@ -37,7 +37,10 @@
 <!-- The app is on a different host, so warm that connection while the page is still reading. -->
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
 <link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
+<!-- Same-origin loader, not Google's inline snippet — keeps script-src at 'self' plus one named
+     host instead of 'unsafe-inline'. No-ops until a real container ID is set; see analytics.js. -->
+<script src="analytics.js?v=1" async></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -172,6 +175,7 @@
     <a href="#features" data-i18n="navFeatures">Features</a>
     <a href="#how" data-i18n="navHow">How it works</a>
     <a href="#routes" data-i18n="navRoutes">Routes</a>
+    <a href="#guides" data-i18n="navGuides">Guides</a>
     <a href="#faq">FAQ</a>
   </nav>
   <div class="bar-end">
@@ -238,6 +242,25 @@
     <div><b data-count="19026">19,026</b><span data-i18n="statStations">stations covered</span></div>
     <div><b data-i18n="statLive">Live</b><span data-i18n="statLiveSub">positions every few seconds</span></div>
     <div><b>2</b><span data-i18n="statLang">languages, English and Gujarati</span></div>
+  </div>
+</section>
+
+<section id="compare" class="wrap section">
+  <h2 data-i18n="compareH">Not the operator's app. A better window into it.</h2>
+  <p class="sub" data-i18n="compareSub">ST Tracker is an independent website that reads the same live GSRTC data and shows it in a form built for someone standing at a stop, not for an operations desk.</p>
+  <div class="cards">
+    <article class="card reveal">
+      <h3 data-i18n="c1H">Instead of calling the depot</h3>
+      <p data-i18n="c1P">No hold music, no guessing whether the person on the phone can see the bus either. Type the plate and the position is on the map in seconds.</p>
+    </article>
+    <article class="card reveal">
+      <h3 data-i18n="c2H">Instead of asking at the stand</h3>
+      <p data-i18n="c2P">"It usually comes around now" is not an ETA. This is the bus's actual GPS position against the actual timetable.</p>
+    </article>
+    <article class="card reveal">
+      <h3 data-i18n="c3H">Nothing to install to try it</h3>
+      <p data-i18n="c3P">Open <a href="https://tracker.shivrajsinh.in">tracker.shivrajsinh.in</a> in any browser. Add it to your home screen afterwards if it earns the spot — most people do, but nothing here asks first.</p>
+    </article>
   </div>
 </section>
 
@@ -340,6 +363,29 @@
   </ul>
 </section>
 
+<section id="guides" class="wrap section">
+  <h2 data-i18n="guidesH">Guides</h2>
+  <p class="sub" data-i18n="guidesSub">More on how GSRTC and ST bus tracking actually works.</p>
+  <div class="cards">
+    <article class="card reveal">
+      <h3><a href="gsrtc-tracker.html" data-i18n="g1H">GSRTC Tracker — what it is and how it compares</a></h3>
+      <p data-i18n="g1P">The short version of what a GSRTC tracker does, and how ST Tracker stacks up against the official app and third-party alternatives.</p>
+    </article>
+    <article class="card reveal">
+      <h3><a href="gsrtc-live-bus-tracking.html" data-i18n="g2H">How GSRTC live bus tracking works</a></h3>
+      <p data-i18n="g2P">Where the GPS position actually comes from, how fresh it is, and why a bus sometimes cannot be found.</p>
+    </article>
+    <article class="card reveal">
+      <h3><a href="st-bus-tracking.html" data-i18n="g3H">ST bus tracking in Gujarat, explained</a></h3>
+      <p data-i18n="g3P">Every way people currently find their ST bus, and where a live tracker actually saves time over each one.</p>
+    </article>
+    <article class="card reveal">
+      <h3><a href="st-bus-live-location.html" data-i18n="g4H">Find your ST bus's live location, step by step</a></h3>
+      <p data-i18n="g4P">A short walkthrough, plus what to do when the location does not show up.</p>
+    </article>
+  </div>
+</section>
+
 <section id="faq" class="band">
   <div class="wrap section narrow">
     <h2 data-i18n="faqH">Questions people ask</h2>
@@ -373,6 +419,10 @@
     <p><b>ST Tracker</b><br><span data-i18n="footTag">Live tracking for Gujarat ST (GSRTC) buses.</span></p>
     <nav aria-label="Footer">
       <a href="https://tracker.shivrajsinh.in" data-i18n="footApp">Open the app</a>
+      <a href="gsrtc-tracker.html" data-i18n="footG1">GSRTC tracker</a>
+      <a href="gsrtc-live-bus-tracking.html" data-i18n="footG2">GSRTC live bus tracking</a>
+      <a href="st-bus-tracking.html" data-i18n="footG3">ST bus tracking</a>
+      <a href="st-bus-live-location.html" data-i18n="footG4">ST bus live location</a>
       <a href="https://tracker.shivrajsinh.in/privacy.html" data-i18n="footPrivacy">Privacy</a>
       <a href="https://shivrajsinh.in" rel="me">shivrajsinh.in</a>
       <a href="https://buymeacoffee.com/shivrajsinh.sh" rel="noopener" data-i18n="footCoffee">Buy me a coffee</a>
@@ -381,6 +431,6 @@
   </div>
 </footer>
 
-<script src="app.js?v=1" defer></script>
+<script src="app.js?v=2" defer></script>
 </body>
 </html>

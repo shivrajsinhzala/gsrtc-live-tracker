@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>ST Bus Live Location — Find Yours in Seconds | ST Tracker</title>
+<meta name="description" content="Step-by-step: find your ST bus's live location by number plate or route, understand what the map is showing you, and what to do when a bus won't appear.">
+
+<link rel="canonical" href="https://gsrtc.shivrajsinh.in/st-bus-live-location.html">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ST Tracker">
+<meta property="og:url" content="https://gsrtc.shivrajsinh.in/st-bus-live-location.html">
+<meta property="og:title" content="ST Bus Live Location — Find Yours in Seconds">
+<meta property="og:description" content="Step-by-step: find your ST bus's live location, and what to do when it won't appear.">
+<meta property="og:image" content="https://gsrtc.shivrajsinh.in/icons/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<link rel="preconnect" href="https://tracker.shivrajsinh.in">
+<link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
+<link rel="stylesheet" href="styles.css?v=2">
+<script src="analytics.js?v=1" async></script>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "ST Tracker", "item": "https://gsrtc.shivrajsinh.in/" },
+    { "@type": "ListItem", "position": 2, "name": "ST bus live location", "item": "https://gsrtc.shivrajsinh.in/st-bus-live-location.html" }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "Find your ST bus's live location",
+  "step": [
+    { "@type": "HowToStep", "name": "Get the number plate", "text": "Read the plate written on the bus, e.g. GJ-18-ZT-1028." },
+    { "@type": "HowToStep", "name": "Open ST Tracker", "text": "Go to tracker.shivrajsinh.in in any browser." },
+    { "@type": "HowToStep", "name": "Search the plate", "text": "Type it into the search box and press Track." },
+    { "@type": "HowToStep", "name": "Read the map", "text": "The live map shows the bus's current position, speed, next stop, and distance from you." }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Why can't I find my ST bus's live location?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Almost always because the bus hasn't started its trip yet or has already finished it — the operator only reports a position while a bus is actually running. Double-check the plate for typos, and try again closer to the scheduled departure time." }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I see my ST bus's live location without its number plate?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Search between the two stations you're travelling from and to instead, and pick the service from the list of departures — live ones show a running countdown." }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I get an alert when the bus is close instead of watching the map?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Pick the stop you're waiting at and turn on an arrival alert. Your phone notifies you shortly before the bus reaches that stop, so you don't have to keep the map open." }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="ST Tracker home">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
+  </a>
+  <nav class="bar-nav" aria-label="Sections">
+    <a href="/#features">Features</a>
+    <a href="/#guides">Guides</a>
+    <a href="/#faq">FAQ</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
+    <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap section narrow">
+  <p class="eyebrow">Guide</p>
+  <h1>Find your ST bus's live location, step by step</h1>
+  <p class="lede">Takes under a minute the first time, seconds after that. Here's exactly how, and what to check if the bus doesn't show up.</p>
+
+  <form class="plate" id="plate-form" style="margin-top:1.5rem">
+    <label class="sr" for="plate">Bus number plate</label>
+    <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
+    <button class="btn primary" type="submit">Track</button>
+  </form>
+</section>
+
+<section class="wrap section narrow">
+  <h2 class="reveal">By number plate</h2>
+  <ol class="reveal">
+    <li>Find the plate written on the bus — for example <code>GJ-18-ZT-1028</code>.</li>
+    <li>Open <a href="https://tracker.shivrajsinh.in">tracker.shivrajsinh.in</a>.</li>
+    <li>Type the plate into the search box and press Track.</li>
+    <li>The live map opens: current position, speed, the stop it just passed, the one it's heading to, and its distance from you.</li>
+  </ol>
+
+  <h2 class="reveal">By route, if you don't know the plate</h2>
+  <ol class="reveal">
+    <li>Open the Routes screen and enter the two stations you're travelling between.</li>
+    <li>You'll see every scheduled and running service on that pair, with live countdowns for buses already on the road.</li>
+    <li>Pick any one to open its live location the same way.</li>
+  </ol>
+
+  <h2 class="reveal">What the map is actually telling you</h2>
+  <ul class="reveal">
+    <li><b>Position</b> — where the bus's GPS says it is right now, refreshed roughly every 20 seconds.</li>
+    <li><b>Speed</b> — smoothed from recent positions, not an instant reading.</li>
+    <li><b>Next stop</b> — the stop the bus is heading to, from the operator's own trip data when available.</li>
+    <li><b>Distance from you</b> — only shown once you allow location access, and only used to calculate this — never stored against you.</li>
+  </ul>
+
+  <h2 class="reveal">If the bus doesn't show up</h2>
+  <p class="reveal">This is normal, not a fault, in three common cases:</p>
+  <ul class="reveal">
+    <li><b>Not started yet.</b> The operator only reports a position once a bus actually begins its trip — a bus still at the depot has nothing to show.</li>
+    <li><b>Already finished.</b> Once a trip ends, the bus disappears from live tracking until its next run.</li>
+    <li><b>A typo in the plate.</b> GSRTC plates follow a strict format; small punctuation differences are corrected automatically, but a wrong digit won't match.</li>
+  </ul>
+  <p class="reveal">Curious what's actually happening behind that GPS point? See <a href="gsrtc-live-bus-tracking.html">how GSRTC live bus tracking works</a>.</p>
+
+  <h2 class="reveal">Skip the checking — get an alert instead</h2>
+  <p class="reveal">Once the map is open, pick the stop you're waiting at and turn on an arrival alert. Your phone tells you when the bus is close, so you can stay where you are until it's actually worth walking out.</p>
+</section>
+
+<section id="faq" class="band">
+  <div class="wrap section narrow">
+    <h2>Questions people ask</h2>
+    <div class="faq">
+      <details class="reveal" name="faq"><summary>Why can't I find my ST bus's live location?</summary>
+        <p>Almost always because the bus hasn't started its trip yet or has already finished it — the operator only reports a position while a bus is actually running. Double-check the plate for typos, and try again closer to the scheduled departure time.</p></details>
+      <details class="reveal" name="faq"><summary>Can I see my ST bus's live location without its number plate?</summary>
+        <p>Yes. Search between the two stations you're travelling from and to instead, and pick the service from the list of departures — live ones show a running countdown.</p></details>
+      <details class="reveal" name="faq"><summary>Can I get an alert when the bus is close instead of watching the map?</summary>
+        <p>Yes. Pick the stop you're waiting at and turn on an arrival alert. Your phone notifies you shortly before the bus reaches that stop, so you don't have to keep the map open.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section closer">
+  <h2>Find it now</h2>
+  <p class="sub">Type a plate, or search a route. Free, no account.</p>
+  <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p><b>ST Tracker</b><br><span>Live tracking for Gujarat ST (GSRTC) buses.</span></p>
+    <nav aria-label="Footer">
+      <a href="https://tracker.shivrajsinh.in">Open the app</a>
+      <a href="/">Home</a>
+      <a href="gsrtc-tracker.html">GSRTC tracker</a>
+      <a href="gsrtc-live-bus-tracking.html">GSRTC live bus tracking</a>
+      <a href="st-bus-tracking.html">ST bus tracking</a>
+      <a href="https://tracker.shivrajsinh.in/privacy.html">Privacy</a>
+    </nav>
+    <p class="fine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+  </div>
+</footer>
+
+<script src="app.js?v=2" defer></script>
+</body>
+</html>

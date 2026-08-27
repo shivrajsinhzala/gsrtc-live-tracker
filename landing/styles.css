@@ -133,6 +133,21 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 p { margin: 0 0 1em; color: var(--ink-2); }
 a { color: inherit; }
 
+/* Long-form guide pages (gsrtc-tracker.html and friends) reuse the same stylesheet as the
+   marketing homepage, which has no prose rules of its own — the homepage never runs raw
+   <ul>/<ol>/<table> content. Scoped loosely enough to cover them without fighting the more
+   specific .steps/.chips/.faq rules elsewhere, which win on specificity regardless of source order. */
+.narrow ul, .narrow ol { margin: 0 0 1.2em; padding-left: 1.3em; color: var(--ink-2); }
+.narrow li { margin: .35em 0; }
+.narrow code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--surface-2); border-radius: 5px; padding: .12em .4em; font-size: .92em;
+}
+.narrow table { width: 100%; border-collapse: collapse; margin: 0 0 1.4em; font-size: .95rem; }
+.narrow th, .narrow td { text-align: left; padding: .6em .7em; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.narrow th { color: var(--ink); font-weight: 700; }
+.narrow td { color: var(--ink-2); }
+
 .wrap { width: min(var(--wrap), 100% - 2.5rem); margin-inline: auto; }
 .section { padding: clamp(3.5rem, 8vw, 6.5rem) 0; }
 .narrow { max-width: 760px; margin-inline: auto; }
@@ -334,6 +349,10 @@ a { color: inherit; }
 
 .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-2); border-color: color-mix(in srgb, var(--brand) 35%, var(--line)); }
 .card p { margin: 0; font-size: .95rem; }
+/* Guide cards link straight from the heading rather than adding a separate "read more" —
+   underlined only on hover so the card doesn't read as body copy at rest. */
+.card h3 a { text-decoration: none; }
+.card h3 a:hover { text-decoration: underline; }
 
 .band { background: var(--surface); border-block: 1px solid var(--line); }
 
