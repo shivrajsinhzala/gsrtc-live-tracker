@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
-import { pnrDetails, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } from './gsrtc-soap.mjs';
+import { pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } from './gsrtc-soap.mjs';
 import * as tracker from './tracker.mjs';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
@@ -671,16 +671,31 @@ const routes = {
 
   'GET /api/pnr': async (segments, _query, _body, req) => {
     const pnr = pnrParam(segments[0]);
-    const { data } = await cached(`pnr:${pnr}`, TTL.pnr, () => pnrDetails(pnr));
+    const { data } = await cached(`pnr:${pnr}`, TTL.pnr, async () => {
+      const details = await pnrDetails(pnr);
+      const item = Array.isArray(details) ? details[0] : details;
+      // GetPnrDetails is keyed to a fixed counterCode ("MBSTC") and comes back vehicleNo "0" for
+      // any ticket not booked at that specific counter — including online bookings — even while
+      // the bus is actively running. GetVehicleNobyPnrNo has no such dependency, so fall back to
+      // it whenever the primary call didn't resolve a real plate.
+      if (item && (!item.VehicleNo || item.VehicleNo === '0')) {
+        try {
+          const [veh] = await vehicleByPnr(pnr);
+          if (veh && veh !== '0') item.VehicleNo = veh;
+        } catch { /* keep the GetPnrDetails result; this is a best-effort fallback */ }
+      }
+      return details;
+    });
     const ip = req ? clientIp(req) : '';
-    if (data) {
+    const item = Array.isArray(data) ? data[0] : data;
+    if (item && item.PnrNo) {
       db.pnrLookups.record({
         pnr,
-        status: data.Status || data.BookingStatus || 'Found',
-        fromStation: data.FromStationName || data.SourceStationName || '',
-        toStation: data.ToStationName || data.DestinationStationName || '',
-        journeyDate: data.JourneyDate || '',
-        passengers: JSON.stringify(data.Passengers || data.SeatDetails || []),
+        status: item.Status || 'Found',
+        fromStation: item.FromStationName || item.SourceStationName || '',
+        toStation: item.ToStationName || item.DestinationStationName || '',
+        journeyDate: item.JourneyDate || '',
+        passengers: JSON.stringify(item.Passengers || item.SeatDetails || []),
         ip,
       });
     } else {

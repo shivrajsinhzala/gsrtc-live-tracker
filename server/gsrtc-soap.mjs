@@ -63,6 +63,19 @@ function parseXml(xml) {
   return result;
 }
 
+/** Capitalizes every object key's first letter (shallow — these responses are flat). */
+function normalizeKeys(value) {
+  if (Array.isArray(value)) return value.map(normalizeKeys);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k.charAt(0).toUpperCase() + k.slice(1)] = normalizeKeys(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 /**
  * Strips the SOAP envelope and parses the XML response into JSON.
  */
@@ -78,50 +91,47 @@ function unwrap(xml, method) {
   let content = xml;
   const resRegex = new RegExp(`<([a-zA-Z0-9_:-]*${method}Response)[^>]*>([\\s\\S]*?)<\\/\\1>`, 'i');
   const resMatch = xml.match(resRegex);
-  
+
   if (resMatch) {
     content = resMatch[2];
   }
 
-  const parsed = parseXml(content);
-  
+  let parsed = parseXml(content);
+
+  // Unlike the ASMX host used elsewhere, this reservation SOAP service doesn't wrap its result
+  // in <return> — it echoes the method name as a single wrapper tag around the actual fields
+  // (e.g. <GetPnrDetailsResponse><GetPnrDetails>...fields...</GetPnrDetails></...>). Strip that
+  // layer too, or every field ends up nested one level too deep.
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const keys = Object.keys(parsed);
+    if (keys.length === 1 && keys[0].toLowerCase() === method.toLowerCase()) {
+      parsed = parsed[keys[0]];
+    }
+  }
+
   if (parsed && typeof parsed === 'object' && 'return' in parsed) {
     const ret = parsed['return'];
-    return Array.isArray(ret) ? ret : [ret];
+    return normalizeKeys(Array.isArray(ret) ? ret : [ret]);
   }
-  
-  return Array.isArray(parsed) ? parsed : [parsed];
+
+  return normalizeKeys(Array.isArray(parsed) ? parsed : [parsed]);
 }
 
 /**
- * POSTs to the SOAP endpoint with retry on transient network/5xx failures.
+ * Sends one request (POST envelope or GET query string) with retry on transient
+ * network/5xx failures, and unwraps the SOAP response into JSON.
  */
-async function call(method, bodyXml) {
-  const envelope = `<?xml version="1.0" encoding="utf-8"?>
-<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="com.gsrtc.prws.service.bo">
-  <soap:Body>
-    <ser:${method}>
-${bodyXml}
-    </ser:${method}>
-  </soap:Body>
-</soap:Envelope>`;
-
+async function send(method, fetchUrl, fetchOpts) {
   let lastError;
   for (let i = 0; i <= config.retries; i += 1) {
     try {
-      const res = await fetch(config.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'text/xml; charset=utf-8',
-          'Authorization': 'Basic cmFkd3NuaWM6cmFkd3NuaWM=',
-          'Accept': '*/*'
-        },
-        body: envelope,
+      const res = await fetch(fetchUrl, {
+        ...fetchOpts,
         signal: AbortSignal.timeout(config.timeoutMs),
       });
 
       const text = await res.text();
-      
+
       if (!res.ok) {
         try {
           unwrap(text, method);
@@ -131,7 +141,7 @@ ${bodyXml}
         const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
         throw new SoapError(`${method}: operator returned HTTP ${res.status}`, res.status, snippet);
       }
-      
+
       return unwrap(text, method);
     } catch (e) {
       if (e instanceof SoapError) {
@@ -150,6 +160,45 @@ ${bodyXml}
 }
 
 /**
+ * POSTs a SOAP envelope to the reservation endpoint.
+ */
+function call(method, bodyXml) {
+  const envelope = `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="com.gsrtc.prws.service.bo">
+  <soap:Body>
+    <ser:${method}>
+${bodyXml}
+    </ser:${method}>
+  </soap:Body>
+</soap:Envelope>`;
+
+  return send(method, config.endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/xml; charset=utf-8',
+      'Authorization': 'Basic cmFkd3NuaWM6cmFkd3NuaWM=',
+      'Accept': '*/*',
+    },
+    body: envelope,
+  });
+}
+
+/**
+ * GETs a query-param endpoint on the same reservation host (some methods, like
+ * GetVehicleNobyPnrNo, are exposed this way instead of as a SOAP-body call).
+ */
+function callGet(method, params) {
+  const qs = new URLSearchParams(params).toString();
+  return send(method, `${config.endpoint}/${method}?${qs}`, {
+    method: 'GET',
+    headers: {
+      'Authorization': 'Basic cmFkd3NuaWM6cmFkd3NuaWM=',
+      'Accept': '*/*',
+    },
+  });
+}
+
+/**
  * Fetches PNR details from the SOAP service.
  * @param {string} pnrNo The PNR number to look up
  * @returns {Promise<Array>} Parsed array of PNR details
@@ -162,6 +211,18 @@ export function pnrDetails(pnrNo) {
         <userName>GSANDROID</userName>
       </arg0>`;
   return call('GetPnrDetails', body);
+}
+
+/**
+ * Fetches just the vehicle number assigned to a PNR. `GetPnrDetails` above is keyed to a
+ * `counterCode` ("MBSTC") that only matches tickets booked at that counter, so it comes back
+ * `vehicleNo: "0"` for most real bookings (online or another counter) even while the bus is
+ * actively running. This endpoint has no counter dependency and resolves the plate directly.
+ * @param {string} pnrNo The PNR number to look up
+ * @returns {Promise<Array<string>>} Array containing the vehicle number
+ */
+export function vehicleByPnr(pnrNo) {
+  return callGet('GetVehicleNobyPnrNo', { arg0: pnrNo });
 }
 
 /**
