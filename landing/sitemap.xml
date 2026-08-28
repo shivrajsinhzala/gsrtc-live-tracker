@@ -1,23 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<!-- No hreflang here, deliberately.
+
+     This used to list https://gsrtc.shivrajsinh.in/?lang=gu as a separate URL and declare it the
+     gu-IN alternate of the homepage. That was a claim the page itself contradicted: ?lang=gu is
+     byte-identical to /, it declares <html lang="en-IN">, and its canonical points back at / —
+     the language switch is client-side JavaScript, so there is no distinct Gujarati document for
+     an annotation to point at. An hreflang set whose alternate canonicalises to the original is
+     invalid, and this was the only structural difference between this sitemap and the two on
+     this account that Search Console reads without complaint.
+
+     If real server-rendered Gujarati URLs ever exist, hreflang belongs here again — but only
+     then, and each one needs its own lang attribute and its own canonical. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://gsrtc.shivrajsinh.in/</loc>
     <lastmod>2026-08-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="en-IN" href="https://gsrtc.shivrajsinh.in/"/>
-    <xhtml:link rel="alternate" hreflang="gu-IN" href="https://gsrtc.shivrajsinh.in/?lang=gu"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://gsrtc.shivrajsinh.in/"/>
-  </url>
-  <url>
-    <loc>https://gsrtc.shivrajsinh.in/?lang=gu</loc>
-    <lastmod>2026-08-25</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="en-IN" href="https://gsrtc.shivrajsinh.in/"/>
-    <xhtml:link rel="alternate" hreflang="gu-IN" href="https://gsrtc.shivrajsinh.in/?lang=gu"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://gsrtc.shivrajsinh.in/"/>
   </url>
   <url>
     <loc>https://gsrtc.shivrajsinh.in/gsrtc-tracker.html</loc>
