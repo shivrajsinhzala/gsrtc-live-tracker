@@ -48,6 +48,7 @@ let crowd = null;            // { total, occupancy, status, replacement } — wh
 let undoUntil = 0;           // epoch ms until which the last report can be taken back
 let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
+let repStops = {};           // stop name -> observed on-time reputation, for the current route
 let conductorData = null;   // { conductorMobile, depot, division, serviceClass, startPlace, endPlace, tripCode }
 let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
 let watchingSince = 0;       // when this plate started being watched, for the alert nudge
