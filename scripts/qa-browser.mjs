@@ -318,8 +318,8 @@ async function runFullQA(baseUrl) {
     assert('Status head rendered without crash', Boolean(tileClickCheck.statusHead), tileClickCheck.statusHead);
     assert('No runtime error box triggered', !tileClickCheck.hasError, tileClickCheck.errorMessage || 'Clean');
 
-    // ---------------------------------------------------- TEST 7: Direct Plate Live Tracking & Conductor Card
-    console.log(`\n--- 7. Direct Plate Tracking & Conductor Contact Card ---`);
+    // ---------------------------------------------------- TEST 7: Direct Plate Live Tracking & Conductor Row
+    console.log(`\n--- 7. Direct Plate Tracking & Conductor Contact Row ---`);
     const conductorCheck = await session.evalInPage(async () => {
       document.querySelector('.tabbar button[data-screen="track"]')?.click();
       await new Promise((r) => setTimeout(r, 200));
@@ -333,23 +333,23 @@ async function runFullQA(baseUrl) {
 
       await new Promise((r) => setTimeout(r, 2500));
 
-      const card = document.querySelector('.conductor-card');
-      const phoneBtn = card?.querySelector('.conductor-call-btn');
-      const badge = card?.querySelector('.conductor-badge')?.textContent?.replace(/\s+/g, ' ')?.trim();
-      const meta = card?.querySelector('.conductor-desc')?.textContent?.replace(/\s+/g, ' ')?.trim();
+      const row = document.querySelector('.conductor-row');
+      const phoneBtn = row?.querySelector('.conductor-call-btn');
+      const title = row?.querySelector('.row-k')?.textContent?.replace(/\s+/g, ' ')?.trim();
+      const meta = row?.querySelector('.row-v')?.textContent?.replace(/\s+/g, ' ')?.trim();
       const phoneHref = phoneBtn?.getAttribute('href');
 
       return {
-        cardPresent: Boolean(card),
-        badgeText: badge,
+        rowPresent: Boolean(row),
+        titleText: title,
         metaText: meta,
         phoneHref,
         phoneText: phoneBtn?.textContent?.replace(/\s+/g, ' ')?.trim(),
       };
     });
 
-    assert('Conductor card rendered on active bus', conductorCheck.cardPresent);
-    assert('Conductor badge displays live crew tag', Boolean(conductorCheck.badgeText), conductorCheck.badgeText);
+    assert('Conductor row rendered seamlessly on active bus', conductorCheck.rowPresent);
+    assert('Conductor title displays Bus Conductor', Boolean(conductorCheck.titleText), conductorCheck.titleText);
     assert('Conductor call button contains tel: URI scheme', Boolean(conductorCheck.phoneHref?.startsWith('tel:')), conductorCheck.phoneHref);
 
     // ---------------------------------------------------- TEST 8: Route Stops Sheet & Alert Interaction

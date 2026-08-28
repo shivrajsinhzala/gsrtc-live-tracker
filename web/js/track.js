@@ -1123,23 +1123,19 @@ function conductorCard() {
   const subText = subParts.length ? subParts.join(' · ') : t('directContact');
 
   return `
-    <div class="conductor-card">
-      <div class="conductor-main">
-        <div class="conductor-avatar" aria-hidden="true">
-          ${icon('phone', 'i')}
-        </div>
-        <div class="conductor-meta">
-          <div class="conductor-badge">
-            <span class="conductor-live-dot" aria-hidden="true"></span>
-            <span>${esc(t('conductorAssigned'))}</span>
-          </div>
-          <div class="conductor-title">${esc(t('busConductor'))}</div>
-          <div class="conductor-desc">${esc(subText)}</div>
-        </div>
-      </div>
-      <a href="tel:${esc(phone)}" class="btn primary conductor-call-btn" aria-label="${esc(t('callConductor'))}: ${esc(phone)}">
+    <div class="conductor-row">
+      <span class="row-glyph" aria-hidden="true">
         ${icon('phone', 'i i-sm')}
-        <span>${esc(phone)}</span>
+      </span>
+      <div class="row-body">
+        <div class="row-k">
+          <span>${esc(t('busConductor'))}</span>
+        </div>
+        <div class="row-v">${esc(subText)}</div>
+      </div>
+      <a href="tel:${esc(phone)}" class="btn sm conductor-call-btn" aria-label="${esc(t('callConductor'))}: ${esc(phone)}">
+        ${icon('phone', 'i i-xs')}
+        <span class="num">${esc(phone)}</span>
       </a>
     </div>
   `;
