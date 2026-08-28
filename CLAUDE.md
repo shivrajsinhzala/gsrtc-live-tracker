@@ -373,6 +373,19 @@ call sites stayed, and each time the page rendered a sidebar with an empty body 
 browser console explained why. `scripts/test-admin-page.mjs` parses the script out and checks
 it properly; run it after touching that file.
 
+**The broadcast banner reaches riders on `/api/status`** (fixed 2026-08-28). It was write-only
+for its whole life: the dashboard saved it and said "updated successfully", nothing read it back,
+and the only route serving it was behind the admin session — so an outage announcement went
+nowhere while reporting success. It rides on `/api/status` because the app already polls that
+every 60s for the health dot, so it costs no extra upstream or server request. Set with
+`textContent`, never `innerHTML` — it is the only string in the app written by a person rather
+than chosen from the dictionary. Capped at 280 chars at both ends, and the type is checked
+against `info|warn|alert` rather than passed through into a CSS class. The dashboard form renders
+from the stored value, because it used to show blank and unchecked however loud a notice was
+live. Note a live `{"enabled":true,"message":"Test"}` was found in production when this was
+fixed — left from trying the switch while it did nothing — and had to be switched off before the
+deploy could show it to everyone. `scripts/test-banner.mjs` pins all of it.
+
 The page is served from `server/admin-page.mjs`, outside the PWA: it is the owner's tool and has
 no business being precached, translated or shipped to thousands of phones. It is the one page
 with an inline script, so it gets a **per-response CSP nonce** rather than the origin's policy
