@@ -1621,9 +1621,21 @@ function adminStats(days = 1) {
   };
 }
 
+/**
+ * An error response is never cacheable.
+ *
+ * Cloudflare sits in front of this origin and will cache a 404 that arrives without
+ * cache-control — measured on the live site: /robots.txt was requested once before the file
+ * existed, and the edge then served that 404 back with `cf-cache-status: HIT` for minutes after
+ * the real file was deployed. A crawler asking in that window is told the file is missing, and
+ * "Google couldn't fetch it" is exactly what that looks like from the outside.
+ *
+ * `extra` still wins, so a caller that genuinely wants a cacheable error can say so.
+ */
 function send(req, res, status, body, extra = {}) {
+  const noStore = status >= 400 ? { 'cache-control': 'no-store' } : null;
   return sendBuffer(req, res, status, Buffer.from(JSON.stringify(body)),
-    { 'content-type': 'application/json; charset=utf-8', ...extra });
+    { 'content-type': 'application/json; charset=utf-8', ...noStore, ...extra });
 }
 
 /* ------------------------------------------------------------------ server */
