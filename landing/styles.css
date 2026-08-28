@@ -256,8 +256,25 @@ a { color: inherit; }
   background: radial-gradient(60% 60% at 25% 30%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 70%);
   pointer-events: none; z-index: -1;
 }
-.hero-grid { display: grid; gap: clamp(2rem, 5vw, 4rem); align-items: center; }
-@media (min-width: 900px) { .hero-grid { grid-template-columns: 1.05fr .95fr; } }
+/* Named areas rather than source order, so the phone can sit between the headline and the
+   copy on a narrow screen while staying in its own column on a wide one — no duplicated
+   markup, and the reading order in the HTML stays sensible. */
+.hero-grid {
+  display: grid;
+  gap: 1.4rem;
+  align-items: center;
+  grid-template-areas: "head" "art" "rest";
+}
+.hero-head { grid-area: head; }
+.hero-rest { grid-area: rest; }
+.hero-art  { grid-area: art; }
+@media (min-width: 900px) {
+  .hero-grid {
+    grid-template-columns: 1.05fr .95fr;
+    grid-template-areas: "head art" "rest art";
+    gap: 0 clamp(2rem, 5vw, 4rem);
+  }
+}
 
 .eyebrow {
   display: inline-block; margin: 0 0 1rem; padding: .3rem .8rem;
@@ -288,6 +305,7 @@ a { color: inherit; }
 .hero-art { display: flex; justify-content: center; }
 .phone {
   width: min(300px, 78vw); aspect-ratio: 300 / 600;
+  /* Set below 900px — see the override further down. */
   background: var(--surface); border: 1px solid var(--line);
   border-radius: 30px; padding: 12px; box-shadow: var(--shadow-3);
   /* Drifts very slightly, so the page feels alive without anything actually moving about. */
@@ -629,3 +647,63 @@ a { color: inherit; }
   margin-top: 1rem;
 }
 .cta-alt span { color: var(--muted); font-size: .88rem; max-width: 32ch; }
+
+/* ------------------------------------------------------------------ mobile rhythm
+   Everything below exists because the page was laid out once, at desktop size, and then
+   allowed to reflow. On a 390px phone that produced a hero whose proof began 700px down and
+   sections separated by 112px of nothing. */
+@media (max-width: 899px) {
+  /* Short enough to share the first screen with the headline and the form. The tall version
+     is mostly empty space between the route and the stats. */
+  .phone { width: min(228px, 58vw); aspect-ratio: 300 / 335; }
+  /* Measured: with the default gap the secondary button's bottom edge landed at 866px on an
+     844px screen — 22px short of the fold, on the one control this page exists to offer. */
+  .hero-grid { gap: 1rem; }
+
+  /* The note beside the secondary button says "Free, no account" — which the eyebrow at the top
+     of the hero already says. On a phone it wrapped to two lines and pushed the button itself
+     to y=837 on an 812px screen, so the one thing this page exists to offer sat just below the
+     fold. The button keeps its accessible name; only the duplicate prose goes. */
+  .cta-alt span { display: none; }
+  .cta-alt { margin-top: .6rem; }
+
+  /* 3.5rem top and bottom put a screenful of nothing between every pair of sections. */
+  .section { padding: 2.4rem 0; }
+  .hero { padding: 1.6rem 0 2.2rem; }
+  .sub { margin-bottom: 1.5rem; font-size: 1rem; }
+}
+
+/* Alternating ground, so a section visibly ends and the next begins. Every block used to be
+   the same card on the same background from the top of the page to the bottom, which is what
+   made a well-written page read as one undifferentiated column.
+
+   The bleed is done with a spread shadow and clip-path rather than a 100vw width: 100vw
+   includes the scrollbar, and widening the document is how this page previously ended up
+   37px wider than the viewport. */
+main > section.section:nth-of-type(even) {
+  background: var(--surface);
+  box-shadow: 0 0 0 100vmax var(--surface);
+  clip-path: inset(0 -100vmax);
+  border-block: 1px solid var(--line);
+}
+
+/* ------------------------------------------------------------------ sticky CTA
+   The homepage is about eight phone screens and the guides are longer. Once the header
+   scrolled away there was nothing to click until the very bottom — so the reader most likely
+   to convert, the one who read the whole thing, had the furthest to go to act. */
+.sticky-cta {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  display: flex; justify-content: center;
+  padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg, var(--surface)) 92%, transparent);
+  backdrop-filter: saturate(1.5) blur(10px);
+  border-top: 1px solid var(--line);
+  transform: translateY(110%);
+  transition: transform .24s cubic-bezier(.32, .72, 0, 1);
+  pointer-events: none;
+}
+.sticky-cta.on { transform: none; pointer-events: auto; }
+.sticky-cta .btn { width: 100%; max-width: 420px; }
+/* Desktop keeps the header button in view, so this would only be clutter. */
+@media (min-width: 900px) { .sticky-cta { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sticky-cta { transition: none; } }

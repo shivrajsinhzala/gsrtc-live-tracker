@@ -39,7 +39,7 @@ const STRINGS = {
 
     eyebrow: 'મફત · જાહેરાત વગર · લોગિન વગર',
     h1: 'કોઈપણ ગુજરાત ST બસ, નકશા પર લાઈવ',
-    lede: 'નંબર પ્લેટ લખો અને બસને ચાલતી જુઓ. કયો સ્ટોપ હમણાં જ પસાર કર્યો, કેટલી ઝડપે જાય છે, અને તમારા સુધી ક્યારે પહોંચશે — બસ સ્ટોપ પર ઊભા રહેનારા લોકો માટે બનાવેલું.',
+    lede: 'તમારી બસ નકશા પર ચાલતી જુઓ — અત્યારે ક્યાં છે, અને તમારા સ્ટોપ પર ક્યારે પહોંચશે.',
     plateLabel: 'બસ નંબર પ્લેટ',
     track: 'ટ્રેક કરો',
     plateHint: 'તે બસનો લાઈવ નકશો ખૂલશે. પ્લેટ ન હોય તો ઉદાહરણ અજમાવો.',
@@ -370,3 +370,38 @@ const boot = () => {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
+
+/* ------------------------------------------------------------------ sticky CTA
+ * Shown once the header is out of view, hidden again while the closing call to action is on
+ * screen — two buttons doing the same job, one covering the other, is worse than one.
+ */
+(function stickyCta() {
+  const bar = document.getElementById('sticky-cta');
+  if (!bar) return;
+
+  const closer = document.querySelector('.closer');
+  let closerVisible = false;
+
+  if (closer && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => {
+      closerVisible = e.isIntersecting;
+      update();
+    }, { rootMargin: '0px 0px -20% 0px' }).observe(closer);
+  }
+
+  function update() {
+    // A screen and a half: far enough that it is not competing with the hero's own buttons,
+    // close enough that a reader who bounced off the first section still gets offered it.
+    const past = window.scrollY > window.innerHeight * 1.5;
+    bar.classList.toggle('on', past && !closerVisible);
+  }
+
+  let ticking = false;
+  addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { update(); ticking = false; });
+  }, { passive: true });
+
+  update();
+})();

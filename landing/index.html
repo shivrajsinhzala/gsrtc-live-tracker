@@ -37,7 +37,7 @@
 <!-- The app is on a different host, so warm that connection while the page is still reading. -->
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
 <link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=7">
 <!-- Same-origin loader, not Google's inline snippet — keeps script-src at 'self' plus one named
      host instead of 'unsafe-inline'. No-ops until a real container ID is set; see analytics.js. -->
 <script src="analytics.js?v=2" async></script>
@@ -199,10 +199,16 @@
 
 <section class="hero">
   <div class="wrap hero-grid">
-    <div class="hero-copy reveal">
+    <!-- Head and rest are separate so the phone can sit between them on a phone. The proof of
+         what this thing is used to start ~700px down on mobile; the first screen was a badge,
+         a headline, five lines of prose and an empty input. -->
+    <div class="hero-head reveal">
       <p class="eyebrow" data-i18n="eyebrow">Free · No ads · No account</p>
       <h1 data-i18n="h1">Track any Gujarat ST bus, live on a map</h1>
-      <p class="lede" data-i18n="lede">Type a number plate and watch the bus move. See which stop it has just left, how fast it is going, and when it will reach you — built for the people who actually wait at the stop.</p>
+    </div>
+
+    <div class="hero-rest reveal">
+      <p class="lede" data-i18n="lede">Watch your bus move on the map — where it is now, and when it reaches your stop.</p>
 
       <form class="plate" id="plate-form">
         <label class="sr" for="plate" data-i18n="plateLabel">Bus number plate</label>
@@ -470,6 +476,12 @@
   </div>
 </footer>
 
-<script src="app.js?v=4" defer></script>
+<!-- Appears once the header has scrolled away, and gets out of the way again when the closing
+     call to action is on screen so it never covers the button it duplicates. -->
+<div class="sticky-cta" id="sticky-cta">
+  <a class="btn primary" href="https://tracker.shivrajsinh.in" data-i18n="openApp">Open the app</a>
+</div>
+
+<script src="app.js?v=7" defer></script>
 </body>
 </html>

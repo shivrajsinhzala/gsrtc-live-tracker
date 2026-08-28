@@ -19,7 +19,7 @@ import { PAGES } from '../landing/pages.data.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
-const STYLE_V = 4;
+const STYLE_V = 7;
 
 function faqJsonLd(faq) {
   return JSON.stringify({
