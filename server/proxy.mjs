@@ -33,6 +33,7 @@ import * as uptime from './uptime.mjs';
 import * as probe from './probe.mjs';
 import * as harvest from './harvest.mjs';
 import * as geocode from './geocode.mjs';
+import * as conductors from './conductors.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -375,6 +376,7 @@ const healthBody = () => ({
   // already stopped silently twice.
   harvest: harvest.stats(),
   geocode: geocode.stats(),
+  conductors: conductors.stats(),
 });
 
 const routes = {
@@ -713,41 +715,30 @@ const routes = {
   },
 
   /**
-   * A conductor's mobile number for a bus currently being tracked, when the reservation system's
-   * "book now" search happens to have it. Best-effort on every axis: the route's stations have
-   * to resolve onto that service's own place-id space (see reservation-places.mjs), and the
-   * service has to actually be within its own current-booking window. Any failure — no place
-   * match, no matching vehicle in the results, an upstream error — comes back as `null`, never
-   * as an error to the rider; there is nothing to retry and nothing wrong with the tracker.
+   * Conductor contact details for a tracked bus.
    *
-   * The safety property that makes the fuzzy place matching acceptable: a wrong or approximate
-   * place id can only ever produce zero matching rows (no confident vehicle to attribute a
-   * number to). The `VehicleNo` check below is what would catch a case where it didn't, so it
-   * stays an exact match on the plate actually being tracked, never a "close enough" one.
+   * Answered instantly from the in-memory live trip index (harvested from GetLiveTripCodesList
+   * across Gujarat), with on-demand corridor lookup fallback if route stations are provided.
+   * Best-effort on every axis — silence here is not an error and never breaks the tracker.
    */
   'GET /api/conductor': async (_segments, query) => {
     const plate = plateParam(query.get('plate'));
     const from = String(query.get('from') || '').trim().slice(0, 120);
     const to = String(query.get('to') || '').trim().slice(0, 120);
-    if (!from || !to) throw new BadRequest('from and to are required');
-    const wantedPlate = plate.replace(/[^A-Z0-9]/g, '');
-    const key = `cond:${plate}:${from.toLowerCase()}:${to.toLowerCase()}`;
-    const { data } = await cached(key, TTL.conductor, async () => {
-      const [startPlaceID, endPlaceID] = await Promise.all([findPlaceId(from), findPlaceId(to)]);
-      if (!startPlaceID || !endPlaceID) return null;
-      let rows;
-      try {
-        rows = await currentServiceDetails({ startPlaceID, endPlaceID });
-      } catch {
-        return null;
-      }
-      const match = (Array.isArray(rows) ? rows : []).find(
-        (r) => r && upstreamText(r.VehicleNo).replace(/[^A-Z0-9]/gi, '').toUpperCase() === wantedPlate,
-      );
-      const mobile = upstreamText(match?.ConductorMobileNo);
-      return /^\d{10}$/.test(mobile) ? mobile : null;
-    });
-    return { body: { conductorMobile: data || null }, ttl: 60 };
+    const match = await conductors.getConductor({ plate, from, to });
+    return {
+      body: {
+        conductorMobile: match?.conductorMobile || null,
+        depot: match?.depot || null,
+        division: match?.division || null,
+        serviceClass: match?.serviceClass || null,
+        startPlace: match?.startPlace || null,
+        endPlace: match?.endPlace || null,
+        tripCode: match?.tripCode || null,
+        source: match?.source || null,
+      },
+      ttl: 30,
+    };
   },
 
   'GET /api/pnr': async (segments, _query, _body, req) => {
@@ -1897,6 +1888,7 @@ setInterval(housekeeping, 6 * 3600 * 1000).unref();
 probe.start();
 harvest.start(db);
 geocode.start(db);
+conductors.start();
 // One-off, well after boot so a deploy is never a burst.
 // Wrapped, not just `.catch()`: a missing export throws *synchronously* inside the timer
 // callback, where there is no promise to catch it — which is how a refactor that dropped this

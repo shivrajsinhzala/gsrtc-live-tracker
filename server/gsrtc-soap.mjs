@@ -325,3 +325,39 @@ export function currentServiceDetails({ startPlaceID, endPlaceID, adultCount = 1
       </arg0>`;
   return call('GetCurrentServiceDetails', body);
 }
+
+/**
+ * Fetches all currently active live trip codes across Gujarat.
+ * @returns {Promise<Array<{tripCode: string}>>}
+ */
+export function liveTripCodesList() {
+  return call('GetLiveTripCodesList', '');
+}
+
+/**
+ * Fetches live details for a specific active trip code, including vehicle number,
+ * conductor mobile number, depot, division, start place, and destination place.
+ * @param {string} tripCode
+ * @returns {Promise<Array<{vehicleNo, conductorNo, startPlaceName, endPlaceName, depotName, divisonName, className, actualdate, tripCode}>>}
+ */
+export function liveTripCodeDetails(tripCode) {
+  const body = `      <arg0>${tripCode}</arg0>`;
+  return call('GetLiveTripCodeDetailsList', body);
+}
+
+/**
+ * Fetches all running vehicles and conductor mobile numbers on a route corridor
+ * by reservation place IDs.
+ * @param {object} params { fromPlaceID, toPlaceID }
+ * @returns {Promise<Array<{vehicleNo, conMobileNo, tripCode, depTime, arrTime, orgin, destination, fromPlace, toPlace}>>}
+ */
+export function vehicleNosByPlaceId({ fromPlaceID, toPlaceID }) {
+  const body = `      <arg0>
+        <counterCode>MBSTC</counterCode>
+        <fromPlaceID>${fromPlaceID}</fromPlaceID>
+        <toPlaceID>${toPlaceID}</toPlaceID>
+        <userName>GSANDROID</userName>
+      </arg0>`;
+  return call('GetVechileNosByPlaceID', body);
+}
+

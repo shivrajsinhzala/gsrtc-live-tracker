@@ -48,8 +48,7 @@ let crowd = null;            // { total, occupancy, status, replacement } — wh
 let undoUntil = 0;           // epoch ms until which the last report can be taken back
 let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
-let repStops = {};           // stop name -> observed on-time reputation, for the current route
-let conductorMobile = null;  // best-effort; null on anything short of a confident match
+let conductorData = null;   // { conductorMobile, depot, division, serviceClass, startPlace, endPlace, tripCode }
 let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
 let watchingSince = 0;       // when this plate started being watched, for the alert nudge
 const nudgeDismissed = new Set();   // plates the rider has waved the alert nudge away for
@@ -386,7 +385,7 @@ export function start(nextPlate, context = null) {
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
     repStops = {};
-    conductorMobile = null; conductorFetchedFor = '';
+    conductorData = null; conductorFetchedFor = '';
     watchingSince = 0;
     nudgeCounted = false;
     occupancyOpen = false;
@@ -425,6 +424,7 @@ export function start(nextPlate, context = null) {
   ensureMyLocation();
   if (!watchingSince) watchingSince = Date.now();
   poll();
+  fetchConductorInfo(next);
   maybeNudgeSave(next);
 }
 
@@ -536,7 +536,7 @@ async function refreshTrip(forPlate) {
     render(lastRow, fixes[fixes.length - 1] || null);
     drawRoute();
     loadRoad(forPlate);
-    fetchConductorMobile(forPlate);
+    fetchConductorInfo(forPlate);
     // What this route has actually done at each stop, on this same scheduled service — cheap,
     // local, and simply absent on a route nobody has tracked enough times yet. One fetch per
     // trip is enough; the same object is looked up per stop as the target changes.
@@ -576,28 +576,24 @@ function adoptServerFixes(serverFixes) {
  * kilometres, and why it can now be one and a half.
  */
 /**
- * A conductor's mobile number, when the operator's own booking system happens to have one
- * assigned for this run. Best-effort on every axis — see `/api/conductor` on the server for
- * why a miss here is silent rather than an error. Fetched once per trip (the origin/destination
- * pair keys the request), not on every 20s poll: the number does not change mid-journey, and
- * this is a second live upstream call the tracker should not be repeating for nothing.
+ * Conductor contact details for a bus, from our live statewide crew index or on-demand corridor search.
+ * Fetched once per plate/trip context.
  */
-async function fetchConductorMobile(forPlate) {
-  if (stops.length < 2) return;
-  const origin = stops[0]?.name;
-  const dest = stops[stops.length - 1]?.name;
-  if (!origin || !dest) return;
+async function fetchConductorInfo(forPlate) {
+  if (!forPlate) return;
+  const origin = stops[0]?.name || '';
+  const dest = stops[stops.length - 1]?.name || '';
   const key = `${forPlate}:${origin}:${dest}`;
-  if (key === conductorFetchedFor) return;
+  if (key === conductorFetchedFor && conductorData) return;
   conductorFetchedFor = key;
   try {
-    const mobile = await api.conductor({ plate: forPlate, from: origin, to: dest });
-    if (forPlate !== plate || key !== conductorFetchedFor) return;
-    if (mobile !== conductorMobile) {
-      conductorMobile = mobile;
+    const data = await api.conductor({ plate: forPlate, from: origin, to: dest });
+    if (forPlate !== plate) return;
+    if (data?.conductorMobile && data.conductorMobile !== conductorData?.conductorMobile) {
+      conductorData = data;
       render(lastRow, fixes[fixes.length - 1] || null);
     }
-  } catch { /* no number is not a failure worth showing */ }
+  } catch { /* no conductor is not a failure worth showing */ }
 }
 
 async function loadRoad(forPlate) {
@@ -1095,11 +1091,7 @@ function render(row, pos) {
     + (rows.length
       ? rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')
       : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
-    // Best-effort, from the operator's own booking system — absent far more often than present.
-    // See fetchConductorMobile(): silence here just means it was not resolvable, never an error.
-    + (conductorMobile ? `<div class="kv"><span class="k">${esc(t('conductor'))}</span><span class="v">
-        <a href="tel:${esc(conductorMobile)}">${icon('phone', 'i i-sm')}${esc(conductorMobile)}</a>
-      </span></div>` : '')
+    + conductorCard()
     + alertNudge(alerted)
     + `<div class="actions">
         ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
@@ -1112,6 +1104,44 @@ function render(row, pos) {
        </div>`
     + crowdBlock();
   renderChips();
+}
+
+function conductorCard() {
+  if (!conductorData?.conductorMobile) return '';
+  const phone = clean(conductorData.conductorMobile);
+  if (!phone) return '';
+  const depot = clean(conductorData.depot);
+  const cls = clean(conductorData.serviceClass);
+  const startPlace = clean(conductorData.startPlace);
+  const endPlace = clean(conductorData.endPlace);
+  let routeSnippet = '';
+  if (startPlace && endPlace) {
+    routeSnippet = `${startPlace} → ${endPlace}`;
+  }
+  const subParts = [depot ? `${depot} Depot` : '', cls, routeSnippet].filter(Boolean);
+  const subText = subParts.length ? subParts.join(' · ') : t('directContact');
+
+  return `
+    <div class="conductor-card">
+      <div class="conductor-main">
+        <div class="conductor-avatar" aria-hidden="true">
+          ${icon('phone', 'i')}
+        </div>
+        <div class="conductor-meta">
+          <div class="conductor-badge">
+            <span class="conductor-live-dot" aria-hidden="true"></span>
+            <span>${esc(t('conductorAssigned'))}</span>
+          </div>
+          <div class="conductor-title">${esc(t('busConductor'))}</div>
+          <div class="conductor-desc">${esc(subText)}</div>
+        </div>
+      </div>
+      <a href="tel:${esc(phone)}" class="btn primary conductor-call-btn" aria-label="${esc(t('callConductor'))}: ${esc(phone)}">
+        ${icon('phone', 'i i-sm')}
+        <span>${esc(phone)}</span>
+      </a>
+    </div>
+  `;
 }
 
 /**
