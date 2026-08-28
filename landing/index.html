@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google-adsense-account" content="ca-pub-7164999486301748">
 
 <title>GSRTC Live Bus Tracking — Track Any Gujarat ST Bus on a Map | ST Tracker</title>
 <meta name="description" content="Track any Gujarat ST (GSRTC) bus live on a map by its number plate. See where it is now, when it reaches your stop, full timetables between any two stations, and alerts before it arrives. Free, no ads, no account.">
 
 <link rel="canonical" href="https://gsrtc.shivrajsinh.in/">
-<link rel="alternate" hreflang="en-IN" href="https://gsrtc.shivrajsinh.in/">
-<link rel="alternate" hreflang="gu-IN" href="https://gsrtc.shivrajsinh.in/?lang=gu">
-<link rel="alternate" hreflang="x-default" href="https://gsrtc.shivrajsinh.in/">
+<!-- No hreflang, for the same reason it was removed from sitemap.xml: ?lang=gu is byte-identical
+     to /, declares lang="en-IN", and canonicalises back to / — the language switch is client-side
+     JavaScript, so there is no separate Gujarati document for an alternate to point at. Declaring
+     one here while the sitemap declares none would also have left the two contradicting each
+     other. This belongs back only if real server-rendered Gujarati URLs ever exist. -->
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 
 <meta property="og:type" content="website">

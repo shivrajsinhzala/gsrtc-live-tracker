@@ -84,6 +84,7 @@ function page(p) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
 <title>${p.title}</title>
+<meta name="google-adsense-account" content="ca-pub-7164999486301748">
 <meta name="description" content="${p.description}">
 
 <link rel="canonical" href="${canonical}">
