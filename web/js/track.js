@@ -1572,27 +1572,58 @@ function clearAlert() {
 }
 
 /**
- * The pin map inside the alert sheet.
+ * The map inside the alert sheet.
  *
  * Held in module scope rather than inside openAlertSheet so the sheet's teardown can destroy it:
  * a Leaflet map left attached to removed DOM keeps its resize and zoom handlers alive, which is
  * exactly the crash already fixed once in destroyMap().
  */
-let pinMap = null;
-let pinMarker = null;
-/** Set by openAlertSheet so the module-scope map can write into the sheet's own selection. */
-let onPinPicked = null;
+let alertMap = null;
+let alertCentreMarker = null;
+let alertCircle = null;
+let alertHandle = null;
 
-function setPinTarget(latlng) {
-  onPinPicked?.({
-    lat: latlng.lat, lng: latlng.lng, label: labelForPin(latlng), index: -1,
-  });
+function destroyAlertMap() {
+  if (alertMap) destroyMap(alertMap);
+  alertMap = null;
+  alertCentreMarker = null;
+  alertCircle = null;
+  alertHandle = null;
 }
 
-function destroyPinMap() {
-  if (pinMap) destroyMap(pinMap);
-  pinMap = null;
-  pinMarker = null;
+/**
+ * The zone sizes the handle snaps to.
+ *
+ * Discrete on purpose. A free-dragging radius reads as a precision the underlying data does not
+ * have — an alert fires off position fixes that arrive every twenty seconds, so the difference
+ * between a 900 m and a 950 m zone is noise. These are also the sizes that mean something to
+ * somebody waiting: the near side of a town, the town, the next few villages.
+ */
+const RADIUS_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10];
+
+const snapRadius = (km) => RADIUS_STEPS.reduce(
+  (best, r) => (Math.abs(r - km) < Math.abs(best - km) ? r : best), RADIUS_STEPS[0]);
+
+/** Degrees of longitude per km at this latitude — the earth narrows as you go north. */
+const lngPerKm = (lat) => 1 / (111.32 * Math.max(0.15, Math.cos(lat * Math.PI / 180)));
+
+/**
+ * A point `km` from `centre` along the bearing of `towards`, so the handle stays under the
+ * thumb's direction while snapping to a step. Equirectangular is ample at these distances and
+ * avoids carrying spherical trig around for a drag handle.
+ */
+function pointAt(centre, km, towards) {
+  // Default due east: the handle carries the size label, which reads better beside the circle
+  // than above it.
+  const dLat = (towards?.lat ?? centre.lat) - centre.lat;
+  const dLng = (towards?.lng ?? centre.lng + 1) - centre.lng;
+  const dy = dLat;
+  const dx = dLng * Math.cos(centre.lat * Math.PI / 180);
+  const len = Math.hypot(dx, dy) || 1;
+  return {
+    lat: centre.lat + (dy / len) * km / 111.32,
+    lng: centre.lng + (dx / len) * km * lngPerKm(centre.lat),
+  };
 }
 
 /**
@@ -1613,28 +1644,35 @@ function labelForPin(latlng) {
     : t('alertPinned');
 }
 
-/** Reveals the pin map, seeding it wherever the rider most likely means: their stop, the bus. */
-function togglePinMap() {
-  const wrap = $('#alert-pin-wrap');
-  const label = $('#alert-pin-label');
-  if (!wrap) return;
-  const opening = wrap.hasAttribute('hidden');
-  wrap.toggleAttribute('hidden', !opening);
-  if (label) label.textContent = opening ? t('alertPinHide') : t('alertPinOpen');
-  if (!opening) { destroyPinMap(); return; }
+/**
+ * The centre of the zone, drawn as what it actually is.
+ *
+ * "My location" is a position the device reported, so it gets the same blue dot the rest of the
+ * app uses for the rider. A stop or a dropped pin is a *place someone chose*, so it gets a real
+ * pin whose tip — not its middle — sits on the coordinate, because that is the part of a pin a
+ * person reads as "here".
+ */
+const centreIcon = (mode) => (mode === 'me'
+  ? L.divIcon({
+    className: 'alert-pin-icon',
+    html: '<span class="ap-pulse"></span><span class="ap-dot"></span>',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  })
+  : L.divIcon({
+    className: 'alert-drop-icon',
+    html: `${icon('pin', 'i')}<span class="ad-shadow"></span>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 28],
+  }));
 
-  const seed = pinSeed();
-  pinMap = createMap('alert-pin-map', { zoom: 13, centre: [seed.lat, seed.lng] });
-  showBusStands(pinMap);
-  pinMarker = L.marker([seed.lat, seed.lng], { icon: meIcon(), draggable: true }).addTo(pinMap);
-  setPinTarget(pinMarker.getLatLng());
-
-  pinMap.on('click', (ev) => { pinMarker.setLatLng(ev.latlng); setPinTarget(ev.latlng); });
-  pinMarker.on('dragend', () => setPinTarget(pinMarker.getLatLng()));
-  // A map revealed inside a sheet measures itself as zero-height unless told to re-measure
-  // after the reveal has actually laid out.
-  setTimeout(() => pinMap?.invalidateSize(), 120);
-}
+/** The draggable size handle, which carries the zone's size as its own label. */
+const handleIcon = (label) => L.divIcon({
+  className: 'alert-handle-icon',
+  html: `<span class="ah-grip"></span><span class="ah-val">${esc(label)}</span>`,
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+});
 
 /** Where to open the pin map: the bus if we have it, else the rider, else Gujarat. */
 function pinSeed() {
@@ -1647,19 +1685,11 @@ function pinSeed() {
 async function openAlertSheet() {
   const perm = await alerts.requestPermission();
   const body = document.createElement('div');
-  body.className = 'pad-3 flow';
-  const radii = [0.5, 1, 2, 3, 5, 10];
+  body.className = 'pad-3 flow alert-sheet';
   let selectedRadius = 0.5;
   let selectedType = 'approaching';
   let selectedTarget = null;
-
-  // The pin map lives at module scope (so teardown can reach it) but selects into this sheet.
-  onPinPicked = (target) => {
-    selectedTarget = target;
-    const input = body.querySelector('#alert-custom-station');
-    if (input) input.value = target.label;
-    body.querySelector('#alert-use-my-loc')?.classList.remove('on');
-  };
+  let mode = 'stop';
 
   const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
   const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
@@ -1826,58 +1856,245 @@ async function openAlertSheet() {
     })
     .join('');
 
+  // Two questions, then one map that answers the third. The distance used to be a third row of
+  // six chips competing with everything else; it is now the size of the circle the rider can
+  // see, which is the thing the number was always trying to describe.
   body.innerHTML = `
-    <div class="note">${icon('info', 'i i-sm')}<div>${esc(t('alertsWhileOpen'))}</div></div>
     ${perm === 'denied' ? `<div class="note warn">${
       icon('bellOff', 'i i-sm')}<div>${esc(t('alertNeedsPermission'))}</div></div>` : ''}
 
-    <div class="sec-title">${esc(t('alertType'))}</div>
+    <div class="sec-title">${esc(t('alertWhen'))}</div>
     <div class="chips no-bleed" role="group" id="alert-type-group">
-      <button class="chip on" data-type="approaching">${icon('bell', 'i i-sm')}${esc(t('alertApproaching'))}</button>
-      <button class="chip" data-type="departed">${icon('play', 'i i-sm')}${esc(t('alertDeparted'))}</button>
+      <button class="chip on" data-type="approaching">${icon('bell', 'i i-sm')}${esc(t('alertWhenApproaching'))}</button>
+      <button class="chip" data-type="departed">${icon('play', 'i i-sm')}${esc(t('alertWhenDeparted'))}</button>
     </div>
 
-    <div class="sec-title">${esc(t('alertDistance'))}</div>
-    <p class="hint">${esc(t('alertDistanceHint'))}</p>
-    <div class="chips no-bleed" role="group" id="alert-dist-group">
-      ${radii.map((r) => `<button class="chip${r === selectedRadius ? ' on' : ''}" data-r="${r}">${esc(distance(r))}</button>`).join('')}
+    <div class="sec-title">${esc(t('alertAround'))}</div>
+    <div class="chips no-bleed" role="group" id="alert-mode-group">
+      <button class="chip on" data-mode="stop">${icon('signpost', 'i i-sm')}${esc(t('alertModeStop'))}</button>
+      <button class="chip" data-mode="me">${icon('navigation', 'i i-sm')}${esc(t('alertModeMe'))}</button>
+      <button class="chip" data-mode="pin">${icon('pin', 'i i-sm')}${esc(t('alertModePin'))}</button>
     </div>
 
-    <div class="sec-title">${esc(t('alertSelectStation'))}</div>
-    <p class="hint">${esc(t('alertSelectStationB'))}</p>
-    ${stopOptionsHtml ? `
-      <select class="input" id="alert-stop-select">
-        ${stopOptionsHtml}
-      </select>
-      <p class="hint center">— ${esc(t('or'))} —</p>
-    ` : ''}
-
-    <div class="field">
-      <span class="lead">${icon('signpost', 'i i-sm')}</span>
-      <input type="text" id="alert-custom-station" class="input" placeholder="${esc(t('alertSelectStation'))}…">
-      <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
+    <div id="alert-row-stop" class="flow-tight">
+      <!-- Search shares the picker's row rather than taking one of its own. The dropdown answers
+           this for almost everybody, and every extra line here pushed the map — which is now the
+           size control — down under the sticky button on a phone. -->
+      ${stopOptionsHtml ? `<div class="picker-row" id="alert-picker-row">
+        <select class="input" id="alert-stop-select">${stopOptionsHtml}</select>
+        <button type="button" class="iconbtn bordered" id="alert-search-toggle"
+          aria-label="${esc(t('alertSearchAny'))}">${icon('search', 'i i-sm')}</button>
+      </div>` : ''}
+      <div class="field" id="alert-search-field"${stopOptionsHtml ? ' hidden' : ''}>
+        <span class="lead">${icon('search', 'i i-sm')}</span>
+        <input type="text" id="alert-custom-station" class="input"
+          placeholder="${esc(t('alertSearchAny'))}">
+        <div id="alert-custom-ac" class="autocomplete" role="listbox" aria-expanded="false"></div>
+      </div>
     </div>
 
-    <button class="btn ghost block" data-go="me" id="alert-use-my-loc">
-      ${icon('navigation', 'i i-sm')}${esc(t('useLocation'))}
-    </button>
+    <div id="alert-row-me" class="target-row" hidden>
+      <span class="tr-ico">${icon('navigation', 'i i-sm')}</span>
+      <span class="grow"><span class="t1">${esc(t('alertMyCurrent'))}</span>
+      <span class="t2" id="alert-me-sub"></span></span>
+    </div>
 
-    <!-- Anywhere at all, not just a station. The alerts table has only lat/lng/radius in it —
-         it never referenced a station — so a dropped pin is the same kind of target the stop
-         picker above already produces, and needs nothing new on the server. -->
-    <button class="btn ghost block" data-go="pin" id="alert-pin-btn">
-      ${icon('pin', 'i i-sm')}<span id="alert-pin-label">${esc(t('alertPinOpen'))}</span>
-    </button>
-    <div id="alert-pin-wrap" hidden>
-      <div id="alert-pin-map" class="map pin-map"></div>
-      <p class="hint">${esc(t('alertPinHint'))}</p>
+    <div id="alert-row-pin" class="target-row" hidden>
+      <span class="tr-ico">${icon('pin', 'i i-sm')}</span>
+      <span class="grow"><span class="t1" id="alert-pin-name">${esc(t('alertPinned'))}</span>
+      <span class="t2">${esc(t('alertPinMove'))}</span></span>
+    </div>
+
+    <div class="alert-map-wrap">
+      <div id="alert-map" class="map"></div>
+      <!-- Over the map rather than under it: the instruction costs no vertical space there, and
+           on a phone every line above the map pushed the map itself under the sticky button. -->
+      <p class="map-caption">${esc(t('alertDragResize'))}</p>
+      <div class="radius-menu" id="alert-radius-menu" hidden role="listbox">
+        ${RADIUS_STEPS.map((r) => `<button type="button" role="option" data-r="${r}">${esc(distance(r))}</button>`).join('')}
+      </div>
     </div>
 
     <div class="sheet-sticky-cta">
+      <div class="note" id="alert-explain">${icon('bell', 'i i-sm')}<div></div></div>
       <button class="btn block" id="alert-confirm-btn">
         ${icon('bell', 'i i-sm')} ${esc(t('notifyMe'))}
       </button>
     </div>`;
+
+  const explainBox = body.querySelector('#alert-explain div');
+  const radiusMenu = body.querySelector('#alert-radius-menu');
+
+  /** The one sentence that says what will actually happen, in the words of the current choices. */
+  function updateExplain() {
+    if (!explainBox) return;
+    explainBox.textContent = t(
+      selectedType === 'departed' ? 'alertZoneLeave' : 'alertZoneEnter',
+      { r: distance(selectedRadius) },
+    );
+  }
+
+  function placeHandle(towards) {
+    if (!alertHandle || !alertCircle) return;
+    const c = alertCircle.getLatLng();
+    const p = pointAt({ lat: c.lat, lng: c.lng }, selectedRadius, towards);
+    alertHandle.setLatLng([p.lat, p.lng]);
+    alertHandle.setIcon(handleIcon(distance(selectedRadius)));
+  }
+
+  /**
+   * `moveHandle: false` is what makes the drag work at all.
+   *
+   * Leaflet owns the marker's position for as long as a drag is in progress. Calling setLatLng
+   * on it mid-drag fights that — the handle snaps back under the pointer on every frame — and
+   * setIcon is worse, because it replaces the very DOM element the drag is bound to and the
+   * gesture simply dies. So while dragging, only the circle and the label's text change; the
+   * handle is put back on the circumference once, at dragend.
+   */
+  function setRadius(km, { towards = null, fitView = false, moveHandle = true } = {}) {
+    selectedRadius = snapRadius(km);
+    alertCircle?.setRadius(selectedRadius * 1000);
+    if (moveHandle) {
+      placeHandle(towards);
+    } else {
+      const val = alertHandle?.getElement()?.querySelector('.ah-val');
+      if (val) val.textContent = distance(selectedRadius);
+    }
+    updateExplain();
+    if (fitView && alertMap && alertCircle) {
+      alertMap.fitBounds(alertCircle.getBounds(), { padding: [28, 28] });
+    }
+  }
+
+  /** Moves the zone to a new centre and tells the map about it. */
+  function setCentre(target, { recentre = true } = {}) {
+    if (!target || !isFinite(target.lat) || !isFinite(target.lng)) return;
+    selectedTarget = target;
+    const ll = [target.lat, target.lng];
+    alertCentreMarker?.setLatLng(ll);
+    alertCircle?.setLatLng(ll);
+    placeHandle();
+    if (recentre && alertMap && alertCircle) {
+      alertMap.fitBounds(alertCircle.getBounds(), { padding: [28, 28] });
+    }
+  }
+
+  function buildMap() {
+    const seed = selectedTarget && isFinite(selectedTarget.lat)
+      ? { lat: selectedTarget.lat, lng: selectedTarget.lng }
+      : pinSeed();
+
+    alertMap = createMap('alert-map', { zoom: 13, centre: [seed.lat, seed.lng] });
+    showBusStands(alertMap);
+
+    alertCircle = L.circle([seed.lat, seed.lng], {
+      radius: selectedRadius * 1000,
+      color: brandColour(), weight: 2, opacity: .9,
+      fillColor: brandColour(), fillOpacity: .12,
+    }).addTo(alertMap);
+
+    alertCentreMarker = L.marker([seed.lat, seed.lng], {
+      icon: centreIcon(mode), draggable: false, autoPan: false,
+    }).addTo(alertMap);
+    // Dragging the pin is the other half of placing it — tapping the map alone means a rider
+    // who is nearly right has to tap again rather than nudge.
+    alertCentreMarker.on('dragend', () => {
+      const ll = alertCentreMarker.getLatLng();
+      const label = labelForPin(ll);
+      setCentre({ lat: ll.lat, lng: ll.lng, label, index: -1 }, { recentre: false });
+      const nameEl = body.querySelector('#alert-pin-name');
+      if (nameEl) nameEl.textContent = label;
+    });
+
+    // The bus itself, so the zone is judged against where the thing actually is.
+    const last = fixes[fixes.length - 1];
+    if (last) L.marker([last.lat, last.lng], { icon: busIcon(plate) }).addTo(alertMap);
+
+    alertHandle = L.marker([seed.lat, seed.lng], {
+      icon: handleIcon(distance(selectedRadius)),
+      draggable: true,
+      // Above the circle, and it must not pan the map out from under the drag.
+      zIndexOffset: 800,
+      autoPan: false,
+    }).addTo(alertMap);
+
+    let dragged = false;
+    alertHandle.on('dragstart', () => { dragged = true; });
+    alertHandle.on('drag', () => {
+      const c = alertCircle.getLatLng();
+      const h = alertHandle.getLatLng();
+      setRadius(haversineKm({ lat: c.lat, lng: c.lng }, { lat: h.lat, lng: h.lng }),
+        { moveHandle: false });
+    });
+    // Back onto the circumference, in the direction it was pulled.
+    alertHandle.on('dragend', () => { placeHandle(alertHandle.getLatLng()); });
+    // Tapping the size opens the exact list — dragging is for feel, the list is for certainty.
+    alertHandle.on('click', () => {
+      if (dragged) { dragged = false; return; }
+      radiusMenu?.toggleAttribute('hidden');
+    });
+
+    // In pin mode the map itself is the control.
+    alertMap.on('click', (ev) => {
+      if (mode !== 'pin') return;
+      const label = labelForPin(ev.latlng);
+      setCentre({ lat: ev.latlng.lat, lng: ev.latlng.lng, label, index: -1 }, { recentre: false });
+      const nameEl = body.querySelector('#alert-pin-name');
+      if (nameEl) nameEl.textContent = label;
+    });
+
+    setRadius(selectedRadius);
+    // A map created inside a sheet measures itself against a container that has not laid out
+    // yet, so the zoom must be chosen *after* it re-measures — fitting first and invalidating
+    // second leaves the circle sized for the wrong viewport and the handle off the edge.
+    setTimeout(() => {
+      alertMap?.invalidateSize();
+      if (alertMap && alertCircle) {
+        alertMap.fitBounds(alertCircle.getBounds(), { padding: [28, 28] });
+      }
+    }, 140);
+  }
+
+  function setMode(next) {
+    mode = next;
+    body.querySelectorAll('[data-mode]').forEach((c) => c.classList.toggle('on', c.dataset.mode === next));
+    body.querySelector('#alert-row-stop').hidden = next !== 'stop';
+    body.querySelector('#alert-row-me').hidden = next !== 'me';
+    body.querySelector('#alert-row-pin').hidden = next !== 'pin';
+    alertCentreMarker?.setIcon(centreIcon(next));
+    alertCentreMarker?.dragging?.[next === 'pin' ? 'enable' : 'disable']();
+
+    if (next === 'stop') {
+      const sel = body.querySelector('#alert-stop-select');
+      const st = sel ? effectiveStops[+sel.value] : null;
+      if (st) {
+        setCentre({
+          lat: getStopLat(st), lng: getStopLng(st), label: getStopName(st),
+          index: effectiveStops === stops ? +sel.value : -1,
+        });
+      }
+    }
+    if (next === 'me') {
+      const sub = body.querySelector('#alert-me-sub');
+      (async () => {
+        try {
+          myPos = await locate();
+          setCentre({ lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), index: -1 });
+          if (sub) sub.textContent = '';
+        } catch {
+          if (sub) sub.textContent = t('locDenied');
+          toast(t('locDenied'), 'alert');
+        }
+      })();
+    }
+    if (next === 'pin') {
+      // Seed the pin where it already is, so switching to Pin does not throw the zone away.
+      const nameEl = body.querySelector('#alert-pin-name');
+      if (selectedTarget && nameEl) {
+        nameEl.textContent = labelForPin({ lat: selectedTarget.lat, lng: selectedTarget.lng });
+      }
+    }
+  }
 
   const stInput = body.querySelector('#alert-custom-station');
   const stAc = body.querySelector('#alert-custom-ac');
@@ -1902,12 +2119,12 @@ async function openAlertSheet() {
           }
         }
         stInput.value = localName(s.StationName, s.StationNameGuj);
-        selectedTarget = {
+        setCentre({
           lat,
           lng,
           label: localName(s.StationName, s.StationNameGuj),
           index: -1,
-        };
+        });
         const sel = body.querySelector('#alert-stop-select');
         if (sel) sel.selectedIndex = -1;
       },
@@ -1920,12 +2137,12 @@ async function openAlertSheet() {
       const idx = +stopSelect.value;
       const st = effectiveStops[idx];
       if (st) {
-        selectedTarget = {
+        setCentre({
           lat: getStopLat(st),
           lng: getStopLng(st),
           label: getStopName(st),
           index: effectiveStops === stops ? idx : -1,
-        };
+        });
         if (stInput) stInput.value = '';
       }
     });
@@ -1936,32 +2153,34 @@ async function openAlertSheet() {
     if (typeChip) {
       selectedType = typeChip.dataset.type;
       body.querySelectorAll('[data-type]').forEach((c) => c.classList.toggle('on', c === typeChip));
+      updateExplain();
+      return;
+    }
+    const modeChip = e.target.closest('[data-mode]');
+    if (modeChip) {
+      setMode(modeChip.dataset.mode);
+      return;
+    }
+    if (e.target.closest('#alert-search-toggle')) {
+      body.querySelector('#alert-search-field').hidden = false;
+      // The picker row goes, so searching does not cost a line on top of the dropdown it is
+      // replacing — the two are alternatives, not a stack.
+      const row = body.querySelector('#alert-picker-row');
+      if (row) row.hidden = true;
+      body.querySelector('#alert-custom-station')?.focus();
       return;
     }
     const rChip = e.target.closest('[data-r]');
     if (rChip) {
-      selectedRadius = +rChip.dataset.r;
-      body.querySelectorAll('[data-r]').forEach((c) => c.classList.toggle('on', c === rChip));
-      return;
-    }
-    if (e.target.closest('[data-go="pin"]')) {
-      togglePinMap();
-      return;
-    }
-    if (e.target.closest('[data-go="me"]')) {
-      try {
-        myPos = await locate();
-        selectedTarget = { lat: myPos.lat, lng: myPos.lng, label: t('fromYou'), index: -1 };
-        const myBtn = body.querySelector('#alert-use-my-loc');
-        if (myBtn) myBtn.classList.add('on');
-        if (stInput) stInput.value = t('fromYou');
-        toast(t('fromYou'), 'check');
-      } catch { toast(t('locDenied'), 'alert'); }
+      setRadius(+rChip.dataset.r, { fitView: true });
+      radiusMenu?.setAttribute('hidden', '');
       return;
     }
     if (e.target.closest('#alert-confirm-btn')) {
-      // If user typed into custom station input, auto-resolve it
-      const typedStation = (stInput?.value || '').trim();
+      // A name left in the search box counts only while Stop is the chosen mode. It used to be
+      // resolved unconditionally, so a station typed and then abandoned in favour of a dropped
+      // pin quietly won — the rider armed an alert on somewhere they had visibly moved away from.
+      const typedStation = mode === 'stop' ? (stInput?.value || '').trim() : '';
       if (typedStation && (!selectedTarget || selectedTarget.label !== typedStation)) {
         try {
           const res = await api.stations(typedStation);
@@ -1988,7 +2207,7 @@ async function openAlertSheet() {
         } catch {}
       }
 
-      if (!selectedTarget && stopSelect && upcomingStops.length) {
+      if (!selectedTarget && mode === 'stop' && stopSelect && upcomingStops.length) {
         const idx = +stopSelect.value;
         const st = effectiveStops[idx] || upcomingStops[0];
         if (st) {
@@ -2022,10 +2241,19 @@ async function openAlertSheet() {
     title: t('notifyMe'),
     subtitle: plate,
     body,
-    // Without this the pin map outlives the DOM it is attached to, keeping its own resize and
+    // Without this the map outlives the DOM it is attached to, keeping its own resize and
     // zoom handlers alive against a detached container.
-    onClose: () => { destroyPinMap(); onPinPicked = null; },
+    onClose: () => { destroyAlertMap(); },
+    tall: true,
   });
+
+  // After openSheet, so the container has a size to measure against.
+  updateExplain();
+  buildMap();
+  setMode('stop');
+  // Leaflet scrolls its container into view as it initialises, which pushed the first question
+  // ("When") off the top of the sheet before the rider had answered it.
+  requestAnimationFrame(() => { $('#sheet-body').scrollTop = 0; });
 }
 
 /**

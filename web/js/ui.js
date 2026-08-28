@@ -137,10 +137,13 @@ let sheetCloser = null;
  * three-element form it leaves most of the screen as empty panel below the last control, which
  * reads as something failing to load rather than as a short form.
  */
-export function openSheet({ title, subtitle, body, onClose, compact = false }) {
+export function openSheet({ title, subtitle, body, onClose, compact = false, tall = false }) {
   const backdrop = $('#sheet-backdrop');
   const sheet = $('#sheet');
   sheet.classList.toggle('compact', compact);
+  // For a sheet whose own content is the control — the alert sheet's zone map — where the
+  // default 640px cap pushes the thing being adjusted below the fold.
+  sheet.classList.toggle('tall', tall);
   $('#sheet-title').innerHTML = `${esc(title)}${subtitle ? `<span class="s">${esc(subtitle)}</span>` : ''}`;
   const bodyEl = $('#sheet-body');
   bodyEl.innerHTML = '';

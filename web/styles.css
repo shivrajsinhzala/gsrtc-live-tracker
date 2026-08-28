@@ -1211,6 +1211,8 @@ body.tour-open { overflow: hidden; }
 /* Sized to its content. `height` is dropped rather than overridden to auto so the max-height
    cap still applies and a compact sheet that grows unexpectedly still scrolls. */
 .sheet.compact { height: auto; max-height: 86vh; }
+/* A sheet whose content is itself the control, so the default cap would hide it. */
+.sheet.tall { height: min(760px, 92vh); }
 @media (min-width: 700px) {
   .sheet.compact { height: auto; }
   .sheet { left: 50%; right: auto; width: min(680px, 94vw); height: min(620px, 84vh);
@@ -1276,13 +1278,124 @@ body.tour-open { overflow: hidden; }
 .note.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 .note svg { flex: none; margin-top: 1px; }
 
-/* The alert sheet's pin map. Shorter than a full map because it sits inside a sheet that also
-   has to show the radius chips above it and keep the confirm button reachable below. */
-.map.pin-map {
-  height: 240px; margin-top: var(--space-2);
+/* ---------------------------------------------------------- alert sheet */
+/* The zone map. It is not an optional extra revealed by a button any more — it *is* the size
+   control, so it is always present and sized to leave the sticky confirm button reachable. */
+.alert-map-wrap { position: relative; }
+/* `.map` carries min-height: 280px, which beats a plain `height` however specific the selector
+   — so this has to override the minimum too, or the map silently stays 280 tall and its own
+   fitBounds is computed against a viewport the rider cannot see. */
+#alert-map {
+  height: 190px; min-height: 0;
   border-radius: var(--r); overflow: hidden; border: 1px solid var(--line);
 }
-#alert-pin-wrap .hint { margin-top: var(--space-2); }
+
+/* Selected-target rows for the two modes that have nothing to pick. */
+.target-row {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2);
+}
+.target-row .tr-ico { display: grid; place-items: center; color: var(--brand); flex: none; }
+.target-row .t1 { display: block; font-weight: 650; }
+.target-row .t2 { display: block; font-size: calc(12px * var(--step)); color: var(--ink-2); }
+
+/* The stop row stacks its select over its search box; they are one control in two halves. */
+.flow-tight { display: flex; flex-direction: column; gap: var(--space-1); }
+
+/* The alert sheet runs tighter than the default rhythm. It carries two chip groups, a picker
+   and a map inside one sheet, and at the standard spacing the map — the control this redesign
+   exists for — started below the fold on a 375px phone. */
+.alert-sheet.flow > * + * { margin-top: var(--space-2); }
+.alert-sheet .sec-title { margin-top: var(--space-2); margin-bottom: 0; }
+
+/* The alert sheet's footer carries two things — what will happen, then the button that does it
+   — so they need a gap between them and clear air underneath. Stacked flush they read as one
+   cramped block, and the button sat almost on the sheet's bottom edge. */
+.alert-sheet .sheet-sticky-cta {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding-top: var(--space-3);
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+.alert-sheet .sheet-sticky-cta { background: linear-gradient(to top, var(--surface) 82%, transparent); }
+
+/* The drag instruction, laid over the map's bottom edge. */
+.map-caption {
+  /* Top, inset past the zoom control: at the bottom it covered the tile attribution, which has
+     to stay legible, and it fought the handle's own size label for the same corner. */
+  position: absolute; left: 52px; right: 8px; top: 8px; z-index: var(--z-field);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin: 0; padding: 5px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(6px);
+  color: var(--ink-2); font-size: calc(11.5px * var(--step)); font-weight: 600;
+  text-align: center; pointer-events: none;
+}
+
+/* "Search any station", kept small so it reads as a way out rather than a second field. */
+.link-btn {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  padding: 4px 2px; border: 0; background: none; cursor: pointer;
+  color: var(--brand); font-size: calc(12.5px * var(--step)); font-weight: 650;
+}
+.link-btn:hover { text-decoration: underline; }
+
+/* The size handle. Its label is part of the marker rather than a floating chip positioned in
+   script, so it tracks the circle through pan and zoom for free. */
+.alert-handle-icon { background: none; border: 0; }
+.alert-handle-icon .ah-grip {
+  position: absolute; top: 0; left: 0; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--brand); border: 2.5px solid #fff;
+  box-shadow: var(--shadow-2); cursor: ew-resize;
+}
+.alert-handle-icon .ah-val {
+  position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+  padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+  background: var(--brand); color: #fff;
+  font-size: calc(11px * var(--step)); font-weight: 700;
+  box-shadow: var(--shadow-1);
+}
+
+/* A chosen place: a real pin, standing on its tip. */
+.alert-drop-icon { background: none; border: 0; }
+.alert-drop-icon .i {
+  position: absolute; top: 0; left: 0; width: 30px; height: 30px;
+  color: var(--brand); fill: var(--surface); stroke-width: 1.9;
+  filter: drop-shadow(0 2px 3px rgba(16, 24, 40, .35));
+}
+.alert-drop-icon .ad-shadow {
+  position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%);
+  width: 12px; height: 4px; border-radius: 50%;
+  background: rgba(16, 24, 40, .28);
+}
+.alert-drop-icon.leaflet-drag-target { cursor: grab; }
+
+/* The rider's own position. */
+.alert-pin-icon { background: none; border: 0; }
+.alert-pin-icon .ap-dot {
+  position: absolute; top: 4px; left: 4px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--brand); border: 2.5px solid #fff;
+  box-shadow: var(--shadow-2);
+}
+.alert-pin-icon .ap-pulse {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+/* Exact sizes, for when dragging is not the point. Sits inside the map wrap, so it takes the
+   dropdown step of the z-scale rather than inventing a number. */
+.radius-menu {
+  position: absolute; right: 10px; bottom: 10px; z-index: var(--z-dropdown);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  padding: 6px; border-radius: var(--r);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-3);
+}
+.radius-menu button {
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: calc(var(--r) - 4px);
+  background: var(--surface-2); color: var(--ink);
+  font-size: calc(12px * var(--step)); font-weight: 650; cursor: pointer;
+}
+.radius-menu button:hover { background: var(--brand-soft); color: var(--brand-soft-ink); }
 
 /* The alert suggestion, offered to someone who has been watching a bus for two minutes. Tinted
    toward the brand so it reads as an offer rather than the neutral advisory notes around it,
@@ -1544,3 +1657,8 @@ body.tour-open { overflow: hidden; }
   .btn:active, .chip:active, .tile:active, .list-row:active,
   .iconbtn:active, .seg button:active, .ac-item:active { transform: none; }
 }
+
+/* The stop picker and its search affordance share one line. */
+.picker-row { display: flex; align-items: center; gap: var(--space-2); }
+.picker-row .input { flex: 1; min-width: 0; }
+.picker-row .iconbtn { flex: none; }
