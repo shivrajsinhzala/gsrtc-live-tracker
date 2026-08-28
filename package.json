@@ -21,7 +21,8 @@
     "release": "node scripts/release.mjs",
     "qa": "node scripts/qa.mjs && node scripts/qa-landing.mjs && node scripts/qa-sitemap.mjs && node scripts/qa-browser.mjs",
     "qa:browser": "node scripts/qa-browser.mjs",
-    "qa:landing": "node scripts/qa-landing.mjs && node scripts/qa-sitemap.mjs"
+    "qa:landing": "node scripts/qa-landing.mjs && node scripts/qa-sitemap.mjs",
+    "qa:matrix": "node scripts/qa-viewport-matrix.mjs"
   },
   "dependencies": {
     "crypto-js": "^4.2.0",
