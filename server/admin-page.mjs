@@ -1651,13 +1651,28 @@ function renderCurrentView() {
             + kv('Successfully Sent', d.push?.sent || 0)
             + kv('Failed Delivery', d.push?.failed || 0)
             + kv('Expired Subscriptions', d.push?.expired || 0)),
-          card('Broadcast Announcement Banner', '<div style="display:flex;flex-direction:column;gap:8px">'
-            + '<div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="banner-enabled"> <label for="banner-enabled"><b>Enable global banner alert</b></label></div>'
-            + '<input class="probe-input" id="banner-msg" placeholder="e.g. GSRTC tracking server maintenance tonight" style="width:100%">'
-            + '<div style="display:flex;gap:8px">'
-            + '<select id="banner-type" class="probe-input" style="min-width:120px"><option value="info">Info (Blue)</option><option value="warn">Warning (Yellow)</option><option value="alert">Alert (Red)</option></select>'
-            + '<button class="btn-sm active" onclick="saveBroadcastBanner()">Save Banner</button>'
-            + '</div></div>'),
+          // Rendered from the stored value, not blank. This form used to show an empty box and
+          // an unchecked switch however loud a notice was live on every rider's screen, so the
+          // only way to know was to open the app.
+          card('Broadcast Announcement Banner', (() => {
+            const b = d.banner || {};
+            const opt = (v, label) => '<option value="' + v + '"'
+              + (b.type === v ? ' selected' : '') + '>' + label + '</option>';
+            return '<div style="display:flex;flex-direction:column;gap:8px">'
+              + '<div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="banner-enabled"'
+              + (b.enabled ? ' checked' : '') + '> <label for="banner-enabled"><b>Enable global banner alert</b></label></div>'
+              + '<input class="probe-input" id="banner-msg" maxlength="280" value="' + esc(b.message || '')
+              + '" placeholder="e.g. GSRTC tracking server maintenance tonight" style="width:100%">'
+              + '<div style="display:flex;gap:8px">'
+              + '<select id="banner-type" class="probe-input" style="min-width:120px">'
+              + opt('info', 'Info (Blue)') + opt('warn', 'Warning (Yellow)') + opt('alert', 'Alert (Red)')
+              + '</select>'
+              + '<button class="btn-sm active" onclick="saveBroadcastBanner()">Save Banner</button>'
+              + '</div>'
+              + (b.enabled && b.message
+                ? '<div class="hint" style="opacity:.75">Showing on every rider screen right now.</div>' : '')
+              + '</div>';
+          })()),
         ]);
       },
 

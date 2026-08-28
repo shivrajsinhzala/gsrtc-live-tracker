@@ -1333,6 +1333,41 @@ body.tour-open { overflow: hidden; }
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------------------------------------------------------------- broadcast */
+/* The owner's global notice. Deliberately in flow, not fixed: it explains why the app looks
+   wrong, so it must not sit on top of the thing it is explaining. Colours come from the same
+   three token pairs the rest of the app uses for the same three meanings. */
+.broadcast {
+  border-bottom: 1px solid transparent;
+  background: var(--brand-soft); color: var(--brand-soft-ink);
+  border-bottom-color: color-mix(in srgb, var(--brand-soft-ink) 18%, transparent);
+}
+.broadcast.warn {
+  background: var(--warn-soft); color: var(--warn);
+  border-bottom-color: color-mix(in srgb, var(--warn) 22%, transparent);
+}
+.broadcast.alert {
+  background: var(--danger-soft); color: var(--danger);
+  border-bottom-color: color-mix(in srgb, var(--danger) 22%, transparent);
+}
+.broadcast-in {
+  max-width: var(--maxw); margin: 0 auto;
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  padding: var(--space-2) var(--gut);
+}
+.broadcast-msg {
+  flex: 1; min-width: 0;
+  font-size: calc(13px * var(--step)); font-weight: 600; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.broadcast-x {
+  flex: none; display: grid; place-items: center;
+  width: 24px; height: 24px; margin: -2px -4px 0 0;
+  border: 0; border-radius: 50%; background: none;
+  color: inherit; opacity: .65; cursor: pointer;
+}
+.broadcast-x:hover { opacity: 1; background: rgba(127, 127, 127, .16); }
+
 .offline-bar {
   position: fixed; left: 0; right: 0; top: 0; z-index: var(--z-offline);
   background: var(--warn-soft); color: var(--warn);

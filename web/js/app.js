@@ -67,6 +67,9 @@ function paintStaticText() {
   $('#nearby-q').setAttribute('aria-label', t('nearbySearchPh'));
   $('#settings-btn').setAttribute('aria-label', t('settings'));
   $('#sheet-close').setAttribute('aria-label', t('close'));
+  // The banner's own text is the owner's, in whatever language they wrote it — only the control
+  // around it is ours to translate.
+  $('#broadcast-x')?.setAttribute('aria-label', t('close'));
   $('#offline-bar').textContent = t('offline');
   TABS.forEach((name) => {
     const cap = $(`.tabbar button[data-screen="${name}"] .cap`);

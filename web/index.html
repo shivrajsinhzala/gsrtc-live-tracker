@@ -84,7 +84,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.48.2" />
+<link rel="stylesheet" href="styles.css?v=1.48.3" />
 </head>
 <body>
 
@@ -128,6 +128,18 @@
     </svg>
   </button>
 </header>
+
+<!-- The owner's broadcast. In normal flow rather than overlaid: an outage notice that covers
+     the thing it is explaining is worse than none. Hidden until /api/status carries one. -->
+<div class="broadcast" id="broadcast" role="status" aria-live="polite" hidden>
+  <div class="broadcast-in">
+    <span class="broadcast-msg" id="broadcast-msg"></span>
+    <button class="broadcast-x" id="broadcast-x" type="button" aria-label="Dismiss">
+      <svg class="i i-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+</div>
 
 <main class="wrap">
 
@@ -333,6 +345,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.48.2"></script>
+<script type="module" src="js/app.js?v=1.48.3"></script>
 </body>
 </html>

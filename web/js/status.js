@@ -24,8 +24,22 @@ const LABEL = {
   ok: 'statusOk', degraded: 'statusDegraded', down: 'statusDown', unknown: 'statusUnknown',
 };
 
+/**
+ * A banner the rider has already dismissed, remembered by its own text.
+ *
+ * Keyed on the message rather than a flag, so switching one off and a different one on shows
+ * the new one — and so re-enabling the same notice after an hour does not re-nag someone who
+ * has read it. Cleared when the owner takes the banner down.
+ */
+const DISMISS_KEY = 'st.broadcast.dismissed';
+
 export function init() {
   $('#status-dot')?.addEventListener('click', open);
+  $('#broadcast-x')?.addEventListener('click', () => {
+    const el = $('#broadcast');
+    try { localStorage.setItem(DISMISS_KEY, el?.dataset.sig || ''); } catch { /* private mode */ }
+    if (el) el.hidden = true;
+  });
   refresh();
   // Paused while hidden: a backgrounded tab polling a status endpoint every minute is pure
   // waste, and the answer is refetched the moment it matters again.
@@ -49,6 +63,8 @@ async function refresh() {
 }
 
 function paint() {
+  paintBanner();
+
   const el = $('#status-dot');
   if (!el || !snapshot) return;
 
@@ -56,6 +72,33 @@ function paint() {
   el.hidden = false;
   el.className = `status-dot ${state}`;
   el.querySelector('.sd-text').textContent = t(LABEL[state] || LABEL.unknown);
+}
+
+function paintBanner() {
+  const el = $('#broadcast');
+  if (!el) return;
+
+  const b = snapshot?.banner;
+  if (!b?.message) {
+    el.hidden = true;
+    // Forget the dismissal once the notice is withdrawn, so the same words used again later
+    // are treated as something new to say rather than something already read.
+    try { localStorage.removeItem(DISMISS_KEY); } catch { /* private mode */ }
+    return;
+  }
+
+  const sig = `${b.type}:${b.message}`;
+  el.dataset.sig = sig;
+
+  let dismissed = null;
+  try { dismissed = localStorage.getItem(DISMISS_KEY); } catch { /* private mode */ }
+  if (dismissed === sig) { el.hidden = true; return; }
+
+  // textContent, not innerHTML: this is operator-authored free text and the only string in the
+  // app that arrives already written by a person rather than chosen from the dictionary.
+  $('#broadcast-msg').textContent = b.message;
+  el.className = `broadcast ${b.type === 'alert' || b.type === 'warn' ? b.type : 'info'}`;
+  el.hidden = false;
 }
 
 function open() {

@@ -253,6 +253,41 @@ function endpointParam(value) {
   return raw;
 }
 
+/**
+ * The owner's broadcast banner — the one operator-authored string every rider is shown.
+ *
+ * It was write-only until 2026-08-28: the dashboard saved it, said "Broadcast banner updated
+ * successfully", and nothing ever read it back. Both halves of that were wrong — no client
+ * fetched it, and the only route that served it sat behind the admin session, so the app could
+ * not have read it even if it tried. It is now carried on /api/status, which the app already
+ * polls for the health dot.
+ */
+const BANNER_MAX = 280;
+const BANNER_TYPES = ['info', 'warn', 'alert'];
+
+function storedBanner() {
+  const fallback = { enabled: false, message: '', type: 'info' };
+  try {
+    const raw = db.state.get('broadcast_banner');
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return {
+      enabled: Boolean(parsed.enabled),
+      message: String(parsed.message || '').slice(0, BANNER_MAX),
+      type: BANNER_TYPES.includes(parsed.type) ? parsed.type : 'info',
+      updatedAt: Number(parsed.updatedAt) || 0,
+    };
+  } catch { return fallback; }
+}
+
+/** What rides along on /api/status: null unless there is really something to say. */
+function readBanner() {
+  const b = storedBanner();
+  return b.enabled && b.message
+    ? { message: b.message, type: b.type, updatedAt: b.updatedAt }
+    : null;
+}
+
 function keyParam(value, name) {
   const raw = String(value || '').trim();
   if (!/^[A-Za-z0-9_\-]{8,256}$/.test(raw)) throw new BadRequest(`invalid ${name}`);
@@ -393,7 +428,11 @@ const routes = {
     // this panel is the one moment the answer must be current — and also the worst moment to
     // make them wait on a backend that may be the very thing not responding.
     probe.refreshNow();
-    return { body: uptime.snapshot(), ttl: 15 };
+    // The owner's broadcast rides along here rather than on an endpoint of its own: the app
+    // already polls this every 60s for the health dot, so a banner costs no extra request and
+    // appears within a minute of being saved. It travels only when switched on and non-empty,
+    // so the common case adds nothing to the payload.
+    return { body: { ...uptime.snapshot(), banner: readBanner() }, ttl: 15 };
   },
 
   'GET /api/reports': async (segments, query) => {
@@ -1423,16 +1462,15 @@ async function handleAdmin(req, res, url) {
       const body = await readJson(req).catch(() => null);
       db.state.set('broadcast_banner', JSON.stringify({
         enabled: Boolean(body?.enabled),
-        message: String(body?.message || '').trim(),
-        type: body?.type || 'info',
+        // Capped, because this is the one string in the system that an operator types and every
+        // rider is shown. A banner longer than this is not a banner.
+        message: String(body?.message || '').trim().slice(0, BANNER_MAX),
+        type: BANNER_TYPES.includes(body?.type) ? body.type : 'info',
         updatedAt: Date.now(),
       }));
       return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
     }
-    const raw = db.state.get('broadcast_banner');
-    let banner = { enabled: false, message: '', type: 'info' };
-    try { if (raw) banner = JSON.parse(raw); } catch { /* ignore */ }
-    return send(req, res, 200, banner, { 'cache-control': 'no-store' });
+    return send(req, res, 200, storedBanner(), { 'cache-control': 'no-store' });
   }
 
   if (url.pathname === '/admin/explore/trigger' && req.method === 'POST') {
@@ -1481,6 +1519,10 @@ function adminStats(days = 1) {
   return {
     day,
     range: { from, to, days: isAll ? 0 : days, isAll: Boolean(isAll) },
+    // The banner as it currently stands, so the dashboard's form can show its real state. It
+    // used to render blank and unchecked however loud a notice was live, which meant the owner
+    // had no way to tell an announcement was still up — or to take it down deliberately.
+    banner: storedBanner(),
     server: {
       version: PKG.version,
       uptimeSec: Math.round((Date.now() - STARTED) / 1000),
