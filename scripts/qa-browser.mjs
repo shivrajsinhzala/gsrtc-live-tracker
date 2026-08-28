@@ -133,8 +133,18 @@ async function runFullQA(baseUrl) {
   try {
     session = await createBrowserSession(baseUrl);
 
-    // Initial wait for boot & assets load
-    await new Promise((r) => setTimeout(r, 2500));
+    // Wait for full DOM readiness, Leaflet initialization, and splash dismissal
+    for (let i = 0; i < 50; i++) {
+      const isReady = await session.evalInPage(() => {
+        const hasScreen = Boolean(document.querySelector('.screen.on'));
+        const hasLeaflet = Boolean(document.querySelector('#map .leaflet-pane'));
+        const splashDismissed = !document.querySelector('#splash') || document.querySelector('#splash')?.classList.contains('hide');
+        return hasScreen && hasLeaflet && splashDismissed;
+      }).catch(() => false);
+      if (isReady) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await new Promise((r) => setTimeout(r, 500));
 
     // ---------------------------------------------------- TEST 1: App Boot & Shell
     console.log(`--- 1. Application Shell & Initial State ---`);
@@ -162,7 +172,7 @@ async function runFullQA(baseUrl) {
       for (const name of screens) {
         const btn = document.querySelector(`.tabbar button[data-screen="${name}"]`);
         if (btn) btn.click();
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise((r) => setTimeout(r, 400));
         history.push(document.querySelector('.screen.on')?.id);
       }
       return history;
