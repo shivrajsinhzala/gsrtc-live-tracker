@@ -1387,7 +1387,7 @@ async function handleAdmin(req, res, url) {
     const rawDays = url.searchParams.get('days');
     const isAll = rawDays === '0' || rawDays === 'all' || rawDays === 'ALL';
     const days = isAll ? 0 : Math.min(3650, Math.max(1, Number(rawDays) || 1));
-    return send(req, res, 200, adminStats(days), { 'cache-control': 'no-store' });
+    return send(req, res, 200, cachedAdminStats(days), { 'cache-control': 'no-store' });
   }
 
   if (url.pathname.startsWith('/admin/raw/') || url.pathname === '/admin/raw' || url.pathname === '/admin/table') {
@@ -1513,6 +1513,35 @@ function namedRoutes(rows) {
     const [from, to] = String(r.key).split('>');
     return { ...r, key: `${names[from] || from} to ${names[to] || to}` };
   });
+}
+
+/**
+ * The dashboard's own numbers, computed at most once a minute per range.
+ *
+ * adminStats() makes about fifty synchronous SQLite calls, and node:sqlite is synchronous on a
+ * single-threaded server: while it runs, nothing else is served. On 2026-08-28 one range
+ * (days=90) took long enough that the dashboard's auto-refresh retried before the first call
+ * had returned, each retry queueing another full run behind the last. The result was 504s on
+ * /, /api/status, /api/stat and every static asset — the whole site down for every rider,
+ * because the owner had a browser tab open.
+ *
+ * A minute-stale figure on an internal dashboard costs nothing, and the cache is what stops a
+ * retry storm turning one slow query into an outage. Keyed by range so switching the picker
+ * still recomputes.
+ */
+const ADMIN_STATS_TTL_MS = 60000;
+const adminStatsCache = new Map();
+
+function cachedAdminStats(days) {
+  const hit = adminStatsCache.get(days);
+  if (hit && Date.now() - hit.at < ADMIN_STATS_TTL_MS) return hit.body;
+  const body = adminStats(days);
+  adminStatsCache.set(days, { at: Date.now(), body });
+  // Ranges are a short fixed list in the UI; this only guards against a crafted `days`.
+  if (adminStatsCache.size > 24) {
+    for (const k of adminStatsCache.keys()) { adminStatsCache.delete(k); if (adminStatsCache.size <= 12) break; }
+  }
+  return body;
 }
 
 function adminStats(days = 1) {

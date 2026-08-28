@@ -190,6 +190,13 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS api_logs_at ON api_logs (at DESC);
     CREATE INDEX IF NOT EXISTS api_logs_day ON api_logs (day, endpoint);
     CREATE INDEX IF NOT EXISTS api_logs_status ON api_logs (status, at DESC);
+    -- Covering index for apiLogs.stats(). Without it those aggregates are full table scans, and
+    -- every api_logs row carries up to 2.5 KB of req_body/res_body inline — so one dashboard
+    -- load read roughly 900 MB and blocked the event loop for 7.5 s. node:sqlite is synchronous
+    -- and Node is single-threaded, so that is the entire site down, for every rider, per page
+    -- view: on 2026-08-28 it produced 504s on /, /api/status and every static asset at once.
+    -- Measured that day: 4508 ms before this index, 545 ms with it and a bounded date range.
+    CREATE INDEX IF NOT EXISTS api_logs_stats ON api_logs (day, status, duration_ms);
 
     /* Minute-by-minute vehicle GPS coordinate trail */
     CREATE TABLE IF NOT EXISTS bus_positions (
@@ -1506,6 +1513,18 @@ export const busPositions = {
     } catch {
       return 0;
     }
+  },
+  /**
+   * Positions are the highest-volume thing this app writes — 126,741 rows in the first five
+   * days — and unlike the others there was no sweep at all, so nothing ever removed them.
+   * A fortnight is far longer than anything reads: the tracker serves from memory and the
+   * dashboard only ever shows the most recent few hundred.
+   */
+  sweep(keepDays = 14) {
+    try {
+      const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
+      stmt('DELETE FROM bus_positions WHERE day < ?').run(cutoff);
+    } catch {}
   },
 };
 
