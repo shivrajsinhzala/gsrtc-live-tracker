@@ -22,6 +22,7 @@ const DEFAULTS = {
   recentRoutes: [],          // { fromId, fromName, toId, toName, at }
   lastSeen: {},              // plate -> { lat, lng, status, at }  (offline fallback)
   lastLocation: null,        // { lat, lng, at }
+  hasLaunched: false,        // set on the very first boot; flips the opening screen after that
 };
 
 function read() {
@@ -178,6 +179,22 @@ export const location = {
   set: (coords) => {
     if (!coords || typeof coords.lat !== 'number' || typeof coords.lng !== 'number') return;
     state.lastLocation = { lat: coords.lat, lng: coords.lng, at: Date.now() };
+    commit();
+  },
+};
+
+/**
+ * Whether the app has ever completed a boot on this device before.
+ *
+ * Used to send a first-time visitor straight to the Track screen — the one thing they came to
+ * do — rather than the Home board, which has nothing to show someone who has never saved a
+ * commute or looked up a bus yet. Every later launch opens on Home as usual.
+ */
+export const onboarding = {
+  isFirstLaunch: () => !state.hasLaunched,
+  markLaunched() {
+    if (state.hasLaunched) return;
+    state.hasLaunched = true;
     commit();
   },
 };

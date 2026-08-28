@@ -54,6 +54,14 @@ function paintStaticText() {
   $('#pnr').placeholder = t('pnrPlaceholder');
   $('#pnr').setAttribute('aria-label', t('pnrLabel'));
   $('#pnr-go').textContent = t('lookup');
+  $('#home-plate').placeholder = t('platePlaceholder');
+  $('#home-plate').setAttribute('aria-label', t('plateLabel'));
+  $('#home-track-go').textContent = t('track');
+  $('#home-mode-plate').textContent = t('trackByPlate');
+  $('#home-mode-pnr').textContent = t('trackByPnr');
+  $('#home-pnr').placeholder = t('pnrPlaceholder');
+  $('#home-pnr').setAttribute('aria-label', t('pnrLabel'));
+  $('#home-pnr-go').textContent = t('lookup');
   $('#from').placeholder = t('fromPlaceholder');
   $('#from').setAttribute('aria-label', t('from'));
   $('#to').placeholder = t('toPlaceholder');
@@ -171,6 +179,10 @@ function handleDeepLink() {
   const from = params.get('from');
   const to = params.get('to');
   const hash = location.hash.slice(1);
+  // Read before marking: a first-time visitor who lands on a deep link still counts as first
+  // launch for stats purposes, but their opening screen is decided by the link, not by this.
+  const isFirstLaunch = store.onboarding.isFirstLaunch();
+  store.onboarding.markLaunched();
 
   stats.init(hash === 'settings' && document.referrer === '' ? 'entry:notification'
     : plate ? 'entry:deep-link-plate'
@@ -193,7 +205,11 @@ function handleDeepLink() {
     return;
   }
 
-  const start = SCREENS[hash] ? hash : 'home';
+  // A brand-new visitor has nothing on Home yet — no saved commute, no recent bus — so the
+  // opening screen is the one thing they actually came to do. Every later launch opens on Home,
+  // same as before. Only the no-hash, no-deep-link case is affected: a bookmarked or shared
+  // #screen link still opens exactly what it names.
+  const start = SCREENS[hash] ? hash : (isFirstLaunch ? 'track' : 'home');
   history.replaceState({ screen: start }, '', screenUrl(start));
   go(start, { push: false });
 }

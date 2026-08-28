@@ -20,7 +20,10 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
-import { pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints, SoapError } from './gsrtc-soap.mjs';
+import {
+  pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints, currentServiceDetails, SoapError,
+} from './gsrtc-soap.mjs';
+import { findPlaceId } from './reservation-places.mjs';
 import * as tracker from './tracker.mjs';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
@@ -332,6 +335,7 @@ const TTL = {
   serviceTypes: 12 * 3600 * 1000,
   pnr: 30000,
   ticket: 60000,
+  conductor: 5 * 60 * 1000,
 };
 
 // How long past the TTL a cached copy may still be served while it refreshes behind the
@@ -706,6 +710,44 @@ const routes = {
     learnStations((data || []).map((r) =>
       [r.LocationId, r.LocationName, r.LocationNameGuj, r.LocationLat, r.LocationLong]));
     return { body: data, ttl: 10 };
+  },
+
+  /**
+   * A conductor's mobile number for a bus currently being tracked, when the reservation system's
+   * "book now" search happens to have it. Best-effort on every axis: the route's stations have
+   * to resolve onto that service's own place-id space (see reservation-places.mjs), and the
+   * service has to actually be within its own current-booking window. Any failure — no place
+   * match, no matching vehicle in the results, an upstream error — comes back as `null`, never
+   * as an error to the rider; there is nothing to retry and nothing wrong with the tracker.
+   *
+   * The safety property that makes the fuzzy place matching acceptable: a wrong or approximate
+   * place id can only ever produce zero matching rows (no confident vehicle to attribute a
+   * number to). The `VehicleNo` check below is what would catch a case where it didn't, so it
+   * stays an exact match on the plate actually being tracked, never a "close enough" one.
+   */
+  'GET /api/conductor': async (_segments, query) => {
+    const plate = plateParam(query.get('plate'));
+    const from = String(query.get('from') || '').trim().slice(0, 120);
+    const to = String(query.get('to') || '').trim().slice(0, 120);
+    if (!from || !to) throw new BadRequest('from and to are required');
+    const wantedPlate = plate.replace(/[^A-Z0-9]/g, '');
+    const key = `cond:${plate}:${from.toLowerCase()}:${to.toLowerCase()}`;
+    const { data } = await cached(key, TTL.conductor, async () => {
+      const [startPlaceID, endPlaceID] = await Promise.all([findPlaceId(from), findPlaceId(to)]);
+      if (!startPlaceID || !endPlaceID) return null;
+      let rows;
+      try {
+        rows = await currentServiceDetails({ startPlaceID, endPlaceID });
+      } catch {
+        return null;
+      }
+      const match = (Array.isArray(rows) ? rows : []).find(
+        (r) => r && upstreamText(r.VehicleNo).replace(/[^A-Z0-9]/gi, '').toUpperCase() === wantedPlate,
+      );
+      const mobile = upstreamText(match?.ConductorMobileNo);
+      return /^\d{10}$/.test(mobile) ? mobile : null;
+    });
+    return { body: { conductorMobile: data || null }, ttl: 60 };
   },
 
   'GET /api/pnr': async (segments, _query, _body, req) => {

@@ -205,4 +205,12 @@ export const api = {
   pickupPoints: async ({ pnr, trip, vehicle, status } = {}, opts) =>
     arr(await get(`/api/pickup-points?pnr=${q(pnr || '')}&trip=${q(trip || '')}&vehicle=${q(vehicle || '')}&status=${q(status || '')}`,
       { timeout: 15000, ...opts })),
+
+  /** Conductor's mobile number for a tracked bus, when the operator's booking system has it.
+   *  `conductorMobile` is null on anything short of a confident match — never a guess. */
+  conductor: async ({ plate, from, to }, opts) => {
+    const body = await get(`/api/conductor?plate=${q(plate)}&from=${q(from)}&to=${q(to)}`,
+      { timeout: 15000, ...opts });
+    return body?.conductorMobile || null;
+  },
 };

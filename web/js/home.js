@@ -47,6 +47,15 @@ export function init() {
     }
   });
 
+  $('#home-mode')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (btn) setHomeMode(btn.dataset.mode);
+  });
+  $('#home-pnr-go')?.addEventListener('click', () => lookupPnrFromHome($('#home-pnr').value));
+  $('#home-pnr')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') lookupPnrFromHome($('#home-pnr').value);
+  });
+
   status.init();
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && visible) refresh(false);
@@ -386,6 +395,45 @@ function trackFromHome(value) {
   stats.track('act:track-from-home', wanted);
   $('#home-plate').value = '';
   emit('track', wanted, null);
+}
+
+function setHomeMode(mode) {
+  const isPnr = mode === 'pnr';
+  $('#home-plate-row')?.toggleAttribute('hidden', isPnr);
+  $('#home-pnr-row')?.toggleAttribute('hidden', !isPnr);
+  $('#home-mode-plate')?.classList.toggle('on', !isPnr);
+  $('#home-mode-pnr')?.classList.toggle('on', isPnr);
+  (isPnr ? $('#home-pnr') : $('#home-plate'))?.focus();
+}
+
+/**
+ * A lighter PNR lookup than the Track screen's: no ticket card here, just resolve the plate
+ * and hand off to the same tracking flow a plate search uses. Someone who wants ticket details
+ * (route, departure, boarding point) still has that on the Track screen's own PNR lookup.
+ */
+async function lookupPnrFromHome(rawPnr) {
+  const pnr = (rawPnr || '').trim().toUpperCase();
+  if (!pnr) return;
+  const btn = $('#home-pnr-go');
+  if (btn) { btn.disabled = true; btn.textContent = t('loading'); }
+  try {
+    const res = await api.pnr(pnr);
+    const item = Array.isArray(res) ? res[0] : res;
+    const veh = clean(item?.VehicleNo);
+    if (!veh || veh === '0') {
+      toast(t(item ? 'pnrNoVehicle' : 'pnrNotFound'), 'alert');
+      return;
+    }
+    stats.recordFirstSearch(veh, 'plate');
+    stats.recordFirstAction('track-from-home');
+    stats.track('act:track-from-home', veh);
+    $('#home-pnr').value = '';
+    emit('track', veh, null);
+  } catch (e) {
+    toast(e.message || t('errGeneric'), 'alert');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = t('lookup'); }
+  }
 }
 
 export function invalidate() { departures.clear(); statuses.clear(); }

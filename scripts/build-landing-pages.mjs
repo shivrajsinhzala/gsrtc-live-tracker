@@ -19,7 +19,8 @@ import { PAGES } from '../landing/pages.data.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
-const STYLE_V = 7;
+const STYLE_V = 8;
+const APP_JS_V = 8;
 
 function faqJsonLd(faq) {
   return JSON.stringify({
@@ -97,6 +98,9 @@ function page(p) {
 <meta property="og:description" content="${p.ogDescription || p.description}">
 <meta property="og:image" content="${SITE}/icons/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${p.ogTitle || p.title}">
+<meta name="twitter:description" content="${p.ogDescription || p.description}">
+<meta name="twitter:image" content="${SITE}/icons/og-image.png">
 
 <meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
@@ -187,7 +191,7 @@ ${faqSectionHtml(p.faq)}
   </div>
 </footer>
 
-<script src="app.js?v=3" defer></script>
+<script src="app.js?v=${APP_JS_V}" defer></script>
 </body>
 </html>
 `;

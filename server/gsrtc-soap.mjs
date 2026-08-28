@@ -285,3 +285,43 @@ export function pnrPickupPoints({ pnrNo = '0', status = '0', tripCode = '0', veh
       </arg0>`;
   return call('GetPickupPointDetailsByPnrNo', body);
 }
+
+/**
+ * Fetches the reservation system's full stand gazetteer: every bookable place with its own
+ * `placeID`, a *different* id space from the TransistService station ids used everywhere else
+ * in this app. There is no way to ask this service for one place by name — it only ever answers
+ * with the whole list (~5,500 rows) — so callers cache this rather than calling it per lookup.
+ * No `arg0` — the app's own client sends none for this method either.
+ * @returns {Promise<Array<{PlaceCode, PlaceId, PlaceName, StateCode, StateName}>>}
+ */
+export function addressPlaceList() {
+  return call('GetAddressPlaceList', '');
+}
+
+/**
+ * Searches "book now" services between two reservation-system place ids, for whatever is
+ * currently close enough to departure to be bookable today. This is the only method on this
+ * service that returns a vehicle number *and* a conductor's mobile number together — advance
+ * bookings (`GetAvailableServiceDetails`) return neither, because no vehicle or conductor is
+ * assigned to a service until it is close to running.
+ *
+ * Same counter identity (`MBSTC` / `GSANDROID`) this module's other exports already use — there
+ * is no separate credential here, just a different read-only method on the same service.
+ * @param {object} params { startPlaceID, endPlaceID, adultCount }
+ * @returns {Promise<Array>} Parsed array of current services, each optionally carrying
+ *   VehicleNo and ConductorMobileNo when the operator has assigned them yet.
+ */
+export function currentServiceDetails({ startPlaceID, endPlaceID, adultCount = 1 } = {}) {
+  const body = `      <arg0>
+        <adultTicketFare>0</adultTicketFare>
+        <childTicketFare>0</childTicketFare>
+        <counterCode>MBSTC</counterCode>
+        <createdBy>2800</createdBy>
+        <userName>GSANDROID</userName>
+        <startPlaceID>${startPlaceID}</startPlaceID>
+        <endPlaceID>${endPlaceID}</endPlaceID>
+        <totFemales>0</totFemales>
+        <totMales>${adultCount}</totMales>
+      </arg0>`;
+  return call('GetCurrentServiceDetails', body);
+}

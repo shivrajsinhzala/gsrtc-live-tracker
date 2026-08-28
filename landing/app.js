@@ -156,12 +156,16 @@ function setLanguage(lang, { push = true } = {}) {
     b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
   });
 
-  const meta = META[lang] || META.en;
-  document.title = meta.title;
-  const set = (sel, val) => document.querySelector(sel)?.setAttribute('content', val);
-  set('meta[name="description"]', meta.description);
-  set('meta[property="og:title"]', meta.title);
-  set('meta[property="og:description"]', meta.description);
+  // Only overwrite document.title and meta tags on the homepage (which has data-i18n="h1").
+  // Subpages carry their own specific authored titles and meta descriptions that must be preserved.
+  if (document.querySelector('[data-i18n="h1"]')) {
+    const meta = META[lang] || META.en;
+    document.title = meta.title;
+    const set = (sel, val) => document.querySelector(sel)?.setAttribute('content', val);
+    set('meta[name="description"]', meta.description);
+    set('meta[property="og:title"]', meta.title);
+    set('meta[property="og:description"]', meta.description);
+  }
 
   try { localStorage.setItem('st.landing.lang', lang); } catch { /* private mode */ }
 

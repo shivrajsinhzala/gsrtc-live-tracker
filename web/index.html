@@ -144,11 +144,17 @@
 <main class="wrap">
 
   <!-- ------------------------------------------------------------ home -->
-  <section id="s-home" class="screen on" aria-label="Home">
+  <section id="s-home" class="screen on flow" aria-label="Home">
     <!-- The track box lives here as well as on the Track screen. Home used to be nothing but
          empty-state cards for things a new rider had not done yet, while the one thing they
-         came to do was a tab away. -->
-    <div class="row">
+         came to do was a tab away. Plate and PNR are both first-class here too, mirroring the
+         segmented switch on the Track screen, so a rider with a ticket doesn't have to find
+         the Track tab first just to look it up. -->
+    <div class="seg" id="home-mode" role="group" aria-label="Look up by">
+      <button class="on" data-mode="plate" id="home-mode-plate"></button>
+      <button data-mode="pnr" id="home-mode-pnr"></button>
+    </div>
+    <div class="row" id="home-plate-row">
       <div class="field grow">
         <span class="lead">
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -163,6 +169,20 @@
         <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
       </div>
       <button class="btn" id="home-track-go">Track</button>
+    </div>
+    <div class="row" id="home-pnr-row" hidden>
+      <div class="field grow">
+        <span class="lead">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
+            <path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/>
+          </svg>
+        </span>
+        <input id="home-pnr" class="input plate" type="text" autocomplete="off"
+          autocapitalize="characters" spellcheck="false" placeholder="e.g. G12006883" aria-label="PNR number" />
+      </div>
+      <button class="btn ghost" id="home-pnr-go">Lookup</button>
     </div>
 
     <button class="status-dot" id="status-dot" type="button" aria-expanded="false"

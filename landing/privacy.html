@@ -10,6 +10,17 @@
 <link rel="canonical" href="https://gsrtc.shivrajsinh.in/privacy.html">
 <meta name="robots" content="index, follow">
 
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ST Tracker">
+<meta property="og:url" content="https://gsrtc.shivrajsinh.in/privacy.html">
+<meta property="og:title" content="Privacy Policy — ST Tracker">
+<meta property="og:description" content="What this website collects, the cookies advertising places here, and how it differs from the ST Tracker app itself.">
+<meta property="og:image" content="https://gsrtc.shivrajsinh.in/icons/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy Policy — ST Tracker">
+<meta name="twitter:description" content="What this website collects, advertising cookies, and how it differs from the tracker app.">
+<meta name="twitter:image" content="https://gsrtc.shivrajsinh.in/icons/og-image.png">
+
 <meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -17,14 +28,26 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
-<link rel="stylesheet" href="/styles.css?v=7">
-<script src="/analytics.js?v=7" async></script>
+<link rel="stylesheet" href="styles.css?v=8">
+<script src="analytics.js?v=2" async></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "ST Tracker", "item": "https://gsrtc.shivrajsinh.in/" },
+    { "@type": "ListItem", "position": 2, "name": "Privacy Policy", "item": "https://gsrtc.shivrajsinh.in/privacy.html" }
+  ]
+}
+</script>
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
+
 <header class="bar">
   <a class="brand" href="/" aria-label="ST Tracker home">
-    <img src="/icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
     <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
   </a>
   <nav class="bar-nav" aria-label="Sections">
@@ -33,11 +56,19 @@
     <a href="/#faq">FAQ</a>
   </nav>
   <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
     <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
   </div>
 </header>
 
-<main class="wrap section narrow">
+<main id="main" class="wrap section narrow">
 
   <p class="eyebrow">Privacy</p>
   <h1>What this website collects</h1>
@@ -147,5 +178,6 @@
   </div>
 </footer>
 
+<script src="app.js?v=8" defer></script>
 </body>
 </html>

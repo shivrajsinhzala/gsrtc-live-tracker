@@ -8,7 +8,7 @@
 <meta name="description" content="That page does not exist on ST Tracker. Track any Gujarat ST (GSRTC) bus live from the app.">
 <!-- Kept out of the index deliberately: this page is served for every unknown path, and a
      crawler that indexes it would file one "Page not found" against dozens of URLs. -->
-<meta name="robots" content="noindex, follow">
+<meta name="robots" content="noindex, nofollow">
 
 <meta name="theme-color" content="#12203a" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f7f8fb" media="(prefers-color-scheme: light)">
@@ -17,14 +17,16 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
-<link rel="stylesheet" href="/styles.css?v=7">
-<script src="/analytics.js?v=2" async></script>
+<link rel="stylesheet" href="styles.css?v=8">
+<script src="analytics.js?v=2" async></script>
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
+
 <header class="bar">
   <a class="brand" href="/" aria-label="ST Tracker home">
-    <img src="/icons/icon.svg" alt="" width="30" height="30" decoding="async">
+    <img src="icons/icon.svg" alt="" width="30" height="30" decoding="async">
     <span><b>ST Tracker</b><small>Gujarat ST buses, live</small></span>
   </a>
   <nav class="bar-nav" aria-label="Sections">
@@ -33,11 +35,19 @@
     <a href="/#faq">FAQ</a>
   </nav>
   <div class="bar-end">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" title="Theme">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle class="t-sun" cx="12" cy="12" r="4.2"/>
+        <g class="t-sun"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g>
+        <path class="t-moon" d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>
+      </svg>
+    </button>
     <a class="btn primary sm" href="https://tracker.shivrajsinh.in">Open the app</a>
   </div>
 </header>
 
-<main class="wrap section narrow">
+<main id="main" class="wrap section narrow">
   <h1>That page does not exist</h1>
   <p>
     The address may have been mistyped, or the page may have moved. Nothing is wrong with the
@@ -74,5 +84,6 @@
   </div>
 </footer>
 
+<script src="app.js?v=8" defer></script>
 </body>
 </html>
