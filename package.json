@@ -1,6 +1,6 @@
 {
   "name": "st-tracker",
-  "version": "1.49.2",
+  "version": "1.49.3",
   "description": "Live tracker for Gujarat ST (GSRTC) buses — built for daily commuters.",
   "type": "module",
   "private": true,
@@ -19,7 +19,8 @@
     "loadtest": "node scripts/loadtest.mjs",
     "deploy": "bash scripts/redeploy.sh",
     "release": "node scripts/release.mjs",
-    "qa": "node scripts/qa.mjs && node scripts/qa-landing.mjs && node scripts/qa-sitemap.mjs",
+    "qa": "node scripts/qa.mjs && node scripts/qa-landing.mjs && node scripts/qa-sitemap.mjs && node scripts/qa-browser.mjs",
+    "qa:browser": "node scripts/qa-browser.mjs",
     "qa:landing": "node scripts/qa-landing.mjs && node scripts/qa-sitemap.mjs"
   },
   "dependencies": {

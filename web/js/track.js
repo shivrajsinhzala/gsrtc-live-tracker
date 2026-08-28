@@ -626,7 +626,7 @@ function handleRow(row) {
 
   if (trip && !hasLiveRouteInfo(row)) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
-    conductorMobile = null; conductorFetchedFor = '';
+    conductorData = null; conductorFetchedFor = '';
     if (routeLayer && map) map.removeLayer(routeLayer);
     routeLayer = null; routeDrawnFor = null;
   }
