@@ -1,0 +1,15 @@
+# ST Tracker — the app itself. The marketing site is a separate host
+# (gsrtc.shivrajsinh.in) with its own robots.txt and sitemap.
+#
+# Googlebot was requesting this file and getting the API's JSON 404 (verified in the origin
+# access log, 28 Aug 2026), because nothing served it. A 404 here is not fatal on its own, but
+# it is the file a crawler asks for first and there was no reason for it to be missing.
+
+User-agent: *
+Allow: /
+
+# Live endpoints. Nothing here is a page, every response is per-request JSON, and crawling them
+# spends the operator's upstream budget to index data that is stale the moment it is written.
+Disallow: /api/
+
+Sitemap: https://tracker.shivrajsinh.in/sitemap.xml
