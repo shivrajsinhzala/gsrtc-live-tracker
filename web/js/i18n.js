@@ -208,6 +208,7 @@ const en = {
     + 'ads, nothing sold. How you use the app is recorded against that same random ID, and against '
     + 'Google Analytics, a third-party service — see the full policy for what that means.',
   on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
+  alertSound: 'Alert sound',
   yourBuses: 'Your buses',
   commuteRemoved: 'Commute removed',
   swapped: 'Swapped',
@@ -537,6 +538,7 @@ const gu = {
     + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે, અને Google '
     + 'Analytics (એક તૃતીય-પક્ષ સેવા) સાથે નોંધાય છે — સંપૂર્ણ વિગત માટે નીતિ જુઓ.',
   on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
+  alertSound: 'એલર્ટનો અવાજ',
   yourBuses: 'તમારી બસ',
   commuteRemoved: 'મુસાફરી દૂર કરી',
   swapped: 'ઉલટાવેલું',

@@ -13,6 +13,7 @@ import * as tour from './tour.js';
 import * as helpline from './helpline.js';
 import * as push from './push.js';
 import * as stats from './stats.js';
+import * as chime from './chime.js';
 import { MAP_STYLES, styleId } from './map.js';
 
 let version = '';
@@ -56,6 +57,15 @@ function render() {
         <span class="row-glyph">${icon('type')}</span>
         <span class="lbl">${esc(t('textSize'))}</span>
         ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')]], s.text)}
+      </div>
+      <!-- A sound that fires unasked on a quiet bus is worse than no sound, so this is a real
+           switch rather than something buried. It only governs the chime the app plays itself:
+           a notification arriving with the app closed uses the system sound, which no site can
+           choose. -->
+      <div class="list-row">
+        <span class="row-glyph">${icon('bell')}</span>
+        <span class="lbl">${esc(t('alertSound'))}</span>
+        ${seg('alertSound', [['on', t('on')], ['off', t('off')]], s.alertSound === false ? 'off' : 'on')}
       </div>
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>
@@ -250,6 +260,13 @@ function onClick(e) {
       emit('lang-changed', value);
     } else if (set === 'refresh') {
       store.settings.set({ refresh: +value });
+    } else if (set === 'alertSound') {
+      const on = value === 'on';
+      chime.setEnabled(on);
+      // Switching it on is a tap, which is the one moment audio may be started — and playing
+      // the tone here doubles as the only way to find out what it sounds like before a bus is
+      // actually coming.
+      if (on) { chime.unlock(); chime.play('approaching'); }
     } else {
       store.settings.set({ [set]: value });
       emit('appearance-changed');

@@ -14,6 +14,7 @@ const DEFAULTS = {
     refresh: 20,             // seconds between live polls
     mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
     stats: true,             // anonymous feature counters; see stats.js and Settings
+    alertSound: true,        // the chime an arrival alert makes while the app is open
   },
   commutes: [],              // { id, fromId, fromName, fromGu, toId, toName, toGu }
   buses: [],                 // { plate, depot, division, label }

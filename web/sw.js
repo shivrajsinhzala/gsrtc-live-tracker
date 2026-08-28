@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.48.4';
+const VERSION = 'v1.48.6';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -20,6 +20,7 @@ const SHELL_FILES = [
   'js/app.js',
   'js/api.js',
   'js/alerts.js',
+  'js/chime.js',
   'js/events.js',
   'js/helpline.js',
   'js/home.js',
@@ -44,6 +45,7 @@ const SHELL_FILES = [
   'js/ui.js',
   'icons/icon.svg',
   'icons/icon-192.png',
+  'icons/badge-96.png',
   'icons/apple-touch-icon.png',
 ];
 
@@ -151,6 +153,22 @@ async function cacheFirst(request) {
 
 /* ------------------------------------------------------------------ push */
 /**
+ * Vibration patterns, in ms.
+ *
+ * A copy of VIBRATE in web/js/chime.js — a classic service worker cannot import a module, and
+ * making this one a module worker to share two arrays would cost more than it saves. Change
+ * both together; chime.js is the one that explains why the shapes are what they are.
+ *
+ * This is the only part of how a push notification announces itself that a site may choose.
+ * The Notification API has no `sound`: an early draft had one, it never shipped anywhere, and
+ * a background notification therefore plays whatever sound the OS has for the browser.
+ */
+const VIBRATE = {
+  approaching: [90, 50, 90, 50, 200],
+  departed: [200, 90, 90, 50, 90],
+};
+
+/**
  * An arrival alert, delivered whether or not the app is open. `userVisibleOnly` was promised
  * at subscribe time, so every push must show something — a silent one would have the
  * subscription revoked by the browser.
@@ -163,11 +181,11 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     icon: 'icons/icon-192.png',
-    badge: 'icons/icon-96.png',
+    badge: 'icons/badge-96.png',
     tag: data.plate ? `st-${data.plate}` : 'st-alert',
     renotify: false,
     requireInteraction: false,
-    vibrate: [120, 60, 120],
+    vibrate: VIBRATE[data.kind] || VIBRATE.approaching,
     data: { url: data.url || './' },
   }));
 });

@@ -10,6 +10,7 @@
 
 import { t } from './i18n.js';
 import { haversineKm, toast } from './ui.js';
+import * as chime from './chime.js';
 
 const KEY = 'st.alerts.v1';
 const DEFAULT_RADIUS_KM = 0.5;
@@ -62,6 +63,7 @@ export function list() { return Object.values(alerts); }
 
 function fire(alert, km) {
   const isDeparted = alert.alertType === 'departed';
+  const kind = isDeparted ? 'departed' : 'approaching';
   const body = isDeparted
     ? t('alertDepartedFired', { plate: alert.plate, stop: alert.label })
     : t('alertFired', { plate: alert.plate, stop: alert.label });
@@ -72,26 +74,33 @@ function fire(alert, km) {
         reg.showNotification(body, {
           body: detail,
           icon: 'icons/icon-192.png',
-          badge: 'icons/icon-96.png',
+          badge: 'icons/badge-96.png',
           tag: `st-${alert.plate}`,
           renotify: true,
-          vibrate: [120, 60, 120],
+          // The one part of a notification's sound-and-feel a site is allowed to choose.
+          vibrate: chime.VIBRATE[kind],
+          // Silenced only so the page's own chime is not doubled by the system sound a moment
+          // later. This branch runs with the app in front of the rider, so they hear ours; the
+          // background push in sw.js is left to the system sound, which is all it can have.
+          silent: chime.enabled(),
           data: { url: `/?plate=${encodeURIComponent(alert.plate)}` },
         });
       }).catch(() => {
         try {
-          new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/icon-96.png', tag: `st-${alert.plate}` });
+          new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: `st-${alert.plate}` });
         } catch { toast(body); }
       });
     } else {
       try {
-        new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/icon-96.png', tag: `st-${alert.plate}` });
+        new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: `st-${alert.plate}` });
       } catch { toast(body); }
     }
   } else {
     toast(body, 'bell');
   }
-  if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+  // The app's own sound plus the buzz for this kind of alert. Both are no-ops where the
+  // platform or the rider says no, and neither can stop the notification above happening.
+  chime.signal(kind);
   clear(alert.plate);
 }
 

@@ -16,6 +16,7 @@ import * as permissions from './permissions.js';
 import * as stats from './stats.js';
 import * as install from './install.js';
 import * as insight from './insight.js';
+import * as chime from './chime.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
@@ -2284,6 +2285,10 @@ export function setStopAlert({ lat, lng, label, radiusKm = 0.5, alertType = 'app
  * rider is told plainly which of the two they got, because the difference matters.
  */
 async function armAlert({ lat, lng, label, radiusKm = 0.5, alertType = 'approaching', currentPos = null }) {
+  // Arming is a tap, and a tap is the only thing that can start audio on a phone. The alert
+  // itself fires much later with no gesture anywhere near it, so if the context is not opened
+  // here it is 'suspended' at the moment it is needed and the chime never sounds.
+  chime.unlock();
   let outcome = 'unsupported';
   const wasNear = Boolean(currentPos && isFinite(currentPos.lat) && isFinite(currentPos.lng)
     && haversineKm(currentPos, { lat, lng }) <= radiusKm);

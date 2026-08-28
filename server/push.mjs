@@ -121,6 +121,9 @@ export async function evaluate(plate, position, context = {}) {
             title: `${plate} has departed`,
             body: alert.label ? `Departed from ${alert.label} (${away} away)` : `Departed from station (${away} away)`,
             plate,
+            // Picks the vibration pattern in sw.js — the only part of how a background
+            // notification announces itself that the platform lets a site choose.
+            kind: 'departed',
             url: `/?plate=${encodeURIComponent(plate)}`,
             nextStop: context.nextStop || '',
           },
@@ -154,6 +157,7 @@ export async function evaluate(plate, position, context = {}) {
         title: `${plate} is approaching`,
         body: alert.label ? `${away} from ${alert.label}` : `${away} away`,
         plate,
+        kind: 'approaching',
         url: `/?plate=${encodeURIComponent(plate)}`,
         nextStop: context.nextStop || '',
       },
