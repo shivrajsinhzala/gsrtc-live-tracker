@@ -179,6 +179,14 @@ a { color: inherit; }
 .btn.primary:hover { transform: translateY(-2px); box-shadow: var(--shadow-3); }
 .btn.primary:active { transform: translateY(0); }
 .btn.sm { --pad: .5rem 1rem; min-height: 38px; font-size: .93rem; }
+/* A secondary button that is actually visible. The base .btn is a transparent shape with a
+   transparent border — fine under .primary, but on its own it renders as bare text, which is
+   what the hero's "Open the app" looked like when it was first added. */
+.btn.ghost {
+  background: var(--surface-2); color: var(--ink);
+  border-color: var(--line); box-shadow: var(--shadow-1);
+}
+.btn.ghost:hover { background: var(--surface-3, var(--surface-2)); transform: translateY(-2px); }
 .btn.lg { --pad: 1rem 1.9rem; font-size: 1.06rem; }
 
 /* ------------------------------------------------------------------ header */
@@ -209,8 +217,23 @@ a { color: inherit; }
 .bar-nav a { text-decoration: none; color: var(--ink-2); font-size: .94rem; font-weight: 550; }
 .bar-nav a:hover { color: var(--ink); }
 .bar-end { display: flex; align-items: center; gap: .5rem; margin-left: auto; min-width: 0; }
-.bar-end .btn { display: none; }
-@media (min-width: 620px) { .bar-end .btn { display: inline-flex; } }
+/* "Open the app" is the whole point of this site, so it is never hidden.
+   It used to be display:none below 620px — that is every phone, which is where essentially all
+   of the search traffic arrives. A visitor landing from Google on a handset got a theme toggle,
+   a language switch, and a plate box they cannot fill because they do not have a bus number;
+   the only way into the app was to scroll past the entire article. It is narrower on small
+   screens rather than absent. */
+.bar-end .btn { display: inline-flex; padding: .5rem .7rem; font-size: .82rem; white-space: nowrap; }
+/* Everything in the bar has to fit one line on a 375px phone alongside the CTA, which is not
+   negotiable. The brand wrapped to two lines and the button was pushed off the right edge. */
+.brand b { white-space: nowrap; }
+@media (max-width: 480px) {
+  .bar { gap: .4rem; }
+  .brand { font-size: .85rem; gap: .4rem; }
+  .brand img, .brand svg { width: 26px; height: 26px; }
+  .lang button { padding: .3rem .5rem; font-size: .78rem; }
+}
+@media (min-width: 620px) { .bar-end .btn { padding: .55rem 1rem; font-size: .9rem; } }
 @media (min-width: 900px) { .bar-nav { display: flex; } .bar-end { margin-left: 0; } }
 
 .lang { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
@@ -597,3 +620,12 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .shot:hover .device { transform: none; }
 }
+
+/* The secondary way into the app, next to the plate box. Someone who searched "GSRTC bus
+   timetable" has a route in mind, not a number plate, and the plate form asks them for the one
+   thing they do not have. */
+.cta-alt {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem;
+  margin-top: 1rem;
+}
+.cta-alt span { color: var(--muted); font-size: .88rem; max-width: 32ch; }

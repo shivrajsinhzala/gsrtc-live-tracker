@@ -19,7 +19,7 @@ import { PAGES } from '../landing/pages.data.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
-const STYLE_V = 2;
+const STYLE_V = 4;
 
 function faqJsonLd(faq) {
   return JSON.stringify({
@@ -148,6 +148,13 @@ ${p.plateForm === false ? '' : `
     <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
     <button class="btn primary" type="submit">Track</button>
   </form>`}
+  <!-- The way in for the reader who has no plate, which is nearly everyone arriving from a
+       search for a timetable or a route. Without it the only call to action on the page sat
+       below the whole article and the FAQ. -->
+  <p class="cta-alt">
+    <a class="btn ghost lg" href="https://tracker.shivrajsinh.in">Open the app</a>
+    <span>Free, no account. Search by route if you do not have a bus number.</span>
+  </p>
 </section>
 
 <section class="wrap section narrow">
@@ -179,7 +186,7 @@ ${faqSectionHtml(p.faq)}
   </div>
 </footer>
 
-<script src="app.js?v=2" defer></script>
+<script src="app.js?v=3" defer></script>
 </body>
 </html>
 `;
