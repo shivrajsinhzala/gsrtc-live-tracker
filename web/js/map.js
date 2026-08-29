@@ -49,8 +49,9 @@ export const MAP_STYLES = {
     maxZoom: 19,
   },
   detailed: {
+    // Voyager keeps road classes, place names and landmarks that the minimal style drops —
+    // the closest free thing to the density people expect from Google.
     light: `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
-    dark: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
     attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
   },
