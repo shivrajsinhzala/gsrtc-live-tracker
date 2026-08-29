@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.50.0';
+const VERSION = 'v1.51.0';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
