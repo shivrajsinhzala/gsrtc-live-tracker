@@ -396,7 +396,7 @@ function renderRadar() {
       ` : ''}
     </div>
 
-    <div class="radar-bus-list flow">
+    <div class="radar-bus-list">
       ${filteredBuses.length ? filteredBuses.map((b) => {
         const rawRoute = localName(b.routeName, b.routeNameGuj) || b.routeName;
         const hasRoute = !!rawRoute && rawRoute !== 'Running';
@@ -408,29 +408,32 @@ function renderRadar() {
           ? `${Math.round(b.speedKmh)} km/h`
           : (isMoving ? 'Moving' : 'Stopped');
 
-        return `<button class="tile radar-tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}">
-          <span class="glyph${isMoving ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
-          <span class="body">
-            <span class="line1">
-              <span class="t1 num">${esc(b.plate)}</span>
-              ${isMoving ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+        return `<div class="card radar-card${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}">
+          <div class="radar-card-top">
+            <div class="radar-card-vehicle">
+              <span class="glyph${isMoving ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
+              <span class="radar-plate-num num">${esc(b.plate)}</span>
               <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
-            </span>
-            <span class="t2" title="${esc(displayRoute)}">${esc(displayRoute)}</span>
-            ${b.nextStation ? `
-              <span class="meta">
-                <span class="meta-label">${esc(t('nextStopLabel'))}:</span> <b>${esc(b.nextStation)}</b>${etaText ? ` · <span class="meta-eta">${esc(etaText)}</span>` : ''}
-              </span>
-            ` : ''}
-          </span>
-          <span class="end">
-            <span>
-              <span class="big">${esc(distance(b.distanceKm))}</span>
-              <span class="small soon">${esc(t('trackLiveBtn'))}</span>
-            </span>
-            ${icon('right', 'i i-sm')}
-          </span>
-        </button>`;
+            </div>
+            <span class="radar-dist-tag">${esc(distance(b.distanceKm))}</span>
+          </div>
+
+          <div class="radar-route-title">${esc(displayRoute)}</div>
+
+          ${b.nextStation ? `
+            <div class="radar-next-pill">
+              <span class="radar-next-icon">${icon('signpost', 'i i-xs')}</span>
+              <span class="radar-next-label">${esc(t('nextStopLabel'))}:</span>
+              <span class="radar-next-name"><b>${esc(b.nextStation)}</b>${etaText ? ` · <span class="radar-next-eta">${esc(etaText)}</span>` : ''}</span>
+            </div>
+          ` : ''}
+
+          <div class="radar-card-actions">
+            <button class="btn brand sm track-live-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
+              ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+            </button>
+          </div>
+        </div>`;
       }).join('') : `
         <div class="empty">${esc(t('radarNoBuses'))}</div>
       `}
@@ -441,17 +444,15 @@ function renderRadar() {
 
 function radarMarkerIcon(b, isSelected = false) {
   const shortPlate = b.plate.replace(/^GJ-?18-?/i, '');
-  const isMoving = b.isMoving || b.speedKmh > 0;
   return L.divIcon({
     className: '',
-    html: `<div class="radar-pill-marker ${isSelected ? 'selected' : ''} ${isMoving ? 'moving' : 'stopped'}" data-plate="${esc(b.plate)}">
+    html: `<div class="radar-pill-marker ${isSelected ? 'selected' : ''}" data-plate="${esc(b.plate)}">
       <span class="radar-pill-icon">${icon('bus', 'i i-xs')}</span>
       <span class="radar-pill-plate">${esc(shortPlate || b.plate)}</span>
-      ${b.speedKmh > 0 ? `<span class="radar-pill-speed">${Math.round(b.speedKmh)}k</span>` : (isMoving ? `<span class="radar-pill-speed">Live</span>` : '')}
     </div>`,
-    iconSize: [72, 28],
-    iconAnchor: [36, 14],
-    popupAnchor: [0, -16],
+    iconSize: [68, 26],
+    iconAnchor: [34, 13],
+    popupAnchor: [0, -15],
   });
 }
 
@@ -471,26 +472,29 @@ function drawRadarMap() {
     const route = localName(b.routeName, b.routeNameGuj) || b.routeName || '';
     const etaText = formatRelativeEta(b.eta);
     const isMoving = b.isMoving || b.speedKmh > 0;
+    const speedText = b.speedKmh > 0
+      ? `${Math.round(b.speedKmh)} km/h`
+      : (isMoving ? 'Moving' : 'Stopped');
 
     const popupHtml = `
       <div class="radar-popup">
         <div class="radar-popup-head">
-          <div class="radar-popup-plate">${esc(b.plate)}</div>
+          <div class="radar-popup-plate num">${esc(b.plate)}</div>
           <div class="radar-popup-dist">${esc(distance(b.distanceKm))}</div>
         </div>
         <div class="radar-popup-route">${esc(route || 'Active Transit')}</div>
         <div class="radar-popup-meta">
-          <span class="${isMoving ? 'chip-live' : ''}">${isMoving ? `● ${b.speedKmh > 0 ? `${Math.round(b.speedKmh)} km/h` : 'Moving'}` : '● Stopped'}</span>
-          ${b.nextStation ? `<span>· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
+          <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
+          ${b.nextStation ? `<span class="radar-popup-next">· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
         </div>
-        ${etaText ? `<div class="radar-popup-eta">${esc(etaText)}</div>` : ''}
-        <button class="btn sm block radar-popup-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
-          ${icon('navigation', 'i i-xs')}${esc(t('trackLiveBtn'))}
+        ${etaText ? `<div class="radar-popup-eta">ETA: ${esc(etaText)}</div>` : ''}
+        <button class="btn brand sm block radar-popup-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
+          ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
         </button>
       </div>`;
 
     const marker = L.marker([b.lat, b.lng], { icon: radarMarkerIcon(b, b.plate === selectedPlate), zIndexOffset: 100 })
-      .bindPopup(popupHtml, { className: 'bus-popup', closeButton: false, maxWidth: 240 })
+      .bindPopup(popupHtml, { className: 'bus-popup', closeButton: false, maxWidth: 280, minWidth: 230 })
       .addTo(map);
 
     marker.on('click', () => {
@@ -555,9 +559,9 @@ async function openDepotDepartures(station) {
       }
       return;
     }
-    const tile = e.target.closest('.tile-depot-bus');
-    if (tile && !e.target.closest('button')) {
-      const plate = tile.dataset.plate;
+    const card = e.target.closest('.depot-bus-card');
+    if (card && !e.target.closest('button')) {
+      const plate = card.dataset.plate;
       if (plate && plate !== '0' && plate !== 'N/A') {
         closeSheet();
         stats.track('act:track', plate);
@@ -580,29 +584,32 @@ async function openDepotDepartures(station) {
     }
 
     bodyEl.innerHTML = `
-      <div class="depot-departure-list flow">
+      <div class="depot-departure-list">
         ${departures.map((d) => {
           const route = localName(clean(d.RouteName), clean(d.RouteNameGuj)) || clean(d.RouteName);
           const isLive = d.BusRunningStatus === 'Running';
           const time = d.ArrivalTime || d.ETATime || d.DepartTime || '';
-          return `<button class="tile tile-depot-bus" data-plate="${esc(d.BusNo)}">
-            <span class="glyph${isLive ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
-            <span class="body">
-              <span class="line1">
-                <span class="t1 num">${esc(d.BusNo || '—')}</span>
-                ${isLive ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+          const hasPlate = d.BusNo && d.BusNo !== '0' && d.BusNo !== 'N/A';
+          return `<div class="card depot-bus-card" data-plate="${esc(d.BusNo)}">
+            <div class="depot-card-top">
+              <div class="depot-card-vehicle">
+                <span class="glyph${isLive ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
+                <span class="depot-plate-num num">${esc(hasPlate ? d.BusNo : 'Scheduled')}</span>
                 <span class="badge ${isLive ? 'live' : ''}">${esc(d.BusServiceType || 'Express')}</span>
-              </span>
-              <span class="t2" title="${esc(route)}">${esc(route || 'Transit Service')}</span>
-            </span>
-            <span class="end">
-              <span>
-                <span class="big ${isLive ? 'chip-live' : ''}">${esc(time)}</span>
-                ${d.BusNo && d.BusNo !== '0' && d.BusNo !== 'N/A' ? `<span class="small soon">${esc(t('trackLiveBtn'))}</span>` : ''}
-              </span>
-              ${icon('right', 'i i-sm')}
-            </span>
-          </button>`;
+              </div>
+              <span class="depot-time-badge ${isLive ? 'chip-live' : ''}">${esc(time)}</span>
+            </div>
+
+            <div class="depot-route-title">${esc(route || 'Transit Service')}</div>
+
+            ${hasPlate ? `
+              <div class="depot-card-actions">
+                <button class="btn brand sm track-live-btn" data-act="track-plate" data-plate="${esc(d.BusNo)}">
+                  ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+                </button>
+              </div>
+            ` : ''}
+          </div>`;
         }).join('')}
       </div>
     `;
