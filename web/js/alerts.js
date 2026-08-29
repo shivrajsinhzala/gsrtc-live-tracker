@@ -71,20 +71,22 @@ function fire(alert, km) {
   if (permission() === 'granted') {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then((reg) => {
-        reg.showNotification(body, {
+        const isSilent = chime.enabled();
+        const opts = {
           body: detail,
           icon: 'icons/icon-192.png',
           badge: 'icons/badge-96.png',
           tag: `st-${alert.plate}`,
           renotify: true,
-          // The one part of a notification's sound-and-feel a site is allowed to choose.
-          vibrate: chime.VIBRATE[kind],
           // Silenced only so the page's own chime is not doubled by the system sound a moment
           // later. This branch runs with the app in front of the rider, so they hear ours; the
           // background push in sw.js is left to the system sound, which is all it can have.
-          silent: chime.enabled(),
+          silent: isSilent,
           data: { url: `/?plate=${encodeURIComponent(alert.plate)}` },
-        });
+        };
+        // Silent notifications must not specify vibration patterns on Chromium / Android
+        if (!isSilent) opts.vibrate = chime.VIBRATE[kind];
+        reg.showNotification(body, opts);
       }).catch(() => {
         try {
           new Notification(body, { body: detail, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: `st-${alert.plate}` });
