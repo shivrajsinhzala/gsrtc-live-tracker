@@ -7,7 +7,7 @@ import { t, localName } from './i18n.js';
 import { emit } from './events.js';
 import { location } from './store.js';
 import {
-  $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons, autocomplete, openSheet,
+  $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons, autocomplete, openSheet, closeSheet,
 } from './ui.js';
 import { createMap, destroyMap, meIcon, stopIcon, fit } from './map.js';
 import * as stats from './stats.js';
@@ -549,48 +549,73 @@ function onBodyInput(e) {
 
 async function openDepotDepartures(station) {
   const name = localName(clean(station.StationName), clean(station.StationNameGuj));
-  const sheet = openSheet({
+  const bodyEl = openSheet({
     title: t('depotDeparturesTitle', { name }),
     body: `<div class="note">${icon('clock', 'i i-sm')}<div>${esc(t('depotDeparturesLoading'))}</div></div>${skeletons(3)}`,
   });
 
+  const onSheetClick = (e) => {
+    const trackBtn = e.target.closest('[data-act="track-plate"]');
+    if (trackBtn) {
+      const plate = trackBtn.dataset.plate;
+      if (plate) {
+        closeSheet();
+        stats.track('act:track', plate);
+        emit('track', plate);
+      }
+      return;
+    }
+    const tile = e.target.closest('.tile-depot-bus');
+    if (tile && !e.target.closest('button')) {
+      const plate = tile.dataset.plate;
+      if (plate && plate !== '0' && plate !== 'N/A') {
+        closeSheet();
+        stats.track('act:track', plate);
+        emit('track', plate);
+      }
+    }
+  };
+
+  bodyEl.addEventListener('click', onSheetClick);
+
   try {
     const departures = await api.depotDepartures(station.StationId);
     if (!departures.length) {
-      sheet.setBody(emptyState({
+      bodyEl.innerHTML = emptyState({
         glyph: 'route',
         title: t('depotDeparturesTitle', { name }),
         body: t('depotDeparturesEmpty'),
-      }));
+      });
       return;
     }
 
-    sheet.setBody(`
+    bodyEl.innerHTML = `
       <div class="depot-departure-list flow">
         ${departures.map((d) => {
           const route = localName(clean(d.RouteName), clean(d.RouteNameGuj)) || clean(d.RouteName);
           const isLive = d.BusRunningStatus === 'Running';
-          return `<div class="tile tile-depot-bus" data-plate="${esc(d.BusNo)}">
+          const time = d.ArrivalTime || d.ETATime || d.DepartTime || '';
+          return `<div class="tile tile-depot-bus" data-plate="${esc(d.BusNo)}" role="button" tabindex="0">
             <span class="glyph">${icon('bus', 'i i-sm')}</span>
             <span class="body">
-              <span class="t1">${esc(route)}</span>
+              <span class="t1">${esc(route || 'Transit Service')}</span>
               <span class="t2">
                 <b>${esc(d.BusNo || 'N/A')}</b> · ${esc(d.BusServiceType || 'Express')} · 
-                <span class="${isLive ? 'chip-live' : ''}">${esc(d.ArrivalTime || d.ETATime || '')}</span>
+                <span class="${isLive ? 'chip-live' : ''}">${esc(time)}</span>
               </span>
             </span>
-            ${d.BusNo && d.BusNo !== '0' ? `
+            ${d.BusNo && d.BusNo !== '0' && d.BusNo !== 'N/A' ? `
               <span class="end">
-                <button class="btn ghost sm" data-act="track-plate" data-plate="${esc(d.BusNo)}">
-                  ${esc(t('trackLiveBtn'))}
+                <button class="btn ghost sm" data-act="track-plate" data-plate="${esc(d.BusNo)}" title="${esc(t('trackLiveBtn'))}">
+                  ${icon('navigation', 'i i-xs')}${esc(t('trackLiveBtn'))}
                 </button>
               </span>` : ''}
           </div>`;
         }).join('')}
       </div>
-    `);
+    `;
   } catch (e) {
-    sheet.setBody(errorState(e));
+    bodyEl.innerHTML = errorState(e);
   }
 }
 
