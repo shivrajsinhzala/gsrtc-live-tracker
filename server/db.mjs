@@ -261,6 +261,7 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS user_locations_at ON user_locations (at DESC);
     CREATE INDEX IF NOT EXISTS user_locations_device ON user_locations (device, at DESC);
+    CREATE INDEX IF NOT EXISTS user_locations_city ON user_locations (city);
 
     /* Local gazetteer of boarding and pickup points for each bus stand */
     CREATE TABLE IF NOT EXISTS pickup_points (

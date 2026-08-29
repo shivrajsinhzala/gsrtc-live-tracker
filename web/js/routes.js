@@ -81,18 +81,40 @@ function swap() {
 }
 
 /** Fills the two fields from outside (home commutes, nearby stations). */
-export function setStations({ fromId, fromName, fromGu, toId, toName, toGu }, autoSearch = true) {
-  if (fromId) {
-    $('#from').value = localName(fromName, fromGu);
-    Object.assign($('#from').dataset, { val: fromId, en: fromName || '', gu: fromGu || '' });
+export async function setStations({ fromId, fromName, fromGu, toId, toName, toGu }, autoSearch = true) {
+  if (!fromId && fromName) {
+    try {
+      const list = await api.stations(fromName);
+      if (list?.length) {
+        fromId = list[0].id || list[0].StationId;
+        fromName = list[0].name || list[0].StationName;
+        fromGu = list[0].nameGu || list[0].StationNameGuj;
+      }
+    } catch {}
   }
-  if (toId) {
+  if (!toId && toName) {
+    try {
+      const list = await api.stations(toName);
+      if (list?.length) {
+        toId = list[0].id || list[0].StationId;
+        toName = list[0].name || list[0].StationName;
+        toGu = list[0].nameGu || list[0].StationNameGuj;
+      }
+    } catch {}
+  }
+
+  if (fromId || fromName) {
+    $('#from').value = localName(fromName, fromGu);
+    Object.assign($('#from').dataset, { val: fromId || '', en: fromName || '', gu: fromGu || '' });
+  }
+  if (toId || toName) {
     $('#to').value = localName(toName, toGu);
-    Object.assign($('#to').dataset, { val: toId, en: toName || '', gu: toGu || '' });
+    Object.assign($('#to').dataset, { val: toId || '', en: toName || '', gu: toGu || '' });
   }
   emit('nav', 'routes');
   if (autoSearch && $('#from').dataset.val && $('#to').dataset.val) search({ reset: true });
-  else $('#to').focus();
+  else if (!$('#to').dataset.val) $('#to').focus();
+  else if (!$('#from').dataset.val) $('#from').focus();
 }
 
 async function loadServiceTypes() {

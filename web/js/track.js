@@ -20,7 +20,7 @@ import * as chime from './chime.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
-  toast, autocomplete, emptyState, errorState, openSheet, closeSheet,
+  toast, autocomplete, emptyState, errorState, openSheet, closeSheet, parseUniversalQuery,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
 
@@ -379,7 +379,21 @@ export function isActive() {
 }
 
 export function start(nextPlate, context = null) {
-  const next = normalise(nextPlate);
+  const raw = String(nextPlate || '').trim();
+  if (!raw) return;
+
+  const parsed = parseUniversalQuery(raw);
+  if (parsed?.type === 'route') {
+    stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
+    toast(t('routeRecognized'), 'route');
+    return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
+  }
+  if (parsed?.type === 'station') {
+    stats.track('act:search-route', parsed.station);
+    return emit('set-stations', { fromName: parsed.station }, false);
+  }
+
+  const next = normalise(parsed?.plate || nextPlate);
   if (!next) return;
   if (next !== plate) {
     fixes = [];
@@ -1101,6 +1115,7 @@ function render(row, pos) {
           esc(alerted ? t('alertOn') : t('notifyMe'))}</button>
         <button class="btn ghost" data-act="save">${
           (saved ? iconFilled : icon)('star', 'i i-sm')}${esc(saved ? t('savedBus') : t('saveBus'))}</button>
+        <button class="btn ghost" data-act="whatsapp" style="color: #25D366;">${icon('whatsapp', 'i i-sm')}${esc(t('shareWhatsApp'))}</button>
         <button class="btn ghost" data-act="share">${icon('share', 'i i-sm')}${esc(t('shareLive'))}</button>
        </div>`
     + crowdBlock();
@@ -1592,6 +1607,7 @@ function onStatusClick(e) {
       render(lastRow, fixes[fixes.length - 1] || null);
       break;
     }
+    case 'whatsapp': shareWhatsApp(); break;
     case 'share': share(); break;
     case 'nudge-off':
       nudgeDismissed.add(plate);
@@ -1636,6 +1652,24 @@ async function share() {
     else { await navigator.clipboard.writeText(url); toast(t('copyLink'), 'copy'); }
     stats.track('act:share', plate);
   } catch { /* user dismissed the share sheet */ }
+}
+
+function shareWhatsApp() {
+  const url = `${location.origin}${location.pathname}?plate=${encodeURIComponent(plate)}`;
+  const routeName = clean(lastRow?.RouteName || trip?.route);
+  const next = clean(lastRow?.NextLocation);
+  const spd = lastRow?.Speed ? parseFloat(lastRow.Speed) : 0;
+
+  let msg = `*Gujarat ST Bus Live Tracking*\n\n`;
+  msg += `*Bus No:* ${plate}\n`;
+  if (routeName && routeName !== 'N/A') msg += `*Route:* ${routeName}\n`;
+  if (next && next !== 'N/A') msg += `*Next Stop:* ${next}\n`;
+  if (spd > 0) msg += `*Speed:* ${Math.round(spd)} km/h\n`;
+  msg += `\n*Track live location here:*\n${url}`;
+
+  stats.track('act:share-whatsapp', plate);
+  const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+  window.open(waUrl, '_blank');
 }
 
 function clearAlert() {

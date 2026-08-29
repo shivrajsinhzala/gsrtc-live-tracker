@@ -10,7 +10,7 @@ import { t, localName } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
 import {
-  $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons, autocomplete,
+  $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons, autocomplete, parseUniversalQuery,
 } from './ui.js';
 import * as status from './status.js';
 import * as stats from './stats.js';
@@ -228,10 +228,20 @@ function commuteSection(commutes) {
     : ''}</div>`;
 
   if (!commutes.length) {
-    // A compact row, not a full-height empty card. Two of those stacked filled a first-time
-    // home screen with nothing but placeholders for things the rider had not done yet.
+    const popular = [
+      { from: 'Morbi', to: 'Rajkot' },
+      { from: 'Ahmedabad', to: 'Surat' },
+      { from: 'Rajkot', to: 'Ahmedabad' },
+      { from: 'Morbi', to: 'Halvad' },
+    ];
     return header + miniEmpty('route', t('noCommutesT'), t('noCommutesB'),
-      'add-commute', t('addCommute'), 'plus');
+      'add-commute', t('addCommute'), 'plus')
+      + `<div class="sec-title" style="margin-top: 14px;">${esc(t('popularCorridors'))}</div>
+         <div class="chips">${popular.map((c) => `
+           <button class="chip strong" data-act="quick-route" data-from="${esc(c.from)}" data-to="${esc(c.to)}">
+             ${icon('route', 'i i-sm')}${esc(c.from)} ${icon('arrowRight', 'i i-xs')} ${esc(c.to)}
+           </button>`).join('')}
+         </div>`;
   }
 
   return header + commutes.map((commute) => {
@@ -364,6 +374,12 @@ function onClick(e) {
     try { trip = btn.dataset.trip ? JSON.parse(btn.dataset.trip) : null; } catch { /* ignore */ }
     return emit('track', plate, trip ? { trip } : null);
   }
+  if (act === 'quick-route') {
+    const from = btn.dataset.from;
+    const to = btn.dataset.to;
+    stats.track('act:search-route', `${from} to ${to}`);
+    return emit('set-stations', { fromName: from, toName: to }, true);
+  }
   if (act === 'add-commute') return emit('nav', 'routes');
   if (act === 'open-commute') {
     const commute = store.commutes.list().find((c) => c.id === id);
@@ -390,11 +406,30 @@ function onClick(e) {
 function trackFromHome(value) {
   const wanted = (value || '').trim();
   if (!wanted) return;
-  stats.recordFirstSearch(wanted, 'plate');
-  stats.recordFirstAction('track-from-home');
-  stats.track('act:track-from-home', wanted);
+
+  const parsed = parseUniversalQuery(wanted);
   $('#home-plate').value = '';
-  emit('track', wanted, null);
+
+  if (parsed?.type === 'route') {
+    stats.recordFirstSearch(wanted, 'route');
+    stats.recordFirstAction('route-from-home');
+    stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
+    toast(t('routeRecognized'), 'route');
+    return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
+  }
+
+  if (parsed?.type === 'station') {
+    stats.recordFirstSearch(wanted, 'station');
+    stats.recordFirstAction('station-from-home');
+    stats.track('act:search-route', parsed.station);
+    return emit('set-stations', { fromName: parsed.station }, false);
+  }
+
+  const plateToTrack = parsed?.plate || wanted;
+  stats.recordFirstSearch(plateToTrack, 'plate');
+  stats.recordFirstAction('track-from-home');
+  stats.track('act:track-from-home', plateToTrack);
+  emit('track', plateToTrack, null);
 }
 
 function setHomeMode(mode) {

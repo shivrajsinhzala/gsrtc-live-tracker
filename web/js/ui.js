@@ -297,3 +297,44 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
 
   return { close };
 }
+
+/**
+ * Smart Universal Search Parser.
+ * Determines whether a query is:
+ * 1. A bus registration plate (e.g. GJ-18-ZT-2996, 7837, GJ18Z4077)
+ * 2. A route corridor inquiry (e.g. "Morbi to Rajkot", "jasoda chokdi to gandhinagar", "મોરબી થી રાજકોટ")
+ * 3. A single station lookup (e.g. "Morbi", "Ahmedabad")
+ */
+export function parseUniversalQuery(raw) {
+  const q = String(raw || '').trim();
+  if (!q) return null;
+
+  // 1. Check for Plate format first: e.g. GJ18ZT2996, GJ-18-Z-4077, 4-digit number (7837)
+  const isPlate = /^(?:GJ|G)[-\s]?\d{1,2}[-\s]?[A-Za-z]{0,3}[-\s]?\d{1,4}$/i.test(q)
+    || /^\d{3,4}$/.test(q)
+    || /^G\d{6,12}$/i.test(q);
+
+  if (isPlate) {
+    return { type: 'plate', plate: q, raw: q };
+  }
+
+  // 2. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"
+  const sepMatch = q.match(/^(.*?)\s+(?:to|->|=>|–|—|થી|thi)\s+(.*)$/i)
+    || q.match(/^(.*?)\s+[-]\s+(.*)$/);
+
+  if (sepMatch && sepMatch[1]?.trim() && sepMatch[2]?.trim()) {
+    return { type: 'route', from: sepMatch[1].trim(), to: sepMatch[2].trim(), raw: q };
+  }
+
+  // 3. Check if string contains spaces and is not a single word (e.g. "jasoda chokdi gandhinagar" or "ગોંડલ છોટાઉદેપુર")
+  if (/\s+/.test(q)) {
+    const words = q.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      const mid = Math.floor(words.length / 2);
+      return { type: 'route', from: words.slice(0, mid).join(' '), to: words.slice(mid).join(' '), raw: q };
+    }
+  }
+
+  // 4. Default: Single station lookup
+  return { type: 'station', station: q, raw: q };
+}
