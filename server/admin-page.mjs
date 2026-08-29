@@ -181,7 +181,40 @@ const SHELL_CSS = `
   .refresh-btn.spinning { animation: spin .7s linear infinite; }
   @keyframes spin { 100% { transform: rotate(360deg); } }
 
+  .quick-cmd-btn {
+    display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; font-weight: 600;
+    color: var(--ink-2); cursor: pointer; transition: all .15s; white-space: nowrap; min-height: 32px;
+  }
+  .quick-cmd-btn:hover { color: var(--ink); border-color: var(--line-bright); background: var(--panel-hover); }
+  .quick-cmd-btn:active { transform: scale(0.96); }
+  .cmd-key {
+    background: rgba(255,255,255,0.08); border: 1px solid var(--line); padding: 1px 5px;
+    border-radius: 4px; font-size: 10px; font-family: var(--font-mono); color: var(--ink-3);
+  }
+
   .content { padding: 20px 24px 80px; }
+
+  /* Quick Actions Launchpad */
+  .launchpad {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 10px; margin-bottom: 14px;
+  }
+  .launch-btn {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    background: #0b1222; border: 1px solid var(--line); border-radius: 10px;
+    color: var(--ink); cursor: pointer; text-decoration: none; transition: all .15s ease;
+    user-select: none; text-align: left;
+  }
+  .launch-btn:hover {
+    background: #111c36; border-color: var(--line-bright); transform: translateY(-1.5px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  }
+  .launch-btn:active { transform: scale(0.97); }
+  .launch-icon { font-size: 18px; line-height: 1; flex: none; }
+  .launch-text { min-width: 0; display: flex; flex-direction: column; }
+  .launch-title { font-size: 12.5px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .launch-sub { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Badges & Pills */
   .badge {
@@ -456,6 +489,56 @@ const SHELL_CSS = `
   .toast.out { opacity: 0; transform: translateY(8px); transition: all .2s ease; }
   @keyframes toastIn { 0% { opacity: 0; transform: translateY(12px); } 100% { opacity: 1; transform: translateY(0); } }
 
+  /* Command Palette Modal */
+  .cmd-overlay {
+    position: fixed; inset: 0; background: rgba(3, 7, 18, 0.75);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 250; opacity: 0; pointer-events: none; transition: opacity .15s ease;
+  }
+  .cmd-overlay.open { opacity: 1; pointer-events: auto; }
+  .cmd-palette {
+    position: fixed; top: 16%; left: 50%; transform: translateX(-50%) translateY(-10px) scale(0.98);
+    width: min(560px, 92vw); background: #0c1322; border: 1px solid var(--line-bright);
+    border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+    z-index: 260; opacity: 0; pointer-events: none; transition: all .15s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .cmd-palette.open {
+    opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0) scale(1);
+  }
+  .cmd-input-wrap {
+    display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+    border-bottom: 1px solid var(--line); background: #090e1a;
+  }
+  .cmd-input-wrap svg { color: var(--ink-3); flex: none; }
+  .cmd-input {
+    flex: 1; background: transparent; border: 0; outline: none; font-size: 14.5px;
+    color: var(--ink); font-family: inherit;
+  }
+  .cmd-esc {
+    font-size: 10px; font-family: var(--font-mono); color: var(--ink-3);
+    background: var(--panel-2); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px;
+  }
+  .cmd-list {
+    max-height: 380px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .cmd-item {
+    display: flex; align-items: center; justify-content: space-between; padding: 9px 12px;
+    border-radius: 8px; cursor: pointer; color: var(--ink-2); transition: all .1s ease;
+    font-size: 13px; user-select: none;
+  }
+  .cmd-item:hover, .cmd-item.selected {
+    background: #142038; color: var(--ink);
+  }
+  .cmd-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .cmd-item-icon { font-size: 16px; width: 22px; display: flex; align-items: center; justify-content: center; }
+  .cmd-item-title { font-weight: 600; }
+  .cmd-item-sub { font-size: 11px; color: var(--ink-3); margin-left: 6px; }
+  .cmd-badge {
+    font-size: 10.5px; font-family: var(--font-mono); color: var(--ink-3);
+    background: var(--panel-2); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px;
+  }
+
   /* Tactile Interactive Micro-interactions */
   .btn-sm:active, .preset-btn:active, .db-tab:active, .range button:active {
     transform: scale(0.96);
@@ -686,6 +769,10 @@ export function adminPage(nonce) {
         <span id="side-mem">0 MB RAM</span>
         <span id="side-up">0h up</span>
       </div>
+      <div style="display:flex;gap:6px;margin:8px 0">
+        <a href="/" target="_blank" class="btn-sm" style="flex:1;text-align:center;text-decoration:none;justify-content:center;font-size:11.5px;padding:5px 6px">🌐 Live App ↗</a>
+        <a href="https://gsrtc.in" target="_blank" class="btn-sm" style="flex:1;text-align:center;text-decoration:none;justify-content:center;font-size:11.5px;padding:5px 6px">🏛️ GSRTC ↗</a>
+      </div>
       <button id="out" class="signout">Sign Out</button>
     </div>
   </aside>
@@ -702,6 +789,16 @@ export function adminPage(nonce) {
           <span class="top-stamp" id="stamp">Loading telemetry…</span>
         </div>
         <div class="top-actions">
+          <button class="quick-cmd-btn" id="btn-cmd-palette" title="Quick Jump & Search (⌘K or /)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Jump</span>
+            <span class="cmd-key">⌘K</span>
+          </button>
+          <a class="quick-cmd-btn" href="/" target="_blank" title="Open Live Rider App in new tab" style="text-decoration:none">
+            <span class="live-dot" style="background:var(--brand)"></span>
+            <span>Live App</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
           <div class="live-pill active" id="live-toggle" title="Click to pause/resume 20s auto-refresh">
             <span class="live-dot"></span>
             <span id="live-text">LIVE (20s)</span>
@@ -738,6 +835,17 @@ export function adminPage(nonce) {
     <button class="drawer-close" id="d-close">✕</button>
   </div>
   <div class="drawer-body" id="d-body"></div>
+</div>
+
+<!-- Command Palette Jump Modal -->
+<div class="cmd-overlay" id="cmd-overlay"></div>
+<div class="cmd-palette" id="cmd-palette">
+  <div class="cmd-input-wrap">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input id="cmd-input" placeholder="Jump to view, search vehicle plate (e.g. 7837), or station…" autocomplete="off">
+    <span class="cmd-esc">ESC</span>
+  </div>
+  <div class="cmd-list" id="cmd-list"></div>
 </div>
 
 <!-- Floating Toast Notification System -->
@@ -859,8 +967,10 @@ function bars(rows, label = (r) => r.key) {
   return rows.map((r) => {
     const lbl = String(label(r)).trim();
     const isBus = /^[A-Z]{2}[-\s]?[0-9]{1,2}[-\s]?[A-Z]{1,3}[-\s]?[0-9]{1,4}$/i.test(lbl) || /^[0-9]{4}$/.test(lbl);
-    const clickAttr = isBus ? plateAttrs(lbl) : '';
-    return '<div class="row"' + clickAttr + ' title="' + esc(lbl + ' (' + r.n + ')') + '"><span class="name">' + esc(lbl) + '</span>'
+    const clickAttr = isBus
+      ? plateAttrs(lbl)
+      : ' class="row js-station" style="cursor:pointer" data-station="' + esc(lbl) + '"';
+    return '<div' + (isBus ? ' class="row"' + clickAttr : clickAttr) + ' title="' + esc(lbl + ' (' + r.n + ')') + '"><span class="name">' + esc(lbl) + '</span>'
       + '<div class="bar-bg"><div class="bar" style="width:' + Math.round((r.n / max) * 100) + '%"></div></div>'
       + '<span class="n">' + r.n + '</span></div>';
   }).join('');
@@ -1133,23 +1243,53 @@ async function inspectSession(sessionId) {
 
 function inspectPlate(plate) {
   if (!lastData) return;
+  const cleanPlate = String(plate || '').toUpperCase().trim();
   const p = lastData.people || {};
-  const history = (p.busHistory || []).find((b) => b.plate === plate);
-  const active = (lastData.buses?.activeWatched || []).find((w) => w.plate === plate);
+  const history = (p.busHistory || []).find((b) => b.plate === cleanPlate);
+  const active = (lastData.buses?.activeWatched || []).find((w) => w.plate === cleanPlate);
 
   let html = '<div class="card" style="margin-bottom:14px">'
-    + kv('Bus Registration Plate', plate)
+    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
+    + '  <span class="badge brand" style="font-size:14px;padding:4px 10px">' + esc(cleanPlate) + '</span>'
+    + '  <span class="badge ' + (active ? 'good' : 'neutral') + '">' + (active ? '● LIVE WATCHED' : 'IDLE') + '</span>'
+    + '</div>'
+    + kv('Bus Registration Plate', cleanPlate)
     + kv('Total Lookups in Range', history?.lookups || '—')
     + kv('Unique Devices', history?.devices || '—')
     + kv('Distinct Sessions', history?.sessions || '—')
-    + kv('Currently Watched Live', active ? 'Yes' : 'Idle')
     + (active ? kv('Next Scheduled Stop', active.nextLocation || 'N/A') : '')
-    + (active ? kv('Last Speed', active.speed + ' km/h') : '')
-    + (active && active.lat ? kv('GPS Fix Position', active.lat + ', ' + active.lng) : '')
+    + (active ? kv('Current Speed', active.speed + ' km/h') : '')
+    + (active && active.lat ? kv('GPS Coordinates', active.lat + ', ' + active.lng) : '')
     + '</div>'
-    + '<div style="margin-top:16px"><a class="btn-sm" href="/?plate=' + encodeURIComponent(plate) + '" target="_blank">Open Live Tracker on Main App ↗</a></div>';
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'
+    + '  <a class="btn-sm active" href="/?plate=' + encodeURIComponent(cleanPlate) + '" target="_blank" style="text-decoration:none">🌐 Track on Rider App ↗</a>'
+    + '  <button class="btn-sm" onclick="closeDrawer();location.hash=\\'gpstracks\\';setTimeout(()=>{const inp=document.getElementById(\\'gps-plate-input\\');if(inp){inp.value=\\'' + esc(cleanPlate) + '\\';loadGpsTrail(\\'' + esc(cleanPlate) + '\\');}},150)">🛰️ Load GPS Trail</button>'
+    + '  <button class="btn-sm" onclick="closeDrawer();location.hash=\\'apilogs\\';setTimeout(()=>{const inp=document.getElementById(\\'probe-plate\\');if(inp){inp.value=\\'' + esc(cleanPlate) + '\\';runProbe();}},150)">⚡ Run GSRTC Probe</button>'
+    + '  <button class="btn-sm" onclick="navigator.clipboard.writeText(\\'' + esc(cleanPlate) + '\\');showAdminToast(\\'Copied plate ' + esc(cleanPlate) + '\\', \\'good\\')">📋 Copy Plate</button>'
+    + '</div>';
 
-  openDrawer('Bus ' + plate, 'GSRTC Fleet Vehicle', html);
+  openDrawer('Vehicle ' + cleanPlate, 'GSRTC Fleet Inspector', html);
+}
+
+function inspectStation(station) {
+  const safeName = String(station || '').trim();
+  if (!safeName) return;
+
+  let html = '<div class="card" style="margin-bottom:14px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
+    + '  <span class="badge brand" style="font-size:14px;padding:4px 10px">' + esc(safeName) + '</span>'
+    + '  <span class="badge neutral">Transit Station</span>'
+    + '</div>'
+    + kv('Station Name', safeName)
+    + kv('Quick Actions', 'Direct lookup & timetables')
+    + '</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'
+    + '  <a class="btn-sm active" href="/#nearby" target="_blank" style="text-decoration:none">🚏 Open Nearby in App ↗</a>'
+    + '  <a class="btn-sm" href="/#routes" target="_blank" style="text-decoration:none">📋 Search Routes ↗</a>'
+    + '  <button class="btn-sm" onclick="navigator.clipboard.writeText(\\'' + esc(safeName) + '\\');showAdminToast(\\'Copied station ' + esc(safeName) + '\\', \\'good\\')">📋 Copy Name</button>'
+    + '</div>';
+
+  openDrawer('Station: ' + safeName, 'Transit Node Inspector', html);
 }
 
 let currentApiLogs = [];
@@ -1439,7 +1579,43 @@ function renderCurrentView() {
       overview: () => {
         const okUptime = (d.uptime || []).filter((u) => u.state === 'ok').length;
         const totalUptime = (d.uptime || []).length;
-        return '<div class="grid kpis">'
+        const launchpad = '<div class="launchpad">'
+          + '<a class="launch-btn" href="/" target="_blank">'
+          + '  <span class="launch-icon">🌐</span>'
+          + '  <div class="launch-text"><div class="launch-title">Live Rider App ↗</div><div class="launch-sub">PWA Commuter UI</div></div>'
+          + '</a>'
+          + '<button class="launch-btn" onclick="location.hash=\\'health\\';">'
+          + '  <span class="launch-icon">🛰️</span>'
+          + '  <div class="launch-text"><div class="launch-title">Fleet Radar</div><div class="launch-sub">' + (d.tracker?.watching || 0) + ' active buses</div></div>'
+          + '</button>'
+          + '<button class="launch-btn" onclick="location.hash=\\'apilogs\\';">'
+          + '  <span class="launch-icon">⚡</span>'
+          + '  <div class="launch-text"><div class="launch-title">API Probe</div><div class="launch-sub">Test GSRTC endpoints</div></div>'
+          + '</button>'
+          + '<button class="launch-btn" onclick="location.hash=\\'riderdemand\\';">'
+          + '  <span class="launch-icon">🔥</span>'
+          + '  <div class="launch-text"><div class="launch-title">Rider Heatmap</div><div class="launch-sub">' + (d.telemetry?.userLocationsCount || 0) + ' origin hits</div></div>'
+          + '</button>'
+          + '<button class="launch-btn" onclick="location.hash=\\'gpstracks\\';">'
+          + '  <span class="launch-icon">🗺️</span>'
+          + '  <div class="launch-text"><div class="launch-title">GPS Archive</div><div class="launch-sub">' + (d.telemetry?.busPositionsCount || 0) + ' saved points</div></div>'
+          + '</button>'
+          + '<button class="launch-btn" onclick="location.hash=\\'searchintel\\';">'
+          + '  <span class="launch-icon">🔍</span>'
+          + '  <div class="launch-text"><div class="launch-title">Crash &amp; Intel</div><div class="launch-sub">' + (d.telemetry?.clientErrorsCount || 0) + ' exceptions</div></div>'
+          + '</button>'
+          + '<button class="launch-btn" onclick="location.hash=\\'sqlstudio\\';">'
+          + '  <span class="launch-icon">💻</span>'
+          + '  <div class="launch-text"><div class="launch-title">SQL Studio</div><div class="launch-sub">Direct DB query</div></div>'
+          + '</button>'
+          + '<button class="launch-btn" onclick="location.hash=\\'rawdata\\';">'
+          + '  <span class="launch-icon">💾</span>'
+          + '  <div class="launch-text"><div class="launch-title">Data Explorer</div><div class="launch-sub">CSV export &amp; browse</div></div>'
+          + '</button>'
+          + '</div>';
+
+        return launchpad
+          + '<div class="grid kpis">'
           + card('Live Active Fleet', big(d.tracker?.watching || 0, (d.tracker?.withFixes || 0) + ' with GPS fix · ' + (d.tracker?.pollsPerSecond || 0) + ' polls/sec'))
           + card('Unique Devices', big(p.devices || 0, (p.sessions || 0) + ' visits (' + (p.avgSessionSec || 0) + 's avg)'))
           + card('Returning Rate', big((ret.returningPct || 0) + '%', (ret.returning || 0) + ' returning / ' + (ret.new || 0) + ' new'))
@@ -2419,19 +2595,203 @@ document.getElementById('btn-refresh').addEventListener('click', () => {
   load();
 });
 
-// Sign out button
-document.getElementById('out').addEventListener('click', async () => {
-  await fetch('/admin/logout', { method: 'POST' });
-  location.replace('/admin');
+// Station click inspection
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('.js-station[data-station]');
+  if (el) inspectStation(el.dataset.station);
 });
 
-// Global keyboard shortcuts: '/' focuses table search, 'Escape' closes drawer
-window.addEventListener('keydown', (e) => {
-  if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
-    e.preventDefault();
-    const input = document.querySelector('.table-search');
-    if (input) input.focus();
+// Command Palette Logic
+const COMMANDS = [
+  { id: 'overview', title: 'Overview', icon: '📊', sub: 'KPIs, growth curves & live fleet status', key: '1' },
+  { id: 'health', title: 'Telemetry & Radar', icon: '🛰️', sub: 'Live GPS fleet map & upstream state', key: '2' },
+  { id: 'apilogs', title: 'API Traffic & Probe', icon: '⚡', sub: 'Instant GSRTC endpoint diagnostic probe', key: '3' },
+  { id: 'people', title: 'Audience & Riders', icon: '👥', sub: 'Device cohorts, retention & technology', key: '4' },
+  { id: 'sessions', title: 'Journeys & Sessions', icon: '🧭', sub: 'Live rider user journey stream', key: '5' },
+  { id: 'buses', title: 'Buses & Timetables', icon: '🚌', sub: 'Active vehicle lookups & timetable catalog', key: '6' },
+  { id: 'community', title: 'Reports & Alerts', icon: '🔔', sub: 'Crowdsourced reports & push alerts', key: '7' },
+  { id: 'stations', title: 'Stations & Gazetteer', icon: '🚏', sub: 'Gujarat bus stands & coordinate gazetteer', key: '8' },
+  { id: 'userflows', title: 'User Flows & Drops', icon: '📈', sub: 'Funnel stages & screen navigation drops', key: '9' },
+  { id: 'riderdemand', title: 'Rider Heatmap', icon: '🔥', sub: 'Commuter density & station origin demand', key: '0' },
+  { id: 'gpstracks', title: 'GPS Tracks Archive', icon: '🗺️', sub: 'Historical vehicle movement breadcrumbs', key: 'G' },
+  { id: 'searchintel', title: 'Search Intel & Crashes', icon: '🔍', sub: 'Zero-result queries & client crash logs', key: 'C' },
+  { id: 'sqlstudio', title: 'SQL Query Studio', icon: '💻', sub: 'Execute direct SQL against SQLite engine', key: 'S' },
+  { id: 'rawdata', title: 'All Data Explorer', icon: '💾', sub: 'Inspect raw tables with CSV export', key: 'D' },
+];
+
+let cmdSelectedIndex = 0;
+let cmdCurrentList = [];
+
+function openCmdPalette() {
+  const overlay = document.getElementById('cmd-overlay');
+  const pal = document.getElementById('cmd-palette');
+  const input = document.getElementById('cmd-input');
+  if (!overlay || !pal || !input) return;
+  overlay.classList.add('open');
+  pal.classList.add('open');
+  input.value = '';
+  renderCmdList('');
+  setTimeout(() => input.focus(), 50);
+}
+
+function closeCmdPalette() {
+  document.getElementById('cmd-overlay')?.classList.remove('open');
+  document.getElementById('cmd-palette')?.classList.remove('open');
+}
+
+function renderCmdList(query) {
+  const listEl = document.getElementById('cmd-list');
+  if (!listEl) return;
+  const q = (query || '').trim().toLowerCase();
+  
+  let items = [];
+  if (!q) {
+    items = COMMANDS.map((c) => ({
+      type: 'view',
+      id: c.id,
+      title: c.title,
+      icon: c.icon,
+      sub: c.sub,
+      badge: c.key,
+      action: () => { location.hash = c.id; closeCmdPalette(); }
+    }));
+  } else {
+    // Check if query looks like a bus plate
+    const isPlate = /^[a-z0-9-]+$/i.test(q) && (q.length >= 3 || /^\d{4}$/.test(q));
+    if (isPlate) {
+      const cleanQ = q.toUpperCase();
+      items.push({
+        type: 'bus',
+        title: 'Inspect Bus ' + cleanQ,
+        icon: '🚌',
+        sub: 'Open vehicle telemetry & live tracker',
+        badge: 'BUS',
+        action: () => { inspectPlate(cleanQ); closeCmdPalette(); }
+      });
+      items.push({
+        type: 'gps',
+        title: 'Load GPS Trail for ' + cleanQ,
+        icon: '🛰️',
+        sub: 'Plot movement breadcrumbs on map',
+        badge: 'GPS',
+        action: () => {
+          location.hash = 'gpstracks';
+          closeCmdPalette();
+          setTimeout(() => {
+            const inp = document.getElementById('gps-plate-input');
+            if (inp) { inp.value = cleanQ; loadGpsTrail(cleanQ); }
+          }, 150);
+        }
+      });
+    }
+
+    // Match views
+    COMMANDS.forEach((c) => {
+      if (c.title.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) {
+        items.push({
+          type: 'view',
+          id: c.id,
+          title: c.title,
+          icon: c.icon,
+          sub: c.sub,
+          badge: c.key,
+          action: () => { location.hash = c.id; closeCmdPalette(); }
+        });
+      }
+    });
+
+    // Check station matches
+    if (q.length >= 2) {
+      items.push({
+        type: 'station',
+        title: 'Inspect Station: ' + query.trim(),
+        icon: '🚏',
+        sub: 'View transit node details',
+        badge: 'STATION',
+        action: () => { inspectStation(query.trim()); closeCmdPalette(); }
+      });
+    }
   }
+
+  cmdCurrentList = items;
+  cmdSelectedIndex = 0;
+
+  if (!items.length) {
+    listEl.innerHTML = '<div class="empty" style="padding:24px">No matching commands, vehicles, or stations found.</div>';
+    return;
+  }
+
+  listEl.innerHTML = items.map((item, idx) => {
+    const isSel = idx === cmdSelectedIndex;
+    return '<div class="cmd-item' + (isSel ? ' selected' : '') + '" data-cmd-idx="' + idx + '">'
+      + '  <div class="cmd-item-left">'
+      + '    <span class="cmd-item-icon">' + item.icon + '</span>'
+      + '    <span class="cmd-item-title">' + esc(item.title) + '</span>'
+      + '    <span class="cmd-item-sub">' + esc(item.sub || '') + '</span>'
+      + '  </div>'
+      + '  <span class="cmd-badge">' + esc(item.badge || '↵') + '</span>'
+      + '</div>';
+  }).join('');
+}
+
+document.getElementById('btn-cmd-palette')?.addEventListener('click', openCmdPalette);
+document.getElementById('cmd-overlay')?.addEventListener('click', closeCmdPalette);
+document.getElementById('cmd-input')?.addEventListener('input', (e) => renderCmdList(e.target.value));
+document.getElementById('cmd-input')?.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (cmdCurrentList.length) {
+      cmdSelectedIndex = (cmdSelectedIndex + 1) % cmdCurrentList.length;
+      updateCmdSelection();
+    }
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (cmdCurrentList.length) {
+      cmdSelectedIndex = (cmdSelectedIndex - 1 + cmdCurrentList.length) % cmdCurrentList.length;
+      updateCmdSelection();
+    }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (cmdCurrentList[cmdSelectedIndex]) {
+      cmdCurrentList[cmdSelectedIndex].action();
+    }
+  } else if (e.key === 'Escape') {
+    closeCmdPalette();
+  }
+});
+
+function updateCmdSelection() {
+  document.querySelectorAll('.cmd-item').forEach((el, idx) => {
+    el.classList.toggle('selected', idx === cmdSelectedIndex);
+    if (idx === cmdSelectedIndex) el.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+document.getElementById('cmd-list')?.addEventListener('click', (e) => {
+  const itemEl = e.target.closest('.cmd-item[data-cmd-idx]');
+  if (!itemEl) return;
+  const idx = Number(itemEl.dataset.cmdIdx);
+  if (cmdCurrentList[idx]) cmdCurrentList[idx].action();
+});
+
+// Global keyboard shortcuts: ⌘K or '/' opens palette, 'Escape' closes modals
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openCmdPalette();
+  } else if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+    e.preventDefault();
+    openCmdPalette();
+  } else if (e.key === 'Escape') {
+    closeCmdPalette();
+    closeDrawer();
+  }
+});
+
+// Sign out button
+document.getElementById('out')?.addEventListener('click', async () => {
+  await fetch('/admin/logout', { method: 'POST' });
+  location.replace('/admin');
 });
 
 load();
