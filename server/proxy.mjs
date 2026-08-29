@@ -379,6 +379,36 @@ const healthBody = () => ({
   conductors: conductors.stats(),
 });
 
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const DIVISION_CENTERS = [
+  { name: 'Ahmedabad', lat: 23.02, lng: 72.57 },
+  { name: 'Rajkot', lat: 22.30, lng: 70.80 },
+  { name: 'Surat', lat: 21.17, lng: 72.83 },
+  { name: 'Vadodara', lat: 22.30, lng: 73.19 },
+  { name: 'Bhavnagar', lat: 21.76, lng: 72.15 },
+  { name: 'Junagadh', lat: 21.52, lng: 70.46 },
+  { name: 'Amreli', lat: 21.60, lng: 71.22 },
+  { name: 'Jamnagar', lat: 22.47, lng: 70.06 },
+  { name: 'Bhuj', lat: 23.25, lng: 69.67 },
+  { name: 'Mehsana', lat: 23.60, lng: 72.40 },
+  { name: 'Palanpur', lat: 24.17, lng: 72.43 },
+  { name: 'Godhra', lat: 22.77, lng: 73.62 },
+  { name: 'Nadiad', lat: 22.73, lng: 72.68 },
+  { name: 'Bharuch', lat: 21.70, lng: 72.99 },
+  { name: 'Valsad', lat: 20.61, lng: 72.93 },
+  { name: 'Himmatnagar', lat: 23.60, lng: 73.00 },
+];
+
 const routes = {
   'GET /health': async () => ({ body: healthBody(), ttl: 0 }),
 
@@ -664,6 +694,108 @@ const routes = {
     }
 
     return { body: data, ttl: 120 };
+  },
+
+  /**
+   * Live Bus Radar: All moving buses within radiusKm of GPS coordinates.
+   */
+  'GET /api/nearby/buses': async (_segments, query) => {
+    const lat = coordParam(query.get('lat'), 'lat', 90);
+    const lng = coordParam(query.get('lng'), 'lng', 180);
+    const radiusKm = Math.min(50, Math.max(1, Number(query.get('radius')) || 20));
+
+    // Identify nearby divisions
+    const nearbyDivisions = new Set(
+      DIVISION_CENTERS
+        .filter((d) => haversineKm(lat, lng, d.lat, d.lng) <= 120)
+        .map((d) => d.name.toLowerCase()),
+    );
+    if (!nearbyDivisions.size) {
+      let closest = DIVISION_CENTERS[0];
+      let minD = Infinity;
+      for (const d of DIVISION_CENTERS) {
+        const dist = haversineKm(lat, lng, d.lat, d.lng);
+        if (dist < minD) { minD = dist; closest = d; }
+      }
+      nearbyDivisions.add(closest.name.toLowerCase());
+    }
+
+    // Retrieve vehicle master (cached 1hr)
+    const { data: master } = await cached('veh_master', 3600, () => gsrtc.vehicleMaster());
+    const candidatePlates = new Set();
+
+    if (Array.isArray(master)) {
+      for (const row of master) {
+        const div = String(row?.DivisionName || '').toLowerCase().trim();
+        const plate = row?.VehicleRegisteredNo;
+        if (plate && (nearbyDivisions.has(div) || nearbyDivisions.size === 0)) {
+          candidatePlates.add(plate.toUpperCase().replace(/\s+/g, '').replace(/-{2,}/g, '-'));
+        }
+      }
+    }
+
+    // Check statuses in parallel (bounded batch)
+    const plates = Array.from(candidatePlates).slice(0, 80);
+    const results = [];
+
+    const fetchBus = async (plate) => {
+      try {
+        const { data } = await cached(`vehicle:${plate}`, 20, () => gsrtc.vehicleStatus(plate));
+        const item = Array.isArray(data) ? data[0] : data;
+        if (!item) return null;
+        const bLat = Number(item.Latitude);
+        const bLng = Number(item.Longitude);
+        if (!bLat || !bLng || bLat === 0 || bLng === 0) return null;
+        const dist = haversineKm(lat, lng, bLat, bLng);
+        if (dist <= radiusKm) {
+          return {
+            plate,
+            lat: bLat,
+            lng: bLng,
+            distanceKm: Number(dist.toFixed(2)),
+            speedKmh: Number(item.Speed) || 0,
+            routeName: upstreamText(item.RouteName),
+            routeNameGuj: upstreamText(item.RouteNameGuj),
+            lastStation: upstreamText(item.LastBusStation),
+            nextStation: upstreamText(item.NextLocation),
+            eta: upstreamText(item.ETA),
+            status: upstreamText(item.Status) || 'Running',
+            updatedAt: upstreamText(item.CurrentDate) || upstreamText(item.ScheduleDate),
+          };
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    };
+
+    const CHUNK_SIZE = 16;
+    for (let i = 0; i < plates.length; i += CHUNK_SIZE) {
+      const chunk = plates.slice(i, i + CHUNK_SIZE);
+      const batch = await Promise.all(chunk.map(fetchBus));
+      for (const r of batch) {
+        if (r) results.push(r);
+      }
+    }
+
+    results.sort((a, b) => a.distanceKm - b.distanceKm);
+    return { body: results, ttl: 15 };
+  },
+
+  /**
+   * Live real-time departure and arrival board for a station/depot.
+   */
+  'GET /api/depot/departures': async (_segments, query) => {
+    const depotId = idParam(query.get('depotId'), 'depotId');
+    const page = intParam(query.get('page'), { min: 1, max: 100, fallback: 1 });
+    const pageSize = intParam(query.get('pageSize'), { min: 1, max: 200, fallback: 50 });
+    const date = dateParam(query.get('date'));
+    const key = `depot_buses:${depotId}:${date}:${page}:${pageSize}`;
+
+    const { data } = await cached(key, 30,
+      () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }));
+
+    return { body: Array.isArray(data) ? data : [], ttl: 20 };
   },
 
   'GET /api/timetable': async (_segments, query, _body, req) => {
@@ -1830,11 +1962,12 @@ const server = http.createServer(async (req, res) => {
       return send(req, res, 200, body, { 'cache-control': 'no-store' });
     }
 
-    const handler = routes[`GET /api/${segments[1] || ''}`]
-      || routes[`GET /api/${segments[1] || ''}/${segments[2] || ''}`];
+    const twoPart = `GET /api/${segments[1] || ''}/${segments[2] || ''}`;
+    const onePart = `GET /api/${segments[1] || ''}`;
+    const handler = routes[twoPart] || routes[onePart];
     if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
-    const nested = !routes[`GET /api/${segments[1] || ''}`];
+    const nested = Boolean(routes[twoPart]);
     const { body, ttl } = await handler(segments.slice(nested ? 3 : 2), url.searchParams, null, req);
     return send(req, res, 200, body, {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',

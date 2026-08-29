@@ -171,8 +171,10 @@ const en = {
   basedOn: 'based on {n} trips',
   typicallyAt: 'usually {time}',
 
-  // nearby
-  nearbyT: 'Stations near you',
+  // nearby & radar
+  nearbyT: 'Stations & Buses near you',
+  nearbyStationsMode: 'Stations',
+  nearbyBusesMode: 'Live Radar',
   useLocation: 'Use my location',
   locating: 'Finding your location',
   locDenied: 'Location permission denied',
@@ -194,6 +196,16 @@ const en = {
   openInMaps: 'Directions',
   awayFromYou: 'away',
   stationsFound: '{n} stations near you',
+  radarScanning: 'Scanning live buses around you...',
+  radarBusesCount: '{n} active buses within {r} km',
+  radarNoBuses: 'No moving buses nearby right now',
+  radarNoBusesB: 'No active GSRTC buses are currently transmitting GPS within this radius. Try widening your search or check again in a few minutes.',
+  depotDeparturesTitle: 'Live Departures from {name}',
+  depotDeparturesLoading: 'Loading live platform departures...',
+  depotDeparturesEmpty: 'No active departures reported for this depot right now.',
+  trackLiveBtn: 'Track Live',
+  nextStopLabel: 'Next Stop',
+  lastPassedLabel: 'Last Passed',
 
   // settings
   language: 'Language', theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
@@ -505,7 +517,9 @@ const gu = {
   basedOn: '{n} ટ્રિપના આધારે',
   typicallyAt: 'સામાન્ય રીતે {time}',
 
-  nearbyT: 'તમારી નજીકના સ્ટેશન',
+  nearbyT: 'તમારી નજીકના સ્ટેશનો અને બસો',
+  nearbyStationsMode: 'સ્ટેશનો',
+  nearbyBusesMode: 'લાઈવ રડાર',
   useLocation: 'મારું લોકેશન વાપરો',
   locating: 'તમારું લોકેશન શોધી રહ્યા છીએ',
   locDenied: 'લોકેશનની મંજૂરી નથી',
@@ -527,6 +541,16 @@ const gu = {
   openInMaps: 'રસ્તો બતાવો',
   awayFromYou: 'દૂર',
   stationsFound: 'તમારી નજીક {n} સ્ટેશન',
+  radarScanning: 'તમારી આસપાસ લાઈવ બસો સ્કેન થઈ રહી છે...',
+  radarBusesCount: '{r} કિમીમાં {n} સક્રિય બસો દોડી રહી છે',
+  radarNoBuses: 'હાલમાં નજીકમાં કોઈ સક્રિય બસ નથી',
+  radarNoBusesB: 'આ ત્રિજ્યામાં હાલમાં કોઈ GSRTC બસ GPS મોકલી રહી નથી. થોડીવાર પછી ફરી તપાસ કરો.',
+  depotDeparturesTitle: '{name} પરથી લાઈવ ઉપડતી બસો',
+  depotDeparturesLoading: 'લાઈવ પ્લેટફોર્મ બસો લોડ થઈ રહી છે...',
+  depotDeparturesEmpty: 'આ ડેપો માટે હાલમાં કોઈ લાઈવ બસ ઉપલબ્ધ નથી.',
+  trackLiveBtn: 'લાઈવ ટ્રેક કરો',
+  nextStopLabel: 'આગળનું સ્ટોપ',
+  lastPassedLabel: 'છેલ્લું સ્ટોપ',
 
   language: 'ભાષા', theme: 'થીમ', themeSystem: 'સિસ્ટમ', themeLight: 'લાઇટ', themeDark: 'ડાર્ક',
   textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું',

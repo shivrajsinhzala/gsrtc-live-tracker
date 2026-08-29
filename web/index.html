@@ -290,10 +290,14 @@
 
   <!-- ------------------------------------------------------------ nearby -->
   <section id="s-nearby" class="screen flow" aria-label="Nearby">
+    <div class="seg" id="nearby-mode" role="group" aria-label="Nearby Mode">
+      <button class="on" data-mode="stations" id="nearby-mode-stations">Stations</button>
+      <button data-mode="buses" id="nearby-mode-buses">Live Radar</button>
+    </div>
     <div class="sec-title" id="nearby-title">Stations near you</div>
     <!-- Search-by-name and "use my location" are two equal ways in, always on screen — not one
          buried at the bottom of whatever renders below (map, results, or an error state). -->
-    <div class="field">
+    <div class="field" id="nearby-search-field">
       <span class="lead">
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
           stroke-linecap="round" aria-hidden="true">

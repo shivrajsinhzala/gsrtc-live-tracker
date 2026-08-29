@@ -1714,3 +1714,62 @@ body.tour-open { overflow: hidden; }
 .picker-row { display: flex; align-items: center; gap: var(--space-2); }
 .picker-row .input { flex: 1; min-width: 0; }
 .picker-row .iconbtn { flex: none; }
+
+/* Live Bus Radar & Depot Departures */
+.radar-bus-pin {
+  width: 30px;
+  height: 30px;
+  background: var(--brand);
+  color: #fff;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.radar-bus-pin:hover {
+  transform: scale(1.15);
+}
+.radar-bus-pin::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid var(--brand);
+  opacity: 0.6;
+  animation: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.radar-pin-speed {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  background: var(--brand-accent, #e8912f);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 8px;
+  border: 1px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.radar-popup {
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.radar-bus-card {
+  border-left: 4px solid var(--brand);
+}
+.chip-live {
+  color: #12b76a;
+  font-weight: 600;
+}
+.tile-depot-bus {
+  align-items: center;
+}
+

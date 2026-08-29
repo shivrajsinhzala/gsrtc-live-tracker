@@ -177,6 +177,20 @@ export const api = {
     return arr(await get(`/api/nearby?lat=${lat}&lng=${lng}`, options));
   },
 
+  /** Live moving buses radar near GPS coordinates within radius km. */
+  nearbyBuses: async (latOrObj, maybeLng, maybeRadius, opts) => {
+    const lat = typeof latOrObj === 'object' ? latOrObj.lat : latOrObj;
+    const lng = typeof latOrObj === 'object' ? latOrObj.lng : maybeLng;
+    const radius = typeof latOrObj === 'object' ? maybeLng : maybeRadius;
+    const options = typeof latOrObj === 'object' ? maybeRadius : opts;
+    return arr(await get(`/api/nearby/buses?lat=${lat}&lng=${lng}${radius ? `&radius=${radius}` : ''}`, { timeout: 20000, ...options }));
+  },
+
+  /** Real-time departures board for a depot / station. */
+  depotDepartures: async (depotId, { date, page = 1, pageSize = 50 } = {}, opts) => {
+    return arr(await get(`/api/depot/departures?depotId=${q(depotId)}${date ? `&date=${q(date)}` : ''}&page=${page}&pageSize=${pageSize}`, { timeout: 15000, ...opts }));
+  },
+
   /** Buses between two stations on a date. */
   timetable: async ({ from, to, date, type = 0, page = 1, pageSize = 80 }, opts) =>
     arr(await get(`/api/timetable?from=${q(from)}&to=${q(to)}&date=${q(date)}&type=${q(type)}`

@@ -303,6 +303,21 @@ export const gsrtc = {
     call(TRANSIST, 'GetBusTrackerDetails_V1', {
       TripId: String(tripId), TripStatus: String(status), TripStartTime: start || '',
     }),
+
+  /**
+   * Live real-time departures and arrivals for a selected depot / station.
+   */
+  depotBuses: ({ depotId, date, journeyTime = '00:00', page = '1', pageSize = '50' }) =>
+    call(TRANSIST, 'Page_GetDepotWiseBusList', {
+      LocationId: String(depotId), ScheduleDate: date || ymd(), JourneyTime: journeyTime,
+      PageSize: String(pageSize), PageNumber: String(page), ...FILLER,
+    }),
+
+  /**
+   * Polyline waypoints and intermediate bus stops for a route id.
+   */
+  routePoints: (routeId) =>
+    call(TRANSIST, 'GetRoutePoints_V1', { RouteId: String(routeId), ...FILLER }),
 };
 
 /** Exposed for tests: the IST-anchored timestamp the Authorization token is built from. */
