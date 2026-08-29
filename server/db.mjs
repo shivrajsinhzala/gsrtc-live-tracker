@@ -1128,6 +1128,10 @@ export const stations = {
                  WHERE source = ?`).run(source).changes;
   },
 
+  unlocatedAll() {
+    return stmt(`SELECT id, name, name_gu AS nameGu FROM stations WHERE lat IS NULL`).all();
+  },
+
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
   located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
 };
