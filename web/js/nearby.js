@@ -151,24 +151,7 @@ async function run() {
   }
 }
 
-async function runRadar() {
-  if (!me) return run();
-  const body = $('#nearby-body');
-  const locateBtn = $('#locate');
-  if (locateBtn) locateBtn.hidden = true;
 
-  $('#nearby-title').textContent = t('nearbyBusesMode');
-  body.innerHTML = `<div class="note">${icon('radar', 'i i-sm')}<div>${esc(t('radarScanning'))}</div></div>
-    ${skeletons(4)}`;
-
-  try {
-    nearbyBuses = await api.nearbyBuses(me.lat.toFixed(5), me.lng.toFixed(5), 20);
-    renderRadar();
-  } catch (e) {
-    if (locateBtn) locateBtn.hidden = false;
-    body.innerHTML = errorState(e, 'locate');
-  }
-}
 
 function locationProblem(e) {
   if (e?.message === 'denied' || e?.code === 1) {
