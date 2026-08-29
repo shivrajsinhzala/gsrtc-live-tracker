@@ -28,7 +28,7 @@ export function init() {
   $('#nearby-body').addEventListener('click', onClick);
   $('#nearby-body').addEventListener('input', onBodyInput);
   $('#nearby-body').addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tile[role="button"], .radar-bus-card[role="button"]')) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tile[role="button"], .radar-card[role="button"]')) {
       e.preventDefault();
       e.target.click();
     }
@@ -299,7 +299,12 @@ function formatRelativeEta(etaString) {
   const timeFormatted = `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 
   if (diffMin <= 0 && diffMin > -15) return `${timeFormatted} · ${t('arrivingNow')}`;
-  if (diffMin > 0 && diffMin < 120) return `${timeFormatted} · in ${diffMin}m`;
+  if (diffMin > 0 && diffMin < 60) return `${timeFormatted} · in ${diffMin}m`;
+  if (diffMin >= 60 && diffMin < 720) {
+    const hrs = Math.floor(diffMin / 60);
+    const mins = diffMin % 60;
+    return `${timeFormatted} · in ${hrs}h ${mins ? `${mins}m` : ''}`;
+  }
   return timeFormatted;
 }
 
@@ -399,37 +404,37 @@ function renderRadar() {
         const etaText = formatRelativeEta(b.eta);
         const isSelected = b.plate === selectedPlate;
 
-        return `<div class="radar-bus-card tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}" role="button" tabindex="0">
-          <div class="radar-card-main">
-            <div class="radar-card-left">
-              <div class="radar-card-head">
-                <span class="radar-plate-chip">
-                  <span class="radar-chip-bus">${icon('bus', 'i i-xs')}</span>
-                  <span class="radar-chip-text">${esc(b.plate)}</span>
-                </span>
-                <span class="radar-dist-badge">${esc(distance(b.distanceKm))}</span>
-                <span class="radar-speed-badge ${isMoving ? 'moving' : 'stopped'}">
-                  <span class="radar-dot"></span>
-                  ${isMoving ? `${Math.round(b.speedKmh)} km/h` : 'Stopped'}
-                </span>
-              </div>
-              <div class="radar-route-name">${esc(displayRoute)}</div>
-              ${b.nextStation ? `
-                <div class="radar-stop-row">
-                  <span class="radar-stop-icon">${icon('signpost', 'i i-xs')}</span>
-                  <span class="radar-stop-text">
-                    ${esc(t('nextStopLabel'))}: <b>${esc(b.nextStation)}</b>
-                    ${etaText ? `<span class="radar-eta-text">· ${esc(etaText)}</span>` : ''}
-                  </span>
-                </div>
-              ` : ''}
+        return `<div class="radar-card tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}" role="button" tabindex="0">
+          <div class="radar-card-head">
+            <div class="radar-plate-badge">
+              <span class="radar-badge-icon">${icon('bus', 'i i-xs')}</span>
+              <span class="radar-badge-plate">${esc(b.plate)}</span>
             </div>
-            <div class="radar-card-right">
-              <button class="btn sm bordered radar-track-action" data-act="track-plate" data-plate="${esc(b.plate)}" title="${esc(t('trackLiveBtn'))}" aria-label="${esc(t('trackLiveBtn'))}">
-                ${icon('navigation', 'i i-xs')}
-                <span class="radar-action-label">${esc(t('trackLiveBtn'))}</span>
-              </button>
+            <span class="radar-status-chip ${isMoving ? 'moving' : 'stopped'}">
+              <span class="radar-status-dot"></span>
+              ${isMoving ? `${Math.round(b.speedKmh)} km/h` : 'Stopped'}
+            </span>
+            <span class="radar-dist-tag">${esc(distance(b.distanceKm))}</span>
+          </div>
+
+          <div class="radar-route-row">
+            <div class="radar-route-text">${esc(displayRoute)}</div>
+          </div>
+
+          ${b.nextStation ? `
+            <div class="radar-next-row">
+              <span class="radar-next-icon">${icon('signpost', 'i i-xs')}</span>
+              <span class="radar-next-label">${esc(t('nextStopLabel'))}:</span>
+              <span class="radar-next-name">${esc(b.nextStation)}</span>
+              ${etaText ? `<span class="radar-next-eta">· ${esc(etaText)}</span>` : ''}
             </div>
+          ` : ''}
+
+          <div class="radar-card-footer">
+            <span class="radar-tap-hint">
+              ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+            </span>
+            <span class="radar-arrow-icon">${icon('right', 'i i-xs')}</span>
           </div>
         </div>`;
       }).join('') : `
@@ -475,13 +480,13 @@ function drawRadarMap() {
     const popupHtml = `
       <div class="radar-popup">
         <div class="radar-popup-head">
-          <b>${esc(b.plate)}</b>
-          <span class="radar-dist-badge">${esc(distance(b.distanceKm))}</span>
+          <div class="radar-popup-plate">${esc(b.plate)}</div>
+          <div class="radar-popup-dist">${esc(distance(b.distanceKm))}</div>
         </div>
-        ${route ? `<div class="radar-popup-route">${esc(route)}</div>` : ''}
+        <div class="radar-popup-route">${esc(route || 'Active Transit')}</div>
         <div class="radar-popup-meta">
-          <span>${b.speedKmh > 0 ? `${esc(b.speedKmh)} km/h` : 'Stopped'}</span>
-          ${b.nextStation ? `<span>· Next: ${esc(b.nextStation)}</span>` : ''}
+          <span class="${b.speedKmh > 0 ? 'chip-live' : ''}">${b.speedKmh > 0 ? `● ${Math.round(b.speedKmh)} km/h` : '● Stopped'}</span>
+          ${b.nextStation ? `<span>· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
         </div>
         ${etaText ? `<div class="radar-popup-eta">${esc(etaText)}</div>` : ''}
         <button class="btn sm block radar-popup-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
@@ -517,9 +522,9 @@ function selectBus(plate) {
   if (markerEl) markerEl.classList.add('selected');
 
   // Scroll to card and highlight
-  const card = document.querySelector(`.radar-bus-card[data-plate="${plate}"]`);
+  const card = document.querySelector(`.radar-card[data-plate="${plate}"]`);
   if (card) {
-    document.querySelectorAll('.radar-bus-card.active').forEach((c) => c.classList.remove('active'));
+    document.querySelectorAll('.radar-card.active').forEach((c) => c.classList.remove('active'));
     card.classList.add('active');
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -595,10 +600,13 @@ function onClick(e) {
     return;
   }
 
-  const busCard = e.target.closest('.radar-bus-card');
+  const busCard = e.target.closest('.radar-card');
   if (busCard && !e.target.closest('button')) {
     const plate = busCard.dataset.plate;
-    if (plate) selectBus(plate);
+    if (plate) {
+      stats.track('act:track', plate);
+      emit('track', plate);
+    }
     return;
   }
 

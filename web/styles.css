@@ -538,9 +538,9 @@ select.input {
 }
 .map.tall { height: 52vh; }
 /* A map embedded inside a flowing list, rather than as the page's main surface. */
-.map.map-inline { height: 210px; }
+.map.map-inline { height: 285px; min-height: 250px; }
 /* A map that sits flush against the top of a sheet. */
-.map.map-flush { height: 210px; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+.map.map-flush { height: 240px; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
 .map-wrap { position: relative; }
 .map-fabs {
   /* Local to .map-wrap: only ever compared against the map beside it, whose own Leaflet
@@ -1851,150 +1851,159 @@ body.tour-open { overflow: hidden; }
   color: var(--ink-3);
 }
 
-/* Radar Bus Cards */
+/* Radar Bus Cards - Modern Transit Layout */
 .radar-bus-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   margin-top: var(--space-1);
 }
-.radar-bus-card {
-  padding: 10px 12px;
-  border-radius: var(--r);
+.radar-card {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-1);
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
   transition: border-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
 }
-.radar-bus-card:hover {
+.radar-card:hover {
   border-color: var(--brand);
   box-shadow: var(--shadow-2);
 }
-.radar-bus-card.active {
+.radar-card:active {
+  transform: scale(0.99);
+}
+.radar-card.active {
   border-color: var(--brand);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent), var(--shadow-2);
-}
-.radar-card-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-}
-.radar-card-left {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.radar-card-right {
-  flex: none;
-  display: flex;
-  align-items: center;
 }
 .radar-card-head {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
 }
-.radar-plate-chip {
+.radar-plate-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   background: var(--surface-2);
   border: 1px solid var(--line-2);
-  padding: 2px 7px;
+  padding: 3px 8px;
   border-radius: var(--r-pill);
   font-weight: 750;
-  font-size: calc(12px * var(--step));
+  font-size: calc(12.5px * var(--step));
   color: var(--ink);
   letter-spacing: 0.2px;
 }
-.radar-chip-bus {
+.radar-badge-icon {
   color: var(--brand);
   display: flex;
   align-items: center;
 }
-.radar-dist-badge {
-  font-size: calc(10.5px * var(--step));
-  font-weight: 650;
-  color: var(--ink-2);
-  background: var(--surface-2);
-  padding: 2px 6px;
-  border-radius: var(--r-pill);
-}
-.radar-speed-badge {
+.radar-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: calc(10.5px * var(--step));
+  gap: 4px;
+  font-size: calc(11px * var(--step));
   font-weight: 650;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: var(--r-pill);
 }
-.radar-speed-badge.moving {
+.radar-status-chip.moving {
   background: var(--live-soft);
   color: var(--live);
 }
-.radar-speed-badge.moving .radar-dot {
+.radar-status-chip.moving .radar-status-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--live-dot);
   animation: pulse 1.8s infinite;
 }
-.radar-speed-badge.stopped {
+.radar-status-chip.stopped {
   background: var(--surface-3);
   color: var(--ink-3);
 }
-.radar-speed-badge.stopped .radar-dot {
+.radar-status-chip.stopped .radar-status-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--ink-3);
 }
-.radar-route-name {
-  font-size: calc(13px * var(--step));
+.radar-dist-tag {
+  margin-left: auto;
+  font-size: calc(11.5px * var(--step));
   font-weight: 650;
-  color: var(--ink);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--ink-2);
 }
-.radar-stop-row {
+.radar-route-row {
+  width: 100%;
+}
+.radar-route-text {
+  font-size: calc(13.5px * var(--step));
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  letter-spacing: -0.1px;
+}
+.radar-next-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   font-size: calc(11.5px * var(--step));
   color: var(--ink-2);
   background: var(--surface-2);
-  padding: 3px 7px;
+  padding: 4px 8px;
   border-radius: var(--r-sm);
 }
-.radar-stop-icon {
+.radar-next-icon {
   color: var(--ink-3);
   display: flex;
   align-items: center;
 }
-.radar-eta-text {
+.radar-next-label {
+  color: var(--ink-3);
+}
+.radar-next-name {
+  color: var(--ink);
+  font-weight: 650;
+}
+.radar-next-eta {
   color: var(--brand);
   font-weight: 650;
 }
-.radar-track-action {
-  height: 34px;
-  padding: 0 10px;
-  gap: 4px;
+.radar-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 5px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--line);
+  color: var(--brand);
   font-size: calc(11.5px * var(--step));
   font-weight: 650;
+}
+.radar-tap-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.radar-arrow-icon {
+  display: flex;
+  align-items: center;
+  color: var(--ink-3);
 }
 
 /* Radar Map Popup */
 .radar-popup {
-  padding: var(--space-2);
+  padding: 2px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -2003,28 +2012,42 @@ body.tour-open { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  font-size: calc(12.5px * var(--step));
+  gap: 8px;
+}
+.radar-popup-plate {
+  font-weight: 800;
+  font-size: calc(13px * var(--step));
+  color: var(--ink);
+}
+.radar-popup-dist {
+  font-size: calc(11px * var(--step));
+  font-weight: 650;
+  color: var(--ink-2);
 }
 .radar-popup-route {
   font-size: calc(12px * var(--step));
-  font-weight: 600;
+  font-weight: 650;
   color: var(--ink);
   line-height: 1.25;
 }
 .radar-popup-meta {
   font-size: calc(11px * var(--step));
   color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .radar-popup-eta {
   font-size: calc(11px * var(--step));
   color: var(--brand);
-  font-weight: 600;
+  font-weight: 650;
 }
 .radar-popup-btn {
   margin-top: 3px;
-  height: 32px;
-  font-size: calc(11.5px * var(--step));
+  height: 30px;
+  font-size: calc(11px * var(--step));
+  font-weight: 650;
+  gap: 4px;
 }
 
 .chip-live {
