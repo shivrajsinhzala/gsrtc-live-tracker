@@ -1877,6 +1877,8 @@ function housekeeping() {
     db.alerts.sweep();
     db.analytics.sweep(90);
     db.metrics.sweep(180);
+    db.apiLogs.sweep(2);
+    db.busPositions.sweep(3);
     log('info', 'housekeeping done', db.stats());
   } catch (e) {
     log('warn', 'housekeeping failed', { message: e.message });
