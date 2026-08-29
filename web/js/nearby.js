@@ -19,10 +19,14 @@ let me = null;
 let currentMode = 'stations'; // 'stations' | 'buses'
 let busMarkers = new Map();
 let selectedPlate = null;
+let radarFilter = 'all';     // 'all' | 'moving' | 'stopped'
+let radarSearch = '';
+let radarTimer = null;
 
 export function init() {
   $('#nearby-mode')?.addEventListener('click', onModeClick);
   $('#nearby-body').addEventListener('click', onClick);
+  $('#nearby-body').addEventListener('input', onBodyInput);
   $('#nearby-body').addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tile[role="button"], .radar-bus-card[role="button"]')) {
       e.preventDefault();
@@ -40,6 +44,27 @@ export function onShow() {
     navigator.permissions.query({ name: 'geolocation' })
       .then((p) => { if (p.state === 'granted') run(); })
       .catch(() => {});
+  }
+  startRadarAutoRefresh();
+}
+
+export function onHide() {
+  stopRadarAutoRefresh();
+}
+
+function startRadarAutoRefresh() {
+  stopRadarAutoRefresh();
+  radarTimer = setInterval(() => {
+    if (currentMode === 'buses' && me && document.visibilityState === 'visible') {
+      runRadar(true);
+    }
+  }, 25000);
+}
+
+function stopRadarAutoRefresh() {
+  if (radarTimer) {
+    clearInterval(radarTimer);
+    radarTimer = null;
   }
 }
 
@@ -197,7 +222,7 @@ async function showStation(row) {
       .sort((a, b) => parseFloat(a.Distance) - parseFloat(b.Distance))
       .slice(0, 30);
   } catch {
-    stations = [];
+  stations = [];
   }
   renderStations({ around: name, centreId: id });
 }
@@ -267,16 +292,25 @@ function drawStationMap() {
   setTimeout(() => { map?.invalidateSize(); fit(map, pts, 34); }, 80);
 }
 
-function formatRelativeEta(etaStr) {
-  if (!etaStr) return '';
-  const timeMatch = etaStr.match(/(\d{1,2}):(\d{2})/);
-  if (!timeMatch) return etaStr;
-  const h = parseInt(timeMatch[1], 10);
-  const m = parseInt(timeMatch[2], 10);
-
+function formatRelativeEta(etaString) {
+  if (!etaString) return '';
   const now = new Date();
-  const target = new Date(now);
-  target.setHours(h, m, 0, 0);
+  let target = null;
+
+  const iso = new Date(etaString);
+  if (!isNaN(iso.getTime())) {
+    target = iso;
+  } else {
+    const match = etaString.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (match) {
+      target = new Date(+match[3], +match[2] - 1, +match[1], +match[4], +match[5], +(match[6] || 0));
+    }
+  }
+
+  if (!target || isNaN(target.getTime())) return '';
+
+  const h = target.getHours();
+  const m = target.getMinutes();
 
   let diffMin = Math.round((target.getTime() - now.getTime()) / 60000);
   const timeFormatted = `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
@@ -284,6 +318,30 @@ function formatRelativeEta(etaStr) {
   if (diffMin <= 0 && diffMin > -15) return `${timeFormatted} · ${t('arrivingNow')}`;
   if (diffMin > 0 && diffMin < 120) return `${timeFormatted} · in ${diffMin}m`;
   return timeFormatted;
+}
+
+async function runRadar(silent = false) {
+  if (!me) return run();
+  const body = $('#nearby-body');
+  const locateBtn = $('#locate');
+  if (locateBtn) locateBtn.hidden = true;
+
+  if (!silent) {
+    $('#nearby-title').textContent = t('nearbyBusesMode');
+    body.innerHTML = `<div class="note">${icon('radar', 'i i-sm')}<div>${esc(t('radarScanning'))}</div></div>
+      ${skeletons(4)}`;
+  }
+
+  try {
+    const data = await api.nearbyBuses(me.lat.toFixed(5), me.lng.toFixed(5), 20);
+    nearbyBuses = Array.isArray(data) ? data : [];
+    renderRadar();
+  } catch (e) {
+    if (!silent) {
+      if (locateBtn) locateBtn.hidden = false;
+      body.innerHTML = errorState(e, 'locate');
+    }
+  }
 }
 
 function renderRadar() {
@@ -298,6 +356,22 @@ function renderRadar() {
     return;
   }
 
+  const movingCount = nearbyBuses.filter((b) => b.speedKmh > 0).length;
+  const stoppedCount = nearbyBuses.length - movingCount;
+
+  const filteredBuses = nearbyBuses.filter((b) => {
+    if (radarFilter === 'moving' && !(b.speedKmh > 0)) return false;
+    if (radarFilter === 'stopped' && b.speedKmh > 0) return false;
+    if (radarSearch) {
+      const q = radarSearch.toLowerCase().trim();
+      const plate = (b.plate || '').toLowerCase();
+      const route = (b.routeName || '').toLowerCase();
+      const next = (b.nextStation || '').toLowerCase();
+      if (!plate.includes(q) && !route.includes(q) && !next.includes(q)) return false;
+    }
+    return true;
+  });
+
   $('#nearby-title').textContent = t('radarBusesCount', { n: nearbyBuses.length, r: 20 });
   $('#nearby-body').innerHTML = `
     <div class="map-wrap">
@@ -311,15 +385,38 @@ function renderRadar() {
         </button>
       </div>
     </div>
+
+    <div class="radar-toolbar">
+      <div class="chips no-bleed radar-filter-chips">
+        <button class="chip sm ${radarFilter === 'all' ? 'on' : 'ghost'}" data-act="filter-radar" data-filter="all">
+          ${esc(t('filterAll'))} (${nearbyBuses.length})
+        </button>
+        <button class="chip sm ${radarFilter === 'moving' ? 'on' : 'ghost'}" data-act="filter-radar" data-filter="moving">
+          ${esc(t('filterMoving'))} (${movingCount})
+        </button>
+        <button class="chip sm ${radarFilter === 'stopped' ? 'on' : 'ghost'}" data-act="filter-radar" data-filter="stopped">
+          ${esc(t('filterStopped'))} (${stoppedCount})
+        </button>
+      </div>
+      ${nearbyBuses.length > 4 ? `
+        <div class="radar-search-wrap">
+          <span class="radar-search-icon">${icon('search', 'i i-xs')}</span>
+          <input type="text" id="radar-search-input" class="radar-search-input" placeholder="${esc(t('filterSearchPlate'))}" value="${esc(radarSearch)}" aria-label="${esc(t('filterSearchPlate'))}">
+          ${radarSearch ? `<button class="iconbtn radar-search-clear" data-act="clear-radar-search" aria-label="${esc(t('close'))}">${icon('x', 'i i-xs')}</button>` : ''}
+        </div>
+      ` : ''}
+    </div>
+
     <div class="radar-bus-list flow">
-      ${nearbyBuses.map((b) => {
+      ${filteredBuses.length ? filteredBuses.map((b) => {
         const rawRoute = localName(b.routeName, b.routeNameGuj) || b.routeName;
         const hasRoute = !!rawRoute && rawRoute !== 'Running';
         const displayRoute = hasRoute ? rawRoute : 'Active Transit';
         const isMoving = b.speedKmh > 0;
         const etaText = formatRelativeEta(b.eta);
+        const isSelected = b.plate === selectedPlate;
 
-        return `<div class="radar-bus-card tile" data-plate="${esc(b.plate)}" role="button" tabindex="0">
+        return `<div class="radar-bus-card tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}" role="button" tabindex="0">
           <div class="radar-card-main">
             <div class="radar-card-left">
               <div class="radar-card-head">
@@ -352,8 +449,11 @@ function renderRadar() {
             </div>
           </div>
         </div>`;
-      }).join('')}
+      }).join('') : `
+        <div class="empty">${esc(t('radarNoBuses'))}</div>
+      `}
     </div>`;
+
   drawRadarMap();
 }
 
@@ -428,12 +528,29 @@ function selectBus(plate) {
     marker.openPopup();
   }
 
+  // Update marker selection classes
+  document.querySelectorAll('.radar-pill-marker.selected').forEach((m) => m.classList.remove('selected'));
+  const markerEl = document.querySelector(`.radar-pill-marker[data-plate="${plate}"]`);
+  if (markerEl) markerEl.classList.add('selected');
+
   // Scroll to card and highlight
   const card = document.querySelector(`.radar-bus-card[data-plate="${plate}"]`);
   if (card) {
     document.querySelectorAll('.radar-bus-card.active').forEach((c) => c.classList.remove('active'));
     card.classList.add('active');
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function onBodyInput(e) {
+  if (e.target.id === 'radar-search-input') {
+    radarSearch = e.target.value;
+    renderRadar();
+    const input = $('#radar-search-input');
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
   }
 }
 
@@ -488,7 +605,10 @@ function onClick(e) {
   const trackBtn = e.target.closest('[data-act="track-plate"]');
   if (trackBtn) {
     const plate = trackBtn.dataset.plate;
-    if (plate) emit('open-plate', { plate });
+    if (plate) {
+      stats.track('act:track', plate);
+      emit('track', plate);
+    }
     return;
   }
 
@@ -502,6 +622,16 @@ function onClick(e) {
   const btn = e.target.closest('[data-act]');
   const act = btn?.dataset.act;
   if (act === 'locate' || act === 'retry') return run();
+
+  if (act === 'filter-radar') {
+    radarFilter = btn.dataset.filter || 'all';
+    return renderRadar();
+  }
+
+  if (act === 'clear-radar-search') {
+    radarSearch = '';
+    return renderRadar();
+  }
 
   if (act === 'recenter') {
     if (me && map) {

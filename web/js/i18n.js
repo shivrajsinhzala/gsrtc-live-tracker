@@ -206,6 +206,10 @@ const en = {
   trackLiveBtn: 'Track Live',
   nextStopLabel: 'Next Stop',
   lastPassedLabel: 'Last Passed',
+  filterAll: 'All',
+  filterMoving: 'Moving',
+  filterStopped: 'Stopped',
+  filterSearchPlate: 'Filter by plate or stop...',
 
   // settings
   language: 'Language', theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
@@ -551,6 +555,10 @@ const gu = {
   trackLiveBtn: 'લાઈવ ટ્રેક કરો',
   nextStopLabel: 'આગળનું સ્ટોપ',
   lastPassedLabel: 'છેલ્લું સ્ટોપ',
+  filterAll: 'બધી',
+  filterMoving: 'દોડતી',
+  filterStopped: 'ઊભેલી',
+  filterSearchPlate: 'બસ નંબર અથવા સ્ટોપ શોધો...',
 
   language: 'ભાષા', theme: 'થીમ', themeSystem: 'સિસ્ટમ', themeLight: 'લાઇટ', themeDark: 'ડાર્ક',
   textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું',
