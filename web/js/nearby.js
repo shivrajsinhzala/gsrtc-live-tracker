@@ -408,39 +408,29 @@ function renderRadar() {
           ? `${Math.round(b.speedKmh)} km/h`
           : (isMoving ? 'Moving' : 'Stopped');
 
-        return `<div class="radar-card tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}" role="button" tabindex="0">
-          <div class="radar-card-head">
-            <div class="radar-plate-badge">
-              <span class="radar-badge-icon">${icon('bus', 'i i-xs')}</span>
-              <span class="radar-badge-plate">${esc(b.plate)}</span>
-            </div>
-            <span class="radar-status-chip ${isMoving ? 'moving' : 'stopped'}">
-              <span class="radar-status-dot"></span>
-              ${esc(speedText)}
+        return `<button class="tile radar-tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}">
+          <span class="glyph${isMoving ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
+          <span class="body">
+            <span class="line1">
+              <span class="t1 num">${esc(b.plate)}</span>
+              ${isMoving ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+              <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
             </span>
-            <span class="radar-dist-tag">${esc(distance(b.distanceKm))}</span>
-          </div>
-
-          <div class="radar-route-row">
-            <div class="radar-route-text">${esc(displayRoute)}</div>
-          </div>
-
-          ${b.nextStation ? `
-            <div class="radar-next-row">
-              <span class="radar-next-icon">${icon('signpost', 'i i-xs')}</span>
-              <span class="radar-next-label">${esc(t('nextStopLabel'))}:</span>
-              <span class="radar-next-name">${esc(b.nextStation)}</span>
-              ${etaText ? `<span class="radar-next-eta">· ${esc(etaText)}</span>` : ''}
-            </div>
-          ` : ''}
-
-          <div class="radar-card-footer">
-            <span class="radar-tap-hint">
-              ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+            <span class="t2" title="${esc(displayRoute)}">${esc(displayRoute)}</span>
+            ${b.nextStation ? `
+              <span class="meta">
+                <span class="meta-label">${esc(t('nextStopLabel'))}:</span> <b>${esc(b.nextStation)}</b>${etaText ? ` · <span class="meta-eta">${esc(etaText)}</span>` : ''}
+              </span>
+            ` : ''}
+          </span>
+          <span class="end">
+            <span>
+              <span class="big">${esc(distance(b.distanceKm))}</span>
+              <span class="small soon">${esc(t('trackLiveBtn'))}</span>
             </span>
-            <span class="radar-arrow-icon">${icon('right', 'i i-xs')}</span>
-          </div>
-        </div>`;
+            ${icon('right', 'i i-sm')}
+          </span>
+        </button>`;
       }).join('') : `
         <div class="empty">${esc(t('radarNoBuses'))}</div>
       `}
@@ -595,22 +585,24 @@ async function openDepotDepartures(station) {
           const route = localName(clean(d.RouteName), clean(d.RouteNameGuj)) || clean(d.RouteName);
           const isLive = d.BusRunningStatus === 'Running';
           const time = d.ArrivalTime || d.ETATime || d.DepartTime || '';
-          return `<div class="tile tile-depot-bus" data-plate="${esc(d.BusNo)}" role="button" tabindex="0">
-            <span class="glyph">${icon('bus', 'i i-sm')}</span>
+          return `<button class="tile tile-depot-bus" data-plate="${esc(d.BusNo)}">
+            <span class="glyph${isLive ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
             <span class="body">
-              <span class="t1">${esc(route || 'Transit Service')}</span>
-              <span class="t2">
-                <b>${esc(d.BusNo || 'N/A')}</b> · ${esc(d.BusServiceType || 'Express')} · 
-                <span class="${isLive ? 'chip-live' : ''}">${esc(time)}</span>
+              <span class="line1">
+                <span class="t1 num">${esc(d.BusNo || '—')}</span>
+                ${isLive ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+                <span class="badge ${isLive ? 'live' : ''}">${esc(d.BusServiceType || 'Express')}</span>
               </span>
+              <span class="t2" title="${esc(route)}">${esc(route || 'Transit Service')}</span>
             </span>
-            ${d.BusNo && d.BusNo !== '0' && d.BusNo !== 'N/A' ? `
-              <span class="end">
-                <button class="btn ghost sm" data-act="track-plate" data-plate="${esc(d.BusNo)}" title="${esc(t('trackLiveBtn'))}">
-                  ${icon('navigation', 'i i-xs')}${esc(t('trackLiveBtn'))}
-                </button>
-              </span>` : ''}
-          </div>`;
+            <span class="end">
+              <span>
+                <span class="big ${isLive ? 'chip-live' : ''}">${esc(time)}</span>
+                ${d.BusNo && d.BusNo !== '0' && d.BusNo !== 'N/A' ? `<span class="small soon">${esc(t('trackLiveBtn'))}</span>` : ''}
+              </span>
+              ${icon('right', 'i i-sm')}
+            </span>
+          </button>`;
         }).join('')}
       </div>
     `;
@@ -630,9 +622,9 @@ function onClick(e) {
     return;
   }
 
-  const busCard = e.target.closest('.radar-card');
-  if (busCard && !e.target.closest('button')) {
-    const plate = busCard.dataset.plate;
+  const busTile = e.target.closest('.radar-tile') || e.target.closest('.radar-card');
+  if (busTile) {
+    const plate = busTile.dataset.plate;
     if (plate) {
       stats.track('act:track', plate);
       emit('track', plate);
