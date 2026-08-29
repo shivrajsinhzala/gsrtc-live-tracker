@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.52.0';
+const VERSION = 'v1.53.0';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -72,8 +72,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Live API: network only. Never serve a cached bus position.
-  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
+  // Live API and Admin Dashboard: network only. Never serve cached data or intercept.
+  if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin'))) return;
 
   // Navigations: cached shell first, revalidated in the background.
   //
@@ -132,7 +132,10 @@ async function networkFirst(request) {
     // `cache: 'no-cache'` forces a conditional request, so a long-lived HTTP cache entry
     // from an earlier deploy cannot keep serving code that no longer matches the markup.
     const res = await fetch(request, { cache: 'no-cache' });
-    if (res.ok) (await caches.open(SHELL)).put(request, res.clone());
+    if (res.ok) {
+      const copy = res.clone();
+      caches.open(SHELL).then((c) => c.put(request, copy)).catch(() => {});
+    }
     return res;
   } catch {
     const hit = await caches.match(request, { ignoreSearch: true });
@@ -144,11 +147,17 @@ async function networkFirst(request) {
 /** Images and vendor bundles: serve instantly, refresh quietly in the background. */
 async function cacheFirst(request) {
   const hit = await caches.match(request);
-  const network = fetch(request).then((res) => {
-    if (res.ok) caches.open(SHELL).then((c) => c.put(request, res.clone()));
+  if (hit) return hit;
+  try {
+    const res = await fetch(request);
+    if (res.ok) {
+      const copy = res.clone();
+      caches.open(SHELL).then((c) => c.put(request, copy)).catch(() => {});
+    }
     return res;
-  }).catch(() => hit);
-  return hit || network;
+  } catch {
+    return hit || Response.error();
+  }
 }
 
 /* ------------------------------------------------------------------ push */
