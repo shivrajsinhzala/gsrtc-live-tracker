@@ -49,15 +49,8 @@ export const MAP_STYLES = {
     maxZoom: 19,
   },
   detailed: {
-    // Voyager keeps road classes, place names and landmarks that the minimal style drops —
-    // the closest free thing to the density people expect from Google.
-    //
-    // No `dark` variant on purpose. Voyager has no dark counterpart, and the obvious
-    // substitute is the minimal dark style — which is exactly what `standard` already is, so
-    // picking "Detailed" at night would silently hand back the Standard map and look like the
-    // setting was ignored. Someone who chose Detailed wants the extra information; showing it
-    // is more useful than matching the UI.
     light: `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
+    dark: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`,
     attribution: '&copy; OpenStreetMap &copy; CARTO',
     maxZoom: 19,
   },
