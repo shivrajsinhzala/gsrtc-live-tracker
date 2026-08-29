@@ -2056,6 +2056,40 @@ body.tour-open { overflow: hidden; }
 }
 .tile-depot-bus {
   align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--rad, 12px);
+  transition: background 0.15s ease;
+}
+.tile-depot-bus .glyph {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bg-hover, rgba(255, 255, 255, 0.05));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent, #60a5fa);
+}
+.tile-depot-bus .t1 {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--fg, #f8fafc);
+}
+.tile-depot-bus .t2 {
+  font-size: 12px;
+  color: var(--muted, #94a3b8);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tile-depot-bus .end {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 
