@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.53.0';
+const VERSION = 'v1.54.0';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -103,15 +103,18 @@ self.addEventListener('fetch', (event) => {
   const isAppDocument = url.origin === self.location.origin
     && (url.pathname === '/' || url.pathname === '/index.html');
 
-  if (request.mode === 'navigate' && isAppDocument) {
-    event.respondWith((async () => {
-      const cache = await caches.open(SHELL);
-      const cached = await cache.match('index.html');
-      const revalidate = fetch('index.html', { cache: 'no-cache' })
-        .then((net) => { if (net.ok) cache.put('index.html', net.clone()); return net; })
-        .catch(() => null);
-      return cached || (await revalidate) || (await caches.match('./')) || Response.error();
-    })());
+  if (request.mode === 'navigate') {
+    if (isAppDocument) {
+      event.respondWith((async () => {
+        const cache = await caches.open(SHELL);
+        const cached = await cache.match('index.html');
+        const revalidate = fetch('index.html', { cache: 'no-cache' })
+          .then((net) => { if (net.ok) cache.put('index.html', net.clone()); return net; })
+          .catch(() => null);
+        return cached || (await revalidate) || (await caches.match('./')) || Response.error();
+      })());
+    }
+    // Any other navigation (e.g. /privacy.html) is left directly to the network
     return;
   }
 
