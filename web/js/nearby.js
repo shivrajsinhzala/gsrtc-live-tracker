@@ -319,37 +319,37 @@ function renderRadar() {
         const isMoving = b.speedKmh > 0;
         const etaText = formatRelativeEta(b.eta);
 
-        return `<div class="radar-bus-card card" data-plate="${esc(b.plate)}" role="button" tabindex="0">
-          <div class="radar-card-head">
-            <div class="radar-plate-chip">
-              <span class="radar-chip-bus">${icon('bus', 'i i-xs')}</span>
-              <span class="radar-chip-text">${esc(b.plate)}</span>
+        return `<div class="radar-bus-card tile" data-plate="${esc(b.plate)}" role="button" tabindex="0">
+          <div class="radar-card-main">
+            <div class="radar-card-left">
+              <div class="radar-card-head">
+                <span class="radar-plate-chip">
+                  <span class="radar-chip-bus">${icon('bus', 'i i-xs')}</span>
+                  <span class="radar-chip-text">${esc(b.plate)}</span>
+                </span>
+                <span class="radar-dist-badge">${esc(distance(b.distanceKm))}</span>
+                <span class="radar-speed-badge ${isMoving ? 'moving' : 'stopped'}">
+                  <span class="radar-dot"></span>
+                  ${isMoving ? `${Math.round(b.speedKmh)} km/h` : 'Stopped'}
+                </span>
+              </div>
+              <div class="radar-route-name">${esc(displayRoute)}</div>
+              ${b.nextStation ? `
+                <div class="radar-stop-row">
+                  <span class="radar-stop-icon">${icon('signpost', 'i i-xs')}</span>
+                  <span class="radar-stop-text">
+                    ${esc(t('nextStopLabel'))}: <b>${esc(b.nextStation)}</b>
+                    ${etaText ? `<span class="radar-eta-text">· ${esc(etaText)}</span>` : ''}
+                  </span>
+                </div>
+              ` : ''}
             </div>
-            <div class="radar-card-meta">
-              <span class="radar-dist-badge">${esc(distance(b.distanceKm))}</span>
-              <span class="radar-speed-badge ${isMoving ? 'moving' : 'stopped'}">
-                <span class="radar-dot"></span>
-                ${isMoving ? `${Math.round(b.speedKmh)} km/h` : 'Stopped'}
-              </span>
+            <div class="radar-card-right">
+              <button class="btn sm bordered radar-track-action" data-act="track-plate" data-plate="${esc(b.plate)}" title="${esc(t('trackLiveBtn'))}" aria-label="${esc(t('trackLiveBtn'))}">
+                ${icon('navigation', 'i i-xs')}
+                <span class="radar-action-label">${esc(t('trackLiveBtn'))}</span>
+              </button>
             </div>
-          </div>
-
-          <div class="radar-route-name">${esc(displayRoute)}</div>
-
-          ${b.nextStation ? `
-            <div class="radar-stop-row">
-              <span class="radar-stop-icon">${icon('signpost', 'i i-xs')}</span>
-              <span class="radar-stop-text">
-                ${esc(t('nextStopLabel'))}: <b>${esc(b.nextStation)}</b>
-                ${etaText ? `<span class="radar-eta-text">· ${esc(etaText)}</span>` : ''}
-              </span>
-            </div>
-          ` : ''}
-
-          <div class="radar-card-footer">
-            <button class="btn sm block" data-act="track-plate" data-plate="${esc(b.plate)}">
-              ${icon('navigation', 'i i-xs')}${esc(t('trackLiveBtn'))}
-            </button>
           </div>
         </div>`;
       }).join('')}
