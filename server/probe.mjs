@@ -51,6 +51,8 @@ const CHECKS = [
     if (!trip) return null;   // nothing running at this hour is not a fault
     return gsrtc.tripDetails({ tripId: trip.tripId, status: '1', start: trip.start });
   }],
+  // Live departures from Morbi depot (462)
+  ['Page_GetDepotWiseBusList', () => gsrtc.depotBuses({ depotId: '462', date: ymd() })],
 ];
 
 let timer = null;

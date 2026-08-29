@@ -1831,6 +1831,7 @@ body.tour-open { overflow: hidden; }
   flex-direction: column;
   gap: 12px;
   margin-top: 4px;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
 }
 .radar-card {
   padding: 14px 16px;
@@ -1842,6 +1843,7 @@ body.tour-open { overflow: hidden; }
   flex-direction: column;
   gap: 10px;
   transition: border-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+  scroll-margin: 80px 0;
 }
 .radar-card.active, .radar-card:hover {
   border-color: var(--brand);
@@ -1926,6 +1928,9 @@ body.tour-open { overflow: hidden; }
 }
 
 /* Station Tiles */
+.stations-list {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
 .tile-station {
   cursor: pointer;
 }
@@ -2003,26 +2008,27 @@ body.tour-open { overflow: hidden; }
 
 /* Radar Map Popup */
 .radar-popup {
-  padding: 4px 2px;
+  padding: 6px 4px 4px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  min-width: 230px;
+  gap: 6px;
+  min-width: 235px;
 }
 .radar-popup-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 8px;
 }
 .radar-popup-plate {
   font-weight: 800;
-  font-size: calc(14px * var(--step));
+  font-size: calc(14.5px * var(--step));
   color: var(--ink);
   white-space: nowrap;
+  letter-spacing: 0.3px;
 }
 .radar-popup-dist {
-  font-size: calc(11.5px * var(--step));
+  font-size: calc(12px * var(--step));
   font-weight: 700;
   color: var(--ink-2);
   white-space: nowrap;
@@ -2045,13 +2051,13 @@ body.tour-open { overflow: hidden; }
   color: var(--ink-2);
 }
 .radar-popup-eta {
-  font-size: calc(11.5px * var(--step));
+  font-size: calc(12px * var(--step));
   color: var(--brand);
   font-weight: 700;
 }
 .radar-popup-btn {
   margin-top: 4px;
-  height: 32px;
+  height: 34px;
   font-size: calc(12px * var(--step));
   font-weight: 700;
   gap: 6px;

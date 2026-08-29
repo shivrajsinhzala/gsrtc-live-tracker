@@ -520,12 +520,12 @@ function selectBus(plate) {
   const markerEl = document.querySelector(`.radar-pill-marker[data-plate="${plate}"]`);
   if (markerEl) markerEl.classList.add('selected');
 
-  // Scroll to card and highlight
+  // Scroll to card and highlight with center alignment so it never cuts under the tabbar
   const card = document.querySelector(`.radar-card[data-plate="${plate}"]`);
   if (card) {
     document.querySelectorAll('.radar-card.active').forEach((c) => c.classList.remove('active'));
     card.classList.add('active');
-    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 

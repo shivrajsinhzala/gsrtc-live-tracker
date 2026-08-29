@@ -25,6 +25,7 @@ const LABELS = {
   GetBusServiceTypeList: 'Service types',
   GetNearByDepotList_V1: 'Nearby stations',
   GetBusTrackerDetails_V1: 'Route and stops',
+  Page_GetDepotWiseBusList: 'Depot departures',
 };
 
 /** The handful that riders actually depend on, in the order they matter. */
@@ -34,6 +35,7 @@ const HEADLINE = [
   'GetBusTrackerDetails_V1',
   'GetStationList_V1',
   'GetNearByDepotList_V1',
+  'Page_GetDepotWiseBusList',
 ];
 
 const services = new Map();
