@@ -673,13 +673,16 @@ select.input {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px var(--space-3);
-  border-bottom: 1px solid var(--line-2);
-  background: var(--surface);
+  padding: 10px var(--space-3);
+  margin-top: 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  animation: rise .24s cubic-bezier(.2, .8, .2, 1) both;
 }
 .conductor-row .row-glyph {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--r-sm);
   flex: none;
   display: grid;
@@ -692,13 +695,13 @@ select.input {
   flex: 1;
 }
 .conductor-row .row-k {
-  font-size: calc(14px * var(--step));
+  font-size: calc(13.5px * var(--step));
   font-weight: 650;
   color: var(--ink);
   line-height: 1.25;
 }
 .conductor-row .row-v {
-  font-size: calc(11.5px * var(--step));
+  font-size: calc(11px * var(--step));
   color: var(--ink-3);
   margin-top: 2px;
   white-space: nowrap;
@@ -708,6 +711,14 @@ select.input {
 .conductor-row .conductor-call-btn {
   flex-shrink: 0;
   text-decoration: none;
+}
+.conductor-toggle-chip {
+  margin-left: auto;
+}
+.conductor-toggle-chip.on {
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
 }
 @media (max-width: 360px) {
   .conductor-row {

@@ -221,6 +221,9 @@ async function runMatrixQA() {
           document.querySelector('#track-go')?.click();
           await new Promise((r) => setTimeout(r, 1200));
 
+          document.querySelector('.conductor-toggle-chip')?.click();
+          await new Promise((r) => setTimeout(r, 200));
+
           const w = window.innerWidth;
           const sw = document.documentElement.scrollWidth;
           const conductorRow = document.querySelector('.conductor-row');

@@ -51,6 +51,7 @@ let undoTimer = null;
 let repStops = {};           // stop name -> observed on-time reputation, for the current route
 let conductorData = null;   // { conductorMobile, depot, division, serviceClass, startPlace, endPlace, tripCode }
 let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
+let conductorOpen = false;   // conductor contact details revealed on-demand
 let watchingSince = 0;       // when this plate started being watched, for the alert nudge
 const nudgeDismissed = new Set();   // plates the rider has waved the alert nudge away for
 let nudgeCounted = false;    // the suggestion is counted once, not once per 20s poll
@@ -386,7 +387,7 @@ export function start(nextPlate, context = null) {
     trailLine?.remove(); trailLine = null;
     stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
     repStops = {};
-    conductorData = null; conductorFetchedFor = '';
+    conductorData = null; conductorFetchedFor = ''; conductorOpen = false;
     watchingSince = 0;
     nudgeCounted = false;
     occupancyOpen = false;
@@ -1092,7 +1093,6 @@ function render(row, pos) {
     + (rows.length
       ? rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')
       : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
-    + conductorCard()
     + alertNudge(alerted)
     + `<div class="actions">
         ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
@@ -1282,7 +1282,12 @@ function crowdBlock() {
     <div class="chips no-bleed">
       ${STATUS_STEPS.map(([kind, label, glyph]) =>
     `<button class="chip" data-report="${kind}">${icon(glyph, 'i i-sm')}${esc(t(label))}</button>`).join('')}
+      ${conductorData?.conductorMobile ? `
+        <button class="chip ghost conductor-toggle-chip${conductorOpen ? ' on' : ''}" data-act="toggle-conductor">
+          ${icon('phone', 'i i-xs')}${esc(t('busConductor'))}
+        </button>` : ''}
     </div>
+    ${conductorOpen ? conductorCard() : ''}
   </div>`;
 }
 
@@ -1392,6 +1397,9 @@ function askReplacement() {
 
 async function sendReport(kind, extra = {}) {
   if (kind === 'replaced' && !extra.replacement) return askReplacement();
+  if (kind === 'departed' && conductorData?.conductorMobile) {
+    conductorOpen = true;
+  }
   const headcountGiven = extra.headcount !== undefined;
   // The slider reports a number; the server still wants a kind it recognises, and derives the
   // authoritative rung from the count itself so the two can never drift apart.
@@ -1569,6 +1577,9 @@ function onStatusClick(e) {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   switch (btn.dataset.act) {
+    case 'toggle-conductor':
+      conductorOpen = !conductorOpen;
+      return render(lastRow, fixes[fixes.length - 1] || null);
     case 'retry': poll(); break;
     case 'recentre': recentre(); break;
     case 'me': showMe(); break;

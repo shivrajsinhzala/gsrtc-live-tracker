@@ -332,6 +332,8 @@ async function runFullQA(baseUrl) {
       trackBtn.click();
 
       await new Promise((r) => setTimeout(r, 2500));
+      document.querySelector('.conductor-toggle-chip')?.click();
+      await new Promise((r) => setTimeout(r, 200));
 
       const row = document.querySelector('.conductor-row');
       const phoneBtn = row?.querySelector('.conductor-call-btn');

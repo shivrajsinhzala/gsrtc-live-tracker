@@ -124,6 +124,9 @@ async function runExtendedQA(baseUrl = 'http://127.0.0.1:8089') {
       document.querySelector('#track-go')?.click();
       await new Promise((r) => setTimeout(r, 2000));
 
+      document.querySelector('.conductor-toggle-chip')?.click();
+      await new Promise((r) => setTimeout(r, 200));
+
       const row = document.querySelector('.conductor-row');
       const phoneBtn = row?.querySelector('.conductor-call-btn');
       const title = row?.querySelector('.row-k')?.textContent?.trim();
