@@ -508,10 +508,13 @@ const SHELL_CSS = `
     .side-backdrop { display: block; }
     .mobile-menu-btn { display: flex; }
     .mobile-menu-close { display: flex; }
+  }
 
+  @media (max-width: 640px) {
     .top-bar { padding: 10px 14px; gap: 8px; }
-    .content { padding: 14px 12px 60px; }
-
+    .top-title { font-size: 15px; }
+    .live-pill { padding: 4px 8px; font-size: 11px; }
+    .content { padding: 12px; }
     .grid { grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
     .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
     .grid.kpis > .card { padding: 10px 12px !important; border-radius: 10px !important; }
@@ -521,9 +524,7 @@ const SHELL_CSS = `
     
     .card { padding: 12px 14px; border-radius: 10px; }
     .radar-map-wrap { height: 280px; }
-  }
 
-  @media (max-width: 480px) {
     .top-stamp { display: none; }
     .top-range-row { width: 100%; }
     .range { width: 100%; justify-content: space-between; }
@@ -543,8 +544,12 @@ const SHELL_CSS = `
     .table-actions .btn-sm { flex: 1; justify-content: center; }
 
     .probe-form { flex-direction: column; align-items: stretch; gap: 8px; }
-    .probe-input { width: 100%; min-width: 100%; }
+    .probe-form .probe-input { width: 100%; min-width: 0; box-sizing: border-box; }
     .probe-form button { width: 100%; }
+
+    .gps-search-row { flex-direction: column; align-items: stretch; }
+    .gps-search-input { width: 100%; box-sizing: border-box; }
+    .gps-search-btn { width: 100%; }
   }
 `;
 
@@ -1769,9 +1774,9 @@ function renderCurrentView() {
           + '<h2 style="margin:0 0 6px">Historical Bus GPS Movement Breadcrumbs</h2>'
           + '<div class="muted" style="margin-bottom:12px">Search historical GPS coordinates, speeds, and timestamps recorded for any vehicle in SQLite (Total saved: ' + (d.telemetry?.busPositionsCount || 0) + ')</div>'
           + quickButtons
-          + '<div style="display:flex;gap:8px;max-width:500px;margin-bottom:16px">'
-          + '<input class="probe-input" id="gps-plate-input" placeholder="e.g. GJ-18-ZT-1028 or 8580" value="' + esc(topBuses[0] || 'GJ-18-ZT-1028') + '" style="flex:1" onkeydown="if(event.key===\\'Enter\\')loadGpsTrail()">'
-          + '<button class="btn-sm active" onclick="loadGpsTrail()">Load GPS Trail</button>'
+          + '<div class="gps-search-row">'
+          + '<input class="probe-input gps-search-input" id="gps-plate-input" placeholder="e.g. GJ-18-ZT-1028 or 8580" value="' + esc(topBuses[0] || 'GJ-18-ZT-1028') + '" onkeydown="if(event.key===\\'Enter\\')loadGpsTrail()">'
+          + '<button class="btn-sm active gps-search-btn" onclick="loadGpsTrail()">Load GPS Trail</button>'
           + '</div>'
           + '<div id="admin-gps-trail-map" style="height:420px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;margin-bottom:14px;display:none;"></div>'
           + '<div id="gps-results-area"><div class="empty">Enter a bus plate and click Load GPS Trail.</div></div>'
@@ -2024,14 +2029,31 @@ function initAdminHeatmap(points) {
   (points || []).forEach((pt) => {
     if (!pt.lat || !pt.lng) return;
     coords.push([pt.lat, pt.lng]);
-    const r = Math.min(32, Math.max(8, Math.round(Math.sqrt(pt.count || 1) * 7)));
+    const r = Math.min(22, Math.max(6, Math.round(Math.log2((pt.count || 1) + 1) * 3.5)));
 
+    // Translucent soft glow
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: r * 1.5,
+      fillColor: '#ec4899',
+      fillOpacity: 0.16,
+      stroke: false,
+    }).addTo(adminMapInstance);
+
+    // Primary core density circle
     const circle = L.circleMarker([pt.lat, pt.lng], {
       radius: r,
-      fillColor: cssVar('--bad'),
-      fillOpacity: 0.5,
-      color: cssVar('--bad'),
-      weight: 2,
+      fillColor: '#f43f5e',
+      fillOpacity: 0.55,
+      color: '#fda4af',
+      weight: 1.5,
+    }).addTo(adminMapInstance);
+
+    // Pinpoint white center
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: 2.5,
+      fillColor: '#ffffff',
+      fillOpacity: 0.9,
+      stroke: false,
     }).addTo(adminMapInstance);
 
     circle.bindTooltip('<b>' + esc(pt.city || 'Station') + '</b><br>' + pt.count + ' rider searches<br><span style="font-size:10px;color:#94a3b8">' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + '</span>', {
