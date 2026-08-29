@@ -344,12 +344,13 @@ function renderRadar() {
     return;
   }
 
-  const movingCount = nearbyBuses.filter((b) => b.speedKmh > 0).length;
+  const movingCount = nearbyBuses.filter((b) => b.isMoving || b.speedKmh > 0).length;
   const stoppedCount = nearbyBuses.length - movingCount;
 
   const filteredBuses = nearbyBuses.filter((b) => {
-    if (radarFilter === 'moving' && !(b.speedKmh > 0)) return false;
-    if (radarFilter === 'stopped' && b.speedKmh > 0) return false;
+    const isMoving = b.isMoving || b.speedKmh > 0;
+    if (radarFilter === 'moving' && !isMoving) return false;
+    if (radarFilter === 'stopped' && isMoving) return false;
     if (radarSearch) {
       const q = radarSearch.toLowerCase().trim();
       const plate = (b.plate || '').toLowerCase();
@@ -400,9 +401,12 @@ function renderRadar() {
         const rawRoute = localName(b.routeName, b.routeNameGuj) || b.routeName;
         const hasRoute = !!rawRoute && rawRoute !== 'Running';
         const displayRoute = hasRoute ? rawRoute : 'Active Transit';
-        const isMoving = b.speedKmh > 0;
+        const isMoving = b.isMoving || b.speedKmh > 0;
         const etaText = formatRelativeEta(b.eta);
         const isSelected = b.plate === selectedPlate;
+        const speedText = b.speedKmh > 0
+          ? `${Math.round(b.speedKmh)} km/h`
+          : (isMoving ? 'Moving' : 'Stopped');
 
         return `<div class="radar-card tile${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}" role="button" tabindex="0">
           <div class="radar-card-head">
@@ -412,7 +416,7 @@ function renderRadar() {
             </div>
             <span class="radar-status-chip ${isMoving ? 'moving' : 'stopped'}">
               <span class="radar-status-dot"></span>
-              ${isMoving ? `${Math.round(b.speedKmh)} km/h` : 'Stopped'}
+              ${esc(speedText)}
             </span>
             <span class="radar-dist-tag">${esc(distance(b.distanceKm))}</span>
           </div>
@@ -447,13 +451,13 @@ function renderRadar() {
 
 function radarMarkerIcon(b, isSelected = false) {
   const shortPlate = b.plate.replace(/^GJ-?18-?/i, '');
-  const isMoving = b.speedKmh > 0;
+  const isMoving = b.isMoving || b.speedKmh > 0;
   return L.divIcon({
     className: '',
     html: `<div class="radar-pill-marker ${isSelected ? 'selected' : ''} ${isMoving ? 'moving' : 'stopped'}" data-plate="${esc(b.plate)}">
       <span class="radar-pill-icon">${icon('bus', 'i i-xs')}</span>
       <span class="radar-pill-plate">${esc(shortPlate || b.plate)}</span>
-      ${isMoving ? `<span class="radar-pill-speed">${Math.round(b.speedKmh)}k</span>` : ''}
+      ${b.speedKmh > 0 ? `<span class="radar-pill-speed">${Math.round(b.speedKmh)}k</span>` : (isMoving ? `<span class="radar-pill-speed">Live</span>` : '')}
     </div>`,
     iconSize: [72, 28],
     iconAnchor: [36, 14],
@@ -476,6 +480,7 @@ function drawRadarMap() {
     pts.push([b.lat, b.lng]);
     const route = localName(b.routeName, b.routeNameGuj) || b.routeName || '';
     const etaText = formatRelativeEta(b.eta);
+    const isMoving = b.isMoving || b.speedKmh > 0;
 
     const popupHtml = `
       <div class="radar-popup">
@@ -485,7 +490,7 @@ function drawRadarMap() {
         </div>
         <div class="radar-popup-route">${esc(route || 'Active Transit')}</div>
         <div class="radar-popup-meta">
-          <span class="${b.speedKmh > 0 ? 'chip-live' : ''}">${b.speedKmh > 0 ? `● ${Math.round(b.speedKmh)} km/h` : '● Stopped'}</span>
+          <span class="${isMoving ? 'chip-live' : ''}">${isMoving ? `● ${b.speedKmh > 0 ? `${Math.round(b.speedKmh)} km/h` : 'Moving'}` : '● Stopped'}</span>
           ${b.nextStation ? `<span>· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
         </div>
         ${etaText ? `<div class="radar-popup-eta">${esc(etaText)}</div>` : ''}
