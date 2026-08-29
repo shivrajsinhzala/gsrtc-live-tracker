@@ -466,9 +466,35 @@ function drawRadarMap() {
     .addTo(map);
 
   const pts = [[me.lat, me.lng]];
-  nearbyBuses.forEach((b) => {
-    if (!isFinite(b.lat) || !isFinite(b.lng)) return;
-    pts.push([b.lat, b.lng]);
+  const validBuses = nearbyBuses.filter((b) => isFinite(b.lat) && isFinite(b.lng));
+
+  // Group overlapping coordinates so multiple buses parked together at a depot disperse in a ring
+  const coordGroups = new Map();
+  validBuses.forEach((b) => {
+    const key = `${b.lat.toFixed(4)},${b.lng.toFixed(4)}`;
+    if (!coordGroups.has(key)) coordGroups.set(key, []);
+    coordGroups.get(key).push(b);
+  });
+
+  const busPositions = new Map();
+  coordGroups.forEach((group) => {
+    if (group.length === 1) {
+      busPositions.set(group[0].plate, [group[0].lat, group[0].lng]);
+    } else {
+      const count = group.length;
+      const radius = Math.min(0.0006, 0.00022 + count * 0.00003); // ~25-50 meters
+      group.forEach((b, idx) => {
+        const angle = (2 * Math.PI * idx) / count;
+        const latOffset = radius * Math.sin(angle);
+        const lngOffset = (radius / Math.max(0.2, Math.cos((b.lat * Math.PI) / 180))) * Math.cos(angle);
+        busPositions.set(b.plate, [b.lat + latOffset, b.lng + lngOffset]);
+      });
+    }
+  });
+
+  validBuses.forEach((b) => {
+    const pos = busPositions.get(b.plate) || [b.lat, b.lng];
+    pts.push(pos);
     const route = localName(b.routeName, b.routeNameGuj) || b.routeName || '';
     const etaText = formatRelativeEta(b.eta);
     const isMoving = b.isMoving || b.speedKmh > 0;
@@ -493,7 +519,7 @@ function drawRadarMap() {
         </button>
       </div>`;
 
-    const marker = L.marker([b.lat, b.lng], { icon: radarMarkerIcon(b, b.plate === selectedPlate), zIndexOffset: 100 })
+    const marker = L.marker(pos, { icon: radarMarkerIcon(b, b.plate === selectedPlate), zIndexOffset: 100 })
       .bindPopup(popupHtml, { className: 'bus-popup', closeButton: false, maxWidth: 280, minWidth: 230 })
       .addTo(map);
 
