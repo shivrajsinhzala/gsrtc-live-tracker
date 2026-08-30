@@ -369,16 +369,6 @@ async function openTicketSheet(pnrNo) {
   });
 }
 
-export function renderIdle() {
-  const el = $('#track-status');
-  if (!el || plate) return;
-  el.innerHTML = emptyState({
-    glyph: 'bus',
-    title: t('trackEmptyT'),
-    body: t('trackEmptyB'),
-  });
-}
-
 export function onShow() {
   setTimeout(() => map?.invalidateSize(), 60);
   renderChips();
@@ -1011,7 +1001,7 @@ async function ensureMyLocation() {
 }
 
 /* ------------------------------------------------------------------ render */
-function renderIdle() {
+export function renderIdle() {
   $('#track-status').innerHTML = emptyState({
     glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB'),
   });
