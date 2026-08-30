@@ -964,6 +964,33 @@ export const reports = {
     stmt('DELETE FROM reports WHERE id = ?').run(row.id);
     return true;
   },
+  resolve(plate, kind = 'all', reporter, serviceDay = today()) {
+    if (!plate) return false;
+    if (kind === 'all') {
+      const myReports = stmt(`SELECT id FROM reports WHERE plate = ? AND reporter = ? AND service_day = ? AND level IS NULL`).all(plate, reporter, serviceDay);
+      if (myReports.length) {
+        for (const r of myReports) stmt('DELETE FROM reports WHERE id = ?').run(r.id);
+        return true;
+      }
+      stmt(`DELETE FROM reports WHERE plate = ? AND service_day = ? AND level IS NULL`).run(plate, serviceDay);
+      return true;
+    }
+
+    const myReport = stmt(`SELECT id FROM reports WHERE plate = ? AND reporter = ? AND kind = ? AND service_day = ? ORDER BY created_at DESC LIMIT 1`)
+      .get(plate, reporter, kind, serviceDay);
+    if (myReport) {
+      stmt('DELETE FROM reports WHERE id = ?').run(myReport.id);
+      return true;
+    }
+
+    stmt(`DELETE FROM reports WHERE plate = ? AND kind = ? AND service_day = ?`).run(plate, kind, serviceDay);
+    return true;
+  },
+  clearForPlate(plate) {
+    if (!plate) return false;
+    stmt('DELETE FROM reports WHERE plate = ?').run(plate);
+    return true;
+  },
   sweep() {
     stmt('DELETE FROM reports WHERE created_at < ?').run(Date.now() - 30 * 86400000);
   },

@@ -1282,6 +1282,20 @@ const postRoutes = {
     };
   },
 
+  'POST /api/report/resolve': async (_segments, _query, body, req) => {
+    const plate = plateParam(body?.plate);
+    const kind = String(body?.kind || 'all').trim();
+    const reporter = reporterFor(req, body);
+    const resolved = db.reports.resolve(plate, kind, reporter, ymd());
+    return {
+      body: {
+        ok: true, resolved,
+        ...db.reports.recentFor(plate),
+        standingInFor: db.reports.replacementFor(plate),
+      },
+    };
+  },
+
   'POST /api/push/test': async (_segments, _query, body) => {
     if (!push.enabled) throw new BadRequest('push is not configured on this server');
     const endpoint = endpointParam(body?.subscription?.endpoint);
@@ -1598,7 +1612,7 @@ const STAT_EVENTS = new Set([
   'screen:home', 'screen:track', 'screen:routes', 'screen:nearby', 'screen:settings',
   // what people actually do
   'act:alert-on', 'act:alert-off', 'act:alert-nudge-shown', 'act:alert-nudge-off', 'act:save', 'act:share', 'act:share-whatsapp', 'act:route-view', 'act:open-maps',
-  'act:report-occupancy', 'act:report-status', 'act:report-undo', 'act:report-open',
+  'act:report-occupancy', 'act:report-status', 'act:report-undo', 'act:report-open', 'act:report-resolve',
   'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add',
   // onboarding, which is where people are lost or kept
   'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',

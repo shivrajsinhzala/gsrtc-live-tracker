@@ -1297,7 +1297,7 @@ function crowdBlock() {
   const value = Number.isInteger(reported) ? reported : 0;
 
   const byKind = Object.fromEntries((crowd?.status || []).map((r) => [r.kind, r.n]));
-  const replacement = crowd?.replacement;
+  const hasActiveNotice = Boolean(replacement || byKind.wrong_location || byKind.cancelled || byKind.departed);
 
   // The replacement is the only report that sends a rider somewhere else, so it is built as a
   // handover rather than a sentence: the plate is the thing they need, on its own line, with a
@@ -1315,14 +1315,23 @@ function crowdBlock() {
         </div>
       </div>` : '',
     byKind.wrong_location ? `<div class="note warn crowd-note">${icon('crosshair', 'i i-sm')}
-        <div class="cn-body"><span>${esc(t('wrongLocationSaid'))}</span>
-        <span class="cn-count">${esc(peopleSaying(byKind.wrong_location))}</span></div></div>` : '',
+        <div class="cn-body">
+          <span>${esc(t('wrongLocationSaid'))}</span>
+          <span class="cn-count">${esc(peopleSaying(byKind.wrong_location))}</span>
+          <button class="cn-clear" data-resolve-report="wrong_location">${icon('check', 'i i-xs')}${esc(t('locationAccurateClear'))}</button>
+        </div></div>` : '',
     byKind.cancelled ? `<div class="note warn crowd-note">${icon('alert', 'i i-sm')}
-        <div class="cn-body"><span>${esc(t('cancelledSaid'))}</span>
-        <span class="cn-count">${esc(peopleSaying(byKind.cancelled))}</span></div></div>` : '',
+        <div class="cn-body">
+          <span>${esc(t('cancelledSaid'))}</span>
+          <span class="cn-count">${esc(peopleSaying(byKind.cancelled))}</span>
+          <button class="cn-clear" data-resolve-report="cancelled">${icon('check', 'i i-xs')}${esc(t('busRunningClear'))}</button>
+        </div></div>` : '',
     byKind.departed ? `<div class="note crowd-note">${icon('arrowRight', 'i i-sm')}
-        <div class="cn-body"><span>${esc(t('departedSaid'))}</span>
-        <span class="cn-count">${esc(peopleSaying(byKind.departed))}</span></div></div>` : '',
+        <div class="cn-body">
+          <span>${esc(t('departedSaid'))}</span>
+          <span class="cn-count">${esc(peopleSaying(byKind.departed))}</span>
+          <button class="cn-clear" data-resolve-report="departed">${icon('check', 'i i-xs')}${esc(t('stillHereClear'))}</button>
+        </div></div>` : '',
   ].join('');
 
   const secondsLeft = Math.ceil((undoUntil - Date.now()) / 1000);
@@ -1354,6 +1363,7 @@ function crowdBlock() {
     ${notices}
     <div class="crowd-head sub">${esc(t('statusQ'))}</div>
     <div class="chips no-bleed">
+      ${hasActiveNotice ? `<button class="chip" data-resolve-report="all" style="background:rgba(18, 183, 106, 0.12); color:#12b76a; font-weight:600; border-color:rgba(18, 183, 106, 0.3);">${icon('check', 'i i-sm')}${esc(t('clearNoticeChip'))}</button>` : ''}
       ${STATUS_STEPS.map(([kind, label, glyph]) =>
     `<button class="chip" data-report="${kind}">${icon(glyph, 'i i-sm')}${esc(t(label))}</button>`).join('')}
       ${conductorData?.conductorMobile ? `
@@ -1635,9 +1645,26 @@ function renderOfflineOrError(err) {
   $('#track-status').innerHTML = errorState(err, 'retry') + plateFormatHint();
 }
 
+async function resolveReport(kind = 'all') {
+  stats.track('act:report-resolve', kind);
+  try {
+    const result = await api.reportResolve({
+      plate, kind, reporter: store.reporterId(),
+    });
+    crowd = result;
+    toast(t('noticeClearedToast'), 'check');
+    render(lastRow, fixes[fixes.length - 1] || null);
+  } catch {
+    toast(t('errNetwork'), 'wifiOff');
+  }
+}
+
 /* ------------------------------------------------------------------ actions */
 function onStatusClick(e) {
   if (e.target.closest('[data-undo]')) return undoReport();
+
+  const resolveBtn = e.target.closest('[data-resolve-report]');
+  if (resolveBtn) return resolveReport(resolveBtn.dataset.resolveReport);
 
   if (e.target.closest('[data-occ-open]')) {
     occupancyOpen = true;

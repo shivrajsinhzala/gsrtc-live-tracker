@@ -128,6 +128,7 @@ export const api = {
   pushCancel: (payload) => post('/api/push/cancel', payload),
   pushTest: (payload) => post('/api/push/test', payload),
   reportUndo: (payload) => post('/api/report/undo', payload),
+  reportResolve: (payload) => post('/api/report/resolve', payload),
   stat: (payload) => post('/api/stat', payload),
   statForget: (payload) => post('/api/stat/forget', payload),
 
