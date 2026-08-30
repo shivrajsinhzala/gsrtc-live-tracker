@@ -220,10 +220,6 @@ export const api = {
     arr(await get(`/api/pickup-points?pnr=${q(pnr || '')}&trip=${q(trip || '')}&vehicle=${q(vehicle || '')}&status=${q(status || '')}`,
       { timeout: 15000, ...opts })),
 
-  /** City boarding and pickup points for a bookable service or PNR. */
-  pickups: async ({ serviceId, pnr } = {}, opts) =>
-    arr(await get(`/api/pickups?serviceId=${q(serviceId || '')}&pnr=${q(pnr || '')}`, { timeout: 15000, ...opts })),
-
   /** Conductor contact and trip details for a tracked bus, when available in the live index. */
   conductor: async ({ plate, from = '', to = '' }, opts) => {
     const body = await get(`/api/conductor?plate=${q(plate)}&from=${q(from)}&to=${q(to)}`,

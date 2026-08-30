@@ -2069,7 +2069,7 @@ body.tour-open { overflow: hidden; }
   font-weight: 700;
 }
 
-/* ------------------------------------------------------------------ fares, seats & pickups */
+/* ------------------------------------------------------------------ exact fares */
 .fare-tag {
   display: inline-flex;
   align-items: center;
@@ -2083,118 +2083,6 @@ body.tour-open { overflow: hidden; }
   line-height: 1.3;
   flex: none;
   font-variant-numeric: tabular-nums;
-}
-.seats-tag {
-  display: inline-flex;
-  align-items: center;
-  font-size: calc(11px * var(--step));
-  font-weight: 650;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(34, 197, 94, 0.12);
-  color: #16a34a;
-  border: 1px solid rgba(34, 197, 94, 0.25);
-  line-height: 1.3;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-.seats-tag.full {
-  background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
-  border-color: rgba(239, 68, 68, 0.2);
-}
-.tile-actions {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.btn-pickups {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: calc(11.5px * var(--step));
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid rgba(190, 52, 85, 0.15);
-  padding: 3px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all .15s ease;
-}
-.btn-pickups:hover {
-  background: var(--accent);
-  color: #fff;
-}
-.btn-pickups svg {
-  width: 12px;
-  height: 12px;
-}
-
-/* Pickup Points Timeline in Sheet */
-.pickup-points-list {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-2) 0;
-}
-.pickup-point-row {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-  padding: 8px 4px;
-}
-.pickup-point-marker {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 16px;
-  flex: none;
-}
-.pickup-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--surface-1);
-  box-shadow: 0 0 0 1.5px var(--accent);
-  margin-top: 4px;
-  flex: none;
-}
-.pickup-line {
-  width: 2px;
-  flex: 1;
-  background: var(--line-2);
-  margin: 4px 0 -4px;
-}
-.pickup-point-info {
-  display: flex;
-  flex: 1;
-  justify-content: space-between;
-  align-items: center;
-  min-width: 0;
-  gap: 12px;
-}
-.pickup-point-name {
-  font-size: calc(14px * var(--step));
-  font-weight: 600;
-  color: var(--ink);
-  white-space: normal;
-  word-break: break-word;
-}
-.pickup-point-time {
-  font-size: calc(12.5px * var(--step));
-  font-weight: 700;
-  color: var(--ink-2);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  background: var(--surface-2);
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--line-2);
 }
 
 

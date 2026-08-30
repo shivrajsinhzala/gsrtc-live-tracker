@@ -22,7 +22,7 @@ import { promisify } from 'node:util';
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
 import {
   pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints, currentServiceDetails,
-  currentServicePickupPoints, SoapError,
+  SoapError,
 } from './gsrtc-soap.mjs';
 import { findPlaceId } from './reservation-places.mjs';
 import * as tracker from './tracker.mjs';
@@ -438,16 +438,11 @@ async function enrichTimetable(rows, fromId, toId) {
 
       const adultFare = soapMatch?.AdultFare ? Number(soapMatch.AdultFare) : null;
       const childFare = soapMatch?.ChildFare ? Number(soapMatch.ChildFare) : null;
-      const seatAvailable = soapMatch?.Seatavailble != null && soapMatch?.Seatavailble !== 'N/A'
-        ? Number(soapMatch.Seatavailble) : null;
-      const pickServiceId = soapMatch?.PickServiceId ? String(soapMatch.PickServiceId) : null;
 
       return {
         ...row,
         AdultFare: adultFare && adultFare > 0 ? adultFare : null,
         ChildFare: childFare && childFare > 0 ? childFare : null,
-        Seatavailble: seatAvailable,
-        PickServiceId: pickServiceId,
         ConductorMobileNo: soapMatch?.ConductorMobileNo || null,
       };
     });
@@ -943,22 +938,6 @@ const routes = {
 
     const enriched = await enrichTimetable(data, from, to);
     return { body: enriched, ttl: 60 };
-  },
-
-  'GET /api/pickups': async (_segments, query) => {
-    const serviceId = String(query.get('serviceId') || query.get('pickServiceId') || '').trim().slice(0, 60);
-    const pnr = query.get('pnr') ? pnrParam(query.get('pnr')) : '';
-    if (!serviceId && !pnr) return { status: 400, body: { error: 'serviceId or pnr required' } };
-
-    if (serviceId) {
-      const key = `pickups:${serviceId}`;
-      const { data } = await cached(key, 300, () => currentServicePickupPoints(serviceId));
-      return { body: Array.isArray(data) ? data : [], ttl: 120 };
-    }
-
-    const key = `pickups:pnr:${pnr}`;
-    const { data } = await cached(key, 300, () => pnrPickupPoints({ pnrNo: pnr }));
-    return { body: Array.isArray(data) ? data : [], ttl: 120 };
   },
 
   'GET /api/trip': async (_segments, query) => {
