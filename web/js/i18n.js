@@ -69,6 +69,7 @@ const en = {
   pickStopFirst: 'Open the whole route and pick the stop you are waiting at.',
   trailOn: 'Trail on', trailOff: 'Trail off',
   recenter: 'Recentre',
+  openInMaps: 'Open in Maps',
 
   // routes
   from: 'From', to: 'To', fromPlaceholder: 'Starting station', toPlaceholder: 'Destination station',
@@ -196,7 +197,6 @@ const en = {
   nearbyIdleB: 'Search a station by name, or use your location to see what is nearby.',
   nearbyEmptyB: 'We could not find ST stations near this position.',
   departuresFrom: 'Departures from here',
-  openInMaps: 'Directions',
   awayFromYou: 'away',
   stationsFound: '{n} stations near you',
   radarScanning: 'Scanning live buses around you...',
@@ -428,6 +428,7 @@ const gu = {
   pickStopFirst: 'આખો રૂટ ખોલીને તમે જ્યાં રાહ જુઓ છો તે સ્ટોપ પસંદ કરો.',
   trailOn: 'રસ્તો બતાવો', trailOff: 'રસ્તો છુપાવો',
   recenter: 'ફરી કેન્દ્રમાં',
+  openInMaps: 'Google Maps માં જુઓ',
 
   from: 'ક્યાંથી', to: 'ક્યાં', fromPlaceholder: 'ઉપડવાનું સ્ટેશન', toPlaceholder: 'પહોંચવાનું સ્ટેશન',
   date: 'તારીખ', findBuses: 'બસ શોધો', swap: 'અદલાબદલી',
@@ -547,7 +548,6 @@ const gu = {
   nearbyIdleB: 'નામથી સ્ટેશન શોધો, અથવા નજીકના સ્ટેશન જોવા માટે તમારું લોકેશન વાપરો.',
   nearbyEmptyB: 'આ જગ્યાની નજીક કોઈ એસટી સ્ટેશન મળ્યું નથી.',
   departuresFrom: 'અહીંથી ઉપડતી બસો',
-  openInMaps: 'રસ્તો બતાવો',
   awayFromYou: 'દૂર',
   stationsFound: 'તમારી નજીક {n} સ્ટેશન',
   radarScanning: 'તમારી આસપાસ લાઈવ બસો સ્કેન થઈ રહી છે...',

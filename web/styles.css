@@ -2097,6 +2097,20 @@ body.tour-open { overflow: hidden; }
   gap: 6px;
   border-radius: var(--r-sm);
 }
+.radar-popup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.radar-popup-actions .btn {
+  flex: 1;
+  height: 38px;
+  font-size: calc(12px * var(--step));
+  font-weight: 700;
+  gap: 6px;
+  border-radius: var(--r-sm);
+  margin-top: 0;
+}
 
 .chip-live {
   color: var(--live);

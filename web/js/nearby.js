@@ -514,9 +514,14 @@ function drawRadarMap() {
           ${b.nextStation ? `<span class="radar-popup-next">· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
         </div>
         ${etaText ? `<div class="radar-popup-eta">ETA: ${esc(etaText)}</div>` : ''}
-        <button class="btn brand sm block radar-popup-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
-          ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
-        </button>
+        <div class="radar-popup-actions">
+          <button class="btn brand sm" data-act="track-plate" data-plate="${esc(b.plate)}">
+            ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+          </button>
+          <button class="btn ghost sm" data-act="bus-maps" data-lat="${b.lat}" data-lng="${b.lng}" title="${esc(t('openInMaps'))}">
+            ${icon('pin', 'i i-xs')} ${esc(t('openInMaps'))}
+          </button>
+        </div>
       </div>`;
 
     const marker = L.marker(pos, { icon: radarMarkerIcon(b, b.plate === selectedPlate), zIndexOffset: 100 })
@@ -700,6 +705,13 @@ function onClick(e) {
     return emit('set-stations', {
       fromId: btn.dataset.id, fromName: btn.dataset.name, fromGu: btn.dataset.gu,
     }, false);
+  }
+
+  if (act === 'bus-maps') {
+    const lat = parseFloat(btn.dataset.lat), lng = parseFloat(btn.dataset.lng);
+    if (!isFinite(lat) || !isFinite(lng)) return toast(t('errGeneric'), 'alert');
+    window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, '_blank', 'noopener');
+    return;
   }
 
   if (act === 'maps') {

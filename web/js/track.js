@@ -888,6 +888,8 @@ function renderFabs() {
   if (!el) return;
   const hasFix = fixes.length > 0;
   el.innerHTML = `
+    ${hasFix ? `<button class="iconbtn bordered" data-act="google-maps" title="${esc(t('openInMaps'))}"
+      aria-label="${esc(t('openInMaps'))}">${icon('pin')}</button>` : ''}
     ${hasFix ? `<button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
       aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>` : ''}
     <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
@@ -1111,6 +1113,7 @@ function render(row, pos) {
     + `<div class="actions">
         ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
           esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</button>` : ''}
+        <button class="btn ghost" data-act="google-maps">${icon('pin', 'i i-sm')}${esc(t('openInMaps'))}</button>
         <button class="btn${alerted ? ' ghost on' : ''}" data-act="alert">${icon('bell', 'i i-sm')}${
           esc(alerted ? t('alertOn') : t('notifyMe'))}</button>
         <button class="btn ghost" data-act="save">${
@@ -1598,6 +1601,16 @@ function onStatusClick(e) {
     case 'retry': poll(); break;
     case 'recentre': recentre(); break;
     case 'me': showMe(); break;
+    case 'google-maps': {
+      const last = fixes[fixes.length - 1] || (lastRow && lastRow.Latitude ? { lat: parseFloat(lastRow.Latitude), lng: parseFloat(lastRow.Longitude) } : null);
+      if (!last || !isFinite(last.lat) || !isFinite(last.lng)) {
+        toast(t('gpsStaleT'), 'alert');
+        break;
+      }
+      stats.track('act:open-maps', plate);
+      window.open(`https://www.google.com/maps/search/?api=1&query=${last.lat},${last.lng}`, '_blank', 'noopener');
+      break;
+    }
     case 'save': {
       const added = store.buses.toggle({ plate });
       // Declared in STAT_EVENTS since the allowlist was written, but never actually emitted —

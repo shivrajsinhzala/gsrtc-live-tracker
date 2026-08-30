@@ -127,9 +127,12 @@ function popupHtml(bus) {
   return `<div class="bus-pop">
     <div class="bp-plate num">${esc(bus.plate)}</div>
     ${facts ? `<div class="bp-meta">${esc(facts)}</div>` : ''}
-    ${clean(bus.nextStop) ? `<div class="bp-meta">${esc(t('nextStop'))}: ${esc(clean(bus.nextStop))}</div>` : ''}
-    <button class="btn sm block bp-btn" data-track-plate="${esc(bus.plate)}">
-      ${icon('pin', 'i i-sm')}${esc(t('track'))}</button>
+    <div style="display: flex; gap: 8px; margin-top: 14px;">
+      <button class="btn brand sm grow" data-track-plate="${esc(bus.plate)}" style="margin-top: 0; flex: 1;">
+        ${icon('navigation', 'i i-xs')} ${esc(t('track'))}</button>
+      <button class="btn ghost sm" data-maps-lat="${bus.lat}" data-maps-lng="${bus.lng}" title="${esc(t('openInMaps'))}">
+        ${icon('pin', 'i i-xs')}</button>
+    </div>
   </div>`;
 }
 
@@ -186,6 +189,14 @@ function track(bus) {
 /** Called by the Routes screen's click handler for rows rendered here. */
 export function handleClick(e) {
   if (e.target.closest('[data-act="map-retry"]')) { refresh(true); return true; }
+  const mapsBtn = e.target.closest('[data-maps-lat]');
+  if (mapsBtn) {
+    const lat = parseFloat(mapsBtn.dataset.mapsLat), lng = parseFloat(mapsBtn.dataset.mapsLng);
+    if (isFinite(lat) && isFinite(lng)) {
+      window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, '_blank', 'noopener');
+    }
+    return true;
+  }
   const fromPopup = e.target.closest('[data-track-plate]');
   if (fromPopup) {
     const bus = buses.find((b) => b.plate === fromPopup.dataset.trackPlate);
