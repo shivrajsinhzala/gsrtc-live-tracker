@@ -461,7 +461,7 @@ export async function start(nextPlate, context = null) {
   requestWakeLock();
   ensureMyLocation();
   if (!watchingSince) watchingSince = Date.now();
-  poll();
+  if (!timer) poll();
   fetchConductorInfo(next);
   maybeNudgeSave(next);
 }
@@ -528,12 +528,12 @@ async function poll() {
   controller?.abort();
   controller = new AbortController();
   try {
+    refreshCrowd(mine);
     const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
     if (mine !== plate) return;
     if (track?.fixes?.length) adoptServerFixes(track.fixes);
     handleRow(vehicle);
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
-    refreshCrowd(mine);
   } catch (e) {
     if (e?.kind === 'abort' || e?.name === 'AbortError' || (e instanceof ApiError && e.kind === 'abort') || controller?.signal?.aborted) return;
     if (mine !== plate) return;
