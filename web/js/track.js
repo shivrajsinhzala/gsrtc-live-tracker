@@ -369,41 +369,21 @@ async function openTicketSheet(pnrNo) {
   });
 }
 
-function renderEmptyPrompt() {
-  try {
-    const recentPlates = (store.recents.plates?.() || []).map((r) => r.plate).filter(Boolean);
-    const savedPlates = (store.buses.list?.() || []).map((b) => b.plate).filter(Boolean);
-    const chips = [...new Set([...savedPlates, ...recentPlates])].slice(0, 6);
-
-    const statusEl = $('#track-status');
-    if (!statusEl) return;
-    statusEl.innerHTML = `
-      <div class="pad-3 flow">
-        <div style="text-align:center; padding: 1.2rem 0.5rem;">
-          <div style="font-size:1.1rem; font-weight:700; color:var(--ink); margin-bottom:0.35rem; display:flex; align-items:center; justify-content:center; gap:0.4rem;">
-            ${icon('bus', 'i i-sm')} <span>${esc(t('trackBusPromptTitle'))}</span>
-          </div>
-          <div class="fine" style="max-width:340px; margin:0 auto 1.2rem; opacity:0.85; line-height:1.4;">
-            ${esc(t('trackBusPromptDesc'))}
-          </div>
-          ${chips.length ? `
-            <div class="fine" style="font-weight:600; margin-bottom:0.5rem; text-align:center">${esc(t('recentSearches'))}</div>
-            <div class="chips" style="justify-content:center">
-              ${chips.map(p => `<button type="button" class="chip" data-track-plate="${esc(p)}">${icon('bus', 'i i-xs')}${esc(p)}</button>`).join('')}
-            </div>
-          ` : ''}
-        </div>
-      </div>`;
-  } catch {
-    /* safety catch so track screen never fails */
-  }
+export function renderIdle() {
+  const el = $('#track-status');
+  if (!el || plate) return;
+  el.innerHTML = emptyState({
+    glyph: 'bus',
+    title: t('trackEmptyT'),
+    body: t('trackEmptyB'),
+  });
 }
 
 export function onShow() {
   setTimeout(() => map?.invalidateSize(), 60);
   renderChips();
   if (!plate) {
-    renderEmptyPrompt();
+    renderIdle();
   } else {
     if (!timer && !document.hidden) poll();
     requestWakeLock();
@@ -443,6 +423,10 @@ export async function start(nextPlate, context = null) {
     stats.track('act:search-route', parsed.station);
     return emit('set-stations', { fromName: parsed.station }, false);
   }
+
+  // Show immediate loading indicator so user gets instant visual feedback
+  const statusEl = $('#track-status');
+  if (statusEl) statusEl.innerHTML = `<div class="pad-3">${skeletons(3)}</div>`;
 
   let next = normalisePlate(parsed?.plate || nextPlate);
   try {
