@@ -20,7 +20,7 @@ import * as chime from './chime.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
-  toast, autocomplete, emptyState, errorState, openSheet, closeSheet, parseUniversalQuery,
+  toast, autocomplete, emptyState, errorState, skeletons, openSheet, closeSheet, parseUniversalQuery,
   normalisePlate, formatPlateInput,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
