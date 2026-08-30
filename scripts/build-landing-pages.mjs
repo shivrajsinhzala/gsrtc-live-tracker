@@ -170,10 +170,12 @@ ${p.body}
 ${relatedHtml(p.related)}
 </section>
 ${faqSectionHtml(p.faq)}
-<section class="wrap section closer">
-  <h2>${p.closerH || 'Track your bus now'}</h2>
-  <p class="sub">Type a plate, or search a route. Free, no account.</p>
-  <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+<section class="wrap section-closer">
+  <div class="closer">
+    <h2>${p.closerH || 'Track your bus now'}</h2>
+    <p class="sub">Type a plate, or search a route. Free, no account.</p>
+    <a class="btn primary lg" href="https://tracker.shivrajsinh.in">Open ST Tracker</a>
+  </div>
 </section>
 
 </main>

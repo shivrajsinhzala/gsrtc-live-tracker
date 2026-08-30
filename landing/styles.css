@@ -133,9 +133,9 @@ a { color: inherit; }
 .narrow td { color: var(--ink-2); }
 
 .wrap { width: min(var(--wrap), 100% - 2.5rem); margin-inline: auto; }
-.section { padding: clamp(3.5rem, 7vw, 6rem) 0; }
+.section { padding: clamp(2rem, 4.5vw, 3.5rem) 0; }
 .narrow { max-width: 780px; margin-inline: auto; }
-.sub { color: var(--ink-2); font-size: 1.08rem; max-width: 62ch; margin-bottom: 2.2rem; line-height: 1.6; }
+.sub { color: var(--ink-2); font-size: 1.05rem; max-width: 62ch; margin-bottom: 1.8rem; line-height: 1.6; }
 .sr, .skip:not(:focus) {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
@@ -540,34 +540,65 @@ a { color: inherit; }
 .faq p { margin: 0 0 1.2rem; font-size: .98rem; color: var(--ink-2); line-height: 1.65; }
 
 /* ------------------------------------------------------------------ closer */
+.section-closer {
+  padding: clamp(1.8rem, 3.5vw, 3rem) 0;
+}
 .closer {
   text-align: center;
-  background: linear-gradient(135deg, var(--surface) 0%, color-mix(in srgb, var(--brand-soft) 40%, var(--surface-2)) 100%);
+  background: linear-gradient(135deg, var(--surface) 0%, color-mix(in srgb, var(--brand-soft) 30%, var(--surface-2)) 100%);
   border: 1.5px solid var(--line);
   border-radius: var(--r-lg);
-  padding: clamp(3rem, 7vw, 5rem) 1.5rem;
-  box-shadow: var(--shadow-3);
+  padding: clamp(2.2rem, 4vw, 3.2rem) clamp(1.2rem, 3vw, 2.5rem);
+  box-shadow: var(--shadow-2);
   position: relative; overflow: hidden;
 }
-.closer h2 { font-size: clamp(1.8rem, 1.3rem + 2vw, 2.8rem); margin-bottom: .4em; }
-.closer .sub { margin-inline: auto; margin-bottom: 2rem; }
+.closer h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem); margin-bottom: .4rem; }
+.closer .sub { margin: 0 auto 1.5rem; font-size: 1.02rem; }
 
 /* ------------------------------------------------------------------ footer */
 .foot {
   background: var(--surface);
   border-top: 1px solid var(--line);
-  padding: 4.5rem 0 2.5rem;
-  margin-top: 3rem;
+  padding: clamp(2.5rem, 4.5vw, 3.5rem) 0 calc(2rem + env(safe-area-inset-bottom, 0px));
+  margin-top: 1.5rem;
 }
 .foot-top {
   display: grid; grid-template-columns: 1fr;
-  gap: 2.5rem; margin-bottom: 3.5rem;
+  gap: 2rem; margin-bottom: 2.5rem;
 }
 @media (min-width: 640px) { .foot-top { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 960px) { .foot-top { grid-template-columns: 1.4fr 1fr 1.1fr 1fr; gap: 3.5rem; } }
+@media (min-width: 960px) { .foot-top { grid-template-columns: 1.35fr 1fr 1.1fr 1fr; gap: 3rem; } }
 .foot-col { display: flex; flex-direction: column; }
 .foot-brand .brand { margin-bottom: 1rem; }
 .foot-desc { color: var(--ink-2); font-size: .92rem; line-height: 1.65; margin: 0 0 1.3rem; max-width: 38ch; }
+
+/* ------------------------------------------------------------------ AdSense Resilience */
+.google-auto-placed,
+ins.adsbygoogle {
+  display: block !important;
+  width: 100% !important;
+  max-width: var(--wrap) !important;
+  margin: 1.5rem auto !important;
+  overflow: hidden !important;
+  grid-column: 1 / -1 !important;
+  text-align: center !important;
+  border-radius: var(--r-sm) !important;
+}
+.bar .google-auto-placed,
+.bar-nav .google-auto-placed,
+.chips .google-auto-placed,
+.stat-strip .google-auto-placed,
+.steps .google-auto-placed {
+  display: none !important;
+}
+@media (max-width: 768px) {
+  body {
+    padding-bottom: max(65px, env(safe-area-inset-bottom, 0px));
+  }
+  .sticky-cta {
+    bottom: 60px;
+  }
+}
 .foot-status-badge {
   display: inline-flex; align-items: center; gap: .55rem;
   padding: .45rem .9rem; background: var(--live-soft); color: var(--live);
