@@ -413,8 +413,9 @@ const DIVISION_CENTERS = [
 async function enrichTimetable(rows, fromId, toId) {
   if (!Array.isArray(rows) || !rows.length) return rows;
   try {
-    const fromStation = db.stations.name(fromId);
-    const toStation = db.stations.name(toId);
+    const names = db.stations.names([fromId, toId]);
+    const fromStation = names[fromId] || rows[0]?.FromStationName;
+    const toStation = names[toId] || rows[0]?.ToStationName;
     const fromPlaceId = fromStation ? await findPlaceId(fromStation) : null;
     const toPlaceId = toStation ? await findPlaceId(toStation) : null;
     let soapServices = [];
