@@ -214,8 +214,14 @@ svg.i-lg { width: 24px; height: 24px; }
 .flow > .map, .flow > .map-wrap { margin-top: var(--space-3); }
 
 .screen { display: none; }
-.screen.on { display: block; animation: rise .22s ease both; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.screen.on {
+  display: block;
+  animation: apple-view-enter .32s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes apple-view-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 
 .sec-title {
   display: flex; align-items: center; gap: 8px; min-height: 26px;
@@ -1408,9 +1414,22 @@ body.tour-open { overflow: hidden; }
   flex: 1; min-height: 54px; border: 0; background: none; color: var(--ink-3);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   font-size: calc(10.5px * var(--step)); font-weight: 620; padding: 6px 0 8px;
-  transition: color .15s;
+  transition: color .2s cubic-bezier(0.32, 0.72, 0, 1), transform .18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabbar button:active {
+  transform: scale(0.92);
 }
 .tabbar button.on { color: var(--brand); }
+.tabbar button.on .i {
+  animation: tab-bounce .36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes tab-bounce {
+  0% { transform: scale(0.85); }
+  50% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
 .tabbar button .cap { letter-spacing: .1px; }
 
 /* ---------------------------------------------------------------- feedback */
@@ -1727,34 +1746,36 @@ body.tour-open { overflow: hidden; }
    bordered list-row, e.g. Track's plate/PNR switch) a tinted-only box reads as a flat panel —
    or, once its buttons fill nearly the whole thing, as a text field — rather than a control. */
 .seg {
-  display: flex; gap: 4px; background: var(--surface-2); padding: 3px; border-radius: var(--r-sm);
+  display: flex; gap: 3px; background: var(--surface-2); padding: 3px; border-radius: var(--r-sm);
   border: 1px solid var(--line);
+  position: relative;
+  transition: background-color .24s cubic-bezier(0.32, 0.72, 0, 1), border-color .24s ease;
 }
 .seg button {
   border: 0; background: transparent; color: var(--ink-2); border-radius: 7px;
   padding: 7px 11px; font-size: calc(13px * var(--step)); font-weight: 620;
   flex: 1; text-align: center;
+  position: relative;
+  cursor: pointer;
+  transition: background-color .24s cubic-bezier(0.32, 0.72, 0, 1),
+              color .24s cubic-bezier(0.32, 0.72, 0, 1),
+              transform .18s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow .24s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, background-color, color, box-shadow;
 }
-/* The active segment needs to read as *selected*, not merely as marginally lighter than its
-   own container — brand-filled is unambiguous at a glance, where surface-on-surface was not. */
-.seg button.on { background: var(--brand); color: var(--brand-ink); box-shadow: var(--shadow-1); }
+/* The active segment reads as selected with a soft floating shadow and spring lift */
+.seg button.on {
+  background: var(--brand); color: var(--brand-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), var(--shadow-1);
+}
+.seg button:active {
+  transform: scale(0.95);
+}
 
-/* ---------------------------------------------------------------- motion
-   One shared vocabulary rather than per-component flourishes: things arrive by rising a few
-   pixels, things being touched give slightly under the finger, and nothing moves for longer
-   than it takes to read. Everything here collapses under the reduced-motion rule below, which
-   is why each effect is expressed as a transition or a named animation rather than as a
-   hand-driven timer. */
-
-/* Results arrive as a sequence rather than a slab.
-   Applied to `.tile` itself rather than to a wrapper class, so home, routes and nearby all get
-   it without three screens having to remember to opt in. The effect is opacity-only and short:
-   these lists re-render on their own refresh, and a list that visibly slid back into place
-   every sixty seconds would read as a redraw rather than as polish. Past eight rows the delay
-   stops climbing — later rows would be waiting on an animation instead of being read. */
+/* ---------------------------------------------------------------- motion */
 .tile {
-  animation: fade-in .22s ease both;
-  animation-delay: calc(var(--d, 8) * 26ms);
+  animation: apple-tile-in .26s cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation-delay: calc(var(--d, 8) * 22ms);
 }
 .tile:nth-child(1) { --d: 0; }
 .tile:nth-child(2) { --d: 1; }
@@ -1764,30 +1785,69 @@ body.tour-open { overflow: hidden; }
 .tile:nth-child(6) { --d: 5; }
 .tile:nth-child(7) { --d: 6; }
 .tile:nth-child(8) { --d: 7; }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-
-/* Press feedback. Buttons that give under the thumb feel answered; ones that do not feel
-   ignored on a slow connection, which is exactly when reassurance matters most. */
-.btn, .chip, .tile, .list-row, .iconbtn, .occ-cell, .ac-item, .seg button {
-  transition: transform .12s ease, background-color .18s ease,
-              border-color .18s ease, box-shadow .18s ease;
+@keyframes apple-tile-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-.btn:active, .chip:active, .iconbtn:active, .seg button:active { transform: scale(.965); }
-/* Full-width rows scale from their leading edge; scaling a wide row from its centre reads as
-   the whole card shifting rather than as a press. */
-.tile:active, .list-row:active, .ac-item:active { transform: scale(.99); transform-origin: left center; }
 
-/* The tracked numbers change on their own schedule, so a changed value announces itself
-   instead of silently swapping while the rider is looking elsewhere. */
+/* Press feedback. Natural spring bounce on release */
+.btn, .chip, .tile, .list-row, .iconbtn, .occ-cell, .ac-item, .seg button {
+  transition: transform .18s cubic-bezier(0.34, 1.56, 0.64, 1),
+              background-color .2s cubic-bezier(0.32, 0.72, 0, 1),
+              border-color .2s cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow .2s cubic-bezier(0.32, 0.72, 0, 1),
+              opacity .2s ease;
+}
+.btn:active, .chip:active, .iconbtn:active {
+  transform: scale(0.94);
+}
+.tile:active, .list-row:active, .ac-item:active {
+  transform: scale(0.98);
+  transform-origin: center center;
+}
+
+/* The tracked numbers change on their own schedule, so a changed value announces itself */
 .metric-changed { animation: metric-pop .5s cubic-bezier(.2, .8, .2, 1); }
 @keyframes metric-pop {
   0% { transform: translateY(-3px); opacity: .55; }
   60% { transform: translateY(0); opacity: 1; }
 }
 
-/* Cards and sheets settle rather than snap. */
-.card { animation: rise .28s cubic-bezier(.2, .8, .2, 1) both; }
-.screen.on { animation: rise .24s cubic-bezier(.2, .8, .2, 1) both; }
+/* Cards, sheets, and elements settle smoothly */
+.card { animation: apple-view-enter .32s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.screen.on { animation: apple-view-enter .32s cubic-bezier(0.32, 0.72, 0, 1) both; }
+
+/* Status morphing on live track screen */
+.status-head, .metrics, .actions, .crowd {
+  animation: apple-tile-in .26s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* Map tiles smooth transition */
+.leaflet-tile, .st-tile-layer {
+  transition: opacity .32s cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+
+/* Map style cards in Settings */
+.map-style-card {
+  transition: transform .22s cubic-bezier(0.34, 1.56, 0.64, 1),
+              border-color .2s ease,
+              box-shadow .2s ease;
+}
+.map-style-card:active {
+  transform: scale(0.94);
+}
+.map-style-card.active {
+  border-color: var(--brand);
+  transform: scale(1.02);
+}
+
+/* Mode input row smooth transition */
+#plate-row, #pnr-row, #pnr-card {
+  transition: opacity .24s cubic-bezier(0.32, 0.72, 0, 1), transform .24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+#plate-row:not([hidden]), #pnr-row:not([hidden]) {
+  animation: apple-tile-in .22s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
 
 /* The bus pin on the map, so a live vehicle reads as alive even while it is stopped. */
 .bus-pin::after {
@@ -1806,8 +1866,6 @@ body.tour-open { overflow: hidden; }
     animation-iteration-count: 1 !important;
     transition-duration: .001ms !important;
   }
-  /* A decorative pulse has nothing to say once it cannot move; leaving it as a static ring
-     would just draw a permanent circle around the bus. */
   .bus-pin::after { display: none; }
   .btn:active, .chip:active, .tile:active, .list-row:active,
   .iconbtn:active, .seg button:active, .ac-item:active { transform: none; }

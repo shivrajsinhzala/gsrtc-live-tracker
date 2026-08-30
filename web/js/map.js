@@ -92,21 +92,32 @@ function paint(map) {
   const container = map.getContainer ? map.getContainer() : null;
   if (container) container.dataset.mapStyle = current;
 
-  map._stTiles?.remove();
-  (map._stLabels || []).forEach((layer) => layer.remove());
-  map._stLabels = [];
+  const oldTiles = map._stTiles;
+  const oldLabels = map._stLabels || [];
 
-  map._stTiles = L.tileLayer(urlFor(style), {
+  const newTiles = L.tileLayer(urlFor(style), {
     maxZoom: style.maxZoom, attribution: style.attribution,
+    className: 'st-tile-layer',
   }).addTo(map);
 
-  // Labels must sit above the basemap but below every marker, which is what Leaflet's shadow
-  // pane is for — the tile pane would put them underneath.
+  map._stTiles = newTiles;
+  map._stLabels = [];
+
   for (const url of style.overlays || []) {
     map._stLabels.push(
-      L.tileLayer(url, { maxZoom: style.maxZoom, pane: 'shadowPane' }).addTo(map),
+      L.tileLayer(url, { maxZoom: style.maxZoom, pane: 'shadowPane', className: 'st-tile-layer' }).addTo(map),
     );
   }
+
+  if (oldTiles) {
+    setTimeout(() => {
+      try {
+        oldTiles.remove();
+        oldLabels.forEach((l) => l.remove());
+      } catch { /* ignored */ }
+    }, 320);
+  }
+
   return map;
 }
 

@@ -431,6 +431,7 @@ export async function start(nextPlate, context = null) {
 
   if (!next) return;
   if (next !== plate) {
+    stopPolling();
     fixes = [];
     renderFabs();   // a new bus has no position yet, so nothing to recentre on
     trailLine?.remove(); trailLine = null;
@@ -461,7 +462,7 @@ export async function start(nextPlate, context = null) {
   requestWakeLock();
   ensureMyLocation();
   if (!watchingSince) watchingSince = Date.now();
-  if (!timer) poll();
+  poll();
   fetchConductorInfo(next);
   maybeNudgeSave(next);
 }
