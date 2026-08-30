@@ -410,32 +410,6 @@ const DIVISION_CENTERS = [
   { name: 'Himmatnagar', lat: 23.60, lng: 73.00 },
 ];
 
-function calculateIndicativeFare(distanceKm, serviceType) {
-  const km = Math.max(1, Number(distanceKm) || 0);
-  if (!km) return null;
-  const s = String(serviceType || '').toLowerCase();
-  let ratePerKm = 0.86; // default Express
-  let minFare = 20;
-  if (/volvo|premium|scania/i.test(s)) {
-    ratePerKm = 2.10;
-    minFare = 80;
-  } else if (/ac\s*sleeper|a\/?c/i.test(s)) {
-    ratePerKm = 1.65;
-    minFare = 60;
-  } else if (/sleeper/i.test(s)) {
-    ratePerKm = 1.15;
-    minFare = 40;
-  } else if (/gurjar|gn/i.test(s)) {
-    ratePerKm = 0.95;
-    minFare = 25;
-  } else if (/local|ordinary/i.test(s)) {
-    ratePerKm = 0.75;
-    minFare = 10;
-  }
-  const raw = Math.round(km * ratePerKm);
-  return Math.max(minFare, raw);
-}
-
 async function enrichTimetable(rows, fromId, toId) {
   if (!Array.isArray(rows) || !rows.length) return rows;
   try {
@@ -461,44 +435,23 @@ async function enrichTimetable(rows, fromId, toId) {
       const plate = String(row.BusNo || '').trim().toUpperCase();
       const soapMatch = (plate && byPlate.get(plate)) || null;
 
-      let adultFare = soapMatch?.AdultFare ? Number(soapMatch.AdultFare) : null;
-      let childFare = soapMatch?.ChildFare ? Number(soapMatch.ChildFare) : null;
-      let seatAvailable = soapMatch?.Seatavailble != null && soapMatch?.Seatavailble !== 'N/A'
+      const adultFare = soapMatch?.AdultFare ? Number(soapMatch.AdultFare) : null;
+      const childFare = soapMatch?.ChildFare ? Number(soapMatch.ChildFare) : null;
+      const seatAvailable = soapMatch?.Seatavailble != null && soapMatch?.Seatavailble !== 'N/A'
         ? Number(soapMatch.Seatavailble) : null;
-      let pickServiceId = soapMatch?.PickServiceId ? String(soapMatch.PickServiceId) : null;
-      let isEstimated = false;
-
-      if (!adultFare) {
-        const est = calculateIndicativeFare(row.Distance || row.SchDistance, row.ServiceType || row.BusServiceType);
-        if (est) {
-          adultFare = est;
-          childFare = Math.round(est / 2);
-          isEstimated = true;
-        }
-      }
+      const pickServiceId = soapMatch?.PickServiceId ? String(soapMatch.PickServiceId) : null;
 
       return {
         ...row,
-        AdultFare: adultFare,
-        ChildFare: childFare,
-        FareEstimated: isEstimated,
+        AdultFare: adultFare && adultFare > 0 ? adultFare : null,
+        ChildFare: childFare && childFare > 0 ? childFare : null,
         Seatavailble: seatAvailable,
         PickServiceId: pickServiceId,
         ConductorMobileNo: soapMatch?.ConductorMobileNo || null,
       };
     });
   } catch {
-    return rows.map((row) => {
-      const est = calculateIndicativeFare(row.Distance || row.SchDistance, row.ServiceType || row.BusServiceType);
-      return {
-        ...row,
-        AdultFare: est,
-        ChildFare: est ? Math.round(est / 2) : null,
-        FareEstimated: true,
-        Seatavailble: null,
-        PickServiceId: null,
-      };
-    });
+    return rows;
   }
 }
 

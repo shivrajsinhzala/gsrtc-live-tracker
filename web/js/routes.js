@@ -433,7 +433,7 @@ function rowHtml(row, i) {
   const facts = duration(row.SchDuration);
   const when = untilDeparture(row.ArrivalTime);
   const fare = row.AdultFare;
-  const fareLabel = fare ? (row.FareEstimated ? t('approxFare', { fare }) : t('fareAmount', { fare })) : '';
+  const fareLabel = fare ? t('fareAmount', { fare }) : '';
   const seats = row.Seatavailble;
   const seatsLabel = seats != null ? (seats > 0 ? t('seatsAvailable', { n: seats }) : t('seatsFull')) : '';
 
@@ -443,7 +443,7 @@ function rowHtml(row, i) {
       <span class="line1">
         <span class="t1 num">${esc(clean(row.BusNo) || '—')}</span>
         ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
-        ${fare ? `<span class="fare-tag${row.FareEstimated ? ' est' : ''}" title="${esc(row.FareEstimated ? t('approxFare', { fare }) : t('fare'))}">${esc(fareLabel)}</span>` : ''}
+        ${fare ? `<span class="fare-tag" title="${esc(t('fare'))}">${esc(fareLabel)}</span>` : ''}
         ${seatsLabel ? `<span class="seats-tag${seats > 0 ? '' : ' full'}">${esc(seatsLabel)}</span>` : ''}
       </span>
       <span class="meta">

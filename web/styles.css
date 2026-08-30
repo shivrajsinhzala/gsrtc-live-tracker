@@ -2084,11 +2084,6 @@ body.tour-open { overflow: hidden; }
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.fare-tag.est {
-  color: var(--ink-2);
-  font-weight: 600;
-  border-style: dashed;
-}
 .seats-tag {
   display: inline-flex;
   align-items: center;
