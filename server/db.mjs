@@ -1034,6 +1034,28 @@ export const stations = {
     return n;
   },
 
+  /**
+   * Full-text search across English and Gujarati station names.
+   * Prefix matches rank above mid-word matches; shorter names rank above longer ones
+   * so the main station always beats its sub-stops in the top results.
+   */
+  search(query, limit = 25) {
+    if (!query) return [];
+    const q = String(query).trim().toLowerCase();
+    if (!q) return [];
+    const pattern = `%${q}%`;
+    return stmt(`
+      SELECT id, name, name_gu AS nameGu, lat, lng
+      FROM   stations
+      WHERE  lower(name) LIKE ? OR lower(name_gu) LIKE ?
+      ORDER BY
+        CASE WHEN lower(name) LIKE ? THEN 0 ELSE 1 END,
+        length(name)
+      LIMIT  ?`)
+      .all(pattern, pattern, `${q}%`, limit);
+  },
+
+
   /** id -> name for the ids given. Unknown ids are simply absent; callers fall back to the id. */
   names(ids = []) {
     const wanted = [...new Set(ids.map(String).filter(Boolean))];

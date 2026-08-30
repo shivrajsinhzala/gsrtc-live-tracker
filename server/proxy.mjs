@@ -624,30 +624,66 @@ const routes = {
     const raw = segments[0] ? decodeURIComponent(segments[0]).trim() : '';
     if (!raw) return { body: [], ttl: 60 };
     const name = textParam(raw, 'station name');
-    const { data } = await cached(`sta:${name.toLowerCase()}`, TTL.stations,
-      () => gsrtc.stations(name), { staleMs: STALE.stations });
-    // Autocomplete answers carry the id and the name together, so the gazetteer fills itself
-    // from traffic that was already happening — no extra call to an API we reuse on sufferance.
-    learnStations((data || []).map((r) =>
-      [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
+    const q = name.toLowerCase();
 
-    const ids = (data || []).map((r) => r.StationId).filter(Boolean);
-    const posList = ids.length ? db.stations.positions(ids) : [];
-    const posMap = new Map(posList.map((p) => [String(p.id), p]));
-    const augmented = (data || []).map((r) => {
-      const pos = posMap.get(String(r.StationId));
-      const lat = pos?.lat ?? (r.Latitude ? parseFloat(r.Latitude) : (r.Center_Lat ? parseFloat(r.Center_Lat) : null));
-      const lng = pos?.lng ?? (r.Longitude ? parseFloat(r.Longitude) : (r.Center_Lon ? parseFloat(r.Center_Lon) : null));
-      return {
-        ...r,
-        Latitude: lat != null ? String(lat) : (r.Latitude || r.Center_Lat || null),
-        Longitude: lng != null ? String(lng) : (r.Longitude || r.Center_Lon || null),
-        lat,
-        lng,
-      };
-    });
-    return { body: augmented, ttl: 3600 };
+    // 1. Search our local DB immediately — covers all 18,912 seeded stations, instant.
+    const dbRows = db.stations.search(q, 25);
+
+    // 2. Also try the GSRTC upstream API (fire-and-forget; ignore failures gracefully).
+    let upstreamRows = [];
+    try {
+      const { data } = await cached(`sta:${q}`, TTL.stations,
+        () => gsrtc.stations(name), { staleMs: STALE.stations });
+      upstreamRows = Array.isArray(data) ? data : [];
+      // Learn anything new the upstream taught us
+      learnStations(upstreamRows.map((r) =>
+        [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
+    } catch { /* upstream unavailable — DB results are still returned */ }
+
+    // 3. Merge: upstream rows first (they may have fresher coords), then any DB-only rows.
+    //    Deduplicate by StationId.
+    const seen = new Set();
+    const merged = [];
+
+    // Shape upstream rows to the unified format
+    for (const r of upstreamRows) {
+      const id = String(r.StationId || '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const lat = r.Center_Lat ? parseFloat(r.Center_Lat) : (r.Latitude ? parseFloat(r.Latitude) : null);
+      const lng = r.Center_Lon ? parseFloat(r.Center_Lon) : (r.Longitude ? parseFloat(r.Longitude) : null);
+      merged.push({
+        StationId: id,
+        StationName: r.StationName || '',
+        StationNameGuj: r.StationNameGuj || '',
+        CityName: r.CityName || '',
+        lat: lat && lng ? lat : null,
+        lng: lat && lng ? lng : null,
+        Latitude: lat ? String(lat) : null,
+        Longitude: lng ? String(lng) : null,
+      });
+    }
+
+    // Add DB-only rows that upstream didn't include
+    for (const r of dbRows) {
+      const id = String(r.id || '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      merged.push({
+        StationId: id,
+        StationName: r.name || '',
+        StationNameGuj: r.nameGu || '',
+        CityName: '',
+        lat: r.lat ?? null,
+        lng: r.lng ?? null,
+        Latitude: r.lat ? String(r.lat) : null,
+        Longitude: r.lng ? String(r.lng) : null,
+      });
+    }
+
+    return { body: merged.slice(0, 25), ttl: 3600 };
   },
+
 
   'GET /api/plates': async (_segments, query) => {
     const q = normPlate(query.get('q'));
