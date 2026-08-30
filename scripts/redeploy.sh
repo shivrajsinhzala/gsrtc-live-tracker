@@ -29,6 +29,8 @@ ssh_run 'set -e
   git reset --hard --quiet origin/main
   npm install --omit=dev --silent > /dev/null 2>&1
   node scripts/seed-stations.mjs > /dev/null 2>&1 || true
+  sudo cp -r ~/st-tracker/landing/* /var/www/gsrtc/ 2>/dev/null || cp -r ~/st-tracker/landing/* /var/www/gsrtc/
+  sudo chown -R www-data:www-data /var/www/gsrtc 2>/dev/null || true
   pm2 restart st-tracker --update-env > /dev/null
   echo "  deployed: $(git log --oneline -1)"'
 

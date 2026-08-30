@@ -274,16 +274,21 @@ function initReveals() {
     return;
   }
   const io = new IntersectionObserver((entries) => {
-    entries.forEach((entry, i) => {
+    entries.forEach((entry) => {
       if (!entry.isIntersecting) return;
-      // Staggered within a batch so a row of cards arrives in sequence rather than as one
-      // block. Capped, because a long list should not have its last item waiting a second.
-      entry.target.style.transitionDelay = `${Math.min(i, 4) * 70}ms`;
       entry.target.classList.add('in');
       io.unobserve(entry.target);
     });
-  }, { rootMargin: '0px 0px -8% 0px', threshold: .12 });
-  items.forEach((el) => io.observe(el));
+  }, { rootMargin: '200px 0px 200px 0px', threshold: 0 });
+
+  items.forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 200) {
+      el.classList.add('in');
+    } else {
+      io.observe(el);
+    }
+  });
 }
 
 /* ------------------------------------------------------------------ counters */

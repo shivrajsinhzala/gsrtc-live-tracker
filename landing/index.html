@@ -204,9 +204,6 @@
 
 <section class="hero">
   <div class="wrap hero-grid">
-    <!-- Head and rest are separate so the phone can sit between them on a phone. The proof of
-         what this thing is used to start ~700px down on mobile; the first screen was a badge,
-         a headline, five lines of prose and an empty input. -->
     <div class="hero-head reveal">
       <p class="eyebrow" data-i18n="eyebrow"><span class="live-dot-pulse"></span> Free · Real-Time GPS · No Account</p>
       <h1 data-i18n="h1">Track any Gujarat ST bus, live on a map</h1>
@@ -217,14 +214,19 @@
 
       <form class="plate" id="plate-form">
         <label class="sr" for="plate" data-i18n="plateLabel">Bus number plate</label>
+        <svg class="plate-search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
         <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off"
                placeholder="GJ-18-ZT-1028" aria-describedby="plate-hint">
         <button class="btn primary" type="submit" data-i18n="track">Track</button>
       </form>
-      <p class="hint" id="plate-hint" data-i18n="plateHint">Opens the live map for that bus. Try the example if you don't have a plate handy.</p>
-      <!-- The way in for someone who does not have a plate — which is most people arriving from
-           a search for a route or a timetable. The hero used to offer only the plate box, so the
-           single thing this site exists to do had no button on it above the fold. -->
+
+      <div class="plate-samples">
+        <span>Examples:</span>
+        <a href="https://tracker.shivrajsinh.in/?plate=GJ-18-ZT-1028">GJ-18-ZT-1028</a>
+        <a href="https://tracker.shivrajsinh.in/?plate=GJ-01-CZ-4521">GJ-01-CZ-4521</a>
+        <a href="https://tracker.shivrajsinh.in/?from=470&amp;to=462&amp;fromName=Rajkot&amp;toName=Morbi">Rajkot ↔ Morbi</a>
+      </div>
+
       <p class="cta-alt">
         <a class="btn ghost lg" href="https://tracker.shivrajsinh.in" data-i18n="openApp">Open the app</a>
         <span data-i18n="ctaAltNote">Free, no account. Search by route if you do not have a bus number.</span>
@@ -234,7 +236,11 @@
     <div class="hero-art reveal" aria-hidden="true">
       <div class="phone">
         <div class="phone-screen">
-          <div class="mini-bar"><span class="dot live"></span><b>GJ-18-ZT-1028</b></div>
+          <div class="mini-bar">
+            <span class="dot live"></span>
+            <b>GJ-18-ZT-1028</b>
+            <span class="mini-live-tag">LIVE GPS</span>
+          </div>
           <svg class="route" viewBox="0 0 260 300" role="img" aria-label="">
             <path class="road" d="M40 280 C 60 210, 120 200, 130 150 S 190 70, 220 24"/>
             <path class="road-done" d="M40 280 C 60 210, 120 200, 130 150 S 190 70, 220 24"/>
@@ -322,34 +328,34 @@
 
 <section id="screens" class="wrap section">
   <h2 data-i18n="screensH">What it looks like</h2>
-  <p class="sub" data-i18n="screensSub">Three screens do most of the work. Everything below is the real interface, in the theme you are reading this in.</p>
+  <p class="sub" data-i18n="screensSub">Three views cover almost everything. Below is the live interface, in the theme you are reading in.</p>
 
   <div class="screens">
+    <!-- Screen 1: Live Track -->
     <figure class="shot reveal">
       <picture>
         <source srcset="screens/track-dark.webp" media="(prefers-color-scheme: dark)">
-        <img class="device" src="screens/track-light.webp" alt="The ST Tracker Track screen: a live Gujarat ST bus on the map with its next stop, speed and distance from you."
-             width="560" height="1204" loading="eager" decoding="async">
+        <img class="device" src="screens/track-light.webp" alt="Live bus tracking screen showing Gujarat ST bus on map with ETA and speed" width="390" height="844" decoding="async">
       </picture>
-      <figcaption data-i18n="shot1">Track — where the bus is, and when it reaches you</figcaption>
+      <figcaption data-i18n="shot1">Track — where the bus is and when it reaches you</figcaption>
     </figure>
 
+    <!-- Screen 2: Timetable Departures -->
     <figure class="shot reveal">
       <picture>
         <source srcset="screens/routes-dark.webp" media="(prefers-color-scheme: dark)">
-        <img class="device" src="screens/routes-light.webp" alt="The Routes screen: live GSRTC departures from Rajkot to Morbi with running status and countdowns."
-             width="560" height="1204" loading="lazy" decoding="async">
+        <img class="device" src="screens/routes-light.webp" alt="Route timetable departures list showing upcoming buses between Ahmedabad and Rajkot" width="390" height="844" decoding="async">
       </picture>
-      <figcaption data-i18n="shot2">Routes — every departure, and how full each one is</figcaption>
+      <figcaption data-i18n="shot2">Routes — every departure and live crowd status</figcaption>
     </figure>
 
+    <!-- Screen 3: Nearby Radar -->
     <figure class="shot reveal">
       <picture>
         <source srcset="screens/nearby-dark.webp" media="(prefers-color-scheme: dark)">
-        <img class="device" src="screens/nearby-light.webp" alt="The Nearby screen: ST bus stations around your location, shown on a map with distances."
-             width="560" height="1204" loading="lazy" decoding="async">
+        <img class="device" src="screens/nearby-light.webp" alt="Nearby bus stops screen with distance radar and interactive map" width="390" height="844" decoding="async">
       </picture>
-      <figcaption data-i18n="shot3">Nearby — the stops around you, on the map</figcaption>
+      <figcaption data-i18n="shot3">Nearby — find closest ST stands and distance radar</figcaption>
     </figure>
   </div>
 </section>
