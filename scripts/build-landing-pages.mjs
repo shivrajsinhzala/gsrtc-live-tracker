@@ -13,8 +13,8 @@ import { PAGES } from '../landing/pages.data.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
-const STYLE_V = 8;
-const APP_JS_V = 8;
+const STYLE_V = 9;
+const APP_JS_V = 9;
 const TODAY = new Date().toISOString().split('T')[0];
 
 function faqJsonLd(faq) {
