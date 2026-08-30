@@ -550,12 +550,46 @@ select.input {
 }
 .map-fabs .iconbtn { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-2); }
 .leaflet-container { font-family: inherit; font-size: 12px; background: var(--surface-2); }
-.leaflet-control-attribution { font-size: 10px; padding: 0 4px; }
+.leaflet-control-attribution { font-size: 10px; padding: 0 4px; border-radius: var(--r-sm); }
 .leaflet-control-attribution a { color: var(--ink-2); }
-.leaflet-control-zoom a {
-  background: var(--surface) !important; color: var(--ink) !important;
-  border-color: var(--line) !important;
+
+.leaflet-bar,
+.leaflet-touch .leaflet-bar {
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r) !important;
+  box-shadow: var(--shadow-2) !important;
+  overflow: hidden;
+  background: var(--surface) !important;
 }
+.leaflet-control-zoom a,
+.leaflet-touch .leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line-2) !important;
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  font-size: 18px !important;
+  font-weight: 700;
+  transition: background .15s ease, color .15s ease;
+  display: grid;
+  place-items: center;
+}
+.leaflet-control-zoom a:last-child,
+.leaflet-touch .leaflet-control-zoom a:last-child {
+  border-bottom: 0 !important;
+}
+.leaflet-control-zoom a:hover,
+.leaflet-touch .leaflet-control-zoom a:hover {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+}
+.leaflet-control-zoom a:active,
+.leaflet-touch .leaflet-control-zoom a:active {
+  background: var(--surface-3) !important;
+}
+
 .bus-pin {
   position: relative;   /* the live ring in the motion section anchors to this */
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
