@@ -207,7 +207,7 @@
          what this thing is used to start ~700px down on mobile; the first screen was a badge,
          a headline, five lines of prose and an empty input. -->
     <div class="hero-head reveal">
-      <p class="eyebrow" data-i18n="eyebrow">Free · No ads · No account</p>
+      <p class="eyebrow" data-i18n="eyebrow"><span class="live-dot-pulse"></span> Free · Real-Time GPS · No Account</p>
       <h1 data-i18n="h1">Track any Gujarat ST bus, live on a map</h1>
     </div>
 
@@ -255,10 +255,10 @@
 
 <section class="strip">
   <div class="wrap strip-grid">
-    <div><b data-count="8554">8,554</b><span data-i18n="statBuses">buses in the fleet</span></div>
-    <div><b data-count="19026">19,026</b><span data-i18n="statStations">stations covered</span></div>
-    <div><b data-i18n="statLive">Live</b><span data-i18n="statLiveSub">positions every few seconds</span></div>
-    <div><b>2</b><span data-i18n="statLang">languages, English and Gujarati</span></div>
+    <div class="strip-card reveal"><b data-count="8554">8,554</b><span data-i18n="statBuses">buses in the fleet</span></div>
+    <div class="strip-card reveal"><b data-count="19026">19,026</b><span data-i18n="statStations">stations covered</span></div>
+    <div class="strip-card reveal"><b data-i18n="statLive">Live</b><span data-i18n="statLiveSub">positions every few seconds</span></div>
+    <div class="strip-card reveal"><b>2</b><span data-i18n="statLang">languages, English and Gujarati</span></div>
   </div>
 </section>
 
@@ -464,19 +464,65 @@
 </main>
 
 <footer class="foot">
-  <div class="wrap foot-grid">
-    <p><b>ST Tracker</b><br><span data-i18n="footTag">Live tracking for Gujarat ST (GSRTC) buses.</span></p>
-    <nav aria-label="Footer">
-      <a href="https://tracker.shivrajsinh.in" data-i18n="footApp">Open the app</a>
-      <a href="gsrtc-tracker.html" data-i18n="footG1">GSRTC tracker</a>
-      <a href="gsrtc-live-bus-tracking.html" data-i18n="footG2">GSRTC live bus tracking</a>
-      <a href="st-bus-tracking.html" data-i18n="footG3">ST bus tracking</a>
-      <a href="st-bus-live-location.html" data-i18n="footG4">ST bus live location</a>
-      <a href="/privacy.html" data-i18n="footPrivacy">Privacy</a>
-      <a href="https://shivrajsinh.in" rel="me">shivrajsinh.in</a>
-      <a href="https://buymeacoffee.com/shivrajsinh.sh" rel="noopener" data-i18n="footCoffee">Buy me a coffee</a>
-    </nav>
-    <p class="fine" data-i18n="footFine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+  <div class="wrap foot-top">
+    <div class="foot-col foot-brand">
+      <a class="brand" href="/" aria-label="ST Tracker home">
+        <img src="icons/icon.svg" alt="ST Tracker logo" width="36" height="36" decoding="async">
+        <span><b>ST Tracker</b><small data-i18n="brandSub">Gujarat ST buses, live</small></span>
+      </a>
+      <p class="foot-desc" data-i18n="footDesc">Live GPS bus tracking utility for Gujarat ST (GSRTC) commuters. Track any bus on a map, search timetables across 19,000+ stations, and get arrival alerts.</p>
+      <div class="foot-status-badge">
+        <span class="live-dot-pulse"></span>
+        <span data-i18n="footLiveStatus">Live GPS Network Active</span>
+      </div>
+    </div>
+
+    <div class="foot-col">
+      <h4 class="foot-title" data-i18n="footColApp">Live Tracker</h4>
+      <ul class="foot-links">
+        <li><a href="https://tracker.shivrajsinh.in" data-i18n="footOpenApp">Open Live Map</a></li>
+        <li><a href="https://tracker.shivrajsinh.in/#s-routes" data-i18n="footTimetables">Timetables &amp; Routes</a></li>
+        <li><a href="https://tracker.shivrajsinh.in/#s-nearby" data-i18n="footNearbyStops">Nearby Bus Stands</a></li>
+        <li><a href="gsrtc-bus-arrival-alerts.html" data-i18n="footAlerts">Arrival Alerts</a></li>
+        <li><a href="gsrtc-tracking-app.html" data-i18n="footInstall">PWA App Install</a></li>
+      </ul>
+    </div>
+
+    <div class="foot-col">
+      <h4 class="foot-title" data-i18n="footColRoutes">Popular Corridors</h4>
+      <ul class="foot-links">
+        <li><a href="ahmedabad-rajkot-bus.html">Ahmedabad ↔ Rajkot</a></li>
+        <li><a href="rajkot-morbi-bus.html">Rajkot ↔ Morbi</a></li>
+        <li><a href="ahmedabad-surat-bus.html">Ahmedabad ↔ Surat</a></li>
+        <li><a href="rajkot-jamnagar-bus.html">Rajkot ↔ Jamnagar</a></li>
+        <li><a href="ahmedabad-bhuj-bus.html">Ahmedabad ↔ Bhuj</a></li>
+        <li><a href="rajkot-junagadh-bus.html">Rajkot ↔ Junagadh</a></li>
+      </ul>
+    </div>
+
+    <div class="foot-col">
+      <h4 class="foot-title" data-i18n="footColGuides">Guides &amp; Info</h4>
+      <ul class="foot-links">
+        <li><a href="gsrtc-tracker.html" data-i18n="footG1">GSRTC Tracker Guide</a></li>
+        <li><a href="gsrtc-live-bus-tracking.html" data-i18n="footG2">How GPS Tracking Works</a></li>
+        <li><a href="st-bus-live-location.html" data-i18n="footG4">Find Bus Live Location</a></li>
+        <li><a href="gsrtc-bus-number-plate-format.html" data-i18n="footPlateFormat">Number Plate Guide</a></li>
+        <li><a href="privacy.html" data-i18n="footPrivacy">Privacy Policy</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="wrap foot-bottom">
+    <div class="foot-bottom-left">
+      <p class="foot-copy">© 2026 ST Tracker · Designed &amp; Developed by <a href="https://shivrajsinh.in" target="_blank" rel="noopener">Shivrajsinh Zala</a></p>
+      <p class="fine" data-i18n="footFine">An independent project, not affiliated with or endorsed by GSRTC or the Government of Gujarat.</p>
+    </div>
+    <div class="foot-bottom-right">
+      <a class="coffee-pill" href="https://buymeacoffee.com/shivrajsinh.sh" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+        <span data-i18n="footCoffee">Buy me a coffee</span>
+      </a>
+    </div>
   </div>
 </footer>
 
