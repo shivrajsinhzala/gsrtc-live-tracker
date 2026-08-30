@@ -109,6 +109,7 @@ function page(p) {
 <link rel="icon" href="icons/favicon.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
+<link rel="alternate" type="application/rss+xml" title="ST Tracker Updates" href="https://gsrtc.shivrajsinh.in/rss.xml">
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
 <link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
 <link rel="stylesheet" href="styles.css?v=${STYLE_V}">
