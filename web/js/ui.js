@@ -305,17 +305,16 @@ export function normalisePlate(v) {
   if (!v) return '';
   const raw = String(v).trim().toUpperCase().replace(/[\s_]+/g, '-');
   if (/^GJ-\d{1,2}-[A-Z]{1,3}-\d{1,4}$/.test(raw)) return raw;
+  // If purely digits 1-4 chars (e.g. 1255, 4065, 1028) -> preserve raw number
+  if (/^\d{1,4}$/.test(raw)) return raw;
+
   const clean = raw.replace(/[^A-Z0-9]/g, '');
   if (!clean) return '';
+
   const m = clean.match(/^(?:GJ)?(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
   if (m) {
     const rto = m[1].length === 1 ? '0' + m[1] : m[1];
     return `GJ-${rto}-${m[2]}-${m[3]}`;
-  }
-  const mNoLetters = clean.match(/^(?:GJ)?(\d{1,2})(\d{4})$/);
-  if (mNoLetters) {
-    const rto = mNoLetters[1].length === 1 ? '0' + mNoLetters[1] : mNoLetters[1];
-    return `GJ-${rto}-${mNoLetters[2]}`;
   }
   return raw;
 }
@@ -324,12 +323,30 @@ export function normalisePlate(v) {
  * Real-time input formatter that auto-populates 'GJ-' and dashes as the user types.
  */
 export function formatPlateInput(inputVal) {
-  let clean = String(inputVal || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!clean) return '';
-  if (/^G\d{5,}/.test(clean) || /^\d{7,}/.test(clean)) return clean;
-  if (/^\d/.test(clean)) clean = 'GJ' + clean;
-  else if (clean.startsWith('G') && !clean.startsWith('GJ')) clean = 'GJ' + clean.slice(1);
+  const raw = String(inputVal || '').trim();
+  if (!raw) return '';
 
+  // 1. Purely digits (e.g. "1", "12", "125", "1255", "4065") -> DO NOT prepend GJ or add dashes
+  if (/^\d+$/.test(raw)) {
+    return raw;
+  }
+
+  // 2. If it is a PNR (e.g. G230921083) -> Leave as-is
+  if (/^G\d{5,}/i.test(raw)) {
+    return raw.toUpperCase();
+  }
+
+  let clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!clean) return '';
+
+  // 3. If it starts with RTO + letters (e.g. "18ZT1255" or "18Z4077") -> prepend "GJ"
+  if (/^\d{1,2}[A-Z]/.test(clean)) {
+    clean = 'GJ' + clean;
+  } else if (clean.startsWith('G') && !clean.startsWith('GJ') && /^[A-Z]/.test(clean.slice(1))) {
+    clean = 'GJ' + clean.slice(1);
+  }
+
+  // 4. If it starts with GJ, format with dashes
   if (clean.startsWith('GJ')) {
     let rest = clean.slice(2);
     if (!rest) return 'GJ-';
@@ -349,6 +366,7 @@ export function formatPlateInput(inputVal) {
     }
     return `GJ-${rest}`;
   }
+
   return clean;
 }
 

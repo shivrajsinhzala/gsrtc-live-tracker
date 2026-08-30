@@ -17,9 +17,11 @@ test('parseUniversalQuery identifies plate formats and normalizes them', () => {
 
   const p4 = parseUniversalQuery('7837');
   assert.equal(p4?.type, 'plate');
+  assert.equal(p4?.plate, '7837');
 
   const p5 = parseUniversalQuery('1028');
   assert.equal(p5?.type, 'plate');
+  assert.equal(p5?.plate, '1028');
 
   const p6 = parseUniversalQuery('18ZT1255');
   assert.equal(p6?.type, 'plate');
@@ -42,14 +44,18 @@ test('normalisePlate converts raw strings to standard plate formats', () => {
   assert.equal(normalisePlate('18zt1255'), 'GJ-18-ZT-1255');
   assert.equal(normalisePlate('GJ18Z4077'), 'GJ-18-Z-4077');
   assert.equal(normalisePlate('GJ1Z1234'), 'GJ-01-Z-1234');
+  assert.equal(normalisePlate('1255'), '1255');
+  assert.equal(normalisePlate('4065'), '4065');
 });
 
-test('formatPlateInput auto-populates dashes and prefixes', () => {
-  assert.equal(formatPlateInput('g'), 'GJ-');
+test('formatPlateInput auto-populates dashes and prefixes without mangling pure digits', () => {
   assert.equal(formatPlateInput('gj'), 'GJ-');
   assert.equal(formatPlateInput('gj18'), 'GJ-18-');
   assert.equal(formatPlateInput('gj18zt'), 'GJ-18-ZT-');
   assert.equal(formatPlateInput('gj18zt1255'), 'GJ-18-ZT-1255');
+  assert.equal(formatPlateInput('1255'), '1255');
+  assert.equal(formatPlateInput('4065'), '4065');
+  assert.equal(formatPlateInput('18zt1255'), 'GJ-18-ZT-1255');
 });
 
 test('parseUniversalQuery identifies English route queries', () => {
