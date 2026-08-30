@@ -205,11 +205,8 @@ function handleDeepLink() {
     return;
   }
 
-  // A brand-new visitor has nothing on Home yet — no saved commute, no recent bus — so the
-  // opening screen is the one thing they actually came to do. Every later launch opens on Home,
-  // same as before. Only the no-hash, no-deep-link case is affected: a bookmarked or shared
-  // #screen link still opens exactly what it names.
-  const start = SCREENS[hash] ? hash : (isFirstLaunch ? 'track' : 'home');
+  // Open the requested screen if deep-linked, or the Home dashboard by default.
+  const start = SCREENS[hash] ? hash : 'home';
   history.replaceState({ screen: start }, '', screenUrl(start));
   go(start, { push: false });
 }

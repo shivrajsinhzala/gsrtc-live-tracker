@@ -331,6 +331,9 @@ const en = {
   searchRoutesInstead: 'Search route timetable instead',
   swapStations: 'Swap direction',
   hubTransferHint: 'Tip: If traveling between smaller stops, try searching to the nearest major district depot (e.g. Rajkot, Ahmedabad, Vadodara, Surat).',
+  recentSearches: 'Recently tracked buses',
+  trackBusPromptTitle: 'Live Bus Radar & GPS Tracking',
+  trackBusPromptDesc: 'Enter any Gujarat ST bus plate above (e.g. GJ-18-ZT-1028 or 1028) or PNR to view live speed, route progress, and arrival countdown.',
 
   // gsrtc services & helpline
   gsrtcServices: 'GSRTC Services',
@@ -685,6 +688,9 @@ const gu = {
   searchRoutesInstead: 'તેના બદલે રૂટ ટાઈમટેબલ શોધો',
   swapStations: 'દિશા બદલો',
   hubTransferHint: 'ટીપ: જો નાના ગામો વચ્ચે મુસાફરી કરતા હોવ, તો નજીકના મુખ્ય જિલ્લા ડેપો (દા.ત. રાજકોટ, અમદાવાદ, વડોદરા, સુરત) સુધી શોધો.',
+  recentSearches: 'તાજેતરમાં ટ્રેક કરેલી બસો',
+  trackBusPromptTitle: 'લાઈવ બસ રડાર અને GPS ટ્રેકિંગ',
+  trackBusPromptDesc: 'લાઈવ સ્પીડ, રૂટ પ્રગતિ અને આગમન સમય જોવા માટે ઉપર બસ નંબર (દા.ત. GJ-18-ZT-1028 અથવા 1028) અથવા PNR દાખલ કરો.',
 
   // gsrtc services & helpline
   gsrtcServices: 'GSRTC સેવાઓ',

@@ -31,7 +31,7 @@
   background: #1b3c77;
   background: radial-gradient(118% 78% at 50% 16%, #2d5fae 0%, #1e4181 46%, #142f5d 100%);
   color: #fff;
-  animation: splash-out .4s ease 3.5s forwards;
+  transition: opacity .32s ease, visibility .32s ease;
 }
 /* The mark sits in its own light, so it reads as part of the screen rather than as a sticker
    pasted onto it — which is what the plain white tile looked like. */
@@ -65,7 +65,11 @@
   border-radius: 3px; background: rgba(255, 255, 255, .85);
   animation: splash-sweep 1.15s cubic-bezier(.5, 0, .5, 1) infinite;
 }
-#splash.done { animation: splash-out .3s ease forwards; }
+#splash.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 @keyframes splash-mark {
   from { opacity: 0; transform: translateY(10px) scale(.86); }
@@ -84,7 +88,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.58.0" />
+<link rel="stylesheet" href="styles.css?v=1.58.1" />
 </head>
 <body>
 
@@ -370,6 +374,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.58.0"></script>
+<script type="module" src="js/app.js?v=1.58.1"></script>
 </body>
 </html>
