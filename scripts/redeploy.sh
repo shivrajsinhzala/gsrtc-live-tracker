@@ -27,8 +27,9 @@ ssh_run 'set -e
   cd ~/st-tracker
   git fetch --quiet origin
   git reset --hard --quiet origin/main
-  npm install --omit=dev --silent >/dev/null 2>&1
-  pm2 restart st-tracker --update-env >/dev/null
+  npm install --omit=dev --silent > /dev/null 2>&1
+  node scripts/seed-stations.mjs > /dev/null 2>&1 || true
+  pm2 restart st-tracker --update-env > /dev/null
   echo "  deployed: $(git log --oneline -1)"'
 
 # pm2 reports "online" the instant it forks, which is well before the port is listening.
