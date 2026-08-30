@@ -299,26 +299,86 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
 }
 
 /**
+ * Normalises a plate input string to standard uppercase format with dashes (e.g. GJ18ZT1255 -> GJ-18-ZT-1255).
+ */
+export function normalisePlate(v) {
+  if (!v) return '';
+  const raw = String(v).trim().toUpperCase().replace(/[\s_]+/g, '-');
+  if (/^GJ-\d{1,2}-[A-Z]{1,3}-\d{1,4}$/.test(raw)) return raw;
+  const clean = raw.replace(/[^A-Z0-9]/g, '');
+  if (!clean) return '';
+  const m = clean.match(/^(?:GJ)?(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
+  if (m) {
+    const rto = m[1].length === 1 ? '0' + m[1] : m[1];
+    return `GJ-${rto}-${m[2]}-${m[3]}`;
+  }
+  const mNoLetters = clean.match(/^(?:GJ)?(\d{1,2})(\d{4})$/);
+  if (mNoLetters) {
+    const rto = mNoLetters[1].length === 1 ? '0' + mNoLetters[1] : mNoLetters[1];
+    return `GJ-${rto}-${mNoLetters[2]}`;
+  }
+  return raw;
+}
+
+/**
+ * Real-time input formatter that auto-populates 'GJ-' and dashes as the user types.
+ */
+export function formatPlateInput(inputVal) {
+  let clean = String(inputVal || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!clean) return '';
+  if (/^G\d{5,}/.test(clean) || /^\d{7,}/.test(clean)) return clean;
+  if (/^\d/.test(clean)) clean = 'GJ' + clean;
+  else if (clean.startsWith('G') && !clean.startsWith('GJ')) clean = 'GJ' + clean.slice(1);
+
+  if (clean.startsWith('GJ')) {
+    let rest = clean.slice(2);
+    if (!rest) return 'GJ-';
+    let rtoMatch = rest.match(/^(\d{1,2})(.*)$/);
+    if (rtoMatch) {
+      let rto = rtoMatch[1];
+      let afterRto = rtoMatch[2];
+      if (rto.length === 1 && /^[A-Z]/.test(afterRto)) rto = '0' + rto;
+      if (!afterRto) return `GJ-${rto}${rto.length === 2 ? '-' : ''}`;
+      let seriesMatch = afterRto.match(/^([A-Z]{1,3})(.*)$/);
+      if (seriesMatch) {
+        let series = seriesMatch[1];
+        let num = seriesMatch[2].slice(0, 4);
+        return `GJ-${rto}-${series}${num ? '-' + num : (afterRto.length >= 2 ? '-' : '')}`;
+      }
+      return `GJ-${rto}-${afterRto}`;
+    }
+    return `GJ-${rest}`;
+  }
+  return clean;
+}
+
+/**
  * Smart Universal Search Parser.
  * Determines whether a query is:
- * 1. A bus registration plate (e.g. GJ-18-ZT-2996, 7837, GJ18Z4077)
- * 2. A route corridor inquiry (e.g. "Morbi to Rajkot", "jasoda chokdi to gandhinagar", "મોરબી થી રાજકોટ")
- * 3. A single station lookup (e.g. "Morbi", "Ahmedabad")
+ * 1. A PNR / Ticket booking reference (e.g. G230921083, G12006883)
+ * 2. A bus registration plate (e.g. GJ-18-ZT-2996, 7837, GJ18ZT1255)
+ * 3. A route corridor inquiry (e.g. "Morbi to Rajkot", "jasoda chokdi to gandhinagar", "મોરબી થી રાજકોટ")
+ * 4. A single station lookup (e.g. "Morbi", "Ahmedabad")
  */
 export function parseUniversalQuery(raw) {
   const q = String(raw || '').trim();
   if (!q) return null;
 
-  // 1. Check for Plate format first: e.g. GJ18ZT2996, GJ-18-Z-4077, 4-digit number (7837)
-  const isPlate = /^(?:GJ|G)[-\s]?\d{1,2}[-\s]?[A-Za-z]{0,3}[-\s]?\d{1,4}$/i.test(q)
-    || /^\d{3,4}$/.test(q)
-    || /^G\d{6,12}$/i.test(q);
-
-  if (isPlate) {
-    return { type: 'plate', plate: q, raw: q };
+  // 1. Check for PNR / Online Booking reference first
+  if (/^G\d{6,14}$/i.test(q) || (/^\d{10,14}$/.test(q) && !/^[1-9]\d{2,3}$/.test(q))) {
+    return { type: 'pnr', pnr: q.toUpperCase(), raw: q };
   }
 
-  // 2. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"
+  // 2. Check for Plate format
+  const isPlate = /^(?:GJ|G)[-\s]?\d{1,2}[-\s]?[A-Za-z]{0,3}[-\s]?\d{1,4}$/i.test(q)
+    || /^\d{1,2}[A-Za-z]{1,3}\d{1,4}$/i.test(q)
+    || /^\d{3,4}$/.test(q);
+
+  if (isPlate) {
+    return { type: 'plate', plate: normalisePlate(q), raw: q };
+  }
+
+  // 3. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"
   const sepMatch = q.match(/^(.*?)\s+(?:to|->|=>|–|—|થી|thi)\s+(.*)$/i)
     || q.match(/^(.*?)\s+[-]\s+(.*)$/);
 
@@ -326,7 +386,7 @@ export function parseUniversalQuery(raw) {
     return { type: 'route', from: sepMatch[1].trim(), to: sepMatch[2].trim(), raw: q };
   }
 
-  // 3. Check if string contains spaces and is not a single word (e.g. "jasoda chokdi gandhinagar" or "ગોંડલ છોટાઉદેપુર")
+  // 4. Check if string contains spaces and is not a single word
   if (/\s+/.test(q)) {
     const words = q.split(/\s+/).filter(Boolean);
     if (words.length >= 2) {
@@ -335,6 +395,6 @@ export function parseUniversalQuery(raw) {
     }
   }
 
-  // 4. Default: Single station lookup
+  // 5. Default: Single station lookup
   return { type: 'station', station: q, raw: q };
 }

@@ -1,14 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUniversalQuery } from '../web/js/ui.js';
+import { parseUniversalQuery, normalisePlate, formatPlateInput } from '../web/js/ui.js';
 
-test('parseUniversalQuery identifies plate formats', () => {
-  assert.equal(parseUniversalQuery('GJ-18-ZT-2996')?.type, 'plate');
-  assert.equal(parseUniversalQuery('GJ18ZT2996')?.type, 'plate');
-  assert.equal(parseUniversalQuery('GJ-18-Z-4077')?.type, 'plate');
-  assert.equal(parseUniversalQuery('7837')?.type, 'plate');
-  assert.equal(parseUniversalQuery('1028')?.type, 'plate');
-  assert.equal(parseUniversalQuery('G231250242')?.type, 'plate');
+test('parseUniversalQuery identifies plate formats and normalizes them', () => {
+  const p1 = parseUniversalQuery('GJ-18-ZT-2996');
+  assert.equal(p1?.type, 'plate');
+  assert.equal(p1?.plate, 'GJ-18-ZT-2996');
+
+  const p2 = parseUniversalQuery('GJ18ZT2996');
+  assert.equal(p2?.type, 'plate');
+  assert.equal(p2?.plate, 'GJ-18-ZT-2996');
+
+  const p3 = parseUniversalQuery('GJ-18-Z-4077');
+  assert.equal(p3?.type, 'plate');
+  assert.equal(p3?.plate, 'GJ-18-Z-4077');
+
+  const p4 = parseUniversalQuery('7837');
+  assert.equal(p4?.type, 'plate');
+
+  const p5 = parseUniversalQuery('1028');
+  assert.equal(p5?.type, 'plate');
+
+  const p6 = parseUniversalQuery('18ZT1255');
+  assert.equal(p6?.type, 'plate');
+  assert.equal(p6?.plate, 'GJ-18-ZT-1255');
+});
+
+test('parseUniversalQuery identifies PNR booking numbers', () => {
+  const pnr1 = parseUniversalQuery('G231250242');
+  assert.equal(pnr1?.type, 'pnr');
+  assert.equal(pnr1?.pnr, 'G231250242');
+
+  const pnr2 = parseUniversalQuery('G12006883');
+  assert.equal(pnr2?.type, 'pnr');
+  assert.equal(pnr2?.pnr, 'G12006883');
+});
+
+test('normalisePlate converts raw strings to standard plate formats', () => {
+  assert.equal(normalisePlate('GJ18ZT1255'), 'GJ-18-ZT-1255');
+  assert.equal(normalisePlate('gj18zt1255'), 'GJ-18-ZT-1255');
+  assert.equal(normalisePlate('18zt1255'), 'GJ-18-ZT-1255');
+  assert.equal(normalisePlate('GJ18Z4077'), 'GJ-18-Z-4077');
+  assert.equal(normalisePlate('GJ1Z1234'), 'GJ-01-Z-1234');
+});
+
+test('formatPlateInput auto-populates dashes and prefixes', () => {
+  assert.equal(formatPlateInput('g'), 'GJ-');
+  assert.equal(formatPlateInput('gj'), 'GJ-');
+  assert.equal(formatPlateInput('gj18'), 'GJ-18-');
+  assert.equal(formatPlateInput('gj18zt'), 'GJ-18-ZT-');
+  assert.equal(formatPlateInput('gj18zt1255'), 'GJ-18-ZT-1255');
 });
 
 test('parseUniversalQuery identifies English route queries', () => {

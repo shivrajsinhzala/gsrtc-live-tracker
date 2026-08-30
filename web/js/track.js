@@ -21,6 +21,7 @@ import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, openSheet, closeSheet, parseUniversalQuery,
+  normalisePlate, formatPlateInput,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
 
@@ -69,6 +70,16 @@ export function init() {
       <span class="grow"><span class="t1">${esc(r.plate)}</span>
       <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`,
     onPick: (r) => start(r.plate),
+  });
+
+  $('#plate').addEventListener('input', (e) => {
+    const val = e.target.value;
+    if (val.includes(' to ') || val.includes(' થી ') || val.includes(' -> ') || /^G\d{5,}/i.test(val.trim())) return;
+    if (e.inputType === 'deleteContentBackward') return;
+    const formatted = formatPlateInput(val);
+    if (formatted && formatted !== val && !val.endsWith('-')) {
+      e.target.value = formatted;
+    }
   });
 
   $('#track-go').addEventListener('click', () => start($('#plate').value));
@@ -379,11 +390,16 @@ export function isActive() {
   return Boolean(plate && timer);
 }
 
-export function start(nextPlate, context = null) {
+export async function start(nextPlate, context = null) {
   const raw = String(nextPlate || '').trim();
   if (!raw) return;
 
   const parsed = parseUniversalQuery(raw);
+  if (parsed?.type === 'pnr') {
+    stats.track('act:pnr', parsed.pnr);
+    setTrackMode('pnr');
+    return lookupPnr(parsed.pnr);
+  }
   if (parsed?.type === 'route') {
     stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
     toast(t('routeRecognized'), 'route');
@@ -394,7 +410,17 @@ export function start(nextPlate, context = null) {
     return emit('set-stations', { fromName: parsed.station }, false);
   }
 
-  const next = normalise(parsed?.plate || nextPlate);
+  let next = normalisePlate(parsed?.plate || nextPlate);
+  if (/^\d{3,4}$/.test(raw) || (/^[A-Z]{1,3}\d{3,4}$/i.test(raw) && !next.startsWith('GJ-'))) {
+    try {
+      const matches = await api.plates(raw);
+      if (matches?.length) {
+        next = matches[0].plate;
+        toast(t('autoMatchedPlate', { plate: next }), 'info');
+      }
+    } catch { /* proceed */ }
+  }
+
   if (!next) return;
   if (next !== plate) {
     fixes = [];
@@ -408,23 +434,10 @@ export function start(nextPlate, context = null) {
     occupancyOpen = false;
     clearUndo();
     roadIndex = null;
-    // `trip` was never reset here — only ever overwritten by a new context.trip (start.js:~320).
-    // Switching to a bus by plate (no trip context, e.g. a saved-bus tile) left the previous
-    // bus's tripId in place, so poll() kept refetching *that* trip's stops and drawing its route
-    // — sometimes a single sparse stop-to-stop chord — on top of an unrelated bus that the live
-    // feed itself was reporting as having no route or stop details at all.
     trip = null;
-
-    // A different bus is somewhere else entirely, so the map has to let go of the old one.
-    // Dropping the marker makes the first fix a clean jump; keeping it would glide the previous
-    // bus's marker across the state to the new position, which reads as one bus teleporting.
     marker?.remove(); marker = null;
     if (routeLayer && map) map.removeLayer(routeLayer);
     routeLayer = null; routeDrawnFor = null;
-    // And re-arm auto-follow. `_stUserMoved` latches on the first drag so that panning around
-    // one bus is not fought by the next poll — but it was never cleared when the bus changed,
-    // so a single drag left every later bus stranded off-screen until the recentre button was
-    // pressed. Choosing a new bus is a fresh intent to watch it.
     if (map) map._stUserMoved = false;
   }
   plate = next;
@@ -1577,6 +1590,14 @@ function renderOfflineOrError(err) {
         .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('');
     return;
   }
+  if (err instanceof ApiError && (err.status === 404 || err.kind === 'http-404' || err.status === 400)) {
+    $('#track-status').innerHTML = `
+      <div class="pad-3 flow">
+        ${note('info', t('busParkedTitle', { plate }), t('busParkedDesc'))}
+        <button class="btn ghost block" data-act="search-routes-depot">${icon('route', 'i i-sm')}${esc(t('searchRoutesInstead'))}</button>
+      </div>` + plateFormatHint();
+    return;
+  }
   $('#track-status').innerHTML = errorState(err, 'retry') + plateFormatHint();
 }
 
@@ -1604,6 +1625,9 @@ function onStatusClick(e) {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   switch (btn.dataset.act) {
+    case 'search-routes-depot':
+      emit('nav', 'routes');
+      break;
     case 'toggle-conductor':
       conductorOpen = !conductorOpen;
       return render(lastRow, fixes[fixes.length - 1] || null);

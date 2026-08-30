@@ -283,13 +283,13 @@ function renderResults() {
         body: t('noBusesFilteredB'),
       })
       : emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') })
-        // A dead end, 105 times in seven days: nothing scheduled, and no way onward but the
-        // back button. Most of those are searched late in the day, when the honest answer is
-        // not "no buses" but "none left today" — so offer the next day rather than ending here.
-        + (isToday($('#date').value)
-          ? `<button class="btn ghost block" data-act="try-tomorrow">${
-            icon('calendar', 'i i-sm')}${esc(t('tryTomorrow'))}</button>`
-          : '');
+        + `<div class="flow pad-3" style="padding-top:0">
+          ${isToday($('#date').value)
+            ? `<button class="btn ghost block" data-act="try-tomorrow">${icon('calendar', 'i i-sm')}${esc(t('tryTomorrow'))}</button>`
+            : ''}
+          <button class="btn ghost block" data-act="swap-stations">${icon('refresh', 'i i-sm')}${esc(t('swapStations'))}</button>
+          <div class="fine" style="text-align:center; opacity:0.8; margin-top:0.6rem">${esc(t('hubTransferHint'))}</div>
+        </div>`;
     return;
   }
 
@@ -448,6 +448,11 @@ function onResultClick(e) {
 
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'search') return search({ reset: true });
+  if (act === 'swap-stations') {
+    swap();
+    stats.track('act:swap-stations');
+    return search({ reset: true });
+  }
   if (act === 'try-tomorrow') {
     const next = new Date(Date.now() + 86400000);
     $('#date').value = ymd(next);

@@ -11,6 +11,7 @@ import * as store from './store.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons, autocomplete, parseUniversalQuery,
+  normalisePlate, formatPlateInput,
 } from './ui.js';
 import * as status from './status.js';
 import * as stats from './stats.js';
@@ -40,6 +41,17 @@ export function init() {
       <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`,
     onPick: (r) => trackFromHome(r.plate),
   });
+
+  plate.addEventListener('input', (e) => {
+    const val = e.target.value;
+    if (val.includes(' to ') || val.includes(' થી ') || val.includes(' -> ') || /^G\d{5,}/i.test(val.trim())) return;
+    if (e.inputType === 'deleteContentBackward') return;
+    const formatted = formatPlateInput(val);
+    if (formatted && formatted !== val && !val.endsWith('-')) {
+      e.target.value = formatted;
+    }
+  });
+
   $('#home-track-go').addEventListener('click', () => trackFromHome(plate.value));
   plate.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && $('#home-plate-ac').getAttribute('aria-expanded') !== 'true') {
@@ -403,12 +415,18 @@ function onClick(e) {
   }
 }
 
-function trackFromHome(value) {
+async function trackFromHome(value) {
   const wanted = (value || '').trim();
   if (!wanted) return;
 
   const parsed = parseUniversalQuery(wanted);
   $('#home-plate').value = '';
+
+  if (parsed?.type === 'pnr') {
+    stats.track('act:pnr', parsed.pnr);
+    setHomeMode('pnr');
+    return lookupPnrFromHome(parsed.pnr);
+  }
 
   if (parsed?.type === 'route') {
     stats.recordFirstSearch(wanted, 'route');
@@ -425,7 +443,17 @@ function trackFromHome(value) {
     return emit('set-stations', { fromName: parsed.station }, false);
   }
 
-  const plateToTrack = parsed?.plate || wanted;
+  let plateToTrack = normalisePlate(parsed?.plate || wanted);
+  if (/^\d{3,4}$/.test(wanted) || (/^[A-Z]{1,3}\d{3,4}$/i.test(wanted) && !plateToTrack.startsWith('GJ-'))) {
+    try {
+      const matches = await api.plates(wanted);
+      if (matches?.length) {
+        plateToTrack = matches[0].plate;
+        toast(t('autoMatchedPlate', { plate: plateToTrack }), 'info');
+      }
+    } catch { /* proceed */ }
+  }
+
   stats.recordFirstSearch(plateToTrack, 'plate');
   stats.recordFirstAction('track-from-home');
   stats.track('act:track-from-home', plateToTrack);

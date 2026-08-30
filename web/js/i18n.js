@@ -325,6 +325,12 @@ const en = {
   pickup: 'Pickup',
   dropoff: 'Drop-off',
   mobileNumber: 'Mobile number',
+  autoMatchedPlate: 'Tracking matching bus: {plate}',
+  busParkedTitle: 'Bus {plate} is parked or between trips',
+  busParkedDesc: 'This vehicle currently has no active trip running. Live GPS coordinates will activate automatically on its next scheduled departure.',
+  searchRoutesInstead: 'Search route timetable instead',
+  swapStations: 'Swap direction',
+  hubTransferHint: 'Tip: If traveling between smaller stops, try searching to the nearest major district depot (e.g. Rajkot, Ahmedabad, Vadodara, Surat).',
 
   // gsrtc services & helpline
   gsrtcServices: 'GSRTC Services',
@@ -673,6 +679,12 @@ const gu = {
   pickup: 'પિકઅપ',
   dropoff: 'ડ્રોપ-ઓફ',
   mobileNumber: 'મોબાઇલ નંબર',
+  autoMatchedPlate: 'મેચિંગ બસ ટ્રેક કરી રહ્યા છીએ: {plate}',
+  busParkedTitle: 'બસ {plate} હાલમાં પાર્ક કરેલી છે',
+  busParkedDesc: 'આ વાહન હાલમાં કોઈ સક્રિય રૂટ પર દોડી રહ્યું નથી. આગળની મુસાફરી શરૂ થતાં જ લાઈવ GPS આપોઆપ શરૂ થશે.',
+  searchRoutesInstead: 'તેના બદલે રૂટ ટાઈમટેબલ શોધો',
+  swapStations: 'દિશા બદલો',
+  hubTransferHint: 'ટીપ: જો નાના ગામો વચ્ચે મુસાફરી કરતા હોવ, તો નજીકના મુખ્ય જિલ્લા ડેપો (દા.ત. રાજકોટ, અમદાવાદ, વડોદરા, સુરત) સુધી શોધો.',
 
   // gsrtc services & helpline
   gsrtcServices: 'GSRTC સેવાઓ',

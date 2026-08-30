@@ -193,16 +193,19 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { /* fall through to defaults */ }
 
   const title = data.title || 'Your bus is approaching';
-  event.waitUntil(self.registration.showNotification(title, {
+  const options = {
     body: data.body || '',
     icon: 'icons/icon-192.png',
     badge: 'icons/badge-96.png',
     tag: data.plate ? `st-${data.plate}` : 'st-alert',
     renotify: false,
     requireInteraction: false,
-    vibrate: VIBRATE[data.kind] || VIBRATE.approaching,
     data: { url: data.url || './' },
-  }));
+  };
+  if (!data.silent) {
+    options.vibrate = VIBRATE[data.kind] || VIBRATE.approaching;
+  }
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 /** Focus an already-open tab rather than piling up new ones. */
