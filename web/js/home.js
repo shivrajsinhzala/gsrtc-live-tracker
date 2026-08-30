@@ -444,15 +444,15 @@ async function trackFromHome(value) {
   }
 
   let plateToTrack = normalisePlate(parsed?.plate || wanted);
-  if (/^\d{3,4}$/.test(wanted) || (/^[A-Z]{1,3}\d{3,4}$/i.test(wanted) && !plateToTrack.startsWith('GJ-'))) {
-    try {
-      const matches = await api.plates(wanted);
-      if (matches?.length) {
+  try {
+    const matches = await api.plates(wanted);
+    if (matches?.length) {
+      if (matches[0].plate !== plateToTrack) {
         plateToTrack = matches[0].plate;
         toast(t('autoMatchedPlate', { plate: plateToTrack }), 'info');
       }
-    } catch { /* proceed */ }
-  }
+    }
+  } catch { /* proceed */ }
 
   stats.recordFirstSearch(plateToTrack, 'plate');
   stats.recordFirstAction('track-from-home');

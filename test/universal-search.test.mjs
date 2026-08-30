@@ -58,6 +58,15 @@ test('formatPlateInput auto-populates dashes and prefixes without mangling pure 
   assert.equal(formatPlateInput('18zt1255'), 'GJ-18-ZT-1255');
 });
 
+test('scorePlateMatch accurately matches fuzzy, partial series, and typo plate queries', async () => {
+  const { scorePlateMatch } = await import('../server/proxy.mjs');
+  assert.ok(scorePlateMatch('GJ-18-ZT-1028', 'GJ-18-Z-1028') > 800);
+  assert.ok(scorePlateMatch('GJ-18-ZT-1028', 'GJ18Z1028') > 800);
+  assert.ok(scorePlateMatch('GJ-18-ZT-1028', '18-1028') > 700);
+  assert.ok(scorePlateMatch('GJ-18-ZT-1028', '1028') >= 500);
+  assert.equal(scorePlateMatch('GJ-01-Z-1028', 'GJ-18-Z-1028'), 0); // wrong RTO
+});
+
 test('parseUniversalQuery identifies English route queries', () => {
   const r1 = parseUniversalQuery('Morbi to Rajkot');
   assert.equal(r1?.type, 'route');

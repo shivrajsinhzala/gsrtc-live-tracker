@@ -318,6 +318,81 @@ function mobileParam(value) {
 const FLEET_TTL = 6 * 3600 * 1000;
 const normPlate = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+export function parsePlateComponents(raw) {
+  if (!raw) return null;
+  const clean = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!clean) return null;
+
+  const numMatch = clean.match(/(\d{1,4})$/);
+  const num = numMatch ? numMatch[1] : '';
+  const beforeNum = num ? clean.slice(0, -num.length) : clean;
+
+  let rto = '';
+  let series = '';
+
+  const rtoMatch = beforeNum.match(/^(?:GJ)?(\d{1,2})(.*)$/);
+  if (rtoMatch) {
+    rto = rtoMatch[1].padStart(2, '0');
+    series = rtoMatch[2];
+  } else {
+    series = beforeNum.replace(/^GJ/, '');
+  }
+
+  return { clean, rto, series, num };
+}
+
+export function scorePlateMatch(candidatePlate, rawQuery) {
+  if (!candidatePlate || !rawQuery) return 0;
+  const cClean = candidatePlate.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const qClean = rawQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  if (cClean === qClean) return 1000;
+  if (cClean.includes(qClean)) return 500;
+
+  const q = parsePlateComponents(rawQuery);
+  const c = parsePlateComponents(candidatePlate);
+  if (!q || !c) return 0;
+
+  let score = 0;
+
+  // 1. Number match
+  if (q.num && c.num) {
+    if (c.num === q.num) {
+      score += 400;
+    } else if (c.num.endsWith(q.num)) {
+      score += 150;
+    } else {
+      return 0;
+    }
+  }
+
+  // 2. RTO match
+  if (q.rto) {
+    if (c.rto === q.rto) {
+      score += 300;
+    } else {
+      return 0;
+    }
+  }
+
+  // 3. Series match
+  if (q.series) {
+    if (c.series === q.series) {
+      score += 200;
+    } else if (c.series.startsWith(q.series)) {
+      score += 150;
+    } else if (c.series.includes(q.series)) {
+      score += 80;
+    } else {
+      score -= 50;
+    }
+  } else if (!q.series && q.rto && q.num) {
+    score += 100;
+  }
+
+  return Math.max(0, score);
+}
+
 async function fleet(date) {
   const { data } = await cached(`fleet:${date}`, FLEET_TTL, async () => {
     const rows = await gsrtc.vehicleMaster(date);
@@ -690,17 +765,25 @@ const routes = {
 
 
   'GET /api/plates': async (_segments, query) => {
-    const q = normPlate(query.get('q'));
+    const rawQ = query.get('q') || '';
+    const q = normPlate(rawQ);
     if (q.length < 2) return { body: [], ttl: 60 };
     const rows = await fleet(ymd());
-    const out = [];
+    const scored = [];
     for (const row of rows) {
-      if (normPlate(row.VehicleRegisteredNo).includes(q)) {
-        out.push({ plate: row.VehicleRegisteredNo, depot: row.DepotName, division: row.DivisionName });
-        if (out.length >= 12) break;
+      if (!row.VehicleRegisteredNo) continue;
+      const score = scorePlateMatch(row.VehicleRegisteredNo, rawQ);
+      if (score > 0) {
+        scored.push({
+          score,
+          plate: row.VehicleRegisteredNo,
+          depot: row.DepotName,
+          division: row.DivisionName,
+        });
       }
     }
-    return { body: out, ttl: 300 };
+    scored.sort((a, b) => b.score - a.score || a.plate.localeCompare(b.plate));
+    return { body: scored.slice(0, 15).map(({ plate, depot, division }) => ({ plate, depot, division })), ttl: 300 };
   },
 
   'GET /api/fleet': async (_segments, query) => {

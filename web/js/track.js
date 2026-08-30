@@ -411,15 +411,15 @@ export async function start(nextPlate, context = null) {
   }
 
   let next = normalisePlate(parsed?.plate || nextPlate);
-  if (/^\d{3,4}$/.test(raw) || (/^[A-Z]{1,3}\d{3,4}$/i.test(raw) && !next.startsWith('GJ-'))) {
-    try {
-      const matches = await api.plates(raw);
-      if (matches?.length) {
+  try {
+    const matches = await api.plates(raw);
+    if (matches?.length) {
+      if (matches[0].plate !== next) {
         next = matches[0].plate;
         toast(t('autoMatchedPlate', { plate: next }), 'info');
       }
-    } catch { /* proceed */ }
-  }
+    }
+  } catch { /* proceed */ }
 
   if (!next) return;
   if (next !== plate) {
