@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.57.12';
+const VERSION = 'v1.57.13';
 const SHELL = `st-shell-${VERSION}`;
 
 const SHELL_FILES = [
@@ -47,6 +47,9 @@ const SHELL_FILES = [
   'icons/icon-192.png',
   'icons/badge-96.png',
   'icons/apple-touch-icon.png',
+  'icons/map-standard.png',
+  'icons/map-detailed.png',
+  'icons/map-satellite.png',
 ];
 
 self.addEventListener('install', (event) => {

@@ -72,13 +72,25 @@ function render() {
         <span class="lbl">${esc(t('refreshRate'))}</span>
         ${seg('refresh', [['10', t('seconds', { n: 10 })], ['20', t('seconds', { n: 20 })], ['60', t('seconds', { n: 60 })]], String(s.refresh))}
       </div>
-      <div class="list-row wraps">
-        <span class="row-glyph">${icon('layers')}</span>
-        <span class="lbl">${esc(t('mapStyle'))}</span>
-        ${seg('mapStyle', [
-    ['standard', t('mapStandard')], ['detailed', t('mapDetailed')],
-    ['satellite', t('mapSatellite')],
-  ], styleId())}
+      <div class="map-style-row">
+        <div class="map-style-head">
+          <span class="row-glyph">${icon('layers')}</span>
+          <span class="lbl">${esc(t('mapStyle'))}</span>
+        </div>
+        <div class="map-style-grid">
+          ${[
+            { id: 'standard', title: t('mapStandard'), img: 'icons/map-standard.png' },
+            { id: 'detailed', title: t('mapDetailed'), img: 'icons/map-detailed.png' },
+            { id: 'satellite', title: t('mapSatellite'), img: 'icons/map-satellite.png' },
+          ].map((m) => `
+            <button class="map-style-card${styleId() === m.id ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
+              <div class="map-style-thumb" style="background-image: url('${m.img}')">
+                <span class="map-style-check">${icon('check', 'i i-xs')}</span>
+              </div>
+              <span class="map-style-label">${esc(m.title)}</span>
+            </button>
+          `).join('')}
+        </div>
       </div>
     </div>
 

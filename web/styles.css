@@ -616,28 +616,27 @@ select.input {
 }
 
 .bus-pin {
-  position: relative;   /* the live ring in the motion section anchors to this */
+  position: relative;
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
   background: var(--brand); color: var(--brand-ink);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, .35), 0 0 0 3px color-mix(in srgb, var(--brand) 26%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25), 0 0 0 3px color-mix(in srgb, var(--brand) 26%, transparent);
 }
 .stop-pin {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: var(--surface); border: 3px solid var(--brand);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #ffffff; border: 2.5px solid var(--brand);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+  transition: transform .15s ease;
 }
-.stop-pin.done { border-color: var(--ink-3); }
-/* The stop the bus is standing at. Larger and filled, with a ring, so it reads as "the bus is
-   here" at a glance rather than as one more dot on a line of dots. */
+.stop-pin.done { background: var(--surface-2); border-color: var(--ink-3); opacity: .75; }
 .stop-pin.at {
-  width: 20px; height: 20px; border-width: 4px;
-  border-color: var(--live-dot); background: var(--surface);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--live-dot) 28%, transparent),
-              0 1px 5px rgba(0, 0, 0, .35);
+  width: 18px; height: 18px; border-width: 3.5px;
+  border-color: #ffffff; background: var(--live-dot);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--live-dot) 32%, transparent),
+              0 2px 6px rgba(0, 0, 0, .25);
 }
 .me-pin {
   width: 16px; height: 16px; border-radius: 50%; background: #2b7fff;
-  border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(43, 127, 255, .25);
+  border: 3px solid #fff; box-shadow: 0 0 0 3px rgba(43, 127, 255, .25), 0 2px 5px rgba(0, 0, 0, .2);
 }
 .map-tip {
   background: var(--surface); color: var(--ink); border: 1px solid var(--line);
@@ -645,15 +644,36 @@ select.input {
   font-size: calc(11.5px * var(--step)); padding: 3px 7px;
 }
 .map-tip::before { display: none; }
-/* The two stop names that bracket the bus. Quieter than the bus's own label — they are context,
-   not the subject — and non-interactive so they never eat a tap meant for the map. */
 .map-tip.stop-tip {
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   color: var(--ink-2); font-weight: 600;
   font-size: calc(10.5px * var(--step));
   padding: 2px 7px; box-shadow: none;
   border: 1px solid var(--line);
   pointer-events: none;
+}
+
+/* Basemap-adaptive pin styling for Satellite */
+.leaflet-container[data-map-style="satellite"] .stop-pin {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.leaflet-container[data-map-style="satellite"] .stop-pin.done {
+  background: #334155;
+  border-color: #94a3b8;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+.leaflet-container[data-map-style="satellite"] .map-tip {
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.leaflet-container[data-map-style="satellite"] .map-tip.stop-tip,
+.leaflet-container[data-map-style="satellite"] .map-tip.stand-tip {
+  background: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .bus-popup .leaflet-popup-content-wrapper {
@@ -1238,24 +1258,37 @@ body.tour-open { overflow: hidden; }
 .chip.removable.on .chip-x { color: var(--brand-ink); opacity: .75; }
 .chip.removable.on .chip-x:active { color: var(--danger); opacity: 1; }
 
-/* A bus stand. Deliberately small and quiet — there are hundreds of these on a corridor and
-   they are context for the bus, not the subject of the screen. Ringed rather than filled so it
-   stays legible on both the pale Voyager tiles and dark satellite imagery. */
 .stand-pin {
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--surface);
-  border: 2.5px solid var(--ink-2);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #5b677a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+  transition: transform .15s ease, border-color .15s ease;
+}
+.stand-pin:hover {
+  transform: scale(1.3);
+  border-color: var(--brand);
 }
 
-/* The stand the bus has drawn level with. Brand-coloured and ringed so it reads as "here",
-   and larger so it is findable at a glance among the quiet ones around it. */
 .stand-pin.near {
-  width: 14px; height: 14px;
+  width: 13px; height: 13px;
   background: var(--brand);
-  border-color: var(--surface);
-  box-shadow: 0 0 0 2px var(--brand-soft), 0 1px 4px rgba(0, 0, 0, .4);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--brand) 35%, transparent), 0 2px 5px rgba(0, 0, 0, .25);
 }
+
+/* Basemap-adaptive pin styling for Satellite */
+.leaflet-container[data-map-style="satellite"] .stand-pin {
+  background: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.leaflet-container[data-map-style="satellite"] .stand-pin.near {
+  background: #38bdf8;
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.4), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
 
 /* Its label. Quieter and tighter than the bus's own — a stand name is there to orient you, so
    it must not compete with the thing you are actually following. */
@@ -2141,4 +2174,85 @@ body.tour-open { overflow: hidden; }
   color: var(--live);
   font-weight: 700;
 }
+
+/* Map Style Visual Selector in Settings */
+.map-style-row {
+  padding: 14px var(--space-3);
+  border-bottom: 1px solid var(--line-2);
+}
+.map-style-row:last-child {
+  border-bottom: 0;
+}
+.map-style-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: calc(14px * var(--step));
+  font-weight: 600;
+}
+.map-style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.map-style-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-style-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 11;
+  border-radius: var(--r-sm);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 2px solid var(--line);
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.map-style-card:hover .map-style-thumb {
+  border-color: var(--ink-3);
+  transform: translateY(-1px);
+}
+.map-style-card.active .map-style-thumb {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent), var(--shadow-2);
+}
+.map-style-check {
+  display: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #ffffff;
+  place-items: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.map-style-card.active .map-style-check {
+  display: grid;
+}
+.map-style-label {
+  font-size: calc(12px * var(--step));
+  font-weight: 650;
+  color: var(--ink-2);
+  transition: color .15s ease;
+}
+.map-style-card.active .map-style-label {
+  color: var(--ink);
+  font-weight: 800;
+}
+
 

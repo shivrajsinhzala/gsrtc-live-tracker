@@ -86,7 +86,11 @@ function urlFor(style) {
 }
 
 function paint(map) {
-  const style = MAP_STYLES[styleId()];
+  const current = styleId();
+  const style = MAP_STYLES[current];
+
+  const container = map.getContainer ? map.getContainer() : null;
+  if (container) container.dataset.mapStyle = current;
 
   map._stTiles?.remove();
   (map._stLabels || []).forEach((layer) => layer.remove());
