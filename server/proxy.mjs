@@ -640,21 +640,23 @@ const routes = {
         [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
     } catch { /* upstream unavailable — DB results are still returned */ }
 
-    // 3. Merge: upstream rows first (they may have fresher coords), then any DB-only rows.
-    //    Deduplicate by StationId.
-    const seen = new Set();
+    // 3. Merge: upstream rows first, then DB primary rows and aliases.
+    //    Deduplicate by station name (case-insensitive).
+    const seenNames = new Set();
     const merged = [];
 
     // Shape upstream rows to the unified format
     for (const r of upstreamRows) {
       const id = String(r.StationId || '');
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
+      const name = String(r.StationName || '').trim();
+      const normName = name.toLowerCase();
+      if (!id || !name || seenNames.has(normName)) continue;
+      seenNames.add(normName);
       const lat = r.Center_Lat ? parseFloat(r.Center_Lat) : (r.Latitude ? parseFloat(r.Latitude) : null);
       const lng = r.Center_Lon ? parseFloat(r.Center_Lon) : (r.Longitude ? parseFloat(r.Longitude) : null);
       merged.push({
         StationId: id,
-        StationName: r.StationName || '',
+        StationName: name,
         StationNameGuj: r.StationNameGuj || '',
         CityName: r.CityName || '',
         lat: lat && lng ? lat : null,
@@ -664,16 +666,18 @@ const routes = {
       });
     }
 
-    // Add DB-only rows that upstream didn't include
+    // Add DB primary stations and aliases that upstream didn't include
     for (const r of dbRows) {
       const id = String(r.id || '');
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
+      const name = String(r.name || '').trim();
+      const normName = name.toLowerCase();
+      if (!id || !name || seenNames.has(normName)) continue;
+      seenNames.add(normName);
       merged.push({
         StationId: id,
-        StationName: r.name || '',
+        StationName: name,
         StationNameGuj: r.nameGu || '',
-        CityName: '',
+        CityName: r.cityName || '',
         lat: r.lat ?? null,
         lng: r.lng ?? null,
         Latitude: r.lat ? String(r.lat) : null,

@@ -157,6 +157,14 @@ function migrate() {
       seen_at  INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS station_aliases (
+      name         TEXT PRIMARY KEY,
+      name_gu      TEXT NOT NULL DEFAULT '',
+      station_id   TEXT NOT NULL,
+      city_name    TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS station_aliases_station_id ON station_aliases (station_id);
+
     -- Small durable notes the server keeps for itself: how far a long sweep got, and the like.
     -- Not analytics and not about anyone; nothing here is keyed on a person or a device.
     CREATE TABLE IF NOT EXISTS state (
@@ -1035,24 +1043,51 @@ export const stations = {
   },
 
   /**
-   * Full-text search across English and Gujarati station names.
-   * Prefix matches rank above mid-word matches; shorter names rank above longer ones
-   * so the main station always beats its sub-stops in the top results.
+   * Full-text search across English and Gujarati station names, including booking aliases.
+   * Prefix matches rank above mid-word matches; primary stations rank above aliases;
+   * shorter names rank above longer ones so main stations always beat sub-stops.
    */
   search(query, limit = 25) {
     if (!query) return [];
     const q = String(query).trim().toLowerCase();
     if (!q) return [];
     const pattern = `%${q}%`;
-    return stmt(`
-      SELECT id, name, name_gu AS nameGu, lat, lng
+    const prefix = `${q}%`;
+
+    const primary = stmt(`
+      SELECT id, name, name_gu AS nameGu, '' AS cityName, lat, lng, 0 AS isAlias
       FROM   stations
       WHERE  lower(name) LIKE ? OR lower(name_gu) LIKE ?
       ORDER BY
         CASE WHEN lower(name) LIKE ? THEN 0 ELSE 1 END,
         length(name)
       LIMIT  ?`)
-      .all(pattern, pattern, `${q}%`, limit);
+      .all(pattern, pattern, prefix, limit);
+
+    let aliasRows = [];
+    try {
+      aliasRows = stmt(`
+        SELECT station_id AS id, name, name_gu AS nameGu, city_name AS cityName, NULL AS lat, NULL AS lng, 1 AS isAlias
+        FROM   station_aliases
+        WHERE  lower(name) LIKE ? OR lower(name_gu) LIKE ?
+        ORDER BY
+          CASE WHEN lower(name) LIKE ? THEN 0 ELSE 1 END,
+          length(name)
+        LIMIT  ?`)
+        .all(pattern, pattern, prefix, limit);
+    } catch {}
+
+    const combined = [...primary, ...aliasRows].sort((a, b) => {
+      const aLower = a.name.toLowerCase();
+      const bLower = b.name.toLowerCase();
+      const aPrefix = aLower.startsWith(q) ? 0 : 1;
+      const bPrefix = bLower.startsWith(q) ? 0 : 1;
+      if (aPrefix !== bPrefix) return aPrefix - bPrefix;
+      if (a.isAlias !== b.isAlias) return a.isAlias - b.isAlias;
+      return a.name.length - b.name.length;
+    });
+
+    return combined.slice(0, limit);
   },
 
 
@@ -1157,6 +1192,26 @@ export const stations = {
 
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
   located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
+};
+
+export const stationAliases = {
+  learn(list = []) {
+    if (!list?.length) return 0;
+    const write = stmt(`INSERT OR REPLACE INTO station_aliases (name, name_gu, station_id, city_name)
+                        VALUES (?, ?, ?, ?)`);
+    let n = 0;
+    for (const item of list) {
+      const name = String(item.name || '').trim();
+      const nameGu = String(item.nameGu || '').trim();
+      const stationId = String(item.stationId || '').trim();
+      const cityName = String(item.cityName || '').trim();
+      if (!name || !stationId) continue;
+      write.run(name, nameGu, stationId, cityName);
+      n++;
+    }
+    return n;
+  },
+  count: () => stmt('SELECT COUNT(*) AS n FROM station_aliases').get()?.n || 0,
 };
 
 export const analytics = {

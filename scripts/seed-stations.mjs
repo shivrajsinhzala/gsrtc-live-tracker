@@ -32,4 +32,16 @@ const pairs = stations.map(s => [
 
 const count = db.stations.learn(pairs, 'operator');
 console.log(`Imported / updated ${count} station records`);
+
+// Seed booking aliases (e.g. Morbi New, Morbi Housing, Morbi Orpat, Bapunagar)
+try {
+  const aliasPath = path.join(__dirname, 'seed-aliases.json');
+  const aliases = JSON.parse(readFileSync(aliasPath, 'utf8'));
+  console.log(`Loaded ${aliases.length} aliases from seed file`);
+  const aliasCount = db.stationAliases.learn(aliases);
+  console.log(`Imported / updated ${aliasCount} station aliases`);
+} catch (e) {
+  console.warn('Could not seed aliases:', e.message);
+}
+
 console.log('Done.');
