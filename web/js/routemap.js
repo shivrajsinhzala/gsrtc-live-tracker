@@ -86,36 +86,43 @@ async function refresh(firstRun) {
 }
 
 function draw(fit_) {
-  if (!map) return;
+  if (!map || !map._container || !map._container.isConnected || !map._panes) return;
   const seen = new Set();
 
-  for (const bus of buses) {
-    seen.add(bus.plate);
-    const position = L.latLng(bus.lat, bus.lng);
-    let marker = markers.get(bus.plate);
-    if (marker) {
-      glideTo(marker, position);
-      marker.setPopupContent(popupHtml(bus));
-    } else {
-      // Permanent labels would pile on top of each other the moment two buses are close,
-      // so the plate lives in a popup the rider opens by tapping the bus they care about.
-      marker = L.marker(position, { icon: busIcon(), zIndexOffset: 400 }).addTo(map);
-      busPopup(marker, popupHtml(bus));
-      markers.set(bus.plate, marker);
+  try {
+    for (const bus of buses) {
+      if (typeof bus.lat !== 'number' || typeof bus.lng !== 'number') continue;
+      seen.add(bus.plate);
+      const position = L.latLng(bus.lat, bus.lng);
+      let marker = markers.get(bus.plate);
+      if (marker) {
+        glideTo(marker, position);
+        marker.setPopupContent(popupHtml(bus));
+      } else {
+        // Permanent labels would pile on top of each other the moment two buses are close,
+        // so the plate lives in a popup the rider opens by tapping the bus they care about.
+        marker = L.marker(position, { icon: busIcon(), zIndexOffset: 400 }).addTo(map);
+        busPopup(marker, popupHtml(bus));
+        markers.set(bus.plate, marker);
+      }
     }
-  }
 
-  // A bus that stopped reporting should leave the map rather than sit there frozen.
-  for (const [plate, marker] of markers) {
-    if (!seen.has(plate)) { marker.remove(); markers.delete(plate); }
-  }
+    // A bus that stopped reporting should leave the map rather than sit there frozen.
+    for (const [plate, marker] of markers) {
+      if (!seen.has(plate)) { marker.remove(); markers.delete(plate); }
+    }
 
-  if (fit_ && buses.length) {
-    setTimeout(() => {
-      map?.invalidateSize();
-      fit(map, buses.map((b) => [b.lat, b.lng]), 40);
-    }, 80);
-  }
+    if (fit_ && buses.length) {
+      setTimeout(() => {
+        try {
+          if (map && map._container && map._container.isConnected && map._panes) {
+            map.invalidateSize();
+            fit(map, buses.map((b) => [b.lat, b.lng]), 40);
+          }
+        } catch {}
+      }, 80);
+    }
+  } catch {}
 }
 
 function popupHtml(bus) {
