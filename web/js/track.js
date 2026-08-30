@@ -1268,6 +1268,7 @@ function crowdBlock() {
   const value = Number.isInteger(reported) ? reported : 0;
 
   const byKind = Object.fromEntries((crowd?.status || []).map((r) => [r.kind, r.n]));
+  const replacement = crowd?.replacement;
   const hasActiveNotice = Boolean(replacement || byKind.wrong_location || byKind.cancelled || byKind.departed);
 
   // The replacement is the only report that sends a rider somewhere else, so it is built as a
