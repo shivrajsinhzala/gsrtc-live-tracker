@@ -549,6 +549,31 @@ select.input {
   display: flex; flex-direction: column; gap: 8px;
 }
 .map-fabs .iconbtn { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow-2); }
+
+.map-maps-btn {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  height: 36px;
+  font-size: calc(12.5px * var(--step));
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+  transition: background .15s ease, transform .1s ease;
+  white-space: nowrap;
+}
+.map-maps-btn:hover { background: var(--surface-2); }
+.map-maps-btn:active { background: var(--surface-3); transform: scale(.97); }
+
 .leaflet-container { font-family: inherit; font-size: 12px; background: var(--surface-2); }
 .leaflet-control-attribution { font-size: 10px; padding: 0 4px; border-radius: var(--r-sm); }
 .leaflet-control-attribution a { color: var(--ink-2); }

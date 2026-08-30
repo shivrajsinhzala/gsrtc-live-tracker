@@ -103,8 +103,9 @@ export function init() {
   });
 
   renderFabs();
-  $('#map-fabs').addEventListener('click', onStatusClick);
-  $('#track-status').addEventListener('click', onStatusClick);
+  $('#map-maps-btn')?.addEventListener('click', onStatusClick);
+  $('#map-fabs')?.addEventListener('click', onStatusClick);
+  $('#track-status')?.addEventListener('click', onStatusClick);
   $('#track-chips').addEventListener('click', (e) => {
     // Dismiss is checked first: it sits inside the chip, so a plain [data-plate] lookup would
     // match the surrounding button and start tracking the bus being removed.
@@ -885,15 +886,23 @@ function drawBus(pos, row) {
  */
 function renderFabs() {
   const el = $('#map-fabs');
-  if (!el) return;
-  const hasFix = fixes.length > 0;
-  el.innerHTML = `
-    ${hasFix ? `<button class="iconbtn bordered" data-act="google-maps" title="${esc(t('openInMaps'))}"
-      aria-label="${esc(t('openInMaps'))}">${icon('pin')}</button>` : ''}
-    ${hasFix ? `<button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
-      aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>` : ''}
-    <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
-      aria-label="${esc(t('fromYou'))}">${icon('navigation')}</button>`;
+  if (el) {
+    const hasFix = fixes.length > 0;
+    el.innerHTML = `
+      ${hasFix ? `<button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
+        aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>` : ''}
+      <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
+        aria-label="${esc(t('fromYou'))}">${icon('navigation')}</button>`;
+  }
+
+  const mapsBtn = $('#map-maps-btn');
+  if (mapsBtn) {
+    const hasFix = fixes.length > 0;
+    mapsBtn.hidden = !hasFix;
+    if (hasFix) {
+      mapsBtn.innerHTML = `${icon('pin', 'i i-xs')} <span>${esc(t('openInMaps'))}</span>`;
+    }
+  }
 }
 
 function recentre() {
