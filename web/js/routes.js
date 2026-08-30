@@ -377,8 +377,6 @@ function rowHtml(row, i) {
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
   const facts = duration(row.SchDuration);
   const when = untilDeparture(row.ArrivalTime);
-  const fare = row.AdultFare;
-  const fareLabel = fare ? t('fareAmount', { fare }) : '';
 
   return `<div class="tile bus-tile" data-i="${i}" tabindex="0" role="button">
     <span class="glyph${running ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
@@ -386,7 +384,6 @@ function rowHtml(row, i) {
       <span class="line1">
         <span class="t1 num">${esc(clean(row.BusNo) || '—')}</span>
         ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
-        ${fare ? `<span class="fare-tag" title="${esc(t('fare'))}">${esc(fareLabel)}</span>` : ''}
       </span>
       <span class="meta">
         ${crowdChip(clean(row.BusNo))}

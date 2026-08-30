@@ -2069,21 +2069,3 @@ body.tour-open { overflow: hidden; }
   font-weight: 700;
 }
 
-/* ------------------------------------------------------------------ exact fares */
-.fare-tag {
-  display: inline-flex;
-  align-items: center;
-  font-size: calc(11px * var(--step));
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--ink);
-  border: 1px solid var(--line-2);
-  line-height: 1.3;
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
-
-

@@ -21,10 +21,9 @@ import { promisify } from 'node:util';
 
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
 import {
-  pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints, currentServiceDetails,
+  pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints,
   SoapError,
 } from './gsrtc-soap.mjs';
-import { findPlaceId } from './reservation-places.mjs';
 import * as tracker from './tracker.mjs';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
@@ -410,46 +409,6 @@ const DIVISION_CENTERS = [
   { name: 'Himmatnagar', lat: 23.60, lng: 73.00 },
 ];
 
-async function enrichTimetable(rows, fromId, toId) {
-  if (!Array.isArray(rows) || !rows.length) return rows;
-  try {
-    const names = db.stations.names([fromId, toId]);
-    const fromStation = names[fromId] || rows[0]?.FromStationName;
-    const toStation = names[toId] || rows[0]?.ToStationName;
-    const fromPlaceId = fromStation ? await findPlaceId(fromStation) : null;
-    const toPlaceId = toStation ? await findPlaceId(toStation) : null;
-    let soapServices = [];
-    if (fromPlaceId && toPlaceId) {
-      const soapKey = `soap:curr:${fromPlaceId}:${toPlaceId}`;
-      const { data } = await cached(soapKey, 60, () =>
-        currentServiceDetails({ startPlaceID: fromPlaceId, endPlaceID: toPlaceId }));
-      soapServices = Array.isArray(data) ? data : [];
-    }
-
-    const byPlate = new Map();
-    for (const s of soapServices) {
-      const v = String(s.VehicleNo || '').trim().toUpperCase();
-      if (v && v !== '0' && v !== 'N/A') byPlate.set(v, s);
-    }
-
-    return rows.map((row) => {
-      const plate = String(row.BusNo || '').trim().toUpperCase();
-      const soapMatch = (plate && byPlate.get(plate)) || null;
-
-      const adultFare = soapMatch?.AdultFare ? Number(soapMatch.AdultFare) : null;
-      const childFare = soapMatch?.ChildFare ? Number(soapMatch.ChildFare) : null;
-
-      return {
-        ...row,
-        AdultFare: adultFare && adultFare > 0 ? adultFare : null,
-        ChildFare: childFare && childFare > 0 ? childFare : null,
-        ConductorMobileNo: soapMatch?.ConductorMobileNo || null,
-      };
-    });
-  } catch {
-    return rows;
-  }
-}
 
 const routes = {
   'GET /health': async () => ({ body: healthBody(), ttl: 0 }),
@@ -936,8 +895,7 @@ const routes = {
       });
     }
 
-    const enriched = await enrichTimetable(data, from, to);
-    return { body: enriched, ttl: 60 };
+    return { body: data, ttl: 60 };
   },
 
   'GET /api/trip': async (_segments, query) => {
