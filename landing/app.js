@@ -17,7 +17,7 @@ const APP = 'https://tracker.shivrajsinh.in';
 const META = {
   en: {
     title: 'GSRTC Live Bus Tracking — Track Any Gujarat ST Bus on a Map | ST Tracker',
-    description: 'Track any Gujarat ST (GSRTC) bus live on a map by its number plate. See where it is now, when it reaches your stop, full timetables between any two stations, and alerts before it arrives. Free, no ads, no account.',
+    description: 'Track any Gujarat ST (GSRTC) bus live on a map by its number plate. See where it is now, when it reaches your stop, full timetables between any two stations, and alerts before it arrives. Free to use, no account required.',
   },
   gu: {
     title: 'GSRTC લાઈવ બસ ટ્રેકિંગ — કોઈપણ ગુજરાત ST બસ નકશા પર જુઓ | ST Tracker',
