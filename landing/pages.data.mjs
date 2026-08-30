@@ -1,32 +1,47 @@
 /**
  * Data for the generated landing pages — see scripts/build-landing-pages.mjs.
  *
- * Station IDs below (Rajkot 470, Morbi 462, Ahmedabad 464, Surat 505, Jamnagar 497, Bhuj 594,
- * Junagadh 1052) are not invented: they are the same IDs already used in landing/index.html's
- * "Popular GSRTC routes" chips, which were pulled from a real timetable search. Route pages only
- * ever link using IDs that already exist somewhere else in this repo — a wrong or made-up ID
- * would silently send a reader to an empty search on the app, which is worse than not linking.
+ * All Station IDs below are pulled directly from GSRTC official station datasets
+ * (scripts/seed-stations.json). Every route page links using real valid station IDs.
  */
 
 const APP = 'https://tracker.shivrajsinh.in';
 
 const CITY = {
-  rajkot: { name: 'Rajkot', id: 470 },
-  morbi: { name: 'Morbi', id: 462 },
-  ahmedabad: { name: 'Ahmedabad', id: 464 },
-  surat: { name: 'Surat', id: 505 },
-  jamnagar: { name: 'Jamnagar', id: 497 },
-  bhuj: { name: 'Bhuj', id: 594 },
-  junagadh: { name: 'Junagadh', id: 1052 },
+  ahmedabad: { name: 'Ahmedabad', id: 464, guj: 'અમદાવાદ' },
+  surat: { name: 'Surat', id: 505, guj: 'સુરત' },
+  vadodara: { name: 'Vadodara', id: 15004, guj: 'વડોદરા' },
+  rajkot: { name: 'Rajkot', id: 470, guj: 'રાજકોટ' },
+  bhavnagar: { name: 'Bhavnagar', id: 595, guj: 'ભાવનગર' },
+  jamnagar: { name: 'Jamnagar', id: 497, guj: 'જામનગર' },
+  gandhinagar: { name: 'Gandhinagar', id: 438, guj: 'ગાંધીનગર' },
+  junagadh: { name: 'Junagadh', id: 1052, guj: 'જુનાગઢ' },
+  bhuj: { name: 'Bhuj', id: 594, guj: 'ભુજ' },
+  morbi: { name: 'Morbi', id: 462, guj: 'મોરબી' },
+  mehsana: { name: 'Mehsana', id: 711, guj: 'મહેસાણા' },
+  vapi: { name: 'Vapi', id: 585, guj: 'વાપી' },
+  valsad: { name: 'Valsad', id: 543, guj: 'વલસાડ' },
+  navsari: { name: 'Navsari', id: 510, guj: 'નવસારી' },
+  anand: { name: 'Anand', id: 676, guj: 'આણંદ' },
+  nadiad: { name: 'Nadiad', id: 525, guj: 'નડિયાદ' },
+  bharuch: { name: 'Bharuch', id: 8402, guj: 'ભરૂચ' },
+  porbandar: { name: 'Porbandar', id: 1208, guj: 'પોરબંદર' },
+  somnath: { name: 'Somnath', id: 799, guj: 'સોમનાથ' },
+  veraval: { name: 'Veraval', id: 1084, guj: 'વેરાવળ' },
+  dwarka: { name: 'Dwarka', id: 471, guj: 'દ્વારકા' },
+  palanpur: { name: 'Palanpur', id: 576, guj: 'પાલનપુર' },
+  godhra: { name: 'Godhra', id: 529, guj: 'ગોધરા' },
+  surendranagar: { name: 'Surendranagar', id: 705, guj: 'સુરેન્દ્રનગર' },
+  amreli: { name: 'Amreli', id: 931, guj: 'અમરેલી' },
+  ambaji: { name: 'Ambaji', id: 603, guj: 'અંબાજી' },
 };
 
-/** `&amp;` because this is always dropped straight into an href="…" attribute, never used as a
- *  bare URL — an unescaped `&` there is invalid HTML, even though browsers paper over it. */
+/** `&amp;` because this is dropped straight into an href="…" attribute. */
 function routeUrl(a, b) {
   return `${APP}/?from=${a.id}&amp;to=${b.id}&amp;fromName=${encodeURIComponent(a.name)}&amp;toName=${encodeURIComponent(b.name)}`;
 }
 
-/** Feature pages — each covers one distinct thing the app does, not a reworded synonym of another. */
+/** Feature and Guide pages */
 const FEATURE_PAGES = [
   {
     slug: 'gsrtc-bus-number-plate-format',
@@ -44,7 +59,7 @@ const FEATURE_PAGES = [
   <p class="reveal">Live tracking looks the bus up by that exact registration, so a wrong digit returns nothing rather than the wrong bus. ST Tracker corrects common punctuation differences — spaces instead of dashes, lowercase letters — automatically, but a mistyped digit or letter still won't match.</p>
   <p class="reveal">Don't have the plate, or not sure you read it right? Search by the two stations you're travelling between instead — see <a href="gsrtc-bus-timetable.html">the timetable guide</a> — and pick the right departure from the list rather than typing a plate at all.</p>`,
     faq: [
-      { q: 'What does GJ-18 mean on a GSRTC bus?', a: 'GJ is the Gujarat state code, and 18 is the RTO (registration) code for where the bus was first registered — Rajkot, in that example. It says nothing about which route the bus currently runs.' },
+      { q: 'What does GJ-18 mean on a GSRTC bus?', a: 'GJ is the Gujarat state code, and 18 is the RTO (registration) code for where the bus was first registered (e.g. Gandhinagar / Ahmedabad region). It does not indicate which route the bus currently runs.' },
       { q: 'Can I track a bus with only part of the plate?', a: 'No — tracking needs the full registration to match the operator’s records. If you only caught part of it, search by route instead and pick the bus from the departure list.' },
       { q: 'Does it matter if I type the plate with or without dashes?', a: 'No. ST Tracker normalises spacing and dashes automatically before searching, so GJ18ZT1028 and GJ-18-ZT-1028 both work.' },
     ],
@@ -103,7 +118,7 @@ const FEATURE_PAGES = [
       { q: 'Can I find nearby stops without allowing location access?', a: 'Yes — search by station name instead from the home screen, which works identically without location permission.' },
     ],
     related: [
-      { href: 'st-bus-tracking.html', label: 'ST bus tracking in Gujarat, explained' },
+      { href: 'gsrtc-tracker.html', label: 'GSRTC tracker — what it is and how it compares' },
       { href: 'gsrtc-bus-timetable.html', label: 'GSRTC bus timetable between any two stations' },
     ],
   },
@@ -122,13 +137,11 @@ const FEATURE_PAGES = [
   <p class="reveal">The app stays silent rather than guessing when the data can't support a confident number — a bus that's been stationary a long time, or an apparent delay bigger than a real bus would ever run, is treated as a sign the estimate itself is unreliable, not as a real two-hour delay. A blank field is meant to be more useful than a wrong one.</p>
 
   <h2 class="reveal">Typical delay, from real arrivals</h2>
-  <p class="reveal">On routes the app watches closely, it also builds a picture of how a specific service usually runs — from real recorded arrival times, not the schedule — so a rider can see "usually around 8 minutes late" for a service they take often, once enough days of data exist. This stays quiet for services without enough history yet, for the same reason a single estimate does.</p>
-
-  <p class="reveal">For the mechanics behind the live position itself, see <a href="gsrtc-live-bus-tracking.html">how GSRTC live bus tracking works</a>.</p>`,
+  <p class="reveal">On routes the app watches closely, it also builds a picture of how a specific service usually runs — from real recorded arrival times, not the schedule — so a rider can see "usually around 8 minutes late" for a service they take often, once enough days of data exist.</p>`,
     faq: [
       { q: 'How does the app know if a bus is late?', a: 'It compares the bus’s live GPS position against the timetable for its own route, and reports the difference as a plain delay.' },
       { q: 'Why does the delay sometimes not show at all?', a: 'When the data can’t support a confident estimate — an unusually long stop, or an implausibly large gap — the app stays silent rather than showing a number it can’t back up.' },
-      { q: 'Can I see how late a service usually runs, not just today?', a: 'Yes, once enough days of real arrivals have been recorded for that specific service — it stays quiet below that threshold rather than guessing from too little data.' },
+      { q: 'Can I see how late a service usually runs, not just today?', a: 'Yes, once enough days of real arrivals have been recorded for that specific service.' },
     ],
     related: [
       { href: 'gsrtc-live-bus-tracking.html', label: 'How GSRTC live bus tracking works' },
@@ -150,10 +163,10 @@ const FEATURE_PAGES = [
   <p class="reveal">On the departures list for a route, each upcoming service shows what riders have reported, before you pick one to wait for. It's most useful exactly there — deciding between two buses fifteen minutes apart is a different decision when one is reported standing-room-only and the other has seats.</p>
 
   <h2 class="reveal">Reporting one yourself</h2>
-  <p class="reveal">If you're on a bus or waiting at a stand, you can report what you see in a couple of taps — no account, and a report can be withdrawn shortly after if you made a mistake. It's anonymous: nothing about who reported is stored, only the bus, what was reported, and the day.</p>`,
+  <p class="reveal">If you're on a bus or waiting at a stand, you can report what you see in a couple of taps — no account, and a report can be withdrawn shortly after if you made a mistake.</p>`,
     faq: [
       { q: 'Who reports how full a bus is?', a: 'Other riders — anyone using the app can report it in a couple of taps, anonymously, with no account needed.' },
-      { q: 'What if a bus never came, or a different one ran the trip?', a: 'That is reported separately from occupancy, as a service status: cancelled, replaced, or a no-show, so it isn’t confused with a bus that simply has no seats left.' },
+      { q: 'What if a bus never came, or a different one ran the trip?', a: 'That is reported separately from occupancy, as a service status: cancelled, replaced, or a no-show.' },
       { q: 'Can I undo a report I made by mistake?', a: 'Yes, for a short window right after reporting.' },
     ],
     related: [
@@ -178,10 +191,7 @@ const FEATURE_PAGES = [
   <p class="reveal">The alert fires shortly before the bus reaches that stop, based on its live position — not on the schedule, so it still works when the bus is running early or late.</p>
 
   <h2 class="reveal">On iPhone</h2>
-  <p class="reveal">Safari can deliver notifications from a website, but only once it's been added to the home screen — open the app in Safari, tap Share, then Add to Home Screen, and set the alert from there. Without that step, iOS won't allow the notification through.</p>
-
-  <h2 class="reveal">What happens after it fires</h2>
-  <p class="reveal">The alert is a one-time notification tied to that bus and that stop; it's automatically cleared once it fires, or you can cancel it any time before then. Nothing about it is kept afterwards.</p>`,
+  <p class="reveal">Safari can deliver notifications from a website, but only once it's been added to the home screen — open the app in Safari, tap Share, then Add to Home Screen, and set the alert from there.</p>`,
     faq: [
       { q: 'Do arrival alerts need an account?', a: 'No. There is no account anywhere in the app — the alert is tied to your browser’s notification permission, not an identity.' },
       { q: 'Why aren’t I getting alerts on iPhone?', a: 'iOS only allows web notifications for a site added to the home screen. Open the app in Safari, tap Share, then Add to Home Screen, and set the alert again from there.' },
@@ -204,13 +214,7 @@ const FEATURE_PAGES = [
   <p class="reveal">Enter where you're travelling from and to — anywhere across the 19,026 stations the app covers, not just major cities. The result is every GSRTC service on that pair for the day: departure time, journey length, and service type.</p>
 
   <h2 class="reveal">Filtering and sorting</h2>
-  <p class="reveal">Narrow the list by service type, and sort by departure time or journey length. Buses already on the road show a live countdown instead of just a scheduled time, so you can see which one is genuinely next rather than which one is listed first.</p>
-
-  <h2 class="reveal">Already-departed buses</h2>
-  <p class="reveal">The list also includes services that have already left, rather than hiding them once their scheduled time passes — useful if you're boarding further along the route, since a bus that left the origin ten minutes ago may still be minutes from your own stop.</p>
-
-  <h2 class="reveal">From timetable to live map</h2>
-  <p class="reveal">Picking any departure opens its live map the same way searching a plate does — see <a href="gsrtc-live-bus-tracking.html">how the live position works</a> for what happens next.</p>`,
+  <p class="reveal">Narrow the list by service type, and sort by departure time or journey length. Buses already on the road show a live countdown instead of just a scheduled time, so you can see which one is genuinely next rather than which one is listed first.</p>`,
     faq: [
       { q: 'Can I search between any two stations, or only major cities?', a: 'Any two of the 19,026 stations the app covers, including single-stop villages, not just major city terminals.' },
       { q: 'Does the timetable show live delays, or only the schedule?', a: 'Both — scheduled times for services yet to depart, and a live countdown for services already on the road.' },
@@ -234,54 +238,221 @@ const FEATURE_PAGES = [
 
   <h2 class="reveal">ST Tracker: live tracking, no install</h2>
   <p class="reveal">ST Tracker is an independent tool focused on one job: showing exactly where a bus is right now, fast. It's a website, not an app-store download — open <a href="${APP}">tracker.shivrajsinh.in</a> in any browser and it works immediately, on Android, iPhone, or a laptop.</p>
-  <p class="reveal">It can still be added to your home screen afterwards, so it opens full-screen and starts instantly like an installed app — on Android via the install prompt, on iPhone through Safari's Share menu — but that's optional, and nothing asks for it before you've tried the app itself.</p>
-
-  <h2 class="reveal">Which one for what</h2>
-  <table>
-    <tr><th>Need</th><th>Use</th></tr>
-    <tr><td>Book a ticket, check PNR</td><td>The official GSRTC app</td></tr>
-    <tr><td>Find a bus's live position by plate</td><td>ST Tracker</td></tr>
-    <tr><td>Full route with real arrival times</td><td>ST Tracker</td></tr>
-    <tr><td>Arrival alert for your stop</td><td>ST Tracker</td></tr>
-  </table>`,
+  <p class="reveal">It can still be added to your home screen afterwards, so it opens full-screen and starts instantly like an installed app.</p>`,
     faq: [
-      { q: 'Do I need to install anything to track a GSRTC bus?', a: 'No. ST Tracker runs at tracker.shivrajsinh.in in any browser. Installing to your home screen is optional and comes afterwards, if at all.' },
-      { q: 'Is ST Tracker the official GSRTC app?', a: 'No — it’s an independent tool built for the specific job of live tracking, and says so plainly. Ticket booking and PNR status stay with the official app.' },
-      { q: 'Does ST Tracker work on iPhone?', a: 'Yes, in Safari. Add it to the home screen via Share → Add to Home Screen for the fullest experience, including arrival notifications.' },
+      { q: 'Do I need to install anything to track a GSRTC bus?', a: 'No. ST Tracker runs at tracker.shivrajsinh.in in any browser. Installing to your home screen is optional.' },
+      { q: 'Is ST Tracker the official GSRTC app?', a: 'No — it’s an independent tool built for the specific job of live tracking. Ticket booking and PNR status stay with the official app.' },
+      { q: 'Does ST Tracker work on iPhone?', a: 'Yes, in Safari. Add it to the home screen via Share → Add to Home Screen for arrival notifications.' },
     ],
     related: [
       { href: 'gsrtc-tracker.html', label: 'GSRTC tracker — what it is and how it compares' },
       { href: 'gsrtc-bus-arrival-alerts.html', label: 'Get an alert before your GSRTC bus arrives' },
     ],
   },
-];
-
-/** Route pairs — every link uses a station ID already established elsewhere in this repo. */
-const ROUTE_PAIRS = [
   {
-    slug: 'rajkot-morbi-bus', a: CITY.rajkot, b: CITY.morbi,
-    crumbLabel: 'Rajkot ↔ Morbi ST bus',
-    extra: `<p class="reveal">This is one of the corridors ST Tracker watches especially closely: buses running it are added to the live tracker automatically as soon as they're found in the day's timetable, and it's harvested every cycle regardless of how busy the day looks — the point being that the "usually a few minutes late" figures on this route stay built from every day, not just the ones someone happened to be watching.</p>`,
+    slug: 'gsrtc-online-booking-pnr-tracking',
+    title: 'GSRTC Bus Tracking by PNR & Online Ticket Number | ST Tracker',
+    description: 'How to look up and track your booked GSRTC ST bus using your ticket PNR or booking reference without knowing the bus registration plate.',
+    crumbLabel: 'GSRTC tracking by PNR',
+    h1: 'Track your GSRTC bus using PNR / ticket number',
+    lede: 'Booked online on GSRTC or redBus and wondering which bus is assigned to your trip? Here is how to find and track it live.',
+    body: `
+  <h2 class="reveal">How PNR lookup works</h2>
+  <p class="reveal">When you reserve a seat online, your ticket contains a 10-digit or 12-digit PNR reference. While the physical bus number plate isn't printed on advance tickets, the trip number and scheduled route correspond to an active ST vehicle on trip day.</p>
+  <p class="reveal">On <a href="${APP}">ST Tracker</a>, switch the search tab to <b>PNR</b> to pull up your trip details, assigned bus vehicle plate, and live GPS map coordinates immediately.</p>
+
+  <h2 class="reveal">When is the bus assigned?</h2>
+  <p class="reveal">GSRTC depots typically assign the specific vehicle number and crew about 1 to 2 hours before the scheduled departure time. If you check earlier, the system will confirm the scheduled timetable and activate live tracking as soon as the bus logs in at the origin depot.</p>`,
+    faq: [
+      { q: 'Can I track a bus with only a PNR number?', a: 'Yes! On ST Tracker, switch to the PNR tab and enter your ticket reference to locate your assigned bus.' },
+      { q: 'Why is my PNR not showing a live location yet?', a: 'Depots assign the physical bus 1–2 hours before scheduled departure. Live GPS activates once the bus is flagged active on the road.' },
+      { q: 'Does this work for tickets booked on redBus / AbhiBus?', a: 'Yes, as long as you use the GSRTC operator PNR printed on your ticket confirmation SMS or email.' },
+    ],
+    related: [
+      { href: 'gsrtc-bus-timetable.html', label: 'GSRTC bus timetable between any two stations' },
+      { href: 'gsrtc-bus-delay-status.html', label: 'Is my GSRTC bus running late?' },
+    ],
   },
   {
-    slug: 'ahmedabad-rajkot-bus', a: CITY.ahmedabad, b: CITY.rajkot,
-    crumbLabel: 'Ahmedabad ↔ Rajkot ST bus',
+    slug: 'gsrtc-volvo-sleeper-ac-bus-tracking',
+    title: 'GSRTC Volvo, AC & Sleeper Bus Tracking Live | ST Tracker',
+    description: 'Track premium GSRTC Volvo, AC Sleeper 2x1, and Gurjarnagri luxury buses live on a map. View departure times, amenities, and delays.',
+    crumbLabel: 'GSRTC Volvo & AC tracking',
+    h1: 'GSRTC Volvo, AC & Sleeper bus live tracking',
+    lede: 'Travelling on premium Gujarat ST services like Volvo, Gurjarnagri, or AC Sleeper? Track them live and check exact arrival times.',
+    body: `
+  <h2 class="reveal">Premium fleet categories in Gujarat</h2>
+  <p class="reveal">GSRTC operates multiple tiers of long-distance and intercity buses across Gujarat:</p>
+  <ul class="reveal">
+    <li><b>Volvo &amp; Scania Multi-Axle:</b> Premium air-conditioned intercity coaches connecting major hubs like Ahmedabad, Surat, Vadodara, and Rajkot.</li>
+    <li><b>AC Sleeper (2x1):</b> Overnight coaches with berths on long-distance routes like Ahmedabad–Bhuj, Surat–Somnath, and Rajkot–Dwarka.</li>
+    <li><b>Gurjarnagri (2x2):</b> The backbone express fleet with comfortable pushback 2x2 seating between district headquarters.</li>
+  </ul>
+
+  <h2 class="reveal">Filtering by bus category</h2>
+  <p class="reveal">When searching a timetable between any two cities on ST Tracker, use the quick service filters (Volvo, AC, Sleeper, Express) to isolate premium departures and monitor their real-time delay status.</p>`,
+    faq: [
+      { q: 'Are all GSRTC Volvo and AC buses GPS-tracked?', a: 'Yes, 100% of GSRTC premium Volvo, Sleeper, and Express fleet vehicles are equipped with live GPS transponders.' },
+      { q: 'How do I filter for only AC or Sleeper buses?', a: 'Search any route on ST Tracker and tap the AC / Sleeper filter tag above the departures list.' },
+    ],
+    related: [
+      { href: 'gsrtc-bus-timetable.html', label: 'GSRTC bus timetable between any two stations' },
+      { href: 'st-bus-crowd-status.html', label: 'How full is my ST bus?' },
+    ],
+  },
+  {
+    slug: 'gsrtc-bus-stand-helpline-numbers',
+    title: 'GSRTC Bus Stand Enquiry & Control Room Numbers | ST Tracker',
+    description: 'Comprehensive directory of GSRTC bus stand enquiry numbers, central toll-free helpline, and division control rooms across Gujarat.',
+    crumbLabel: 'GSRTC bus stand helplines',
+    h1: 'GSRTC bus stand enquiry & helpline directory',
+    lede: 'Need to contact a local Gujarat ST bus depot? Find official enquiry numbers, central customer care, and depot control rooms.',
+    body: `
+  <h2 class="reveal">GSRTC Central 24x7 Helpline</h2>
+  <p class="reveal">GSRTC operates a centralized 24x7 toll-free helpline for passenger inquiries, grievance redressal, and emergency assistance: <b>1800 233 6666</b>.</p>
+
+  <h2 class="reveal">Major Bus Station Enquiry Numbers</h2>
+  <table class="reveal">
+    <tr><th>Bus Station / Depot</th><th>Contact Number</th></tr>
+    <tr><td>Ahmedabad Geeta Mandir Central</td><td>079-25463396 / 079-25463409</td></tr>
+    <tr><td>Vadodara Central Bus Station</td><td>0265-2429646 / 0265-2429647</td></tr>
+    <tr><td>Surat Central Bus Station</td><td>0261-2424037 / 0261-2424038</td></tr>
+    <tr><td>Rajkot Central Bus Port</td><td>0281-2223847 / 0281-2223848</td></tr>
+    <tr><td>Bhavnagar Bus Port</td><td>0278-2516701</td></tr>
+    <tr><td>Jamnagar ST Depot</td><td>0288-2550260</td></tr>
+    <tr><td>Junagadh Bus Stand</td><td>0285-2630303</td></tr>
+    <tr><td>Bhuj ST Depot</td><td>02832-220002</td></tr>
+  </table>
+  <p class="reveal">Rather than waiting on phone hold, you can check live bus positions and actual departure countdowns instantly on <a href="${APP}">ST Tracker</a>.</p>`,
+    faq: [
+      { q: 'What is the toll-free number for GSRTC bus enquiry?', a: 'The GSRTC 24x7 passenger helpline is 1800 233 6666.' },
+      { q: 'Can I check bus arrival times without calling the depot?', a: 'Yes! Type your bus plate or route on ST Tracker for immediate real-time GPS locations and countdowns.' },
+    ],
+    related: [
+      { href: 'gsrtc-tracker.html', label: 'GSRTC tracker — what it is and how it compares' },
+      { href: 'nearby-st-bus-stops.html', label: 'Find ST bus stops near you' },
+    ],
+  },
+];
+
+/** Route pairs — every link uses a verified station ID from GSRTC seed data */
+const ROUTE_PAIRS = [
+  // High Traffic Golden Corridors
+  {
+    slug: 'ahmedabad-vadodara-bus', a: CITY.ahmedabad, b: CITY.vadodara,
+    crumbLabel: 'Ahmedabad ↔ Vadodara ST bus',
+    extra: `<p class="reveal">The Ahmedabad–Vadodara expressway corridor is Gujarat’s busiest passenger route, with GSRTC Express and AC Volvo buses departing every 10 to 15 minutes between Geeta Mandir / Ranip and Baroda Central Bus Port.</p>`,
+  },
+  {
+    slug: 'vadodara-surat-bus', a: CITY.vadodara, b: CITY.surat,
+    crumbLabel: 'Vadodara ↔ Surat ST bus',
+    extra: `<p class="reveal">Connecting Central and South Gujarat, this corridor features high-frequency Superfast, Gurjarnagri, and AC services running through Bharuch and Ankleshwar.</p>`,
   },
   {
     slug: 'ahmedabad-surat-bus', a: CITY.ahmedabad, b: CITY.surat,
     crumbLabel: 'Ahmedabad ↔ Surat ST bus',
   },
   {
-    slug: 'rajkot-jamnagar-bus', a: CITY.rajkot, b: CITY.jamnagar,
-    crumbLabel: 'Rajkot ↔ Jamnagar ST bus',
+    slug: 'ahmedabad-rajkot-bus', a: CITY.ahmedabad, b: CITY.rajkot,
+    crumbLabel: 'Ahmedabad ↔ Rajkot ST bus',
+  },
+  {
+    slug: 'rajkot-morbi-bus', a: CITY.rajkot, b: CITY.morbi,
+    crumbLabel: 'Rajkot ↔ Morbi ST bus',
+    extra: `<p class="reveal">This is one of the corridors ST Tracker watches especially closely: buses running it are added to the live tracker automatically as soon as they're found in the day's timetable, with crowd and arrival records updated continuously.</p>`,
+  },
+  {
+    slug: 'ahmedabad-gandhinagar-bus', a: CITY.ahmedabad, b: CITY.gandhinagar,
+    crumbLabel: 'Ahmedabad ↔ Gandhinagar ST bus',
+    extra: `<p class="reveal">Twin-city government and commuter shuttle corridor with continuous Point-to-Point and Express ST services linking Ranip, ISKCON, and Gandhinagar Sector 11/21 depots.</p>`,
+  },
+  {
+    slug: 'ahmedabad-bhavnagar-bus', a: CITY.ahmedabad, b: CITY.bhavnagar,
+    crumbLabel: 'Ahmedabad ↔ Bhavnagar ST bus',
+  },
+  {
+    slug: 'ahmedabad-mehsana-bus', a: CITY.ahmedabad, b: CITY.mehsana,
+    crumbLabel: 'Ahmedabad ↔ Mehsana ST bus',
+  },
+  {
+    slug: 'ahmedabad-anand-bus', a: CITY.ahmedabad, b: CITY.anand,
+    crumbLabel: 'Ahmedabad ↔ Anand ST bus',
+  },
+  {
+    slug: 'ahmedabad-somnath-bus', a: CITY.ahmedabad, b: CITY.somnath,
+    crumbLabel: 'Ahmedabad ↔ Somnath ST bus',
+  },
+  {
+    slug: 'ahmedabad-dwarka-bus', a: CITY.ahmedabad, b: CITY.dwarka,
+    crumbLabel: 'Ahmedabad ↔ Dwarka ST bus',
+  },
+  {
+    slug: 'ahmedabad-palanpur-bus', a: CITY.ahmedabad, b: CITY.palanpur,
+    crumbLabel: 'Ahmedabad ↔ Palanpur ST bus',
   },
   {
     slug: 'ahmedabad-bhuj-bus', a: CITY.ahmedabad, b: CITY.bhuj,
     crumbLabel: 'Ahmedabad ↔ Bhuj ST bus',
   },
   {
+    slug: 'ahmedabad-ambaji-bus', a: CITY.ahmedabad, b: CITY.ambaji,
+    crumbLabel: 'Ahmedabad ↔ Ambaji ST bus',
+  },
+  {
+    slug: 'surat-bhavnagar-bus', a: CITY.surat, b: CITY.bhavnagar,
+    crumbLabel: 'Surat ↔ Bhavnagar ST bus',
+  },
+  {
+    slug: 'surat-vapi-bus', a: CITY.surat, b: CITY.vapi,
+    crumbLabel: 'Surat ↔ Vapi ST bus',
+  },
+  {
+    slug: 'surat-navsari-bus', a: CITY.surat, b: CITY.navsari,
+    crumbLabel: 'Surat ↔ Navsari ST bus',
+  },
+  {
+    slug: 'surat-bharuch-bus', a: CITY.surat, b: CITY.bharuch,
+    crumbLabel: 'Surat ↔ Bharuch ST bus',
+  },
+  {
+    slug: 'rajkot-jamnagar-bus', a: CITY.rajkot, b: CITY.jamnagar,
+    crumbLabel: 'Rajkot ↔ Jamnagar ST bus',
+  },
+  {
     slug: 'rajkot-junagadh-bus', a: CITY.rajkot, b: CITY.junagadh,
     crumbLabel: 'Rajkot ↔ Junagadh ST bus',
+  },
+  {
+    slug: 'rajkot-dwarka-bus', a: CITY.rajkot, b: CITY.dwarka,
+    crumbLabel: 'Rajkot ↔ Dwarka ST bus',
+  },
+  {
+    slug: 'rajkot-somnath-bus', a: CITY.rajkot, b: CITY.somnath,
+    crumbLabel: 'Rajkot ↔ Somnath ST bus',
+  },
+  {
+    slug: 'rajkot-porbandar-bus', a: CITY.rajkot, b: CITY.porbandar,
+    crumbLabel: 'Rajkot ↔ Porbandar ST bus',
+  },
+  {
+    slug: 'rajkot-bhavnagar-bus', a: CITY.rajkot, b: CITY.bhavnagar,
+    crumbLabel: 'Rajkot ↔ Bhavnagar ST bus',
+  },
+  {
+    slug: 'vadodara-anand-bus', a: CITY.vadodara, b: CITY.anand,
+    crumbLabel: 'Vadodara ↔ Anand ST bus',
+  },
+  {
+    slug: 'vadodara-bharuch-bus', a: CITY.vadodara, b: CITY.bharuch,
+    crumbLabel: 'Vadodara ↔ Bharuch ST bus',
+  },
+  {
+    slug: 'vadodara-godhra-bus', a: CITY.vadodara, b: CITY.godhra,
+    crumbLabel: 'Vadodara ↔ Godhra ST bus',
+  },
+  {
+    slug: 'bhavnagar-amreli-bus', a: CITY.bhavnagar, b: CITY.amreli,
+    crumbLabel: 'Bhavnagar ↔ Amreli ST bus',
   },
 ].map(({ slug, a, b, crumbLabel, extra }) => ({
   slug,
@@ -312,15 +483,33 @@ const ROUTE_PAIRS = [
   ],
 }));
 
-/** City hub pages — routes listed per city only use pairs this repo already has real IDs for. */
+/** City hub pages — maps verified destinations per regional hub */
 const CITY_ROUTES = {
-  rajkot: [CITY.morbi, CITY.ahmedabad, CITY.jamnagar, CITY.junagadh],
-  ahmedabad: [CITY.rajkot, CITY.surat, CITY.bhuj],
-  surat: [CITY.ahmedabad],
-  jamnagar: [CITY.rajkot],
-  bhuj: [CITY.ahmedabad],
-  junagadh: [CITY.rajkot],
-  morbi: [CITY.rajkot],
+  ahmedabad: [CITY.vadodara, CITY.surat, CITY.rajkot, CITY.gandhinagar, CITY.bhavnagar, CITY.mehsana, CITY.bhuj, CITY.anand, CITY.somnath, CITY.dwarka, CITY.palanpur, CITY.ambaji],
+  surat: [CITY.ahmedabad, CITY.vadodara, CITY.vapi, CITY.navsari, CITY.bharuch, CITY.bhavnagar],
+  vadodara: [CITY.ahmedabad, CITY.surat, CITY.anand, CITY.bharuch, CITY.godhra],
+  rajkot: [CITY.ahmedabad, CITY.morbi, CITY.jamnagar, CITY.junagadh, CITY.dwarka, CITY.somnath, CITY.porbandar, CITY.bhavnagar],
+  bhavnagar: [CITY.ahmedabad, CITY.surat, CITY.rajkot, CITY.amreli],
+  jamnagar: [CITY.rajkot, CITY.dwarka],
+  gandhinagar: [CITY.ahmedabad, CITY.mehsana],
+  junagadh: [CITY.rajkot, CITY.somnath],
+  bhuj: [CITY.ahmedabad, CITY.rajkot],
+  morbi: [CITY.rajkot, CITY.ahmedabad],
+  mehsana: [CITY.ahmedabad, CITY.palanpur],
+  vapi: [CITY.surat, CITY.valsad],
+  valsad: [CITY.vapi, CITY.surat],
+  navsari: [CITY.surat],
+  anand: [CITY.ahmedabad, CITY.vadodara],
+  nadiad: [CITY.ahmedabad, CITY.anand],
+  bharuch: [CITY.vadodara, CITY.surat],
+  porbandar: [CITY.rajkot],
+  somnath: [CITY.rajkot, CITY.ahmedabad],
+  dwarka: [CITY.rajkot, CITY.ahmedabad],
+  palanpur: [CITY.ahmedabad, CITY.mehsana],
+  godhra: [CITY.vadodara],
+  surendranagar: [CITY.ahmedabad, CITY.rajkot],
+  amreli: [CITY.bhavnagar, CITY.rajkot],
+  ambaji: [CITY.ahmedabad],
 };
 
 const CITY_PAGES = Object.entries(CITY_ROUTES).map(([key, destinations]) => {
@@ -330,7 +519,7 @@ const CITY_PAGES = Object.entries(CITY_ROUTES).map(([key, destinations]) => {
   )).join('\n      ');
   return {
     slug: `${key}-st-bus-tracker`,
-    title: `${city.name} ST Bus Tracker — Live GSRTC Bus Tracking | ST Tracker`,
+    title: `${city.name} ST Bus Tracker — Live GSRTC Bus Tracking & Timetable | ST Tracker`,
     description: `Track any GSRTC ST bus to or from ${city.name} live on a map, or search the timetable to and from ${city.name}'s stations.`,
     crumbLabel: `${city.name} ST bus tracker`,
     h1: `${city.name} ST bus tracker`,

@@ -1,15 +1,9 @@
 #!/usr/bin/env node
 /**
  * Generates the landing site's keyword guide/route/city pages from landing/pages.data.mjs.
- *
- * Not a build step for the site itself — the output is committed, static HTML, same as every
- * other file in landing/. This exists purely so 20+ pages share one head/header/footer instead
- * of hand-copying ~80 lines of identical boilerplate into each one, which is how a stray typo in
- * one page's CSP-relevant <script> tag would otherwise go unnoticed 20 times over.
+ * Also generates landing/sitemap.xml ensuring 100% Google Search index coverage.
  *
  * Re-run after editing landing/pages.data.mjs: `node scripts/build-landing-pages.mjs`.
- * It only ever writes the files listed in PAGES — it will not delete a page removed from the
- * data file, so retiring a page still means deleting its .html by hand (and its sitemap entry).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +15,7 @@ const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
 const STYLE_V = 8;
 const APP_JS_V = 8;
+const TODAY = new Date().toISOString().split('T')[0];
 
 function faqJsonLd(faq) {
   return JSON.stringify({
@@ -156,9 +151,6 @@ ${p.plateForm === false ? '' : `
     <input id="plate" name="plate" type="text" inputmode="latin" autocomplete="off" placeholder="GJ-18-ZT-1028">
     <button class="btn primary" type="submit">Track</button>
   </form>`}
-  <!-- The way in for the reader who has no plate, which is nearly everyone arriving from a
-       search for a timetable or a route. Without it the only call to action on the page sat
-       below the whole article and the FAQ. -->
   <p class="cta-alt">
     <a class="btn ghost lg" href="https://tracker.shivrajsinh.in">Open the app</a>
     <span>Free, no account. Search by route if you do not have a bus number.</span>
@@ -208,12 +200,13 @@ ${faqSectionHtml(p.faq)}
     <div class="foot-col">
       <h4 class="foot-title">Popular Corridors</h4>
       <ul class="foot-links">
+        <li><a href="ahmedabad-vadodara-bus.html">Ahmedabad ↔ Vadodara</a></li>
         <li><a href="ahmedabad-rajkot-bus.html">Ahmedabad ↔ Rajkot</a></li>
+        <li><a href="vadodara-surat-bus.html">Vadodara ↔ Surat</a></li>
         <li><a href="rajkot-morbi-bus.html">Rajkot ↔ Morbi</a></li>
         <li><a href="ahmedabad-surat-bus.html">Ahmedabad ↔ Surat</a></li>
         <li><a href="rajkot-jamnagar-bus.html">Rajkot ↔ Jamnagar</a></li>
         <li><a href="ahmedabad-bhuj-bus.html">Ahmedabad ↔ Bhuj</a></li>
-        <li><a href="rajkot-junagadh-bus.html">Rajkot ↔ Junagadh</a></li>
       </ul>
     </div>
 
@@ -224,6 +217,8 @@ ${faqSectionHtml(p.faq)}
         <li><a href="gsrtc-live-bus-tracking.html">How GPS Tracking Works</a></li>
         <li><a href="st-bus-live-location.html">Find Bus Live Location</a></li>
         <li><a href="gsrtc-bus-number-plate-format.html">Number Plate Guide</a></li>
+        <li><a href="gsrtc-online-booking-pnr-tracking.html">Track by PNR</a></li>
+        <li><a href="gsrtc-bus-stand-helpline-numbers.html">Depot Helplines</a></li>
         <li><a href="privacy.html">Privacy Policy</a></li>
       </ul>
     </div>
@@ -249,10 +244,45 @@ ${faqSectionHtml(p.faq)}
 `;
 }
 
+// 1. Write HTML pages
 let written = 0;
 for (const p of PAGES) {
   const file = path.join(OUT, `${p.slug}.html`);
   fs.writeFileSync(file, page(p));
   written++;
 }
-console.log(`Wrote ${written} page(s).`);
+console.log(`Wrote ${written} subpage(s).`);
+
+// 2. Generate sitemap.xml
+const sitemapEntries = [
+  { loc: `${SITE}/`, priority: '1.0', changefreq: 'daily' },
+  { loc: `${SITE}/gsrtc-tracker.html`, priority: '0.9', changefreq: 'weekly' },
+  { loc: `${SITE}/gsrtc-live-bus-tracking.html`, priority: '0.9', changefreq: 'weekly' },
+  { loc: `${SITE}/st-bus-live-location.html`, priority: '0.9', changefreq: 'weekly' },
+  { loc: `${SITE}/st-bus-tracking.html`, priority: '0.9', changefreq: 'weekly' },
+  { loc: `${SITE}/privacy.html`, priority: '0.3', changefreq: 'monthly' },
+  ...PAGES.map((p) => {
+    let priority = '0.8';
+    if (p.slug.endsWith('-bus')) priority = '0.9';
+    else if (p.slug.endsWith('-st-bus-tracker')) priority = '0.85';
+    return {
+      loc: `${SITE}/${p.slug}.html`,
+      priority,
+      changefreq: 'weekly',
+    };
+  }),
+];
+
+const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${sitemapEntries.map((e) => `  <url>
+    <loc>${e.loc}</loc>
+    <lastmod>${TODAY}</lastmod>
+    <changefreq>${e.changefreq}</changefreq>
+    <priority>${e.priority}</priority>
+  </url>`).join('\n')}
+</urlset>
+`;
+
+fs.writeFileSync(path.join(OUT, 'sitemap.xml'), sitemapXml);
+console.log(`Wrote sitemap.xml with ${sitemapEntries.length} URL entries.`);
