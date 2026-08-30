@@ -402,6 +402,91 @@ function migrate() {
   db.exec(`UPDATE reports SET level = ${OCCUPANCY.full}  WHERE kind = 'full'  AND level IS NULL`);
   db.exec(`UPDATE reports SET level = ${OCCUPANCY.seats} WHERE kind = 'seats' AND level IS NULL`);
   db.exec("UPDATE reports SET kind = 'cancelled' WHERE kind = 'no_show'");
+
+  seedColloquialAliases();
+}
+
+const SEED_COLLOQUIAL_ALIASES = [
+  { name: 'Amdavad', nameGu: 'અમદાવાદ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Amdawad', nameGu: 'અમદાવાદ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Ahemdabad', nameGu: 'અમદાવાદ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Ahmadabad', nameGu: 'અમદાવાદ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Karnavati', nameGu: 'કર્ણાવતી', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Gita Mandir', nameGu: 'ગીતા મંદિર (અમદાવાદ)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Geeta Mandir', nameGu: 'ગીતા મંદિર (અમદાવાદ)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Gita Mandir Bus Stand', nameGu: 'ગીતા મંદિર બસ સ્ટેન્ડ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Ranip', nameGu: 'રાણીપ (અમદાવાદ)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Ranip Bus Port', nameGu: 'રાણીપ બસ પોર્ટ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Ranip ST Stand', nameGu: 'રાણીપ એસ.ટી. સ્ટેન્ડ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Nehrunagar', nameGu: 'નેહરુનગર', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Nehru Nagar', nameGu: 'નેહરુનગર', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Krishnanagar', nameGu: 'કૃષ્ણનગર (નરોડા)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Krishna Nagar', nameGu: 'કૃષ્ણનગર (નરોડા)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Jasoda Chokdi', nameGu: 'જશોદા ચોકડી', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Jasoda Chowkdi', nameGu: 'જશોદા ચોકડી', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Jasodanagar', nameGu: 'જશોદાનગર', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'CTM Express', nameGu: 'સીટીએમ એક્સપ્રેસ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'C.T.M.', nameGu: 'સી.ટી.એમ.', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Bapunagar', nameGu: 'બાપુનગર (અમદાવાદ)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Naroda', nameGu: 'નરોડા (અમદાવાદ)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Iskcon', nameGu: 'ઇસ્કોન (એસ.જી. હાઇવે)', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Iskcon Cross Road', nameGu: 'ઇસ્કોન ક્રોસ રોડ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Vaishnodevi Circle', nameGu: 'વૈષ્ણોદેવી સર્કલ', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Ujala Chokdi', nameGu: 'ઉજાલા ચોકડી', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Sanand Chokdi', nameGu: 'સાણંદ ચોકડી', stationId: '464', cityName: 'Ahmedabad' },
+  { name: 'Baroda', nameGu: 'વડોદરા', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Baroda Central', nameGu: 'વડોદરા સેન્ટ્રલ બસ ડેપો', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Vadodara Bus Port', nameGu: 'વડોદરા બસ પોર્ટ', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Vadodara Central', nameGu: 'વડોદરા સેન્ટ્રલ', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Amit Nagar', nameGu: 'અમિત નગર (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Golden Chokdi', nameGu: 'ગોલ્ડન ચોકડી (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Jambuva Chokdi', nameGu: 'જાંબુવા ચોકડી (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Waghodia Chokdi', nameGu: 'વાઘોડિયા ચોકડી (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Surat Central', nameGu: 'સુરત સેન્ટ્રલ બસ સ્ટેન્ડ', stationId: '505', cityName: 'Surat' },
+  { name: 'Surat Railway Station', nameGu: 'સુરત રેલવે સ્ટેશન', stationId: '505', cityName: 'Surat' },
+  { name: 'Kamrej', nameGu: 'કામરેજ (સુરત)', stationId: '505', cityName: 'Surat' },
+  { name: 'Kamrej Char Rasta', nameGu: 'કામરેજ ચાર રસ્તા', stationId: '505', cityName: 'Surat' },
+  { name: 'Varachha', nameGu: 'વરાછા (સુરત)', stationId: '505', cityName: 'Surat' },
+  { name: 'Kadodara', nameGu: 'કડોદરા ચાર રસ્તા', stationId: '505', cityName: 'Surat' },
+  { name: 'Rajkot Bus Port', nameGu: 'રાજકોટ બસ પોર્ટ (શાસ્ત્રી મેદાન)', stationId: '502', cityName: 'Rajkot' },
+  { name: 'Rajkot Central', nameGu: 'રાજકોટ સેન્ટ્રલ', stationId: '502', cityName: 'Rajkot' },
+  { name: 'Madhapar Chokdi', nameGu: 'માધાપર ચોકડી (રાજકોટ)', stationId: '502', cityName: 'Rajkot' },
+  { name: 'Greenland Chokdi', nameGu: 'ગ્રીનલેન્ડ ચોકડી (રાજકોટ)', stationId: '502', cityName: 'Rajkot' },
+  { name: 'Gondal Chokdi', nameGu: 'ગોંડલ ચોકડી (રાજકોટ)', stationId: '502', cityName: 'Rajkot' },
+  { name: 'Shapar', nameGu: 'શાપર વેરાવળ', stationId: '1082', cityName: 'Rajkot' },
+  { name: 'Metoda', nameGu: 'મેટોડા જીઆઈડીસી', stationId: '502', cityName: 'Rajkot' },
+  { name: 'Morvi', nameGu: 'મોરબી', stationId: '1083', cityName: 'Morbi' },
+  { name: 'Morbi Bus Stand', nameGu: 'મોરબી બસ સ્ટેન્ડ', stationId: '1083', cityName: 'Morbi' },
+  { name: 'Gandidham', nameGu: 'ગાંધીધામ', stationId: '1189', cityName: 'Gandhidham' },
+  { name: 'Bulsar', nameGu: 'વલસાડ', stationId: '538', cityName: 'Valsad' },
+  { name: 'Dwarika', nameGu: 'દ્વારિકા', stationId: '707', cityName: 'Dwarka' },
+  { name: 'Somanath', nameGu: 'સોમનાથ', stationId: '1776', cityName: 'Somnath' },
+  { name: 'Veraval Somnath', nameGu: 'વેરાવળ સોમનાથ', stationId: '725', cityName: 'Veraval' },
+  { name: 'Bhavngar', nameGu: 'ભાવનગર', stationId: '462', cityName: 'Bhavnagar' },
+  { name: 'Junagarh', nameGu: 'જુનાગઢ', stationId: '509', cityName: 'Junagadh' },
+  { name: 'Surendranagr', nameGu: 'સુરેન્દ્રનગર', stationId: '594', cityName: 'Surendranagar' },
+  { name: 'Himatnagar', nameGu: 'હિંમતનગર', stationId: '471', cityName: 'Himatnagar' },
+  { name: 'Himmat Nagar', nameGu: 'હિંમતનગર', stationId: '471', cityName: 'Himatnagar' },
+  { name: 'Mahesana', nameGu: 'મહેસાણા', stationId: '1094', cityName: 'Mehsana' },
+  { name: 'Navasari', nameGu: 'નવસારી', stationId: '1220', cityName: 'Navsari' },
+  { name: 'Anklesvar', nameGu: 'અંકલેશ્વર', stationId: '1132', cityName: 'Ankleshwar' },
+  { name: 'Godhara', nameGu: 'ગોધરા', stationId: '553', cityName: 'Godhra' },
+  { name: 'Dohad', nameGu: 'દાહોદ', stationId: '1091', cityName: 'Dahod' },
+  { name: 'Chhota Udepur', nameGu: 'છોટાઉદેપુર', stationId: '13145', cityName: 'Chhotaudepur' },
+  { name: 'Chhota Udaipur', nameGu: 'છોટાઉદેપુર', stationId: '13145', cityName: 'Chhotaudepur' },
+  { name: 'Porbander', nameGu: 'પોરબંદર', stationId: '1084', cityName: 'Porbandar' },
+  { name: 'Modasa Bus Stand', nameGu: 'મોડાસા બસ સ્ટેન્ડ', stationId: '1057', cityName: 'Modasa' },
+  { name: 'Ambaji Temple', nameGu: 'અંબાજી મંદિર', stationId: '1062', cityName: 'Ambaji' }
+];
+
+function seedColloquialAliases() {
+  try {
+    const write = db.prepare(`INSERT OR REPLACE INTO station_aliases (name, name_gu, station_id, city_name)
+                              VALUES (?, ?, ?, ?)`);
+    for (const a of SEED_COLLOQUIAL_ALIASES) {
+      write.run(a.name, a.nameGu, a.stationId, a.cityName);
+    }
+  } catch { /* ignore if already created */ }
 }
 
 function hasColumn(table, name) {
