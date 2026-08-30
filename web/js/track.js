@@ -535,11 +535,8 @@ async function poll() {
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
     refreshCrowd(mine);
   } catch (e) {
-    if (e instanceof ApiError && e.kind === 'abort') return;
+    if (e?.kind === 'abort' || e?.name === 'AbortError' || (e instanceof ApiError && e.kind === 'abort') || controller?.signal?.aborted) return;
     if (mine !== plate) return;
-    // Plate + upstream status, not just the event name — this was previously a bare count with
-    // nothing to diagnose from. `kind` distinguishes a genuine operator error (status carries
-    // its code) from a network/abort failure on this end, which "err:track-failed" alone did not.
     stats.track(
       e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed',
       `${mine}:${e instanceof ApiError ? `${e.kind}${e.status ? `-${e.status}` : ''}` : 'unknown'}`,
@@ -1598,15 +1595,17 @@ function plateFormatHint() {
 }
 
 function renderOfflineOrError(err) {
-  const cached = store.lastSeen.get(plate);
-  if (cached?.row) {
-    lastRow = cached.row;
-    $('#track-status').innerHTML = head('offline')
-      + `<div class="pad-3">${note('wifiOff', t('offline'), `${t('updated')} ${since(cached.at)}`)}</div>`
-      + [[t('route'), clean(cached.row.RouteName)], [t('nextStop'), clean(cached.row.NextLocation)]]
-        .filter(([, v]) => v)
-        .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('');
-    return;
+  if (!navigator.onLine) {
+    const cached = store.lastSeen.get(plate);
+    if (cached?.row) {
+      lastRow = cached.row;
+      $('#track-status').innerHTML = head('offline')
+        + `<div class="pad-3">${note('wifiOff', t('offline'), `${t('updated')} ${since(cached.at)}`)}</div>`
+        + [[t('route'), clean(cached.row.RouteName)], [t('nextStop'), clean(cached.row.NextLocation)]]
+          .filter(([, v]) => v)
+          .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('');
+      return;
+    }
   }
   if (err instanceof ApiError && (err.status === 404 || err.kind === 'http-404' || err.status === 400)) {
     $('#track-status').innerHTML = `
