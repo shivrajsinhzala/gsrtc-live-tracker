@@ -361,3 +361,22 @@ export function vehicleNosByPlaceId({ fromPlaceID, toPlaceID }) {
   return call('GetVechileNosByPlaceID', body);
 }
 
+/**
+ * Fetches city boarding and pickup points for a bookable service id.
+ * @param {string|number} pickServiceId
+ * @returns {Promise<Array<{pickupPointName, pickupPointTime, adultTicketFare, childTicketFare}>>}
+ */
+export function currentServicePickupPoints(pickServiceId) {
+  const body = `      <arg0>
+        <counterCode>MBSTC</counterCode>
+        <createdBy>2800</createdBy>
+        <userName>GSANDROID</userName>
+        <pickServiceId>${pickServiceId}</pickServiceId>
+        <serviceClass>0</serviceClass>
+        <totFemales>0</totFemales>
+        <totMales>0</totMales>
+      </arg0>`;
+  return call('GetCurrentServicePickupPoints', body);
+}
+
+

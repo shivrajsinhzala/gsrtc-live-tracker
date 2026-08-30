@@ -11,7 +11,7 @@ import * as install from './install.js';
 import * as routemap from './routemap.js';
 import {
   $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
-  toast, autocomplete, emptyState, errorState, skeletons,
+  toast, autocomplete, emptyState, errorState, skeletons, openSheet,
 } from './ui.js';
 
 const PAGE_SIZE = 80;
@@ -372,24 +372,79 @@ async function loadCrowd() {
   } catch { /* the list is already on screen and stays there */ }
 }
 
+function formatPickupTime(timeStr) {
+  if (!timeStr) return '—';
+  const cleanStr = String(timeStr).trim();
+  const parts = cleanStr.split(':');
+  if (parts.length >= 2) {
+    let h = parseInt(parts[0], 10);
+    const m = parts[1];
+    if (!isNaN(h)) {
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${h}:${m} ${ampm}`;
+    }
+  }
+  return cleanStr;
+}
+
+async function showPickupPoints(pickServiceId, busNo, routeName) {
+  const bodyEl = openSheet({
+    title: t('boardingPoints'),
+    subtitle: `${busNo ? `${busNo} · ` : ''}${routeName || ''}`,
+    body: `<div class="pickup-loading p-16 text-center">${icon('spin', 'i i-spin')} <span>${esc(t('checking'))}</span></div>`,
+  });
+
+  try {
+    const points = await api.pickups({ serviceId: pickServiceId });
+    if (!points || !points.length) {
+      bodyEl.innerHTML = emptyState({ glyph: 'pin', title: t('boardingPoints'), body: t('noPickupsFound') });
+      return;
+    }
+
+    bodyEl.innerHTML = `
+      <div class="pickup-points-list">
+        ${points.map((pt, idx) => {
+          const ptName = pt.PickupPointName || pt.pickupPointName || '—';
+          const ptTime = pt.PickupPointTime || pt.pickupPointTime || '';
+          return `
+            <div class="pickup-point-row">
+              <div class="pickup-point-marker">
+                <span class="pickup-dot"></span>
+                ${idx < points.length - 1 ? '<span class="pickup-line"></span>' : ''}
+              </div>
+              <div class="pickup-point-info">
+                <div class="pickup-point-name">${esc(ptName)}</div>
+                <div class="pickup-point-time">
+                  ${icon('clock', 'i i-xs')}${esc(formatPickupTime(ptTime))}
+                </div>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`;
+  } catch (err) {
+    bodyEl.innerHTML = errorState(err, 'search');
+  }
+}
+
 function rowHtml(row, i) {
   const running = isRunning(row);
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
-  // Journey time only. Distance and seat count were pushing this line past twice the width it
-  // has on a phone, and neither answers the question being asked while scanning departures —
-  // which is how full the bus is, what class it is, and how long it takes. Both are still on
-  // the bus's own screen, one tap away.
   const facts = duration(row.SchDuration);
   const when = untilDeparture(row.ArrivalTime);
+  const fare = row.AdultFare;
+  const fareLabel = fare ? (row.FareEstimated ? t('approxFare', { fare }) : t('fareAmount', { fare })) : '';
+  const seats = row.Seatavailble;
+  const seatsLabel = seats != null ? (seats > 0 ? t('seatsAvailable', { n: seats }) : t('seatsFull')) : '';
 
-  // The plate owns line one. Status is a dot beside it and a word on the meta line —
-  // a full badge up there squeezes the one thing the rider is looking for.
-  return `<button class="tile" data-i="${i}">
+  return `<div class="tile bus-tile" data-i="${i}" tabindex="0" role="button">
     <span class="glyph${running ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
     <span class="body">
       <span class="line1">
         <span class="t1 num">${esc(clean(row.BusNo) || '—')}</span>
         ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+        ${fare ? `<span class="fare-tag${row.FareEstimated ? ' est' : ''}" title="${esc(row.FareEstimated ? t('approxFare', { fare }) : t('fare'))}">${esc(fareLabel)}</span>` : ''}
+        ${seatsLabel ? `<span class="seats-tag${seats > 0 ? '' : ' full'}">${esc(seatsLabel)}</span>` : ''}
       </span>
       <span class="meta">
         ${crowdChip(clean(row.BusNo))}
@@ -397,6 +452,12 @@ function rowHtml(row, i) {
         ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span> · ` : ''}
         ${esc(facts)}</span>
       <span class="t2">${esc(localName(clean(row.RouteName), clean(row.RouteNameGuj)))}</span>
+      ${row.PickServiceId ? `
+        <div class="tile-actions">
+          <button type="button" class="btn-pickups" data-pickup="${esc(row.PickServiceId)}" data-bus="${esc(clean(row.BusNo))}" data-route="${esc(clean(row.RouteName))}">
+            ${icon('pin', 'i i-xs')}<span>${esc(t('boardingPoints'))}</span>
+          </button>
+        </div>` : ''}
     </span>
     <span class="end">
       <span>
@@ -405,7 +466,7 @@ function rowHtml(row, i) {
       </span>
       ${icon('right', 'i i-sm')}
     </span>
-  </button>`;
+  </div>`;
 }
 
 /* ------------------------------------------------------------------ events */
@@ -445,6 +506,15 @@ function setView(next) {
 
 function onResultClick(e) {
   if (view === 'map' && routemap.handleClick(e)) return;
+
+  const pickupBtn = e.target.closest('[data-pickup]');
+  if (pickupBtn) {
+    e.stopPropagation();
+    const pickId = pickupBtn.dataset.pickup;
+    const bus = pickupBtn.dataset.bus;
+    const route = pickupBtn.dataset.route;
+    return showPickupPoints(pickId, bus, route);
+  }
 
   const recent = e.target.closest('[data-recent]');
   if (recent) {
@@ -488,3 +558,4 @@ function onResultClick(e) {
     },
   });
 }
+
