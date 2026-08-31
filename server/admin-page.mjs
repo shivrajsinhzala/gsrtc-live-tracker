@@ -1570,6 +1570,14 @@ async function triggerDbMaintain() {
   }
 }
 
+function searchStationAliases() {
+  const inp = document.getElementById('alias-search-inp');
+  const q = inp ? inp.value.trim() || 'Morbi' : 'Morbi';
+  const escaped = q.replace(/'/g, "''");
+  runSqlQuery("SELECT name, name_gu, station_id, city_name FROM station_aliases WHERE name LIKE '%" + escaped + "%' OR city_name LIKE '%" + escaped + "%' LIMIT 30");
+  location.hash = 'sqlstudio';
+}
+
 function renderCurrentView() {
   const activeKey = getActiveViewKey();
   const viewEl = document.getElementById('view');
@@ -1915,8 +1923,8 @@ function renderCurrentView() {
               + (d.telemetry?.stationAliasesCount || 0) + ' colloquial city names & shortcuts mapped to official ST bus stand codes (e.g. "Morbi" maps to both Old and New Bus Stands).'
               + '</div>'
               + '<div style="display:flex;gap:6px;align-items:center">'
-              + '<input class="probe-input" id="alias-search-inp" placeholder="e.g. Morbi, Rajkot, Jasoda" style="flex:1">'
-              + '<button class="btn-sm active" onclick="const q=document.getElementById(\'alias-search-inp\')?.value||\'Morbi\';runSqlQuery(\'SELECT name, name_gu, station_id, city_name FROM station_aliases WHERE name LIKE \'\'%\'+q+\'%\'\' OR city_name LIKE \'\'%\'+q+\'%\'\' LIMIT 25\');location.hash=\'sqlstudio\'">Explore Aliases ↗</button>'
+              + '<input class="probe-input" id="alias-search-inp" placeholder="e.g. Morbi, Rajkot, Jasoda" style="flex:1" onkeydown="if(event.keyCode===13)searchStationAliases()">'
+              + '<button class="btn-sm active" onclick="searchStationAliases()">Explore Aliases ↗</button>'
               + '</div>'
               + '</div>'),
             card('Location Exploration & Discovery Actions', '<div style="display:flex;flex-direction:column;gap:10px">'
@@ -2051,7 +2059,7 @@ function renderCurrentView() {
             recentErrors.map((e) => [
               new Date(e.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
               '<b style="color:var(--bad)">' + esc(e.message) + '</b>',
-              '<pre style="font-size:10px;margin:0;max-height:60px;overflow:auto">' + esc((e.url ? e.url + ':' + (e.line || 0) + '\n' : '') + (e.stack || '—')) + '</pre>',
+              '<pre style="font-size:10px;margin:0;max-height:60px;overflow:auto">' + esc((e.url ? e.url + ':' + (e.line || 0) + ' ' : '') + (e.stack || '—')) + '</pre>',
               '<span class="muted" style="font-size:10px">' + esc(e.user_agent) + '</span>',
             ]),
             'recent-errors',
