@@ -1852,11 +1852,11 @@ export const userLocations = {
   },
   heatmap(days = 30) {
     try {
-      return stmt(`SELECT ROUND(lat, 2) AS lat, ROUND(lng, 2) AS lng, COUNT(*) AS count,
-                          COALESCE(city, '') AS city
+      return stmt(`SELECT ROUND(AVG(lat), 5) AS lat, ROUND(AVG(lng), 5) AS lng, COUNT(*) AS count,
+                          COALESCE(NULLIF(city, ''), 'Gujarat') AS city
                    FROM user_locations
-                   GROUP BY ROUND(lat, 2), ROUND(lng, 2)
-                   ORDER BY count DESC LIMIT 200`).all();
+                   GROUP BY COALESCE(NULLIF(city, ''), 'unknown'), ROUND(lat, 3), ROUND(lng, 3)
+                   ORDER BY count DESC LIMIT 300`).all();
     } catch {
       return [];
     }
