@@ -1101,10 +1101,25 @@ const routes = {
     return { body: data, ttl: 30 };
   },
 
-  'GET /api/ticket': async (_segments, query) => {
+  'GET /api/ticket': async (_segments, query, _body, req) => {
     const pnr = pnrParam(query.get('pnr'));
     const mobile = mobileParam(query.get('mobile'));
     const { data } = await cached(`tkt:${pnr}:${mobile}`, TTL.ticket, () => ticketHistory(pnr, mobile));
+    const ip = req ? clientIp(req) : '';
+    const row = Array.isArray(data) ? data[0] : data;
+    if (row && (row.FromPlace || row.SeatNo)) {
+      db.pnrLookups.record({
+        pnr,
+        mobile,
+        status: 'Ticket Viewed',
+        route: [row.FromPlace, row.ToPlace].filter(Boolean).join(' -> '),
+        fromStation: row.FromPlace || '',
+        toStation: row.ToPlace || '',
+        journeyDate: row.DateTime || row.DateofJourney || '',
+        passengers: `Seat: ${row.SeatNo || '—'}, Class: ${row.ClassofService || '—'}, Fare: ₹${row.TotalFare || '0'}`,
+        ip,
+      });
+    }
     return { body: data, ttl: 60 };
   },
 
@@ -2023,6 +2038,7 @@ function adminStats(days = 1) {
       clientErrorsRecent: db.clientErrors.recent(20),
       recentTimetableSearches: db.timetableSearches.recentWithNames?.(20) || db.timetableSearches.recent(20),
       recentPnrLookups: db.pnrLookups.recent(20),
+      recentLocations: db.userLocations.recent(30),
       cityBreakdown: db.analytics.cityBreakdown?.(from, to, 20) || [],
       arrivalsTopRoutes: db.analytics.arrivalsTopRoutes?.() || [],
       missedSearchDaily: db.missedSearches.daily?.(isAll ? 60 : 14) || [],

@@ -323,6 +323,7 @@ function migrate() {
   // does not return. These two hold what it actually gives back.
   addColumn('pnr_lookups', 'route', "TEXT NOT NULL DEFAULT ''");
   addColumn('pnr_lookups', 'vehicle', "TEXT NOT NULL DEFAULT ''");
+  addColumn('pnr_lookups', 'mobile', "TEXT NOT NULL DEFAULT ''");
   // Every row written before that was understood carries a fabricated status ('Found', or a
   // literal 'N/A' passed straight through) and empty station columns. The pnr and timestamp on
   // those rows are real and worth keeping — "someone looked this up, then" is genuine signal —
@@ -1800,11 +1801,11 @@ export const pnrLookups = {
    * written empty on all 62 rows recorded before this was noticed, and would have stayed empty
    * for ever. They are kept (a future endpoint may fill them) but no longer pretended at.
    */
-  record({ pnr, status = '', route = '', vehicle = '', fromStation = '', toStation = '', journeyDate = '', passengers = '', device = '', ip = '', at = Date.now() }) {
+  record({ pnr, mobile = '', status = '', route = '', vehicle = '', fromStation = '', toStation = '', journeyDate = '', passengers = '', device = '', ip = '', at = Date.now() }) {
     try {
-      stmt(`INSERT INTO pnr_lookups (pnr, status, route, vehicle, from_station, to_station, journey_date, passengers, device, ip, at, day)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(String(pnr || ''), String(status || ''), String(route || ''), String(vehicle || ''), String(fromStation || ''), String(toStation || ''), String(journeyDate || ''), String(passengers || ''), String(device || ''), String(ip || ''), at, today());
+      stmt(`INSERT INTO pnr_lookups (pnr, mobile, status, route, vehicle, from_station, to_station, journey_date, passengers, device, ip, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(pnr || ''), String(mobile || ''), String(status || ''), String(route || ''), String(vehicle || ''), String(fromStation || ''), String(toStation || ''), String(journeyDate || ''), String(passengers || ''), String(device || ''), String(ip || ''), at, today());
     } catch {}
   },
   recent(limit = 50) {

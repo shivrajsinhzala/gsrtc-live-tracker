@@ -1968,6 +1968,7 @@ function renderCurrentView() {
           cities[name] = (cities[name] || 0) + h.count;
         });
         const topCities = Object.entries(cities).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([k, n]) => ({ key: k, n }));
+        const recentLocs = d.telemetry?.recentLocations || [];
 
         return '<div class="grid kpis">'
           + card('Total Location Hits', big(d.telemetry?.userLocationsCount || 0, 'Rider search origins recorded'))
@@ -1979,7 +1980,21 @@ function renderCurrentView() {
             card('Location Accuracy & Proximity', kv('Total Geo Queries', d.telemetry?.userLocationsCount || 0)
               + kv('Located Stations Placed', d.stations?.located || 0)
               + kv('Exploration Progress', d.stations?.progress?.explored || 0)),
-          ]);
+          ])
+          + wide(card('Recent Rider Geolocation Lookups (' + (d.telemetry?.userLocationsCount || 0) + ' total)', recentLocs.length
+            ? table(
+              ['Time (IST)', 'City / Area', 'GPS Coords', 'Accuracy', 'Source', 'Client IP'],
+              recentLocs.map((l) => [
+                new Date(l.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
+                '<b>' + esc(l.city || 'Gujarat') + '</b>',
+                esc(Number(l.lat).toFixed(4) + ', ' + Number(l.lng).toFixed(4)),
+                (l.accuracy ? '±' + Math.round(l.accuracy) + 'm' : '—'),
+                '<span class="badge neutral sm">' + esc(l.source || 'nearby') + '</span>',
+                '<span class="muted" style="font-size:10px">' + esc(l.ip || '—') + '</span>',
+              ]),
+              'recent-locations'
+            )
+            : '<div class="empty">No recent rider location queries recorded.</div>'));
       },
 
       gpstracks: () => {
@@ -2046,25 +2061,26 @@ function renderCurrentView() {
         + grid([
           card('Recent Timetable Searches (' + (d.telemetry?.timetableSearchesCount || 0) + ' total)', recentSearches.length
             ? table(
-              ['Time (IST)', 'From Station', 'To Station', 'Buses Found'],
+              ['Time (IST)', 'From Station', 'To Station', 'Buses', 'IP'],
               recentSearches.map((s) => [
                 new Date(s.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
-                esc(s.from_name || s.from_id || '—'),
-                esc(s.to_name || s.to_id || '—'),
+                '<b>' + esc(s.from_name || s.from_id || '—') + '</b>',
+                '<b>' + esc(s.to_name || s.to_id || '—') + '</b>',
                 s.total_buses === 0 ? '<span class="badge warn">0</span>' : String(s.total_buses),
+                '<span class="muted" style="font-size:10px">' + esc(s.ip || '—') + '</span>',
               ]),
               'timetable-searches'
             )
             : '<div class="empty">No timetable searches recorded.</div>'),
           card('Recent PNR Lookups (' + (d.telemetry?.pnrLookupsCount || 0) + ' total)', recentPnr.length
             ? table(
-              ['Time (IST)', 'PNR', 'Route / Vehicle', 'Status', 'Journey Date'],
+              ['Time (IST)', 'PNR', 'Mobile', 'Route / Seats', 'IP'],
               recentPnr.map((r) => [
                 new Date(r.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
-                '<b>' + esc(r.pnr) + '</b>',
-                esc(r.route || r.vehicle || '—'),
-                esc(r.status || '—'),
-                esc(r.journey_date || '—'),
+                '<b>' + esc(r.pnr) + '</b>' + (r.status ? ' <span class="badge neutral sm">' + esc(r.status) + '</span>' : ''),
+                r.mobile ? '<b style="color:var(--brand)">' + esc(r.mobile) + '</b>' : '<span style="color:var(--ink-3)">—</span>',
+                esc((r.route || r.vehicle || '') + (r.passengers ? ' (' + r.passengers + ')' : '') || '—'),
+                '<span class="muted" style="font-size:10px">' + esc(r.ip || '—') + '</span>',
               ]),
               'pnr-lookups'
             )
