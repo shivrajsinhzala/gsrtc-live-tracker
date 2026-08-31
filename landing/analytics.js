@@ -13,6 +13,19 @@
 
 const GA_ID = 'G-01KB3Z78PW';
 
+/*
+ * Keep the marketing funnel measurable without turning the landing site into a record of a
+ * commuter's journey. In particular, never send number plates, PNRs, station names, routes or
+ * query strings to GA. The tracker link's pathname and the landing-page pathname are enough to
+ * tell us which guide earns an app open.
+ */
+function track(name, params = {}) {
+  if (typeof window.gtag !== 'function') return;
+  window.gtag('event', name, { landing_page: location.pathname, ...params });
+}
+
+window.stLandingTrack = track;
+
 if (!/^G-[A-Z0-9]+$/.test(GA_ID) || GA_ID === 'G-XXXXXXXXXX') {
   // Not configured yet. No network request, no dataLayer — nothing to clean up later either.
 } else {
@@ -27,4 +40,16 @@ if (!/^G-[A-Z0-9]+$/.test(GA_ID) || GA_ID === 'G-XXXXXXXXXX') {
   s.async = true;
   s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
   document.head.appendChild(s);
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (!target) return;
+
+    let destination;
+    try { destination = new URL(target.href); } catch { return; }
+    if (destination.origin !== 'https://tracker.shivrajsinh.in') return;
+
+    // Deliberately excludes destination.search: it may contain a bus plate or route IDs.
+    track('open_tracker', { destination_path: destination.pathname });
+  });
 }

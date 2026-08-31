@@ -14,7 +14,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
 const STYLE_V = 9;
-const APP_JS_V = 9;
+const APP_JS_V = 10;
 const TODAY = new Date().toISOString().split('T')[0];
 
 function faqJsonLd(faq) {
@@ -108,7 +108,7 @@ function page(p) {
 <link rel="preconnect" href="https://tracker.shivrajsinh.in">
 <link rel="dns-prefetch" href="https://tracker.shivrajsinh.in">
 <link rel="stylesheet" href="styles.css?v=${STYLE_V}">
-<script src="analytics.js?v=2" async></script>
+<script src="analytics.js?v=3" async></script>
 ${jsonLd.map((j) => `<script type="application/ld+json">\n${j}\n</script>`).join('\n')}
 </head>
 <body>

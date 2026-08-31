@@ -221,6 +221,8 @@ if (hasSmallBreakpoints) {
 console.log(`\n--- 4. Client-side Scripts Audit ---`);
 const appJsPath = path.join(LANDING_DIR, 'app.js');
 const appJs = fs.readFileSync(appJsPath, 'utf8');
+const analyticsJsPath = path.join(LANDING_DIR, 'analytics.js');
+const analyticsJs = fs.readFileSync(analyticsJsPath, 'utf8');
 
 // Check Gujarati translation keys in app.js
 if (appJs.includes('gu:') || appJs.includes('STRINGS')) {
@@ -234,6 +236,20 @@ if (appJs.includes('applyTheme') && appJs.includes('st.landing.theme')) {
   pass('Theme', 'Theme switcher correctly persists to localStorage');
 } else {
   fail('Theme', 'Theme switcher incomplete');
+}
+
+// Landing→app conversion can be measured, but the travel context in a plate, PNR, route or
+// station query must never be sent to GA. Check the exact safeguards rather than assuming the
+// comment stays true after a future analytics change.
+if (analyticsJs.includes("track('open_tracker'") && appJs.includes("stLandingTrack?.('track_plate_submit')")) {
+  pass('Analytics', 'Tracker opens and plate-form submits are measured');
+} else {
+  fail('Analytics', 'Landing-to-app conversion events are missing');
+}
+if (analyticsJs.includes('destination_path: destination.pathname') && !analyticsJs.includes('destination_search')) {
+  pass('Analytics', 'Tracker conversion event excludes URL query data');
+} else {
+  fail('Analytics', 'Tracker conversion event may expose URL query data');
 }
 
 // 5. Outbound Links & Station IDs Verification

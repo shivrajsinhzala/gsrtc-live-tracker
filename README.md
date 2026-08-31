@@ -4,7 +4,7 @@ A live tracker for **Gujarat ST (GSRTC) buses**, built for the people who take t
 Track any bus by its number plate, see the whole route stop by stop, search timetables between two
 stations, and find the stops around you — in English or Gujarati, with no ads and no account.
 
-> **Live at [tracker.shivrajsinh.in](https://tracker.shivrajsinh.in)** — v1.4.3.
+> **Live at [tracker.shivrajsinh.in](https://tracker.shivrajsinh.in)** — v1.59.10.
 
 ```bash
 npm install
@@ -34,8 +34,9 @@ not know. `npm test` covers that behaviour.
 has already passed, how far it has travelled, and the live position drawn on the route.
 
 **Arrival alerts.** Pick a stop on the route — or your own position — and get a notification when the
-bus comes within your chosen radius. Alerts are evaluated in the page, so they work while ST Tracker
-is open; there is no server pushing to you.
+bus comes within your chosen radius. With notifications enabled, the server evaluates the alert while
+the app is closed and sends a Web Push notification; without it, the page keeps an in-app watcher
+while it is open.
 
 **Routes.** Every bus between two stations on a date, filtered by *running now* or service class, and
 sorted by departure, fastest, or running-first. Each row carries the plate, route, duration, seats,
@@ -85,16 +86,20 @@ React Native   ──►  src/api/gsrtc.ts  ──►  same backend (shared TS c
 | `src/api/gsrtc.ts` | The same data layer for React Native / Node. |
 | `docs/API_RESEARCH.md` | Full reverse-engineering writeup. |
 
-Nothing is bundled and nothing is fetched from a CDN — Leaflet is vendored into `web/vendor/`. Map
-tiles are the one external request the app makes.
+Leaflet is vendored into `web/vendor/`, so the map library is not fetched from a CDN. Map tiles and
+the disclosed Google Analytics 4 script are the app's external browser requests; see
+`web/privacy.html` for the analytics policy.
 
 ## API
 
-All `GET`, all JSON, all served by the proxy so the browser never holds upstream credentials.
+All responses are JSON and are served by the proxy, so the browser never holds upstream credentials.
+Read endpoints use `GET`; anonymous, validated writes (such as push subscriptions, crowd reports and
+analytics preferences) use `POST` and accept a maximum 8 KB JSON body.
 
 | Route | Purpose |
 |---|---|
 | `/api/health` | version, uptime, upstream host, cache size |
+| `/api/status` | upstream heartbeats and any owner broadcast banner |
 | `/api/vehicle/:plate?date=&focus=1` | live position + status, plus the tracked history (`{ vehicle, track }`) |
 | `/api/plates?q=` | plate autocomplete over the cached fleet master |
 | `/api/stations/:query` | station autocomplete (English + Gujarati) |
@@ -104,6 +109,13 @@ All `GET`, all JSON, all served by the proxy so the browser never holds upstream
 | `/api/live?from=&to=&date=&limit=` | every bus running between two stations, positioned — the route map |
 | `/api/servicetypes` | service classes, for the filter |
 | `/api/fleet?date=` | the whole vehicle master (~8.5k plates) |
+| `/api/pnr/:pnr`, `/api/ticket?pnr=` | look up a booking's vehicle where the operator exposes it |
+| `/api/conductor?plate=` | cached conductor information for a plate, when available |
+| `/api/reports`, `/api/crowd?plate=` | community running/replacement and occupancy information |
+
+`POST /api/push/subscribe`, `/api/push/cancel` and `/api/push/test` manage Web Push subscriptions.
+`POST /api/report` and its undo/resolve routes manage rider reports. The server validates every
+parameter and applies rate limits before forwarding a request upstream.
 
 Every parameter is validated; responses are cached server-side with per-route TTLs (8s for a live
 position, 12h for station lookups) and de-duplicated so a hundred clients tracking one bus produce
@@ -173,14 +185,20 @@ All optional — the defaults run correctly out of the box.
 |---|---|---|
 | `PORT` / `BIND` | `8787` / `0.0.0.0` | listen address |
 | `RATE_LIMIT_RPM` | `600` | requests per minute per IP (`0` disables). Deliberately generous — Indian mobile carriers put many subscribers behind one NAT address, so a per-person limit would lock out a crowd |
-| `TRUST_PROXY` | off | read the client IP from `X-Forwarded-For` — only behind a proxy you control |
+| `TRUST_PROXY` | off | trust the real client IP supplied by your reverse proxy — only behind a proxy you control |
 | `ALLOWED_ORIGINS` | none | comma-separated origins allowed to call the API cross-origin |
 | `LOG_LEVEL` | `info` | `error` \| `warn` \| `info` \| `debug` |
-| `UPSTREAM_TIMEOUT_MS` / `UPSTREAM_RETRIES` | `15000` / `1` | upstream call budget |
+| `UPSTREAM_TIMEOUT_MS` / `UPSTREAM_RETRIES` | `9000` / `1` | live-position call budget; timeouts are never retried |
+| `UPSTREAM_TIMEOUT_SLOW_MS` | `25000` | timetable call budget, which can legitimately take longer |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | unset | enable server-delivered Web Push alerts |
+| `DB_FILE` / `IP_HASH_SALT` | `.data/st-tracker.db` / random per boot | persistent anonymous alerts, reports and observations; set a stable salt in production |
+| `ADMIN_PASSWORD` | unset | enables the owner dashboard at `/admin`; unset keeps it 404 |
+| `HARVEST_ENABLED` / `HARVEST_INTERVAL_MS` | `1` / `120000` | collect observed arrivals without rider traffic |
 | `GSRTC_HOST`, `GSRTC_API_USER`, `GSRTC_API_PASS`, `GSRTC_AES_KEY`, `GSRTC_AUTH_SECRET`, `GSRTC_AMNEX_AUTH` | the reverse-engineered values | upstream credentials — **override these the day you get official access** |
 
 Deploy behind TLS (the app needs a secure context for geolocation, notifications and the service
-worker) and set `TRUST_PROXY=1` if a reverse proxy terminates it. A `Dockerfile` is included.
+worker) and set `TRUST_PROXY=1` if a reverse proxy terminates it. Configure nginx to pass the real
+client IP only from trusted proxy ranges. A `Dockerfile` is included.
 
 ## Releasing
 

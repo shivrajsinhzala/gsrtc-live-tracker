@@ -357,6 +357,9 @@ function initPlateForm() {
     // box wants to see what this does, and a validation error is a poor answer to that.
     const raw = input.value.trim().toUpperCase() || input.placeholder;
     const plate = raw.replace(/\s+/g, '-').replace(/[^A-Z0-9-]/g, '');
+    // The analytics event deliberately says only that a search was submitted. The registration
+    // itself is sensitive travel context and must never leave this page for analytics.
+    window.stLandingTrack?.('track_plate_submit');
     location.href = `${APP}/?plate=${encodeURIComponent(plate)}`;
   });
 }
