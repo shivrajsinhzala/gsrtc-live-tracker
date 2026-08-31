@@ -208,7 +208,7 @@ async function attempt(service, method, params) {
       status: resStatus,
       durationMs,
       reqBody: JSON.stringify(params),
-      resBody: text.slice(0, 1200),
+      resBody: res.ok ? (text.length > 500 ? '200 OK (payload received)' : text.slice(0, 300)) : text.slice(0, 1200),
     });
 
     if (!res.ok) {

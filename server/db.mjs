@@ -2151,8 +2151,8 @@ export function executeSql(rawSql, maxRows = 200) {
  * SQLite database files from expanding to gigabytes, then runs a WAL checkpoint.
  */
 export function maintain({
-  apiKeepDays = 7,
-  busKeepDays = 14,
+  apiKeepDays = 2,
+  busKeepDays = 3,
   eventKeepDays = 60,
   locationKeepDays = 60,
   searchKeepDays = 60,
