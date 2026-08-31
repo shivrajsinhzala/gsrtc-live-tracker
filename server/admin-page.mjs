@@ -2238,101 +2238,122 @@ function initAdminFleetMap(buses) {
   destroyAdminMap();
   const el = document.getElementById('admin-fleet-map');
   if (!el || typeof L === 'undefined') return;
+  if (el._leaflet_id) el._leaflet_id = null;
+  el.innerHTML = '';
 
-  adminMapInstance = L.map(el, {
-    zoomControl: true,
-    attributionControl: false,
-  }).setView([22.4, 71.8], 7);
+  try {
+    adminMapInstance = L.map(el, {
+      zoomControl: true,
+      attributionControl: false,
+    }).setView([22.4, 71.8], 7);
 
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
-  }).addTo(adminMapInstance);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
-  }).addTo(adminMapInstance);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16,
+    }).addTo(adminMapInstance);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16,
+    }).addTo(adminMapInstance);
 
-  const coords = [];
-  (buses || []).forEach((b) => {
-    if (!b.lat || !b.lng) return;
-    coords.push([b.lat, b.lng]);
-    const speed = b.speed || 0;
-    const col = speed > 35 ? cssVar('--good') : (speed > 5 ? cssVar('--brand') : cssVar('--warn'));
+    const coords = [];
+    (buses || []).forEach((b) => {
+      const lat = Number(b.lat);
+      const lng = Number(b.lng);
+      if (!lat || !lng || isNaN(lat) || isNaN(lng)) return;
+      coords.push([lat, lng]);
+      const speed = Number(b.speed) || 0;
+      const col = speed > 35 ? cssVar('--good') : (speed > 5 ? cssVar('--brand') : cssVar('--warn'));
 
-    const html = '<div style="background:' + col + ';width:14px;height:14px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 10px ' + col + '"></div>';
-    const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [14, 14], iconAnchor: [7, 7] });
+      const html = '<div style="background:' + col + ';width:14px;height:14px;border-radius:50%;border:2px solid #070b12;box-shadow:0 0 10px ' + col + '"></div>';
+      const markerIcon = L.divIcon({ html, className: 'bus-marker-dot', iconSize: [14, 14], iconAnchor: [7, 7] });
 
-    const marker = L.marker([b.lat, b.lng], { icon: markerIcon }).addTo(adminMapInstance);
-    marker.bindTooltip('<b>' + esc(b.plate) + '</b><br>' + speed + ' km/h · ' + esc(b.nextStop || 'Running'), {
-      direction: 'top',
-      className: 'admin-map-tooltip',
+      const marker = L.marker([lat, lng], { icon: markerIcon }).addTo(adminMapInstance);
+      marker.bindTooltip('<b>' + esc(b.plate) + '</b><br>' + speed + ' km/h · ' + esc(b.nextStop || 'Running'), {
+        direction: 'top',
+        className: 'admin-map-tooltip',
+      });
+      marker.on('click', () => inspectPlate(b.plate));
     });
-    marker.on('click', () => inspectPlate(b.plate));
-  });
 
-  if (coords.length > 1) {
-    try { adminMapInstance.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12 }); } catch {}
+    if (coords.length > 1) {
+      try { adminMapInstance.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12 }); } catch {}
+    } else if (coords.length === 1) {
+      try { adminMapInstance.setView(coords[0], 10); } catch {}
+    }
+    setTimeout(() => { try { adminMapInstance?.invalidateSize(); } catch {} }, 150);
+  } catch (err) {
+    console.error('Failed to init fleet map:', err);
   }
-  setTimeout(() => { try { adminMapInstance?.invalidateSize(); } catch {} }, 100);
 }
 
 function initAdminHeatmap(points) {
   destroyAdminMap();
   const el = document.getElementById('admin-demand-map');
   if (!el || typeof L === 'undefined') return;
+  if (el._leaflet_id) el._leaflet_id = null;
+  el.innerHTML = '';
 
-  adminMapInstance = L.map(el, {
-    zoomControl: true,
-    attributionControl: false,
-  }).setView([22.4, 71.8], 7);
+  try {
+    adminMapInstance = L.map(el, {
+      zoomControl: true,
+      attributionControl: false,
+    }).setView([22.4, 71.8], 7);
 
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
-  }).addTo(adminMapInstance);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
-  }).addTo(adminMapInstance);
-
-  const coords = [];
-  (points || []).forEach((pt) => {
-    if (!pt.lat || !pt.lng) return;
-    coords.push([pt.lat, pt.lng]);
-    const r = Math.min(22, Math.max(6, Math.round(Math.log2((pt.count || 1) + 1) * 3.5)));
-
-    // Translucent soft glow
-    L.circleMarker([pt.lat, pt.lng], {
-      radius: r * 1.5,
-      fillColor: '#ec4899',
-      fillOpacity: 0.16,
-      stroke: false,
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16,
+    }).addTo(adminMapInstance);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16,
     }).addTo(adminMapInstance);
 
-    // Primary core density circle
-    const circle = L.circleMarker([pt.lat, pt.lng], {
-      radius: r,
-      fillColor: '#f43f5e',
-      fillOpacity: 0.55,
-      color: '#fda4af',
-      weight: 1.5,
-    }).addTo(adminMapInstance);
+    const coords = [];
+    (points || []).forEach((pt) => {
+      const lat = Number(pt.lat);
+      const lng = Number(pt.lng);
+      if (!lat || !lng || isNaN(lat) || isNaN(lng)) return;
+      coords.push([lat, lng]);
+      const count = Number(pt.count) || 1;
+      const r = Math.min(24, Math.max(6, Math.round(Math.log2(count + 1) * 3.5)));
 
-    // Pinpoint white center
-    L.circleMarker([pt.lat, pt.lng], {
-      radius: 2.5,
-      fillColor: '#ffffff',
-      fillOpacity: 0.9,
-      stroke: false,
-    }).addTo(adminMapInstance);
+      // Translucent soft glow
+      L.circleMarker([lat, lng], {
+        radius: r * 1.6,
+        fillColor: '#ec4899',
+        fillOpacity: 0.18,
+        stroke: false,
+      }).addTo(adminMapInstance);
 
-    circle.bindTooltip('<b>' + esc(pt.city || 'Station') + '</b><br>' + pt.count + ' rider searches<br><span style="font-size:10px;color:#94a3b8">' + pt.lat.toFixed(4) + ', ' + pt.lng.toFixed(4) + '</span>', {
-      direction: 'top',
-      className: 'admin-map-tooltip',
+      // Primary core density circle
+      const circle = L.circleMarker([lat, lng], {
+        radius: r,
+        fillColor: '#f43f5e',
+        fillOpacity: 0.6,
+        color: '#fda4af',
+        weight: 1.5,
+      }).addTo(adminMapInstance);
+
+      // Pinpoint white center
+      L.circleMarker([lat, lng], {
+        radius: 2.5,
+        fillColor: '#ffffff',
+        fillOpacity: 0.95,
+        stroke: false,
+      }).addTo(adminMapInstance);
+
+      circle.bindTooltip('<b>' + esc(pt.city || 'Gujarat') + '</b><br>' + count + ' rider location queries<br><span style="font-size:10px;color:#94a3b8">' + lat.toFixed(4) + ', ' + lng.toFixed(4) + '</span>', {
+        direction: 'top',
+        className: 'admin-map-tooltip',
+      });
     });
-  });
 
-  if (coords.length > 1) {
-    try { adminMapInstance.fitBounds(L.latLngBounds(coords), { padding: [30, 30], maxZoom: 12 }); } catch {}
+    if (coords.length > 1) {
+      try { adminMapInstance.fitBounds(L.latLngBounds(coords), { padding: [35, 35], maxZoom: 12 }); } catch {}
+    } else if (coords.length === 1) {
+      try { adminMapInstance.setView(coords[0], 10); } catch {}
+    }
+    setTimeout(() => { try { adminMapInstance?.invalidateSize(); } catch {} }, 150);
+  } catch (err) {
+    console.error('Failed to init demand heatmap:', err);
   }
-  setTimeout(() => { try { adminMapInstance?.invalidateSize(); } catch {} }, 100);
 }
 
 function drawGpsTrailMap(rows) {
@@ -2386,16 +2407,11 @@ function drawGpsTrailMap(rows) {
 }
 
 function renderRadarMap(buses) {
-  const withCoords = (buses || []).filter((b) => b.lat && b.lng);
-  return '<div id="admin-fleet-map" style="height:440px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;">'
-    + (!withCoords.length ? '<div style="display:grid;place-items:center;height:100%"><div class="empty">No live vehicle GPS coordinates currently reporting.</div></div>' : '')
-    + '</div>';
+  return '<div id="admin-fleet-map" style="height:440px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;"></div>';
 }
 
 function renderUserLocationsMap(points) {
-  return '<div id="admin-demand-map" style="height:480px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;">'
-    + (!points || !points.length ? '<div style="display:grid;place-items:center;height:100%"><div class="empty">No rider geographic search coordinates recorded yet.</div></div>' : '')
-    + '</div>';
+  return '<div id="admin-demand-map" style="height:480px;width:100%;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#09101d;"></div>';
 }
 
 async function loadGpsTrail(plate) {
