@@ -29,8 +29,8 @@ const en = {
   autoFlipped: 'Showing your return trip',
 
   // track
-  plateLabel: 'Bus number plate',
-  platePlaceholder: 'e.g. GJ-18-ZT-1028',
+  plateLabel: 'Bus number plate or route',
+  platePlaceholder: 'e.g. GJ-18-ZT-1028 or Rajkot to Morbi',
   track: 'Track',
   trackEmptyT: 'Track any ST bus',
   trackEmptyB: 'Type a number plate, or pick a bus from a timetable, and watch it move on the map.',
@@ -402,8 +402,8 @@ const gu = {
   morningTrip: 'સવાર', returnTrip: 'પરત', otherDirection: 'બીજી દિશા',
   autoFlipped: 'તમારી પરતની મુસાફરી બતાવીએ છીએ',
 
-  plateLabel: 'બસ નંબર પ્લેટ',
-  platePlaceholder: 'દા.ત. GJ-18-ZT-1028',
+  plateLabel: 'બસ નંબર પ્લેટ અથવા રૂટ',
+  platePlaceholder: 'દા.ત. GJ-18-ZT-1028 અથવા રાજકોટ થી મોરબી',
   track: 'ટ્રેક કરો',
   trackEmptyT: 'કોઈપણ એસટી બસ ટ્રેક કરો',
   trackEmptyB: 'નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેને નકશા પર ચાલતી જુઓ.',

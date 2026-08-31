@@ -11,7 +11,7 @@ import * as store from './store.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons, autocomplete, parseUniversalQuery,
-  normalisePlate, formatPlateInput,
+  normalisePlate, formatPlateInput, detectQueryMode,
 } from './ui.js';
 import * as status from './status.js';
 import * as stats from './stats.js';
@@ -30,21 +30,48 @@ let visible = false;
 export function init() {
   $('#home-body').addEventListener('click', onClick);
 
-  // The same track box as the Track screen. Home was previously nothing but empty-state cards
-  // for things a new rider had not done yet, while the thing they opened the app to do sat
-  // behind a tab — and the numbers said most sessions began by going straight there.
+  // The universal search box on the Home screen.
   const plate = $('#home-plate');
   autocomplete(plate, $('#home-plate-ac'), {
-    fetcher: (q) => api.plates(q),
-    render: (r) => `<span class="glyph">${icon('bus', 'i i-sm')}</span>
-      <span class="grow"><span class="t1">${esc(r.plate)}</span>
-      <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`,
-    onPick: (r) => trackFromHome(r.plate),
+    fetcher: async (q) => {
+      const mode = detectQueryMode(q);
+      if (mode === 'plate' || mode === 'pnr') {
+        return api.plates(q);
+      }
+      const stations = await api.stations(q);
+      return stations.map((s) => ({ _station: true, name: s.name, id: s.id }));
+    },
+    render: (r) => {
+      if (r._station) {
+        return `<span class="glyph">${icon('pin', 'i i-sm')}</span>
+          <span class="grow"><span class="t1">${esc(r.name)}</span></span>`;
+      }
+      return `<span class="glyph">${icon('bus', 'i i-sm')}</span>
+        <span class="grow"><span class="t1">${esc(r.plate)}</span>
+        <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`;
+    },
+    onPick: (r) => {
+      if (r._station) {
+        return emit('set-stations', { fromName: r.name }, false);
+      }
+      return trackFromHome(r.plate);
+    },
   });
 
   plate.addEventListener('input', (e) => {
     const val = e.target.value;
-    if (val.includes(' to ') || val.includes(' થી ') || val.includes(' -> ') || /^G\d{5,}/i.test(val.trim())) return;
+    const mode = detectQueryMode(val);
+
+    // In station/route mode: allow full free typing with spaces
+    if (mode === 'station' || mode === 'route') return;
+
+    // In PNR mode: uppercase
+    if (mode === 'pnr') {
+      e.target.value = val.toUpperCase();
+      return;
+    }
+
+    // In plate mode: format live
     if (e.inputType === 'deleteContentBackward') return;
     const formatted = formatPlateInput(val);
     if (formatted && formatted !== val && !val.endsWith('-')) {

@@ -329,33 +329,79 @@ export function normalisePlate(v) {
 }
 
 /**
- * Real-time input formatter that auto-populates 'GJ-' and dashes as the user types.
+ * Detects the query mode in real time as the user types in any search input.
+ * Returns: 'pnr' | 'plate' | 'route' | 'station'
+ */
+export function detectQueryMode(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return 'plate';
+
+  // 1. PNR: starts with G/g followed by 2 or more digits
+  if (/^G\d{2,}/i.test(val)) return 'pnr';
+
+  // 2. Explicit route indicators: "to", "->", "=>", " - ", "થી", "thi"
+  if (/\s+(?:to|->|=>|–|—|થી|thi)\s+/i.test(val) || /\s+-\s+/.test(val)) {
+    return 'route';
+  }
+
+  // 3. Check for standard plate patterns
+  const noSpace = val.replace(/[\s\-]/g, '');
+
+  // Purely numeric digits (e.g. "1028", "1255")
+  if (/^\d{1,4}$/.test(noSpace)) return 'plate';
+
+  // GJ prefix followed by digits/letters (e.g. "GJ18", "GJ-18-ZT-1028", "GJ 18 ZT 1028")
+  if (/^GJ\d{0,2}[A-Z]{0,3}\d{0,4}$/i.test(noSpace)) return 'plate';
+
+  // RTO number + letters (e.g. "18ZT", "18ZT1028")
+  if (/^\d{1,2}[A-Z]{1,3}\d{0,4}$/i.test(noSpace)) return 'plate';
+
+  // 4. Multiple words separated by space (e.g. "Rajkot Morbi", "Jasoda Chokdi Gandhinagar")
+  if (/\s+/.test(val)) {
+    return 'route';
+  }
+
+  // 5. Single text word (e.g. "Rajkot", "Morbi", "Ahmedabad")
+  return 'station';
+}
+
+/**
+ * Real-time input formatter that auto-populates 'GJ-' and dashes as the user types a plate.
+ * CRITICAL: NEVER strips spaces or modifies casing when typing cities, stations, or routes.
  */
 export function formatPlateInput(inputVal) {
-  const raw = String(inputVal || '').trim();
-  if (!raw) return '';
+  if (!inputVal) return '';
+  const val = String(inputVal);
 
-  // 1. Purely digits (e.g. "1", "12", "125", "1255", "4065") -> DO NOT prepend GJ or add dashes
+  const mode = detectQueryMode(val);
+
+  // If user is typing a station or route, NEVER format or modify the input!
+  if (mode === 'station' || mode === 'route') {
+    return val;
+  }
+
+  // If user is typing a PNR, uppercase only
+  if (mode === 'pnr') {
+    return val.toUpperCase();
+  }
+
+  const raw = val.trim();
+  if (!raw) return val;
+
+  // 1. Purely digits (e.g. "1", "12", "125", "1255", "4065") -> keep as-is
   if (/^\d+$/.test(raw)) {
     return raw;
   }
 
-  // 2. If it is a PNR (e.g. G230921083) -> Leave as-is
-  if (/^G\d{5,}/i.test(raw)) {
-    return raw.toUpperCase();
-  }
-
   let clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!clean) return '';
+  if (!clean) return val;
 
-  // 3. If it starts with RTO + letters (e.g. "18ZT1255" or "18Z4077") -> prepend "GJ"
+  // 2. If it starts with RTO + letters (e.g. "18ZT1255" or "18Z4077") -> prepend "GJ"
   if (/^\d{1,2}[A-Z]/.test(clean)) {
     clean = 'GJ' + clean;
-  } else if (clean.startsWith('G') && !clean.startsWith('GJ') && /^[A-Z]/.test(clean.slice(1))) {
-    clean = 'GJ' + clean.slice(1);
   }
 
-  // 4. If it starts with GJ, format with dashes
+  // 3. If it starts with GJ, format with dashes
   if (clean.startsWith('GJ')) {
     let rest = clean.slice(2);
     if (!rest) return 'GJ-';
@@ -376,16 +422,16 @@ export function formatPlateInput(inputVal) {
     return `GJ-${rest}`;
   }
 
-  return clean;
+  return val;
 }
 
 /**
  * Smart Universal Search Parser.
  * Determines whether a query is:
  * 1. A PNR / Ticket booking reference (e.g. G230921083, G12006883)
- * 2. A bus registration plate (e.g. GJ-18-ZT-2996, 7837, GJ18ZT1255)
- * 3. A route corridor inquiry (e.g. "Morbi to Rajkot", "jasoda chokdi to gandhinagar", "મોરબી થી રાજકોટ")
- * 4. A single station lookup (e.g. "Morbi", "Ahmedabad")
+ * 2. A route corridor inquiry (e.g. "Rajkot to Morbi", "Morbi to Rajkot", "jasoda chokdi to gandhinagar", "મોરબી થી રાજકોટ")
+ * 3. A bus registration plate (e.g. GJ-18-ZT-2996, 7837, GJ18ZT1255)
+ * 4. A single station lookup (e.g. "Morbi", "Ahmedabad", "Rajkot")
  */
 export function parseUniversalQuery(raw) {
   const q = String(raw || '').trim();
@@ -396,7 +442,15 @@ export function parseUniversalQuery(raw) {
     return { type: 'pnr', pnr: q.toUpperCase(), raw: q };
   }
 
-  // 2. Check for Plate format
+  // 2. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"
+  const sepMatch = q.match(/^(.*?)\s+(?:to|->|=>|–|—|થી|thi)\s+(.*)$/i)
+    || q.match(/^(.*?)\s+[-]\s+(.*)$/);
+
+  if (sepMatch && sepMatch[1]?.trim() && sepMatch[2]?.trim()) {
+    return { type: 'route', from: sepMatch[1].trim(), to: sepMatch[2].trim(), raw: q };
+  }
+
+  // 3. Check for Plate format
   const isPlate = /^(?:GJ|G)[-\s]?\d{1,2}[-\s]?[A-Za-z]{0,3}[-\s]?\d{1,4}$/i.test(q)
     || /^\d{1,2}[A-Za-z]{1,3}\d{1,4}$/i.test(q)
     || /^\d{3,4}$/.test(q);
@@ -405,15 +459,7 @@ export function parseUniversalQuery(raw) {
     return { type: 'plate', plate: normalisePlate(q), raw: q };
   }
 
-  // 3. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"
-  const sepMatch = q.match(/^(.*?)\s+(?:to|->|=>|–|—|થી|thi)\s+(.*)$/i)
-    || q.match(/^(.*?)\s+[-]\s+(.*)$/);
-
-  if (sepMatch && sepMatch[1]?.trim() && sepMatch[2]?.trim()) {
-    return { type: 'route', from: sepMatch[1].trim(), to: sepMatch[2].trim(), raw: q };
-  }
-
-  // 4. Check if string contains spaces and is not a single word
+  // 4. Check if string contains spaces and is not a single word (e.g. "Rajkot Morbi")
   if (/\s+/.test(q)) {
     const words = q.split(/\s+/).filter(Boolean);
     if (words.length >= 2) {

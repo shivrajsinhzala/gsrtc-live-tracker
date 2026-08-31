@@ -21,7 +21,7 @@ import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, skeletons, openSheet, closeSheet, parseUniversalQuery,
-  normalisePlate, formatPlateInput,
+  normalisePlate, formatPlateInput, detectQueryMode,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
 
@@ -64,20 +64,9 @@ export function init() {
   // Once the rider pans the map themselves, stop yanking it back on every poll.
   map.on('dragstart', () => { map._stUserMoved = true; });
 
-  /** Decide in real time what the user is typing so the right suggestions appear. */
-  function plateMode(val) {
-    // PNR: starts with G then digits
-    if (/^G\d/i.test(val.trim())) return 'pnr';
-    // Looks like a plate: digits or GJ prefix, no spaces except maybe at dash positions
-    const noSpace = val.replace(/[\s\-]/g, '');
-    if (/^(GJ)?\d{1,2}[A-Z]{0,3}\d{0,4}$/i.test(noSpace) && !/\s+to\s+|\s+થી\s+/i.test(val)) return 'plate';
-    // Contains route separator or looks like a text station query
-    return 'text';
-  }
-
   const acHandle = autocomplete($('#plate'), $('#plate-ac'), {
     fetcher: async (q) => {
-      const mode = plateMode(q);
+      const mode = detectQueryMode(q);
       if (mode === 'plate' || mode === 'pnr') {
         return api.plates(q);
       }
@@ -105,10 +94,10 @@ export function init() {
 
   $('#plate').addEventListener('input', (e) => {
     const val = e.target.value;
-    const mode = plateMode(val);
+    const mode = detectQueryMode(val);
 
-    // In text/route mode: allow free typing, no reformatting
-    if (mode === 'text') return;
+    // In text/route/station mode: allow free typing with spaces
+    if (mode === 'text' || mode === 'station' || mode === 'route') return;
 
     // In PNR mode: uppercase, no reformatting beyond that
     if (mode === 'pnr') {

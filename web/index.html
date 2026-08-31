@@ -88,7 +88,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.59.2" />
+<link rel="stylesheet" href="styles.css?v=1.59.3" />
 </head>
 <body>
 
@@ -167,8 +167,8 @@
           </svg>
         </span>
         <input id="home-plate" class="input plate" type="text" autocomplete="off"
-          inputmode="latin" spellcheck="false" placeholder="E.G. GJ-18-ZT-1028"
-          aria-label="Bus number" role="combobox" aria-expanded="false"
+          spellcheck="false" placeholder="e.g. GJ-18-ZT-1028 or Rajkot to Morbi"
+          aria-label="Bus number or route search" role="combobox" aria-expanded="false"
           aria-controls="home-plate-ac" aria-autocomplete="list" />
         <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
       </div>
@@ -217,8 +217,8 @@
             <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z"/><path d="m20.5 20.5-4.6-4.6"/>
           </svg>
         </span>
-        <input id="plate" class="input plate" type="text" inputmode="text" autocomplete="off"
-          autocapitalize="characters" spellcheck="false" placeholder="e.g. GJ-18-ZT-1028" aria-label="Bus number plate" />
+        <input id="plate" class="input plate" type="text" autocomplete="off"
+          spellcheck="false" placeholder="e.g. GJ-18-ZT-1028 or Rajkot to Morbi" aria-label="Bus number plate or route" />
         <div class="ac" id="plate-ac"></div>
       </div>
       <button class="btn" id="track-go">Track</button>
@@ -374,6 +374,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.59.2"></script>
+<script type="module" src="js/app.js?v=1.59.3"></script>
 </body>
 </html>
