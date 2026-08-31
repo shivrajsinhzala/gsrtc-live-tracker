@@ -2010,10 +2010,17 @@ const ALLOWED_TABLES = [
 export function databaseInfo() {
   open();
   let fileSizeKb = 0;
+  let dbStat = { size: 0 };
+  let walStat = { size: 0 };
   try {
-    fileSizeKb = Math.round(fs.statSync(FILE).size / 1024);
+    if (fs.existsSync(FILE)) dbStat = fs.statSync(FILE);
+    fileSizeKb = Math.round(dbStat.size / 1024);
+    const walFile = `${FILE}-wal`;
+    if (fs.existsSync(walFile)) walStat = fs.statSync(walFile);
   } catch {}
 
+  const counts = {};
+  let totalRows = 0;
   const tables = ALLOWED_TABLES.map((name) => {
     let count = 0;
     let columns = [];
@@ -2024,6 +2031,8 @@ export function databaseInfo() {
         type: c.type,
         pk: Boolean(c.pk),
       }));
+      counts[name] = count;
+      totalRows += count;
     } catch {}
     return { name, count, columns };
   });
@@ -2031,6 +2040,11 @@ export function databaseInfo() {
   return {
     file: FILE,
     sizeKb: fileSizeKb,
+    dbSizeBytes: dbStat.size,
+    dbSizeMb: (dbStat.size / (1024 * 1024)).toFixed(1),
+    walSizeMb: (walStat.size / (1024 * 1024)).toFixed(1),
+    totalRows,
+    counts,
     tables,
   };
 }
@@ -2129,44 +2143,6 @@ export function executeSql(rawSql, maxRows = 200) {
       error: err.message,
       ms: Number(process.hrtime.bigint() - start) / 1e6,
     };
-  }
-}
-
-export function databaseInfo() {
-  open();
-  try {
-    const dbStat = fs.existsSync(FILE) ? fs.statSync(FILE) : { size: 0 };
-    const walFile = `${FILE}-wal`;
-    const walStat = fs.existsSync(walFile) ? fs.statSync(walFile) : { size: 0 };
-
-    const tables = [
-      'api_logs', 'bus_positions', 'events', 'sessions',
-      'stations', 'station_aliases', 'arrivals', 'reports',
-      'timetable_searches', 'user_locations', 'missed_searches',
-      'pnr_lookups', 'client_errors', 'subscriptions', 'alerts',
-      'pickup_points', 'metrics',
-    ];
-    const counts = {};
-    let totalRows = 0;
-    for (const t of tables) {
-      try {
-        const c = stmt(`SELECT COUNT(*) AS n FROM ${t}`).get()?.n || 0;
-        counts[t] = c;
-        totalRows += c;
-      } catch {
-        counts[t] = 0;
-      }
-    }
-
-    return {
-      dbSizeBytes: dbStat.size,
-      dbSizeMb: (dbStat.size / (1024 * 1024)).toFixed(1),
-      walSizeMb: (walStat.size / (1024 * 1024)).toFixed(1),
-      totalRows,
-      counts,
-    };
-  } catch {
-    return { dbSizeMb: '0', walSizeMb: '0', totalRows: 0, counts: {} };
   }
 }
 
