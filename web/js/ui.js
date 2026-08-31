@@ -299,24 +299,33 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
 }
 
 /**
- * Normalises a plate input string to standard uppercase format with dashes (e.g. GJ18ZT1255 -> GJ-18-ZT-1255).
+ * Normalises a plate input string to standard uppercase format with dashes.
+ * Handles all messy formats users type or paste:
+ *   GJ18ZT1028 → GJ-18-ZT-1028
+ *   GJ 18 ZT 1028 → GJ-18-ZT-1028
+ *   gj-18-zt-1028 → GJ-18-ZT-1028
+ *   GJ-18-Z8238 → GJ-18-Z-8238 (missing dash before serial)
+ *   GJ18Z8238 → GJ-18-Z-8238
+ *   18ZT1028 → GJ-18-ZT-1028
+ *   1028 → 1028 (short number for home screen chips)
  */
 export function normalisePlate(v) {
   if (!v) return '';
-  const raw = String(v).trim().toUpperCase().replace(/[\s_]+/g, '-');
-  if (/^GJ-\d{1,2}-[A-Z]{1,3}-\d{1,4}$/.test(raw)) return raw;
-  // If purely digits 1-4 chars (e.g. 1255, 4065, 1028) -> preserve raw number
-  if (/^\d{1,4}$/.test(raw)) return raw;
+  // Keep purely numeric shortcuts (1028, 1255) as-is
+  const trimmed = String(v).trim();
+  if (/^\d{1,4}$/.test(trimmed)) return trimmed;
 
-  const clean = raw.replace(/[^A-Z0-9]/g, '');
+  // Strip and uppercase everything
+  const clean = trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!clean) return '';
 
+  // Match: optional GJ, 1-2 digit RTO, 1-3 letter series, 1-4 digit serial
   const m = clean.match(/^(?:GJ)?(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
   if (m) {
     const rto = m[1].length === 1 ? '0' + m[1] : m[1];
     return `GJ-${rto}-${m[2]}-${m[3]}`;
   }
-  return raw;
+  return trimmed.toUpperCase();
 }
 
 /**

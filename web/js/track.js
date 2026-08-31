@@ -64,17 +64,59 @@ export function init() {
   // Once the rider pans the map themselves, stop yanking it back on every poll.
   map.on('dragstart', () => { map._stUserMoved = true; });
 
-  autocomplete($('#plate'), $('#plate-ac'), {
-    fetcher: (q) => api.plates(q),
-    render: (r) => `<span class="glyph">${icon('bus', 'i i-sm')}</span>
-      <span class="grow"><span class="t1">${esc(r.plate)}</span>
-      <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`,
-    onPick: (r) => start(r.plate),
+  /** Decide in real time what the user is typing so the right suggestions appear. */
+  function plateMode(val) {
+    // PNR: starts with G then digits
+    if (/^G\d/i.test(val.trim())) return 'pnr';
+    // Looks like a plate: digits or GJ prefix, no spaces except maybe at dash positions
+    const noSpace = val.replace(/[\s\-]/g, '');
+    if (/^(GJ)?\d{1,2}[A-Z]{0,3}\d{0,4}$/i.test(noSpace) && !/\s+to\s+|\s+થી\s+/i.test(val)) return 'plate';
+    // Contains route separator or looks like a text station query
+    return 'text';
+  }
+
+  const acHandle = autocomplete($('#plate'), $('#plate-ac'), {
+    fetcher: async (q) => {
+      const mode = plateMode(q);
+      if (mode === 'plate' || mode === 'pnr') {
+        return api.plates(q);
+      }
+      // Text mode: station suggestions — format them so onPick knows it's a station
+      const stations = await api.stations(q);
+      return stations.map(s => ({ _station: true, name: s.name, id: s.id }));
+    },
+    render: (r) => {
+      if (r._station) {
+        return `<span class="glyph">${icon('pin', 'i i-sm')}</span>
+          <span class="grow"><span class="t1">${esc(r.name)}</span></span>`;
+      }
+      return `<span class="glyph">${icon('bus', 'i i-sm')}</span>
+        <span class="grow"><span class="t1">${esc(r.plate)}</span>
+        <span class="t2">${esc([clean(r.depot), clean(r.division)].filter(Boolean).join(' · '))}</span></span>`;
+    },
+    onPick: (r) => {
+      if (r._station) {
+        // User picked a station from autocomplete — treat it as a route search
+        return emit('set-stations', { fromName: r.name }, false);
+      }
+      return start(r.plate);
+    },
   });
 
   $('#plate').addEventListener('input', (e) => {
     const val = e.target.value;
-    if (val.includes(' to ') || val.includes(' થી ') || val.includes(' -> ') || /^G\d{5,}/i.test(val.trim())) return;
+    const mode = plateMode(val);
+
+    // In text/route mode: allow free typing, no reformatting
+    if (mode === 'text') return;
+
+    // In PNR mode: uppercase, no reformatting beyond that
+    if (mode === 'pnr') {
+      e.target.value = val.toUpperCase();
+      return;
+    }
+
+    // In plate mode: apply live formatter but never block backspace
     if (e.inputType === 'deleteContentBackward') return;
     const formatted = formatPlateInput(val);
     if (formatted && formatted !== val && !val.endsWith('-')) {
