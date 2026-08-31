@@ -1304,6 +1304,8 @@ export const stations = {
 
   count: () => stmt('SELECT COUNT(*) AS n FROM stations').get().n,
   located: () => stmt('SELECT COUNT(*) AS n FROM stations WHERE lat IS NOT NULL').get().n,
+  /** Total station alias mappings — how many name variants we know about. */
+  aliasCount: () => { try { return stmt('SELECT COUNT(*) AS n FROM station_aliases').get()?.n || 0; } catch { return 0; } },
 };
 
 export const stationAliases = {
@@ -1586,6 +1588,36 @@ export const analytics = {
     stmt('DELETE FROM events WHERE day < ?').run(cutoff);
     stmt('DELETE FROM sessions WHERE day < ?').run(cutoff);
   },
+
+  /** Top cities users are visiting from, for the Audience panel city breakdown chart. */
+  cityBreakdown(from, to, limit = 20) {
+    try {
+      return stmt(`
+        SELECT city, COUNT(DISTINCT device) AS devices, COUNT(*) AS sessions
+        FROM sessions
+        WHERE city IS NOT NULL AND city != '' AND day BETWEEN ? AND ?
+        GROUP BY city ORDER BY devices DESC LIMIT ?
+      `).all(from, to, limit);
+    } catch {
+      return [];
+    }
+  },
+
+  /** Top routes with the most observed arrival times — shows which data we have for delays. */
+  arrivalsTopRoutes(limit = 15) {
+    try {
+      return stmt(`
+        SELECT route, stop_name,
+               COUNT(*) AS observations,
+               ROUND(AVG(CASE WHEN sched_min >= 0 THEN arrived_min - sched_min ELSE NULL END), 1) AS avg_delay_min
+        FROM arrivals
+        GROUP BY route, stop_name
+        ORDER BY observations DESC LIMIT ?
+      `).all(limit);
+    } catch {
+      return [];
+    }
+  },
 };
 
 export const apiLogs = {
@@ -1735,6 +1767,20 @@ export const timetableSearches = {
       return stmt('SELECT * FROM timetable_searches ORDER BY id DESC LIMIT ?').all(limit);
     } catch {
       return [];
+    }
+  },
+  /** Like recent() but joins station names so the admin shows readable city names instead of raw IDs. */
+  recentWithNames(limit = 50) {
+    try {
+      return stmt(`
+        SELECT ts.*, s1.name AS from_name, s2.name AS to_name
+        FROM timetable_searches ts
+        LEFT JOIN stations s1 ON s1.id = ts.from_id
+        LEFT JOIN stations s2 ON s2.id = ts.to_id
+        ORDER BY ts.id DESC LIMIT ?
+      `).all(limit);
+    } catch {
+      return this.recent(limit);
     }
   },
   count() {
@@ -1891,6 +1937,19 @@ export const missedSearches = {
       return stmt('SELECT COUNT(*) AS c FROM missed_searches').get()?.c || 0;
     } catch {
       return 0;
+    }
+  },
+  /** Daily count of missed searches for the past N days — for trending the zero-result rate. */
+  daily(days = 14) {
+    try {
+      return stmt(`
+        SELECT day, COUNT(*) AS n
+        FROM missed_searches
+        WHERE at >= ?
+        GROUP BY day ORDER BY day ASC
+      `).all(Date.now() - days * 86400000);
+    } catch {
+      return [];
     }
   },
 };

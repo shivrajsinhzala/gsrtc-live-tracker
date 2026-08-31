@@ -1753,7 +1753,12 @@ function renderCurrentView() {
               ...events.filter((e) => e.key === 'screen:small' || e.key === 'screen:large')
                 .map((e) => ({ key: e.key.slice(7), n: e.n }))])),
           ])
-          + wide(card('14-Day Cohort Retention Matrix', renderCohortMatrix(p.cohorts || [])));
+          + grid([
+            card('Top Visitor Cities', (d.telemetry?.cityBreakdown || []).length
+              ? bars((d.telemetry.cityBreakdown).map((r) => ({ key: r.city, n: r.devices })))
+              : '<div class="empty">No city data recorded yet (requires GPS or IP geo).</div>'),
+            card('14-Day Cohort Retention Matrix', renderCohortMatrix(p.cohorts || [])),
+          ]);
       },
 
       sessions: () => {
@@ -1866,6 +1871,8 @@ function renderCurrentView() {
         return '<div class="grid kpis">'
           + card('Total Station Names', big(st.total || 0, 'Learned gazetteer entries'))
           + card('Located Stands', big(st.located || 0, Math.round(((st.located || 0) / Math.max(1, st.total || 1)) * 100) + '% placed with GPS coords'))
+          + card('Station Aliases', big(d.telemetry?.stationAliasesCount || 0, 'Name variants mapped (e.g. "Morbi" → multiple stands)'))
+          + card('Pickup Points', big(d.telemetry?.pickupPointsCount || 0, 'Sub-stop pickup locations recorded'))
           + card('Continuous Explorer', big(pct + '%', (prog.explored || 0) + ' of ' + (prog.located || 0) + ' explored (continuous loop)'))
           + '</div>'
           + grid([
@@ -1982,13 +1989,16 @@ function renderCurrentView() {
             )
             : '<div class="empty">No client-side JavaScript crashes recorded.</div>'),
         ])
+        + (d.telemetry?.missedSearchDaily?.length >= 2
+          ? wide(card('Zero-Result Search Trend (Daily)', line(d.telemetry.missedSearchDaily, (r) => r.n, 'Missed Searches')))
+          : '')
         + wide(card('Recent Client JS Crash Traces & Exceptions', recentErrors.length
           ? table(
-            ['Time (IST)', 'Error Message', 'Stack Trace', 'User Agent'],
+            ['Time (IST)', 'Error Message', 'Stack / URL / Line', 'User Agent'],
             recentErrors.map((e) => [
               new Date(e.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
               '<b style="color:var(--bad)">' + esc(e.message) + '</b>',
-              '<pre style="font-size:10px;margin:0;max-height:60px;overflow:auto">' + esc(e.stack || '—') + '</pre>',
+              '<pre style="font-size:10px;margin:0;max-height:60px;overflow:auto">' + esc((e.url ? e.url + ':' + (e.line || 0) + '\n' : '') + (e.stack || '—')) + '</pre>',
               '<span class="muted" style="font-size:10px">' + esc(e.user_agent) + '</span>',
             ]),
             'recent-errors',
@@ -2001,8 +2011,8 @@ function renderCurrentView() {
               ['Time (IST)', 'From Station', 'To Station', 'Buses Found'],
               recentSearches.map((s) => [
                 new Date(s.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
-                esc(s.from_id || '—'),
-                esc(s.to_id || '—'),
+                esc(s.from_name || s.from_id || '—'),
+                esc(s.to_name || s.to_id || '—'),
                 s.total_buses === 0 ? '<span class="badge warn">0</span>' : String(s.total_buses),
               ]),
               'timetable-searches'
@@ -2010,17 +2020,33 @@ function renderCurrentView() {
             : '<div class="empty">No timetable searches recorded.</div>'),
           card('Recent PNR Lookups (' + (d.telemetry?.pnrLookupsCount || 0) + ' total)', recentPnr.length
             ? table(
-              ['Time (IST)', 'PNR', 'Status', 'Journey Date'],
+              ['Time (IST)', 'PNR', 'Route / Vehicle', 'Status', 'Journey Date'],
               recentPnr.map((r) => [
                 new Date(r.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }),
                 '<b>' + esc(r.pnr) + '</b>',
+                esc(r.route || r.vehicle || '—'),
                 esc(r.status || '—'),
                 esc(r.journey_date || '—'),
               ]),
               'pnr-lookups'
             )
             : '<div class="empty">No PNR lookups recorded.</div>'),
-        ]);
+        ])
+        + ((d.telemetry?.arrivalsTopRoutes || []).length
+          ? wide(card('Top Routes by Observed Arrival Data (Arrivals Harvested)', table(
+            ['Route', 'Stop', 'Observations', 'Avg Delay (min)'],
+            (d.telemetry.arrivalsTopRoutes).map((r) => [
+              '<span class="badge neutral">' + esc(r.route) + '</span>',
+              esc(r.stop_name),
+              '<b>' + r.observations + '</b>',
+              r.avg_delay_min != null
+                ? '<span class="badge ' + (r.avg_delay_min > 5 ? 'warn' : r.avg_delay_min > 0 ? 'brand' : 'good') + '">' + (r.avg_delay_min > 0 ? '+' : '') + r.avg_delay_min + ' min</span>'
+                : '<span style="color:var(--ink-3)">—</span>',
+            ]),
+            'arrivals-routes',
+            { colTemplate: '140px 1fr 120px 130px' }
+          )))
+          : '');
       },
 
       rawdata: () => {
