@@ -252,6 +252,24 @@ if (analyticsJs.includes('destination_path: destination.pathname') && !analytics
   fail('Analytics', 'Tracker conversion event may expose URL query data');
 }
 
+if (appJs.includes("querySelectorAll('ins.adsbygoogle[data-ad-slot]')") && appJs.includes('adsenseRequested')) {
+  pass('Advertising', 'Manual AdSense units are registered once per page');
+} else {
+  fail('Advertising', 'Manual AdSense unit initialisation is missing or can repeat');
+}
+
+for (const file of allHtmlFiles) {
+  if (file === '404.html' || file === 'privacy.html') continue;
+  const content = fs.readFileSync(path.join(LANDING_DIR, file), 'utf8');
+  const firstSlot = (content.match(/data-ad-slot=["']8460038937["']/g) || []).length;
+  const secondSlot = (content.match(/data-ad-slot=["']4425907657["']/g) || []).length;
+  if (firstSlot === 1 && secondSlot === 1) {
+    pass('Advertising', `${file} has both configured manual ad slots`);
+  } else {
+    fail('Advertising', file, `Expected one of each configured manual ad slot, found ${firstSlot} and ${secondSlot}`);
+  }
+}
+
 // 5. Outbound Links & Station IDs Verification
 console.log(`\n--- 5. Outbound Links & Station IDs Verification ---`);
 const allOutboundMatches = [];

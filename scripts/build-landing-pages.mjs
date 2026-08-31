@@ -13,9 +13,11 @@ import { PAGES } from '../landing/pages.data.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'landing');
 const SITE = 'https://gsrtc.shivrajsinh.in';
-const STYLE_V = 9;
-const APP_JS_V = 10;
+const STYLE_V = 10;
+const APP_JS_V = 11;
 const TODAY = new Date().toISOString().split('T')[0];
+const AD_CLIENT = 'ca-pub-7164999486301748';
+const AD_SLOTS = Object.freeze({ inContent: '8460038937', afterFaq: '4425907657' });
 
 function faqJsonLd(faq) {
   return JSON.stringify({
@@ -67,6 +69,18 @@ ${items}
 `;
 }
 
+function adHtml(slot, label) {
+  return `<section class="wrap ad-slot-wrap" aria-label="Advertisement">
+  <p class="ad-label">Advertisement</p>
+  <ins class="adsbygoogle ad-slot"
+       style="display:block"
+       data-ad-client="${AD_CLIENT}"
+       data-ad-slot="${slot}"
+       data-ad-format="auto"
+       data-full-width-responsive="true"></ins>
+</section>`;
+}
+
 function page(p) {
   const canonical = `${SITE}/${p.slug}.html`;
   const jsonLd = [breadcrumbJsonLd(p.crumbLabel, p.slug)];
@@ -80,8 +94,8 @@ function page(p) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
 <title>${p.title}</title>
-<meta name="google-adsense-account" content="ca-pub-7164999486301748">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7164999486301748" crossorigin="anonymous"></script>
+<meta name="google-adsense-account" content="${AD_CLIENT}">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${AD_CLIENT}" crossorigin="anonymous"></script>
 <meta name="description" content="${p.description}">
 
 <link rel="canonical" href="${canonical}">
@@ -159,9 +173,11 @@ ${p.plateForm === false ? '' : `
 
 <section class="wrap section narrow">
 ${p.body}
+${adHtml(AD_SLOTS.inContent, 'In-content advertisement')}
 ${relatedHtml(p.related)}
 </section>
 ${faqSectionHtml(p.faq)}
+${adHtml(AD_SLOTS.afterFaq, 'Advertisement after questions')}
 <section class="wrap section-closer">
   <div class="closer">
     <h2>${p.closerH || 'Track your bus now'}</h2>

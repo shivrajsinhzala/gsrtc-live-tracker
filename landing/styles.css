@@ -573,6 +573,19 @@ a { color: inherit; }
 .foot-desc { color: var(--ink-2); font-size: .92rem; line-height: 1.65; margin: 0 0 1.3rem; max-width: 38ch; }
 
 /* ------------------------------------------------------------------ AdSense Resilience */
+.ad-slot-wrap {
+  margin: clamp(2rem, 4vw, 3.5rem) auto;
+  max-width: var(--wrap);
+  overflow: hidden;
+}
+.ad-label {
+  color: var(--ink-3);
+  font-size: .72rem;
+  letter-spacing: .08em;
+  margin: 0 0 .45rem;
+  text-align: center;
+  text-transform: uppercase;
+}
 .google-auto-placed,
 ins.adsbygoogle {
   display: block !important;
@@ -703,4 +716,3 @@ ins.adsbygoogle {
 .sticky-cta .btn { width: 100%; max-width: 420px; box-shadow: var(--shadow-2); }
 @media (min-width: 900px) { .sticky-cta { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sticky-cta { transition: none; } }
-

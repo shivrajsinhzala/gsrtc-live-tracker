@@ -364,6 +364,20 @@ function initPlateForm() {
   });
 }
 
+/* ------------------------------------------------------------------ advertising */
+
+function initAds() {
+  document.querySelectorAll('ins.adsbygoogle[data-ad-slot]').forEach((slot) => {
+    if (slot.dataset.adsenseRequested === '1') return;
+    slot.dataset.adsenseRequested = '1';
+    try {
+      // The async AdSense loader may not have arrived yet; its queue is the supported way to
+      // register responsive units before it does.
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    } catch {}
+  });
+}
+
 /* ------------------------------------------------------------------ header */
 
 function initHeader() {
@@ -388,6 +402,7 @@ const boot = () => {
   initReveals();
   initCounters();
   initPlateForm();
+  initAds();
   initFaq();
 };
 
