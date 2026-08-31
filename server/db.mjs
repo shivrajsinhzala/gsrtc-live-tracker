@@ -2132,6 +2132,86 @@ export function executeSql(rawSql, maxRows = 200) {
   }
 }
 
+export function databaseInfo() {
+  open();
+  try {
+    const dbStat = fs.existsSync(FILE) ? fs.statSync(FILE) : { size: 0 };
+    const walFile = `${FILE}-wal`;
+    const walStat = fs.existsSync(walFile) ? fs.statSync(walFile) : { size: 0 };
+
+    const tables = [
+      'api_logs', 'bus_positions', 'events', 'sessions',
+      'stations', 'station_aliases', 'arrivals', 'reports',
+      'timetable_searches', 'user_locations', 'missed_searches',
+      'pnr_lookups', 'client_errors', 'subscriptions', 'alerts',
+      'pickup_points', 'metrics',
+    ];
+    const counts = {};
+    let totalRows = 0;
+    for (const t of tables) {
+      try {
+        const c = stmt(`SELECT COUNT(*) AS n FROM ${t}`).get()?.n || 0;
+        counts[t] = c;
+        totalRows += c;
+      } catch {
+        counts[t] = 0;
+      }
+    }
+
+    return {
+      dbSizeBytes: dbStat.size,
+      dbSizeMb: (dbStat.size / (1024 * 1024)).toFixed(1),
+      walSizeMb: (walStat.size / (1024 * 1024)).toFixed(1),
+      totalRows,
+      counts,
+    };
+  } catch {
+    return { dbSizeMb: '0', walSizeMb: '0', totalRows: 0, counts: {} };
+  }
+}
+
+/**
+ * Automated rolling retention cleanup: sweeps expired telemetry records to prevent
+ * SQLite database files from expanding to gigabytes, then runs a WAL checkpoint.
+ */
+export function maintain({
+  apiKeepDays = 7,
+  busKeepDays = 14,
+  eventKeepDays = 60,
+  locationKeepDays = 60,
+  searchKeepDays = 60,
+  errorKeepDays = 30,
+} = {}) {
+  open();
+  const deleted = {};
+  try {
+    const cutApi = new Date(Date.now() - apiKeepDays * 86400000).toISOString().slice(0, 10);
+    const cutBus = new Date(Date.now() - busKeepDays * 86400000).toISOString().slice(0, 10);
+    const cutEvt = new Date(Date.now() - eventKeepDays * 86400000).toISOString().slice(0, 10);
+    const cutLoc = new Date(Date.now() - locationKeepDays * 86400000).toISOString().slice(0, 10);
+    const cutSearch = new Date(Date.now() - searchKeepDays * 86400000).toISOString().slice(0, 10);
+    const cutErr = new Date(Date.now() - errorKeepDays * 86400000).toISOString().slice(0, 10);
+
+    deleted.api_logs = stmt('DELETE FROM api_logs WHERE day < ?').run(cutApi).changes;
+    deleted.bus_positions = stmt('DELETE FROM bus_positions WHERE day < ?').run(cutBus).changes;
+    deleted.events = stmt('DELETE FROM events WHERE day < ?').run(cutEvt).changes;
+    deleted.sessions = stmt('DELETE FROM sessions WHERE day < ?').run(cutEvt).changes;
+    deleted.user_locations = stmt('DELETE FROM user_locations WHERE day < ?').run(cutLoc).changes;
+    deleted.timetable_searches = stmt('DELETE FROM timetable_searches WHERE day < ?').run(cutSearch).changes;
+    deleted.missed_searches = stmt('DELETE FROM missed_searches WHERE day < ?').run(cutErr).changes;
+    deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;
+
+    try {
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch {}
+
+    const info = databaseInfo();
+    return { ok: true, deleted, info };
+  } catch (err) {
+    return { ok: false, error: err.message, deleted, info: databaseInfo() };
+  }
+}
+
 export function stats() {
   try {
     return {
@@ -2149,3 +2229,4 @@ export function close() {
   try { db?.close(); } catch { /* already closed */ }
   db = null;
 }
+

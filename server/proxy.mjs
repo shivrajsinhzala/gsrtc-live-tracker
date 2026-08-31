@@ -1857,6 +1857,12 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, result, { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/maintain' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const result = db.maintain();
+    return send(req, res, 200, result, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
   return sendHtml(req, res, 200, authed ? adminPage(nonce) : adminLogin(nonce), nonce);
 }
@@ -1930,6 +1936,7 @@ function adminStats(days = 1) {
       memoryMb: Math.round(process.memoryUsage().rss / 1048576),
       node: process.version,
       cacheEntries: cache.map.size,
+      dbInfo: db.databaseInfo(),
     },
     traffic: {
       requests: isRange ? db.metrics.totalRange('endpoint', from, to) : db.metrics.totalFor('endpoint', day),

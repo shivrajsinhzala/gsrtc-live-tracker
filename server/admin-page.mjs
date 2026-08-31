@@ -767,6 +767,7 @@ export function adminPage(nonce) {
     <div class="side-foot">
       <div class="sys-mini">
         <span id="side-mem">0 MB RAM</span>
+        <span id="side-db">0 MB DB</span>
         <span id="side-up">0h up</span>
       </div>
       <div style="display:flex;gap:6px;margin:8px 0">
@@ -1551,6 +1552,24 @@ async function triggerGeocoder() {
   }
 }
 
+async function triggerDbMaintain() {
+  showAdminToast('Running database rolling retention sweep & WAL checkpoint…', 'good');
+  try {
+    const res = await fetch('/admin/maintain', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      const del = data.deleted || {};
+      const summary = 'Swept ' + (del.api_logs || 0) + ' logs, ' + (del.bus_positions || 0) + ' GPS points. DB Size: ' + (data.info?.dbSizeMb || '0') + ' MB';
+      showAdminToast(summary, 'good');
+      load();
+    } else {
+      showAdminToast(data.error || 'Maintenance sweep failed', 'bad');
+    }
+  } catch (err) {
+    showAdminToast('Failed to run maintenance: ' + err.message, 'bad');
+  }
+}
+
 function renderCurrentView() {
   const activeKey = getActiveViewKey();
   const viewEl = document.getElementById('view');
@@ -1677,6 +1696,14 @@ function renderCurrentView() {
                 + kv('Road Geometry Cache Misses', (geom.fetched || 0) + (geom.failed || 0))
                 + kv('Tracker State on Last Restart', tr.persisted ? 'Persisted (warm)' : 'Cold');
             })()),
+            card('SQLite Database Storage & Maintenance', (() => {
+              const info = d.server?.dbInfo || {};
+              return kv('Database File Size', (info.dbSizeMb || 0) + ' MB')
+                + kv('WAL Journal Cache', (info.walSizeMb || 0) + ' MB')
+                + kv('Total Indexed Records', fmtBadge(info.totalRows || 0))
+                + kv('API Logs / GPS Breadcrumbs', (info.counts?.api_logs || 0) + ' / ' + (info.counts?.bus_positions || 0))
+                + '<div style="margin-top:10px"><button class="btn-sm active" onclick="triggerDbMaintain()">🧹 Run Rolling Retention Sweep</button></div>';
+            })()),
           ]);
       },
 
@@ -1726,6 +1753,8 @@ function renderCurrentView() {
           + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT route, stop_name, COUNT(*) as observations, ROUND(AVG(CASE WHEN sched_min >= 0 THEN (arrived_min - sched_min) ELSE 0 END), 1) as avg_delay_min FROM arrivals GROUP BY route, stop_name ORDER BY observations DESC LIMIT 10\\')">⏱️ Top Bus Corridors &amp; Delays</button>'
           + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT device, COUNT(DISTINCT day) as days_active, COUNT(*) as total_events FROM events GROUP BY device HAVING days_active >= 2 ORDER BY total_events DESC LIMIT 15\\')">Power Commuters</button>'
           + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT endpoint, status, COUNT(*) as calls, ROUND(AVG(duration_ms), 1) as avg_ms FROM api_logs GROUP BY endpoint, status ORDER BY calls DESC LIMIT 15\\')">API Performance Matrix</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT query, kind, COUNT(*) as failed_searches, MAX(day) as last_day FROM missed_searches GROUP BY query ORDER BY failed_searches DESC LIMIT 15\\')">Zero-Result Missed Queries</button>'
+          + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT lang, standalone, COUNT(*) as sessions, COUNT(DISTINCT device) as devices FROM sessions GROUP BY lang, standalone\\')">Language &amp; PWA Distribution</button>'
           + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT plate, kind, COUNT(*) as report_count FROM reports GROUP BY plate, kind ORDER BY report_count DESC LIMIT 15\\')">Crowd Reports &amp; Occupancy</button>'
           + '<button class="preset-btn" onclick="runSqlQuery(\\'SELECT * FROM api_logs WHERE status >= 400 ORDER BY id DESC LIMIT 20\\')">Recent Error Logs</button>'
           + '</div>'
@@ -1881,6 +1910,15 @@ function renderCurrentView() {
               + kv('Google Maps (100% Rooftop/Transit)', sources.find((s) => s.source === 'google')?.n || 0)
               + kv('OpenStreetMap Transit Gazetteer', sources.find((s) => s.source === 'osm')?.n || 0)
               + kv('Stations Missing Coordinates', (st.total || 0) - (st.located || 0))),
+            card('Station Aliases Explorer & Search', '<div style="display:flex;flex-direction:column;gap:8px">'
+              + '<div style="font-size:12px;color:var(--ink-2);line-height:1.4">'
+              + (d.telemetry?.stationAliasesCount || 0) + ' colloquial city names & shortcuts mapped to official ST bus stand codes (e.g. "Morbi" maps to both Old and New Bus Stands).'
+              + '</div>'
+              + '<div style="display:flex;gap:6px;align-items:center">'
+              + '<input class="probe-input" id="alias-search-inp" placeholder="e.g. Morbi, Rajkot, Jasoda" style="flex:1">'
+              + '<button class="btn-sm active" onclick="const q=document.getElementById(\'alias-search-inp\')?.value||\'Morbi\';runSqlQuery(\'SELECT name, name_gu, station_id, city_name FROM station_aliases WHERE name LIKE \'\'%\'+q+\'%\'\' OR city_name LIKE \'\'%\'+q+\'%\'\' LIMIT 25\');location.hash=\'sqlstudio\'">Explore Aliases ↗</button>'
+              + '</div>'
+              + '</div>'),
             card('Location Exploration & Discovery Actions', '<div style="display:flex;flex-direction:column;gap:10px">'
               + '<div style="font-size:12px;color:var(--ink-2);line-height:1.4">'
               + 'The continuous explorer walks all 20 Gujarat transit divisions 24/7 to learn village coordinates directly from live bus trips. Geocoders strictly verify 100% rooftop and transit confidence before placement.'
@@ -2129,6 +2167,9 @@ async function load() {
 
     document.getElementById('side-ver').textContent = 'v' + server.version;
     document.getElementById('side-mem').textContent = server.memoryMb + ' MB RSS';
+    if (document.getElementById('side-db')) {
+      document.getElementById('side-db').textContent = (server.dbInfo?.dbSizeMb || 0) + ' MB DB';
+    }
     document.getElementById('side-up').textContent = Math.floor(server.uptimeSec / 3600) + 'h up';
 
     const p = d.people || {};
