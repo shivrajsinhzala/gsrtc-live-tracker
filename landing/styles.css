@@ -577,7 +577,14 @@ a { color: inherit; }
   margin: clamp(2rem, 4vw, 3.5rem) auto;
   max-width: var(--wrap);
   overflow: hidden;
+  /* Reserves roughly the height a responsive auto ad unit settles at, so the page does not jump
+     once AdSense's own script populates it a moment after paint — that jump is Cumulative Layout
+     Shift, a real Core Web Vitals ranking signal, not just a visual annoyance. Approximate by
+     necessity (the real height depends on what AdSense decides to serve), but an approximate
+     reservation is strictly better than none. */
+  min-height: 118px;
 }
+@media (min-width: 600px) { .ad-slot-wrap { min-height: 175px; } }
 .ad-label {
   color: var(--ink-3);
   font-size: .72rem;
