@@ -1375,6 +1375,18 @@ export const stationAliases = {
     const rows = stmt(`SELECT sa.name AS alias_name, sa.city_name, sa.station_id, s.name AS target_name
                        FROM station_aliases sa LEFT JOIN stations s ON s.id = sa.station_id
                        WHERE sa.city_name != ''`).all();
+    // A city_name/station_id pairing that several different aliases agree on (e.g. six separate
+    // Vadodara-area aliases all naming station 502, whose own record is titled "Baroda") is very
+    // unlikely to be a data-entry mistake — real mistakes were isolated, inconsistent one-offs
+    // (the SEED_COLLOQUIAL_ALIASES bug never had two aliases agreeing on the same wrong target).
+    // Repeated historical/local names (Baroda for Vadodara) legitimately don't share a word with
+    // the station's own name, so word-overlap alone over-flags them; group agreement is the
+    // signal that tells those apart from an actual mismatch without hand-maintaining a synonym list.
+    const groupCounts = new Map();
+    for (const r of rows) {
+      const key = r.city_name.toLowerCase() + ' ' + r.station_id;
+      groupCounts.set(key, (groupCounts.get(key) || 0) + 1);
+    }
     const flagged = [];
     for (const r of rows) {
       const cityW = words(r.city_name);
@@ -1382,7 +1394,10 @@ export const stationAliases = {
       const targetW = words(r.target_name);
       const aliasW = words(r.alias_name);
       const overlaps = [...cityW].some((w) => targetW.has(w) || aliasW.has(w));
-      if (!overlaps) flagged.push(r);
+      if (overlaps) continue;
+      const key = r.city_name.toLowerCase() + ' ' + r.station_id;
+      if (groupCounts.get(key) >= 3) continue;
+      flagged.push(r);
       if (flagged.length >= limit) break;
     }
     return flagged;
