@@ -220,7 +220,14 @@ svg.i-lg { width: 24px; height: 24px; }
 }
 @keyframes apple-view-enter {
   from { opacity: 0; transform: translateY(8px) scale(0.992); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  /* `transform: none`, not `translateY(0) scale(1)` — those compute to the same identity
+     matrix, but only the literal keyword `none` avoids leaving the element as a permanent
+     stacking context once this `both`-filled animation ends. translateY(0) does not, and every
+     element this class touches (.screen.on, .card) is a structural container that can end up
+     with a z-index-sensitive descendant (an open autocomplete list) trapped below whatever
+     sits below the container in the DOM — reproduced live on the track screen, where the map
+     painted over the plate autocomplete dropdown despite its field's z-index being far higher. */
+  to { opacity: 1; transform: none; }
 }
 
 .sec-title {
@@ -273,6 +280,19 @@ svg.i-lg { width: 24px; height: 24px; }
    list; merely being focused renders nothing that has to escape, and lifting it then painted
    the focused field over the swap button sitting between the two, leaving half a circle. */
 .field.open { z-index: var(--z-field-open); }
+/*
+ * A field's elevated z-index only helps if every ancestor between it and the map is *also*
+ * comparing at that level rather than boxing it in. The entrance-animation classes applied to
+ * `.row`/`.screen` (see the `apple-view-enter`/`apple-tile-in` motion rules) leave the element
+ * as its own stacking context for as long as that Animation instance stays attached — even once
+ * finished and holding a keyframe of `transform: none`, the browser still treats it as "affected
+ * by an animation" rather than truly untransformed, which traps a descendant field's z-index
+ * inside that box. Reproduced live: the track screen's plate autocomplete list was painted
+ * *under* the map below it despite `.field.open`'s z-index being far higher. Rather than fight
+ * the animation system, the row itself is lifted onto the same scale whenever it holds an open
+ * field, so it wins the comparison however it happens to be stacked.
+ */
+.row:has(.field.open) { position: relative; z-index: var(--z-field-open); }
 .map-wrap, .map { position: relative; z-index: var(--z-map); }
 .field > .lead {
   position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
@@ -1787,7 +1807,11 @@ body.tour-open { overflow: hidden; }
 .tile:nth-child(8) { --d: 7; }
 @keyframes apple-tile-in {
   from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  /* `none`, not `translateY(0)` — see the identical note on apple-view-enter above. This one
+     is the direct cause of the map-over-dropdown bug: #plate-row uses it, so the row wrapping
+     the plate field was left as a permanent stacking context after its entrance animation, and
+     the open field's elevated z-index could never be compared against the map below it. */
+  to { opacity: 1; transform: none; }
 }
 
 /* Press feedback. Natural spring bounce on release */
