@@ -375,23 +375,18 @@ function initAds() {
     if (slot.dataset.adsenseRequested === '1') return;
     slot.dataset.adsenseRequested = '1';
 
-    // AdSense sets data-ad-status on this element asynchronously once it decides whether an ad
-    // filled — but only for a *responsive* unit; a fixed-size one is never marked "unfilled" even
-    // when blank. Either way, when nothing fills, AdSense's own script still force-reserves a
-    // large box (482x482px observed live) and leaves it empty, so "Advertisement" ends up
-    // floating over a huge dead void instead of the section just not existing. Collapsing the
-    // whole wrapping section once that's known is strictly better than a permanent blank space.
+    // AdSense sets data-ad-status async once it decides fill — but it is inconsistent in
+    // practice (seen both "unfilled" and never-set for the same empty slot across loads), and
+    // AdSense always inserts an empty wrapper <div> as scaffolding regardless of whether an ad
+    // actually filled, so checking for *any* child proves nothing. When nothing fills, the
+    // script still force-reserves a large box (482x482px observed live) and leaves it empty, so
+    // "Advertisement" ends up floating over a huge dead void instead of the section just not
+    // existing. The one reliable signal an ad is actually there: a real ad renders as an
+    // <iframe> inside the slot — nothing else does. A single delayed check, not a live observer:
+    // AdSense inserts scaffolding in stages, so reacting to the first DOM mutation risks hiding
+    // the slot a moment before its iframe would have landed.
     const wrap = slot.closest('.ad-slot-wrap');
-    if (wrap) {
-      const collapseIfUnfilled = () => {
-        if (slot.getAttribute('data-ad-status') === 'unfilled') wrap.hidden = true;
-      };
-      new MutationObserver(collapseIfUnfilled)
-        .observe(slot, { attributes: true, attributeFilter: ['data-ad-status'] });
-      // Also covers a fixed-size unit, which never gets marked unfilled: if nothing rendered
-      // inside it after AdSense has had a real chance to fill it, treat that as unfilled too.
-      setTimeout(() => { if (!slot.firstChild) wrap.hidden = true; }, 4000);
-    }
+    if (wrap) setTimeout(() => { if (!slot.querySelector('iframe')) wrap.hidden = true; }, 4000);
 
     try {
       // The async AdSense loader may not have arrived yet; its queue is the supported way to
