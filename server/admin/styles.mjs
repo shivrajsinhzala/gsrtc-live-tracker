@@ -135,9 +135,10 @@ export const SHELL_CSS = `
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  html { overflow-x: hidden; }
   body {
     margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font);
-    -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    -webkit-font-smoothing: antialiased; overflow-x: hidden; width: 100%;
   }
   a { color: var(--accent); }
   ::selection { background: var(--accent-line); }
@@ -574,9 +575,11 @@ export const SHELL_CSS = `
     .card { padding: 12px 14px; }
     .map-wrap { height: 260px; }
     .top-stamp { display: none; }
-    .top-range-row { width: 100%; }
-    .range { width: 100%; justify-content: space-between; }
-    .range button { flex: 1; padding: 5px 3px; font-size: 11px; text-align: center; }
+    .top-range-row { width: 100%; flex-wrap: wrap; overflow-x: visible; }
+    .range { width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .range::-webkit-scrollbar { display: none; }
+    .range button { padding: 5px 10px; font-size: 11px; text-align: center; flex: none; white-space: nowrap; }
+    .range-custom { width: 100%; justify-content: center; }
     .drawer { width: 100vw; max-width: 100vw; }
     .table-toolbar { flex-direction: column; align-items: stretch; gap: 8px; }
     .table-search-wrap { min-width: 100%; }
