@@ -372,7 +372,7 @@ const en = {
   searchDepot: 'Search depot, division, or pincode',
 
   // system
-  updateReady: 'A new version is ready — reload to update',
+  updateReady: 'A new version is ready — updating automatically',
   offline: 'You are offline — showing the last known data',
   errGeneric: 'Something went wrong',
   errNetwork: 'Cannot reach the server',
@@ -738,7 +738,7 @@ const gu = {
   searchDepot: 'ડેપો, ડિવિઝન કે પિનકોડ શોધો',
 
   // system
-  updateReady: 'નવી આવૃત્તિ તૈયાર છે — અપડેટ કરવા રીલોડ કરો',
+  updateReady: 'નવી આવૃત્તિ તૈયાર છે — આપમેળે અપડેટ થઈ રહ્યું છે',
   offline: 'તમે ઓફલાઇન છો — છેલ્લો જાણીતો ડેટા બતાવીએ છીએ',
   errGeneric: 'કંઈક ખોટું થયું',
   errNetwork: 'સર્વર સુધી પહોંચી શકાતું નથી',

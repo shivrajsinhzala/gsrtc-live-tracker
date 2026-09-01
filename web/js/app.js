@@ -313,13 +313,23 @@ function registerServiceWorker() {
       });
     });
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
+    const checkForUpdate = () => {
       applyWhenSafe();
       if (Date.now() - lastCheck < UPDATE_CHECK_MS) return;
       lastCheck = Date.now();
       reg.update().catch(() => { /* offline, or the check was throttled — try again later */ });
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      checkForUpdate();
     });
+
+    // visibilitychange alone misses a rider who opens the app once and leaves it in the
+    // foreground for a long ride — no backgrounding, no return, so no event ever fires, and
+    // they could sit on a stale build for the whole journey. A plain interval reaches that case
+    // too, on the same cadence, so a long-open tab is never more than UPDATE_CHECK_MS behind.
+    setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
   }).catch(() => { /* offline support is a bonus, never a blocker */ });
 }
 
