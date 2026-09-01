@@ -93,3 +93,14 @@ export function iconFilled(name, cls = 'i') {
 }
 
 export const iconNames = Object.keys(P);
+
+/**
+ * An icon's path data as one combined `d` string rather than icon()'s separate <path> per
+ * segment — for morphicons (web/vendor/morphicons), which animates a single <path> element's
+ * `d` attribute and needs one string to morph, not several. Concatenating each segment's `d`
+ * onto one string is valid SVG: every segment already starts with its own M/m moveto, so this
+ * renders identically to the multi-<path> version — it is just one path with several subpaths.
+ */
+export function pathD(name) {
+  return (P[name] || []).join(' ');
+}

@@ -783,7 +783,11 @@ select.input {
   border-radius: var(--r-sm);
   border: 1px solid var(--line);
   background: var(--surface-2);
-  animation: rise .24s cubic-bezier(.2, .8, .2, 1) both;
+  /* Was `animation: rise ...` — no @keyframes named `rise` exists anywhere in this file, so the
+     browser silently ignored it and this row never actually animated in. apple-tile-in is the
+     entrance animation every sibling element in this card (.status-head, .metrics, .actions,
+     .crowd) already uses; this just joins them instead of sitting still on its own. */
+  animation: apple-tile-in .24s cubic-bezier(.2, .8, .2, 1) both;
 }
 .conductor-row .row-glyph {
   width: 34px;
@@ -1448,7 +1452,10 @@ body.tour-open { overflow: hidden; }
 @keyframes tab-bounce {
   0% { transform: scale(0.85); }
   50% { transform: scale(1.16); }
-  100% { transform: scale(1); }
+  /* `none`, not `scale(1)` — see the identical fix on apple-view-enter/apple-tile-in above:
+     only the literal keyword avoids leaving the tab button as a permanent stacking context once
+     this `both`-filled animation ends, even though scale(1) is visually the same identity. */
+  100% { transform: none; }
 }
 .tabbar button .cap { letter-spacing: .1px; }
 

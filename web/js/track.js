@@ -7,7 +7,8 @@
  */
 
 import { api, ApiError } from './api.js';
-import { icon, iconFilled } from './icons.js';
+import { icon, iconFilled, pathD } from './icons.js';
+import { createMorph } from '../vendor/morphicons/dom.js';
 import { t, localName, OCCUPANCY_KEYS } from './i18n.js';
 import * as store from './store.js';
 import * as alerts from './alerts.js';
@@ -50,6 +51,7 @@ let undoUntil = 0;           // epoch ms until which the last report can be take
 let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
 let repStops = {};           // stop name -> observed on-time reputation, for the current route
+let lastAlertedIconState = null;   // the alert button's previous `alerted` value, for the morph
 let conductorData = null;   // { conductorMobile, depot, division, serviceClass, startPlace, endPlace, tripCode }
 let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
 let conductorOpen = false;   // conductor contact details revealed on-demand
@@ -479,6 +481,9 @@ export async function start(nextPlate, context = null) {
     if (routeLayer && map) map.removeLayer(routeLayer);
     routeLayer = null; routeDrawnFor = null;
     if (map) map._stUserMoved = false;
+    // Unset, not carried over: a different bus's alert state has nothing to do with the last
+    // one's, so the new button must paint at rest rather than animate in from a stale value.
+    lastAlertedIconState = null;
   }
   plate = next;
   if (context?.trip) trip = context.trip;
@@ -1173,7 +1178,7 @@ function render(row, pos) {
         ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
           esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</button>` : ''}
         <button class="btn ghost" data-act="google-maps">${icon('pin', 'i i-sm')}${esc(t('openInMaps'))}</button>
-        <button class="btn${alerted ? ' ghost on' : ''}" data-act="alert">${icon('bell', 'i i-sm')}${
+        <button class="btn${alerted ? ' ghost on' : ''}" data-act="alert">${alertIconSvg(alerted)}${
           esc(alerted ? t('alertOn') : t('notifyMe'))}</button>
         <button class="btn ghost" data-act="save">${
           (saved ? iconFilled : icon)('star', 'i i-sm')}${esc(saved ? t('savedBus') : t('saveBus'))}</button>
@@ -1182,6 +1187,39 @@ function render(row, pos) {
        </div>`
     + crowdBlock();
   renderChips();
+  animateAlertIcon(alerted);
+}
+
+/**
+ * A single combined-path <svg> for the alert button, rather than icon()'s multi-<path> markup:
+ * morphicons animates one <path>'s `d` attribute, so there has to be exactly one to grab.
+ */
+function alertIconSvg(alerted) {
+  return `<svg class="i i-sm" data-alert-icon viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <path d="${esc(pathD(alerted ? 'check' : 'bell'))}"/></svg>`;
+}
+
+/**
+ * The whole card above is rebuilt with innerHTML on every render — including on every ~20s poll
+ * and immediately after clicking the button itself — so there is no persistent DOM node for a
+ * real cross-render animation to run on; a fresh, already-morphicons instance would only ever
+ * see its own single frame. Worked around by comparing against the *previous* render's state:
+ * when it actually changed, the fresh element is seeded back at the old icon and immediately
+ * told to morph to the new one, so the transition still plays even though the node is new.
+ * Silent when nothing changed, so a routine poll never re-animates an icon that already settled.
+ */
+function animateAlertIcon(alerted) {
+  const path = $('#track-status [data-alert-icon] path');
+  if (!path) return;
+  if (lastAlertedIconState !== null && lastAlertedIconState !== alerted) {
+    const from = pathD(lastAlertedIconState ? 'check' : 'bell');
+    // createMorph paints `from` immediately on construction, then morphTo animates it forward —
+    // no need to set the attribute by hand first.
+    createMorph(path, from, { reducedMotion: 'user' })
+      .morphTo(pathD(alerted ? 'check' : 'bell'), 'snappy');
+  }
+  lastAlertedIconState = alerted;
 }
 
 function conductorCard() {
