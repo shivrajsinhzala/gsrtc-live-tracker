@@ -229,7 +229,7 @@ const en = {
   aboutData: 'Where this data comes from',
   aboutDataB: 'Positions come from the GSRTC vehicle-tracking backend operated by Infinium/Amnex. ST Tracker is an independent app and is not affiliated with or endorsed by GSRTC. Data is provided as-is and can be delayed or unavailable.',
   privacyB: 'Your location is used on this device to work out how far a bus is and to sort nearby '
-    + 'stops. A position fix is also sent to this server and kept for up to 60 days, tied to a random ID '
+    + 'stops. A position fix is also sent to this server and kept indefinitely, tied to a random ID '
     + 'for this install, not to you. Saved buses and commutes stay in this browser. No accounts, no '
     + 'ads, nothing sold. How you use the app is recorded against that same random ID, and against '
     + 'Google Analytics, a third-party service — see the full policy for what that means.',
@@ -593,7 +593,7 @@ const gu = {
   aboutData: 'આ ડેટા ક્યાંથી આવે છે',
   aboutDataB: 'બસનું લોકેશન ઇન્ફિનિયમ/એમ્નેક્સ દ્વારા સંચાલિત GSRTC વાહન-ટ્રેકિંગ સિસ્ટમમાંથી આવે છે. એસટી ટ્રેકર એક સ્વતંત્ર એપ છે અને GSRTC સાથે જોડાયેલી નથી. ડેટા જેમ છે તેમ આપવામાં આવે છે અને મોડો કે અનુપલબ્ધ હોઈ શકે છે.',
   privacyB: 'બસ કેટલી દૂર છે અને નજીકના સ્ટોપ ગોઠવવા માટે તમારું લોકેશન આ ડિવાઇસ પર વપરાય છે. એક '
-    + 'પોઝિશન ફિક્સ આ સર્વર પર પણ મોકલાય છે અને વધુમાં વધુ 60 દિવસ સુધી સચવાય છે — તમારી સાથે નહીં, પણ આ ઇન્સ્ટોલના '
+    + 'પોઝિશન ફિક્સ આ સર્વર પર પણ મોકલાય છે અને કાયમ માટે સચવાય છે — તમારી સાથે નહીં, પણ આ ઇન્સ્ટોલના '
     + 'એક રેન્ડમ ID સાથે જોડાયેલો. સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, '
     + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે, અને Google '
     + 'Analytics (એક તૃતીય-પક્ષ સેવા) સાથે નોંધાય છે — સંપૂર્ણ વિગત માટે નીતિ જુઓ.',

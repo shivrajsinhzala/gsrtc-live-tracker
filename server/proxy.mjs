@@ -16,8 +16,22 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+
+/*
+ * The production host has no IPv6 route at all (no global IPv6 address on the interface), but
+ * several external hosts we call — web.push.apple.com is the one that actually bit — advertise
+ * both A and AAAA records. Node's dual-stack connector (Happy Eyeballs) races both families, and
+ * against a host with no IPv6 route that race can surface as an outright AggregateError instead
+ * of falling back to the IPv4 address that works fine (verified: `curl -4` succeeds instantly,
+ * `curl -6` fails immediately with no route). Forcing IPv4 first and disabling the dual-stack
+ * auto-select removes the dead branch entirely rather than hoping the race resolves correctly.
+ */
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') net.setDefaultAutoSelectFamily(false);
 
 import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
 import {
@@ -800,7 +814,11 @@ const routes = {
   'GET /api/nearby': async (_segments, query, _body, req) => {
     const lat = coordParam(query.get('lat'), 'lat', 90);
     const lng = coordParam(query.get('lng'), 'lng', 180);
-    const key = `near:${lat.toFixed(3)}:${lng.toFixed(3)}`;
+    // Rounded to ~1.1km (2 decimal places), not ~111m (3): the result set for "what's nearby"
+    // barely changes between two riders a street apart, but at 3 decimals nearly every request
+    // landed a fresh cache key and hit a flaky upstream method with no stale fallback to lean
+    // on — that upstream call was failing with 502 more than any other endpoint in the logs.
+    const key = `near:${lat.toFixed(2)}:${lng.toFixed(2)}`;
     const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
       { staleMs: STALE.nearby });
     learnStations((data || []).map((r) =>

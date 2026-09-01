@@ -74,9 +74,13 @@ async function send(sub, payload) {
     // is the secret half of the URL.
     let host = 'unknown';
     try { host = new URL(sub.endpoint).host; } catch { /* malformed endpoint */ }
+    // AggregateError (a dual-stack connect failure racing dead and live addresses, seen against
+    // web.push.apple.com) stringifies to just "AggregateError" with nothing useful — its real
+    // detail is in .errors, not .message, so that gets logged separately or this is undiagnosable.
     console.error(JSON.stringify({
       at: new Date().toISOString(), level: 'error', msg: 'push send failed',
       host, status: e.statusCode ?? null, error: e.body || e.message || String(e),
+      causes: Array.isArray(e.errors) ? e.errors.map((x) => x.message || String(x)) : undefined,
     }));
     return false;
   }
