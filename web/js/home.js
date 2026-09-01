@@ -26,6 +26,7 @@ const directionOverrides = new Map();  // commuteId -> 'forward' | 'reverse'
 let loading = false;
 let autoTimer = null;
 let visible = false;
+let homeMode = 'plate';
 
 export function init() {
   $('#home-body').addEventListener('click', onClick);
@@ -39,12 +40,15 @@ export function init() {
         return api.plates(q);
       }
       const stations = await api.stations(q);
-      return stations.map((s) => ({ _station: true, name: s.name, id: s.id }));
+      return stations.map((s) => ({
+        _station: true, name: s.StationName, nameGu: s.StationNameGuj, id: s.StationId, city: s.CityName,
+      }));
     },
     render: (r) => {
       if (r._station) {
         return `<span class="glyph">${icon('pin', 'i i-sm')}</span>
-          <span class="grow"><span class="t1">${esc(r.name)}</span></span>`;
+          <span class="grow"><span class="t1 marquee-if-long"><span>${esc(localName(r.name, r.nameGu))}</span></span>
+          ${r.city ? `<span class="t2">${esc(r.city)}</span>` : ''}</span>`;
       }
       return `<span class="glyph">${icon('bus', 'i i-sm')}</span>
         <span class="grow"><span class="t1">${esc(r.plate)}</span>
@@ -62,12 +66,45 @@ export function init() {
     const val = e.target.value;
     const mode = detectQueryMode(val);
 
-    // In station/route mode: allow full free typing with spaces
-    if (mode === 'station' || mode === 'route') return;
+    // In station mode: allow full free typing with spaces
+    if (mode === 'station') return;
 
-    // In PNR mode: uppercase
+    // A route typed into the universal box ("Rajkot to Morbi") moves to the Route tab's two
+    // fields the same way a PNR reference moves to the PNR tab — live, not just once Enter is
+    // pressed, and carrying over what was already typed rather than discarding it.
+    //
+    // detectQueryMode's own 'route' classification is deliberately broad — it also fires for
+    // "any input with a space in it", which is right for parseUniversalQuery at submit time but
+    // far too eager here: it made this switch as soon as a rider typed "Rajkot " (before "to"
+    // had even been typed), and since splitRouteText found no separator to split on yet, the
+    // fields were populated with nothing and the original text was cleared — the typed text
+    // simply vanished. Triggering on splitRouteText's own result instead means this only fires
+    // once there is an actual "to"/"->"/etc. connector to split on, exactly the moment a route
+    // is unambiguous rather than merely possible.
+    if (mode === 'route') {
+      const split = splitRouteText(val);
+      if (split && split.from) {
+        if (homeMode !== 'route') setHomeMode('route');
+        const fromInput = $('#home-route-from'), toInput = $('#home-route-to');
+        if (fromInput) fromInput.value = split.from;
+        if (toInput) toInput.value = split.to;
+        toInput?.focus();
+        e.target.value = '';
+      }
+      return;
+    }
+
+    // A PNR reference (G followed by digits) typed into the universal box moves straight to
+    // the PNR tab with what was already typed, rather than making the rider notice it landed
+    // in the wrong field and switch manually. The value travels with it — nothing is lost.
     if (mode === 'pnr') {
-      e.target.value = val.toUpperCase();
+      const upper = val.toUpperCase();
+      if (e.target.value !== upper) e.target.value = upper;
+      if (homeMode !== 'pnr') {
+        setHomeMode('pnr');
+        const pnrInput = $('#home-pnr');
+        if (pnrInput) { pnrInput.value = upper; e.target.value = ''; }
+      }
       return;
     }
 
@@ -94,6 +131,8 @@ export function init() {
   $('#home-pnr')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') lookupPnrFromHome($('#home-pnr').value);
   });
+
+  initRouteFields();
 
   status.init();
   document.addEventListener('visibilitychange', () => {
@@ -487,13 +526,138 @@ async function trackFromHome(value) {
   emit('track', plateToTrack, null);
 }
 
+const HOME_MODE_ROW_ID = { plate: 'home-plate-row', route: 'home-route-row', pnr: 'home-pnr-row' };
+
+/**
+ * Switches between the Plate/Route/PNR rows with a short fade+settle instead of the instant
+ * `hidden` jerk a plain attribute toggle gives — `[hidden]` is `display:none !important`
+ * (styles.css), which cannot itself be transitioned, so the old row is faded out first and only
+ * actually hidden once that finishes, while the new row starts from its own "entering" offset
+ * and is un-hidden immediately so the transition has something to animate from.
+ */
+/**
+ * Splits "Rajkot to Morbi" into { from: 'Rajkot', to: 'Morbi' } for the auto-switch into the
+ * Route tab — deliberately looser than parseUniversalQuery's own route match, which requires
+ * *both* sides to already be non-empty. Here the rider is still mid-sentence ("Rajkot to"), so
+ * a missing right side is normal, not a non-match.
+ */
+function splitRouteText(val) {
+  const m = val.match(/^(.*?)\s+(?:to|->|=>|–|—|થી|thi)\s*(.*)$/i) || val.match(/^(.*?)\s+-\s*(.*)$/);
+  return m ? { from: m[1].trim(), to: m[2].trim() } : null;
+}
+
 function setHomeMode(mode) {
-  const isPnr = mode === 'pnr';
-  $('#home-plate-row')?.toggleAttribute('hidden', isPnr);
-  $('#home-pnr-row')?.toggleAttribute('hidden', !isPnr);
-  $('#home-mode-plate')?.classList.toggle('on', !isPnr);
-  $('#home-mode-pnr')?.classList.toggle('on', isPnr);
-  (isPnr ? $('#home-pnr') : $('#home-plate'))?.focus();
+  if (!HOME_MODE_ROW_ID[mode]) mode = 'plate';
+  const prevMode = homeMode;
+  homeMode = mode;
+  $('#home-mode-plate')?.classList.toggle('on', mode === 'plate');
+  $('#home-mode-route')?.classList.toggle('on', mode === 'route');
+  $('#home-mode-pnr')?.classList.toggle('on', mode === 'pnr');
+
+  // The old row disappears immediately rather than fading out — with the three rows stacked in
+  // normal document flow, having two visible at once while one fades briefly doubles the
+  // layout's height, which is the "heavy" jump a crossfade caused here. Only the row coming in
+  // animates, so exactly one row ever occupies space at a time.
+  const prevRow = prevMode !== mode ? $('#' + HOME_MODE_ROW_ID[prevMode]) : null;
+  const nextRow = $('#' + HOME_MODE_ROW_ID[mode]);
+  if (prevRow && prevRow !== nextRow) prevRow.hidden = true;
+  if (nextRow) {
+    nextRow.classList.add('mode-entering');
+    nextRow.hidden = false;
+    void nextRow.offsetWidth; // force layout so the entering transform is the animation's start, not a no-op
+    requestAnimationFrame(() => nextRow.classList.remove('mode-entering'));
+  }
+  const focusEl = mode === 'pnr' ? $('#home-pnr') : mode === 'route' ? $('#home-route-from') : $('#home-plate');
+  focusEl?.focus();
+}
+
+/** Shared by every station-picking field (the universal box's station suggestions, and the two
+    Route fields) so the StationName/StationId/StationNameGuj/CityName mapping is only written
+    once — a mismatch here is exactly what left the Home dropdown showing blank rows before. */
+function stationAutocomplete(input, pop, onPick) {
+  return autocomplete(input, pop, {
+    fetcher: (q) => api.stations(q),
+    render: (s) => `<span class="glyph">${icon('pin', 'i i-sm')}</span>
+      <span class="grow"><span class="t1 marquee-if-long"><span>${esc(localName(s.StationName, s.StationNameGuj))}</span></span>
+      ${s.CityName ? `<span class="t2">${esc(s.CityName)}</span>` : ''}</span>`,
+    onPick: (s) => onPick(s, input),
+  });
+}
+
+/** Applies a station pick's name + id to an input the same way routes.js's own fields do, so
+    the two screens agree on what a "resolved" field looks like. */
+function applyStationPick(input, s) {
+  input.value = localName(s.StationName, s.StationNameGuj);
+  input.dataset.val = s.StationId;
+  input.dataset.en = s.StationName;
+  input.dataset.gu = s.StationNameGuj || '';
+}
+
+/**
+ * A typed name the rider never picked from the dropdown still needs to resolve to a real
+ * station before a search can run — mirrors the plate box's existing "auto-matched bus" fallback
+ * at submit time (trackFromHome), just for stations instead of plates. Returns the resolved
+ * {StationId, StationName, StationNameGuj} or null if nothing matched.
+ */
+async function resolveStationField(input) {
+  if (!input) return null;
+  if (input.dataset.val && input.dataset.en) {
+    return { StationId: input.dataset.val, StationName: input.dataset.en, StationNameGuj: input.dataset.gu || '' };
+  }
+  const typed = input.value.trim();
+  if (!typed) return null;
+  try {
+    const matches = await api.stations(typed);
+    if (matches?.length) {
+      applyStationPick(input, matches[0]);
+      return matches[0];
+    }
+  } catch { /* fall through */ }
+  return null;
+}
+
+function initRouteFields() {
+  const fromInput = $('#home-route-from');
+  const toInput = $('#home-route-to');
+  if (!fromInput || !toInput) return;
+
+  stationAutocomplete(fromInput, $('#home-route-from-ac'), (s) => {
+    applyStationPick(fromInput, s);
+    toInput.focus(); // "From" resolved — move straight to "To" rather than waiting to be asked
+  });
+  stationAutocomplete(toInput, $('#home-route-to-ac'), (s) => {
+    applyStationPick(toInput, s);
+    goRoute(); // both ends are now known — search immediately instead of requiring the button
+  });
+
+  $('#home-route-swap')?.addEventListener('click', () => {
+    const a = { val: fromInput.dataset.val, en: fromInput.dataset.en, gu: fromInput.dataset.gu, text: fromInput.value };
+    const b = { val: toInput.dataset.val, en: toInput.dataset.en, gu: toInput.dataset.gu, text: toInput.value };
+    fromInput.value = b.text; fromInput.dataset.val = b.val || ''; fromInput.dataset.en = b.en || ''; fromInput.dataset.gu = b.gu || '';
+    toInput.value = a.text; toInput.dataset.val = a.val || ''; toInput.dataset.en = a.en || ''; toInput.dataset.gu = a.gu || '';
+  });
+
+  $('#home-route-go')?.addEventListener('click', () => goRoute());
+  toInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && $('#home-route-to-ac').getAttribute('aria-expanded') !== 'true') goRoute();
+  });
+}
+
+async function goRoute() {
+  const fromInput = $('#home-route-from');
+  const toInput = $('#home-route-to');
+  const [from, to] = await Promise.all([resolveStationField(fromInput), resolveStationField(toInput)]);
+  if (!from || !to) {
+    toast(t('alertSelectStation'), 'alert');
+    return;
+  }
+  stats.recordFirstSearch(`${from.StationName} to ${to.StationName}`, 'route');
+  stats.recordFirstAction('route-from-home');
+  stats.track('act:search-route', `${from.StationName} to ${to.StationName}`);
+  emit('set-stations', {
+    fromId: from.StationId, fromName: from.StationName, fromGu: from.StationNameGuj,
+    toId: to.StationId, toName: to.StationName, toGu: to.StationNameGuj,
+  }, true);
 }
 
 /**

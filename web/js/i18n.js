@@ -29,8 +29,8 @@ const en = {
   autoFlipped: 'Showing your return trip',
 
   // track
-  plateLabel: 'Bus number plate or route',
-  platePlaceholder: 'Bus number, station, or Morbi to Rajkot',
+  plateLabel: 'Bus number plate or station',
+  platePlaceholder: 'Bus number or station name',
   track: 'Track',
   trackEmptyT: 'Track any ST bus',
   trackEmptyB: 'Type a number plate, or pick a bus from a timetable, and watch it move on the map.',
@@ -319,6 +319,10 @@ const en = {
   // pnr & tickets
   trackByPlate: 'Bus number',
   trackByPnr: 'PNR',
+  trackByRoute: 'Route',
+  routeFromPlaceholder: 'From station',
+  routeToPlaceholder: 'To station',
+  searchRoute: 'Search',
   pnrLabel: 'PNR number',
   pnrPlaceholder: 'e.g. G12006883',
   lookup: 'Lookup',
@@ -402,8 +406,8 @@ const gu = {
   morningTrip: 'સવાર', returnTrip: 'પરત', otherDirection: 'બીજી દિશા',
   autoFlipped: 'તમારી પરતની મુસાફરી બતાવીએ છીએ',
 
-  plateLabel: 'બસ નંબર પ્લેટ અથવા રૂટ',
-  platePlaceholder: 'બસ નંબર, સ્ટેશન અથવા મોરબી થી રાજકોટ',
+  plateLabel: 'બસ નંબર પ્લેટ અથવા સ્ટેશન',
+  platePlaceholder: 'બસ નંબર અથવા સ્ટેશનનું નામ',
   track: 'ટ્રેક કરો',
   trackEmptyT: 'કોઈપણ એસટી બસ ટ્રેક કરો',
   trackEmptyB: 'નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેને નકશા પર ચાલતી જુઓ.',
@@ -681,6 +685,10 @@ const gu = {
   // pnr & tickets
   trackByPlate: 'બસ નંબર',
   trackByPnr: 'PNR',
+  trackByRoute: 'રૂટ',
+  routeFromPlaceholder: 'ક્યાંથી સ્ટેશન',
+  routeToPlaceholder: 'ક્યાં સ્ટેશન',
+  searchRoute: 'શોધો',
   pnrLabel: 'PNR નંબર',
   pnrPlaceholder: 'દા.ત. G12006883',
   lookup: 'જુઓ',

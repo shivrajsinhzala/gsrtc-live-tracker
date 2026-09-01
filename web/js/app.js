@@ -58,10 +58,15 @@ function paintStaticText() {
   $('#home-plate').setAttribute('aria-label', t('plateLabel'));
   $('#home-track-go').textContent = t('track');
   $('#home-mode-plate').textContent = t('trackByPlate');
+  $('#home-mode-route').textContent = t('trackByRoute');
   $('#home-mode-pnr').textContent = t('trackByPnr');
   $('#home-pnr').placeholder = t('pnrPlaceholder');
   $('#home-pnr').setAttribute('aria-label', t('pnrLabel'));
   $('#home-pnr-go').textContent = t('lookup');
+  $('#home-route-from').placeholder = t('routeFromPlaceholder');
+  $('#home-route-to').placeholder = t('routeToPlaceholder');
+  $('#home-route-swap').setAttribute('aria-label', t('swapStations'));
+  $('#home-route-go').textContent = t('searchRoute');
   $('#from').placeholder = t('fromPlaceholder');
   $('#from').setAttribute('aria-label', t('from'));
   $('#to').placeholder = t('toPlaceholder');

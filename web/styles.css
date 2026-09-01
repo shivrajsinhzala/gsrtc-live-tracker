@@ -313,6 +313,12 @@ svg.i-lg { width: 24px; height: 24px; }
 .input::placeholder { color: var(--ink-3); }
 .input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 .input.plate { text-transform: uppercase; letter-spacing: .6px; font-weight: 600; }
+/* The universal Home search box types plates, stations and PNRs alike — forcing uppercase
+   (like .input.plate does for dedicated plate fields) made a typed station name unreadable,
+   since normal mixed-case names are what people actually recognise. formatPlateInput() still
+   uppercases the *value* for plate-shaped input; this only stops the display from doing it
+   unconditionally for text that was never meant to be. */
+.input.universal-search { font-weight: 600; }
 
 select.input {
   padding-left: 14px; appearance: none;
@@ -1127,6 +1133,60 @@ body.tour-open { overflow: hidden; }
    starts — leaving a sliver of it poking out above the list. It is unreachable while a list
    is open, so take it out of the way. */
 .od:has(.field.open) .swap { opacity: 0; pointer-events: none; }
+
+/* ------------------------------------------------------- home route search */
+/* Stacked on phones — this app is mobile-first (see the min-width:700px overrides throughout
+   this file) and two fields side by side on a narrow screen leaves each too tight to read a
+   long station name in. Unlike .od (the Routes screen's stacked from/to, which is *always*
+   vertical with an absolutely-positioned swap), this becomes a normal horizontal row only once
+   there is room, so the swap arrow is a plain flex sibling rather than absolutely positioned. */
+.home-route-row { flex-direction: column; align-items: stretch; }
+.home-route-swap {
+  align-self: center; flex: none; width: 38px; height: 38px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--surface); color: var(--brand);
+  display: grid; place-items: center; box-shadow: var(--shadow-1); transition: transform .18s;
+}
+.home-route-swap:active { transform: rotate(180deg); }
+@media (min-width: 700px) {
+  .home-route-row { flex-direction: row; }
+  /* The icon's two arrows point up/down for the stacked mobile layout; turned on its side to
+     point left/right once the fields sit side by side instead. */
+  .home-route-swap svg { transform: rotate(90deg); }
+  .home-route-swap:active svg { transform: rotate(270deg); }
+}
+
+/* A name too long for its row scrolls into view on hover/focus instead of clipping silently.
+   `--marquee-dist` is set from JS only on rows that actually overflow, so short names never
+   animate — a fixed-duration scroll over a variable distance would otherwise race or crawl. */
+.marquee-if-long { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.marquee-if-long.marquee-active { text-overflow: clip; }
+.marquee-if-long.marquee-active > span { display: inline-block; will-change: transform; }
+.marquee-if-long.marquee-active:hover > span, .marquee-if-long.marquee-active:focus > span {
+  animation: marquee-scroll 3.2s linear 0.4s infinite alternate;
+}
+@keyframes marquee-scroll {
+  0%, 15% { transform: translateX(0); }
+  85%, 100% { transform: translateX(calc(-1 * var(--marquee-dist, 0px))); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-if-long.marquee-active:hover > span, .marquee-if-long.marquee-active:focus > span { animation: none; }
+}
+
+/* Mode-row switching (plate/route/pnr) fades and settles instead of an instant hidden-attribute
+   jerk — [hidden] itself still fully removes the row from layout once the transition ends. */
+/* The old row is hidden the instant a switch starts, never mid-fade — with three rows stacked
+   in normal document flow (not one shared grid cell), having two visible at once during a
+   crossfade briefly doubles the layout's height, which is the "heavy" jump this used to cause.
+   Only the entering row animates, so at every moment exactly one row occupies space. */
+#home-plate-row, #home-route-row, #home-pnr-row {
+  transition: opacity .16s ease, transform .16s ease;
+}
+#home-plate-row.mode-entering, #home-route-row.mode-entering, #home-pnr-row.mode-entering {
+  opacity: 0; transform: translateY(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  #home-plate-row, #home-route-row, #home-pnr-row { transition: none; }
+}
 
 /* ---------------------------------------------------------------- timeline */
 .timeline { padding: 4px 0; }

@@ -218,6 +218,24 @@ export function errorState(err, retryAct = 'retry') {
  * Accessible combobox. `fetcher(query)` returns rows; `render(row)` returns the inner HTML
  * of one option; `onPick(row)` receives the chosen row.
  */
+/**
+ * Marks `.marquee-if-long` elements that actually overflow their box so only those scroll on
+ * hover — styles.css's animation is keyed off `.marquee-active` plus a per-element
+ * `--marquee-dist` custom property (how far to translate), since a fixed-duration scroll over
+ * a name that already fits would either race past it or, worse, animate text that never needed
+ * to move at all.
+ */
+export function fitMarquee(root) {
+  if (!root) return;
+  (root.matches?.('.marquee-if-long') ? [root] : [...root.querySelectorAll?.('.marquee-if-long') || []])
+    .forEach((el) => {
+      const inner = el.firstElementChild;
+      const overflow = inner ? inner.scrollWidth - el.clientWidth : 0;
+      el.classList.toggle('marquee-active', overflow > 2);
+      if (overflow > 2) el.style.setProperty('--marquee-dist', `${overflow + 4}px`);
+    });
+}
+
 export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, delay = 200 }) {
   let timer, rows = [], sel = -1, seq = 0;
 
@@ -254,6 +272,7 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
     input.setAttribute('aria-expanded', 'true');
     field?.classList.add('open');
     card?.classList.add('has-open-list');
+    requestAnimationFrame(() => fitMarquee(pop));
   };
 
   const highlight = () => {

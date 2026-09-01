@@ -88,7 +88,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.60.2" />
+<link rel="stylesheet" href="styles.css?v=1.61.0" />
 </head>
 <body>
 
@@ -156,6 +156,7 @@
          the Track tab first just to look it up. -->
     <div class="seg" id="home-mode" role="group" aria-label="Look up by">
       <button class="on" data-mode="plate" id="home-mode-plate"></button>
+      <button data-mode="route" id="home-mode-route"></button>
       <button data-mode="pnr" id="home-mode-pnr"></button>
     </div>
     <div class="row" id="home-plate-row">
@@ -166,13 +167,46 @@
             <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z"/><path d="m20.5 20.5-4.6-4.6"/>
           </svg>
         </span>
-        <input id="home-plate" class="input plate" type="text" autocomplete="off"
-          spellcheck="false" placeholder="Bus number, station, or Morbi to Rajkot"
-          aria-label="Bus number or route search" role="combobox" aria-expanded="false"
+        <input id="home-plate" class="input universal-search" type="text" autocomplete="off"
+          spellcheck="false" placeholder="Bus number or station name"
+          aria-label="Bus number or station search" role="combobox" aria-expanded="false"
           aria-controls="home-plate-ac" aria-autocomplete="list" />
         <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
       </div>
       <button class="btn" id="home-track-go">Track</button>
+    </div>
+    <div class="row home-route-row" id="home-route-row" hidden>
+      <div class="field grow">
+        <span class="lead">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M6 8.4V15a3 3 0 003 3h6"/>
+          </svg>
+        </span>
+        <input id="home-route-from" class="input" type="text" autocomplete="off" spellcheck="false"
+          aria-label="From station" role="combobox" aria-expanded="false"
+          aria-controls="home-route-from-ac" aria-autocomplete="list" />
+        <div id="home-route-from-ac" class="ac" role="listbox" aria-label="Matching stations"></div>
+      </div>
+      <button class="icon-btn home-route-swap" id="home-route-swap" type="button" aria-label="Swap stations">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 4v13"/><path d="M4 14l3 3 3-3"/><path d="M17 20V7"/><path d="M20 10l-3-3-3 3"/>
+        </svg>
+      </button>
+      <div class="field grow">
+        <span class="lead">
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+            stroke-linecap="round" aria-hidden="true">
+            <path d="M12 21s7-6.6 7-12a7 7 0 10-14 0c0 5.4 7 12 7 12z"/><circle cx="12" cy="9" r="2.4"/>
+          </svg>
+        </span>
+        <input id="home-route-to" class="input" type="text" autocomplete="off" spellcheck="false"
+          aria-label="To station" role="combobox" aria-expanded="false"
+          aria-controls="home-route-to-ac" aria-autocomplete="list" />
+        <div id="home-route-to-ac" class="ac" role="listbox" aria-label="Matching stations"></div>
+      </div>
+      <button class="btn" id="home-route-go"></button>
     </div>
     <div class="row" id="home-pnr-row" hidden>
       <div class="field grow">
@@ -374,6 +408,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.60.2"></script>
+<script type="module" src="js/app.js?v=1.61.0"></script>
 </body>
 </html>

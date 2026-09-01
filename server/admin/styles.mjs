@@ -303,9 +303,19 @@ export const SHELL_CSS = `
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 14px; }
   .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
   .grid.one { grid-template-columns: 1fr; }
+  /* A grid item's default min-width is auto, which sizes to its largest fixed-width
+     descendant (.tr's min-width:560px) no matter how many overflow:auto containers sit
+     between them. That forced every card holding a table wider than the grid track itself, so
+     the surplus spilled out to the page level, where the html/body overflow-x:hidden safety net
+     (added to stop the whole page scrolling sideways) clipped it outright with no way to reach
+     it: not the table's own scrollbar, not the page's. min-width:0 lets the grid track — and so
+     .card — actually shrink to the viewport, so .tbl's own overflow-x:auto is what handles a
+     wide table, exactly as it already does on desktop. */
+  .grid > * { min-width: 0; }
   .card {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 16px 18px; position: relative; box-shadow: var(--shadow-sm); transition: box-shadow .15s, border-color .15s;
+    min-width: 0;
   }
   .card:hover { box-shadow: var(--shadow); }
   .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
