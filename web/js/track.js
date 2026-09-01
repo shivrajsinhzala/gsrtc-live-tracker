@@ -1949,6 +1949,7 @@ async function openAlertSheet() {
   let selectedType = 'approaching';
   let selectedTarget = null;
   let mode = 'stop';
+  let arming = false;
 
   const curLat = parseFloat(lastRow?.Latitude ?? fixes[fixes.length - 1]?.lat);
   const curLng = parseFloat(lastRow?.Longitude ?? fixes[fixes.length - 1]?.lng);
@@ -2435,64 +2436,76 @@ async function openAlertSheet() {
       radiusMenu?.setAttribute('hidden', '');
       return;
     }
-    if (e.target.closest('#alert-confirm-btn')) {
-      // A name left in the search box counts only while Stop is the chosen mode. It used to be
-      // resolved unconditionally, so a station typed and then abandoned in favour of a dropped
-      // pin quietly won — the rider armed an alert on somewhere they had visibly moved away from.
-      const typedStation = mode === 'stop' ? (stInput?.value || '').trim() : '';
-      if (typedStation && (!selectedTarget || selectedTarget.label !== typedStation)) {
-        try {
-          const res = await api.stations(typedStation);
-          if (res && res.length) {
-            const match = res[0];
-            let lat = parseFloat(match.lat ?? match.Latitude ?? match.Center_Lat);
-            let lng = parseFloat(match.lng ?? match.Longitude ?? match.Center_Lon);
-            if (!isFinite(lat) || !isFinite(lng)) {
-              const pos = await api.stopPositions([match.StationId]);
-              if (pos && pos[0]?.lat) {
-                lat = parseFloat(pos[0].lat);
-                lng = parseFloat(pos[0].lng);
+    const confirmBtn = e.target.closest('#alert-confirm-btn');
+    // Impatient double/triple taps (common while the station lookup above is still in flight)
+    // used to each run this whole async branch independently — every tap armed its own push
+    // subscription for the same plate/stop, so one confirm could spam a rider with several
+    // duplicate arrival notifications. `arming` makes the branch re-entrant-safe per sheet.
+    if (confirmBtn && !arming) {
+      arming = true;
+      confirmBtn.disabled = true;
+      try {
+        // A name left in the search box counts only while Stop is the chosen mode. It used to be
+        // resolved unconditionally, so a station typed and then abandoned in favour of a dropped
+        // pin quietly won — the rider armed an alert on somewhere they had visibly moved away from.
+        const typedStation = mode === 'stop' ? (stInput?.value || '').trim() : '';
+        if (typedStation && (!selectedTarget || selectedTarget.label !== typedStation)) {
+          try {
+            const res = await api.stations(typedStation);
+            if (res && res.length) {
+              const match = res[0];
+              let lat = parseFloat(match.lat ?? match.Latitude ?? match.Center_Lat);
+              let lng = parseFloat(match.lng ?? match.Longitude ?? match.Center_Lon);
+              if (!isFinite(lat) || !isFinite(lng)) {
+                const pos = await api.stopPositions([match.StationId]);
+                if (pos && pos[0]?.lat) {
+                  lat = parseFloat(pos[0].lat);
+                  lng = parseFloat(pos[0].lng);
+                }
+              }
+              if (isFinite(lat) && isFinite(lng)) {
+                selectedTarget = {
+                  lat,
+                  lng,
+                  label: localName(match.StationName, match.StationNameGuj),
+                  index: -1,
+                };
               }
             }
-            if (isFinite(lat) && isFinite(lng)) {
-              selectedTarget = {
-                lat,
-                lng,
-                label: localName(match.StationName, match.StationNameGuj),
-                index: -1,
-              };
-            }
-          }
-        } catch {}
-      }
-
-      if (!selectedTarget && mode === 'stop' && stopSelect && upcomingStops.length) {
-        const idx = +stopSelect.value;
-        const st = effectiveStops[idx] || upcomingStops[0];
-        if (st) {
-          selectedTarget = {
-            lat: getStopLat(st),
-            lng: getStopLng(st),
-            label: getStopName(st),
-            index: effectiveStops === stops ? (st.originalIndex ?? idx) : -1,
-          };
+          } catch {}
         }
+
+        if (!selectedTarget && mode === 'stop' && stopSelect && upcomingStops.length) {
+          const idx = +stopSelect.value;
+          const st = effectiveStops[idx] || upcomingStops[0];
+          if (st) {
+            selectedTarget = {
+              lat: getStopLat(st),
+              lng: getStopLng(st),
+              label: getStopName(st),
+              index: effectiveStops === stops ? (st.originalIndex ?? idx) : -1,
+            };
+          }
+        }
+        if (!selectedTarget || !isFinite(selectedTarget.lat) || !isFinite(selectedTarget.lng)) {
+          toast(t('alertSelectStation'), 'alert');
+          return;
+        }
+        if (selectedTarget.index >= 0) targetIndex = selectedTarget.index;
+        await armAlert({
+          lat: selectedTarget.lat,
+          lng: selectedTarget.lng,
+          label: selectedTarget.label,
+          radiusKm: selectedRadius,
+          alertType: selectedType,
+          currentPos: (isFinite(curLat) && isFinite(curLng)) ? { lat: curLat, lng: curLng } : null,
+        });
+        closeSheet();
+        render(lastRow, fixes[fixes.length - 1] || null);
+      } finally {
+        arming = false;
+        confirmBtn.disabled = false;
       }
-      if (!selectedTarget || !isFinite(selectedTarget.lat) || !isFinite(selectedTarget.lng)) {
-        toast(t('alertSelectStation'), 'alert');
-        return;
-      }
-      if (selectedTarget.index >= 0) targetIndex = selectedTarget.index;
-      await armAlert({
-        lat: selectedTarget.lat,
-        lng: selectedTarget.lng,
-        label: selectedTarget.label,
-        radiusKm: selectedRadius,
-        alertType: selectedType,
-        currentPos: (isFinite(curLat) && isFinite(curLng)) ? { lat: curLat, lng: curLng } : null,
-      });
-      closeSheet();
-      render(lastRow, fixes[fixes.length - 1] || null);
     }
   });
 

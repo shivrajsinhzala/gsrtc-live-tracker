@@ -435,49 +435,49 @@ const SEED_COLLOQUIAL_ALIASES = [
   { name: 'Vaishnodevi Circle', nameGu: 'વૈષ્ણોદેવી સર્કલ', stationId: '464', cityName: 'Ahmedabad' },
   { name: 'Ujala Chokdi', nameGu: 'ઉજાલા ચોકડી', stationId: '464', cityName: 'Ahmedabad' },
   { name: 'Sanand Chokdi', nameGu: 'સાણંદ ચોકડી', stationId: '464', cityName: 'Ahmedabad' },
-  { name: 'Baroda', nameGu: 'વડોદરા', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Baroda Central', nameGu: 'વડોદરા સેન્ટ્રલ બસ ડેપો', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Vadodara Bus Port', nameGu: 'વડોદરા બસ પોર્ટ', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Vadodara Central', nameGu: 'વડોદરા સેન્ટ્રલ', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Amit Nagar', nameGu: 'અમિત નગર (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Golden Chokdi', nameGu: 'ગોલ્ડન ચોકડી (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Jambuva Chokdi', nameGu: 'જાંબુવા ચોકડી (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
-  { name: 'Waghodia Chokdi', nameGu: 'વાઘોડિયા ચોકડી (વડોદરા)', stationId: '470', cityName: 'Vadodara' },
+  { name: 'Baroda', nameGu: 'વડોદરા', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Baroda Central', nameGu: 'વડોદરા સેન્ટ્રલ બસ ડેપો', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Vadodara Bus Port', nameGu: 'વડોદરા બસ પોર્ટ', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Vadodara Central', nameGu: 'વડોદરા સેન્ટ્રલ', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Amit Nagar', nameGu: 'અમિત નગર (વડોદરા)', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Golden Chokdi', nameGu: 'ગોલ્ડન ચોકડી (વડોદરા)', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Jambuva Chokdi', nameGu: 'જાંબુવા ચોકડી (વડોદરા)', stationId: '502', cityName: 'Vadodara' },
+  { name: 'Waghodia Chokdi', nameGu: 'વાઘોડિયા ચોકડી (વડોદરા)', stationId: '502', cityName: 'Vadodara' },
   { name: 'Surat Central', nameGu: 'સુરત સેન્ટ્રલ બસ સ્ટેન્ડ', stationId: '505', cityName: 'Surat' },
   { name: 'Surat Railway Station', nameGu: 'સુરત રેલવે સ્ટેશન', stationId: '505', cityName: 'Surat' },
   { name: 'Kamrej', nameGu: 'કામરેજ (સુરત)', stationId: '505', cityName: 'Surat' },
   { name: 'Kamrej Char Rasta', nameGu: 'કામરેજ ચાર રસ્તા', stationId: '505', cityName: 'Surat' },
   { name: 'Varachha', nameGu: 'વરાછા (સુરત)', stationId: '505', cityName: 'Surat' },
   { name: 'Kadodara', nameGu: 'કડોદરા ચાર રસ્તા', stationId: '505', cityName: 'Surat' },
-  { name: 'Rajkot Bus Port', nameGu: 'રાજકોટ બસ પોર્ટ (શાસ્ત્રી મેદાન)', stationId: '502', cityName: 'Rajkot' },
-  { name: 'Rajkot Central', nameGu: 'રાજકોટ સેન્ટ્રલ', stationId: '502', cityName: 'Rajkot' },
-  { name: 'Madhapar Chokdi', nameGu: 'માધાપર ચોકડી (રાજકોટ)', stationId: '502', cityName: 'Rajkot' },
-  { name: 'Greenland Chokdi', nameGu: 'ગ્રીનલેન્ડ ચોકડી (રાજકોટ)', stationId: '502', cityName: 'Rajkot' },
-  { name: 'Gondal Chokdi', nameGu: 'ગોંડલ ચોકડી (રાજકોટ)', stationId: '502', cityName: 'Rajkot' },
-  { name: 'Shapar', nameGu: 'શાપર વેરાવળ', stationId: '1082', cityName: 'Rajkot' },
-  { name: 'Metoda', nameGu: 'મેટોડા જીઆઈડીસી', stationId: '502', cityName: 'Rajkot' },
-  { name: 'Morvi', nameGu: 'મોરબી', stationId: '1083', cityName: 'Morbi' },
-  { name: 'Morbi Bus Stand', nameGu: 'મોરબી બસ સ્ટેન્ડ', stationId: '1083', cityName: 'Morbi' },
-  { name: 'Gandidham', nameGu: 'ગાંધીધામ', stationId: '1189', cityName: 'Gandhidham' },
-  { name: 'Bulsar', nameGu: 'વલસાડ', stationId: '538', cityName: 'Valsad' },
-  { name: 'Dwarika', nameGu: 'દ્વારિકા', stationId: '707', cityName: 'Dwarka' },
-  { name: 'Somanath', nameGu: 'સોમનાથ', stationId: '1776', cityName: 'Somnath' },
-  { name: 'Veraval Somnath', nameGu: 'વેરાવળ સોમનાથ', stationId: '725', cityName: 'Veraval' },
-  { name: 'Bhavngar', nameGu: 'ભાવનગર', stationId: '462', cityName: 'Bhavnagar' },
-  { name: 'Junagarh', nameGu: 'જુનાગઢ', stationId: '509', cityName: 'Junagadh' },
-  { name: 'Surendranagr', nameGu: 'સુરેન્દ્રનગર', stationId: '594', cityName: 'Surendranagar' },
-  { name: 'Himatnagar', nameGu: 'હિંમતનગર', stationId: '471', cityName: 'Himatnagar' },
-  { name: 'Himmat Nagar', nameGu: 'હિંમતનગર', stationId: '471', cityName: 'Himatnagar' },
-  { name: 'Mahesana', nameGu: 'મહેસાણા', stationId: '1094', cityName: 'Mehsana' },
-  { name: 'Navasari', nameGu: 'નવસારી', stationId: '1220', cityName: 'Navsari' },
-  { name: 'Anklesvar', nameGu: 'અંકલેશ્વર', stationId: '1132', cityName: 'Ankleshwar' },
-  { name: 'Godhara', nameGu: 'ગોધરા', stationId: '553', cityName: 'Godhra' },
-  { name: 'Dohad', nameGu: 'દાહોદ', stationId: '1091', cityName: 'Dahod' },
-  { name: 'Chhota Udepur', nameGu: 'છોટાઉદેપુર', stationId: '13145', cityName: 'Chhotaudepur' },
-  { name: 'Chhota Udaipur', nameGu: 'છોટાઉદેપુર', stationId: '13145', cityName: 'Chhotaudepur' },
-  { name: 'Porbander', nameGu: 'પોરબંદર', stationId: '1084', cityName: 'Porbandar' },
-  { name: 'Modasa Bus Stand', nameGu: 'મોડાસા બસ સ્ટેન્ડ', stationId: '1057', cityName: 'Modasa' },
-  { name: 'Ambaji Temple', nameGu: 'અંબાજી મંદિર', stationId: '1062', cityName: 'Ambaji' }
+  { name: 'Rajkot Bus Port', nameGu: 'રાજકોટ બસ પોર્ટ (શાસ્ત્રી મેદાન)', stationId: '470', cityName: 'Rajkot' },
+  { name: 'Rajkot Central', nameGu: 'રાજકોટ સેન્ટ્રલ', stationId: '470', cityName: 'Rajkot' },
+  { name: 'Madhapar Chokdi', nameGu: 'માધાપર ચોકડી (રાજકોટ)', stationId: '470', cityName: 'Rajkot' },
+  { name: 'Greenland Chokdi', nameGu: 'ગ્રીનલેન્ડ ચોકડી (રાજકોટ)', stationId: '470', cityName: 'Rajkot' },
+  { name: 'Gondal Chokdi', nameGu: 'ગોંડલ ચોકડી (રાજકોટ)', stationId: '470', cityName: 'Rajkot' },
+  { name: 'Shapar', nameGu: 'શાપર વેરાવળ', stationId: '2862', cityName: 'Rajkot' },
+  { name: 'Metoda', nameGu: 'મેટોડા જીઆઈડીસી', stationId: '470', cityName: 'Rajkot' },
+  { name: 'Morvi', nameGu: 'મોરબી', stationId: '462', cityName: 'Morbi' },
+  { name: 'Morbi Bus Stand', nameGu: 'મોરબી બસ સ્ટેન્ડ', stationId: '462', cityName: 'Morbi' },
+  { name: 'Gandidham', nameGu: 'ગાંધીધામ', stationId: '650', cityName: 'Gandhidham' },
+  { name: 'Bulsar', nameGu: 'વલસાડ', stationId: '543', cityName: 'Valsad' },
+  { name: 'Dwarika', nameGu: 'દ્વારિકા', stationId: '471', cityName: 'Dwarka' },
+  { name: 'Somanath', nameGu: 'સોમનાથ', stationId: '799', cityName: 'Somnath' },
+  { name: 'Veraval Somnath', nameGu: 'વેરાવળ સોમનાથ', stationId: '1084', cityName: 'Veraval' },
+  { name: 'Bhavngar', nameGu: 'ભાવનગર', stationId: '595', cityName: 'Bhavnagar' },
+  { name: 'Junagarh', nameGu: 'જુનાગઢ', stationId: '1052', cityName: 'Junagadh' },
+  { name: 'Surendranagr', nameGu: 'સુરેન્દ્રનગર', stationId: '705', cityName: 'Surendranagar' },
+  { name: 'Himatnagar', nameGu: 'હિંમતનગર', stationId: '606', cityName: 'Himmatnagar' },
+  { name: 'Himmat Nagar', nameGu: 'હિંમતનગર', stationId: '606', cityName: 'Himmatnagar' },
+  { name: 'Mahesana', nameGu: 'મહેસાણા', stationId: '711', cityName: 'Mehsana' },
+  { name: 'Navasari', nameGu: 'નવસારી', stationId: '510', cityName: 'Navsari' },
+  { name: 'Anklesvar', nameGu: 'અંકલેશ્વર', stationId: '519', cityName: 'Ankleshwar' },
+  { name: 'Godhara', nameGu: 'ગોધરા', stationId: '529', cityName: 'Godhra' },
+  { name: 'Dohad', nameGu: 'દાહોદ', stationId: '428', cityName: 'Dahod' },
+  { name: 'Chhota Udepur', nameGu: 'છોટાઉદેપુર', stationId: '626', cityName: 'Chhotaudepur' },
+  { name: 'Chhota Udaipur', nameGu: 'છોટાઉદેપુર', stationId: '626', cityName: 'Chhotaudepur' },
+  { name: 'Porbander', nameGu: 'પોરબંદર', stationId: '1208', cityName: 'Porbandar' },
+  { name: 'Modasa Bus Stand', nameGu: 'મોડાસા બસ સ્ટેન્ડ', stationId: '642', cityName: 'Modasa' },
+  { name: 'Ambaji Temple', nameGu: 'અંબાજી મંદિર', stationId: '603', cityName: 'Ambaji' }
 ];
 
 function seedColloquialAliases() {
@@ -1534,6 +1534,22 @@ export const analytics = {
     }));
   },
 
+  /**
+   * The full session record plus its event path, for the admin journey drawer. Bound-parameter
+   * lookup by session id — the admin UI used to build this by string-concatenating the id into
+   * `/admin/sql` query text (mitigated only by regex-stripping the id first), which this replaces
+   * outright rather than tightening the regex around it.
+   */
+  sessionDetail(sessionId, limit = 200) {
+    const session = stmt(`SELECT id, device, started_at, last_at, day, platform, standalone,
+                                  lang, entry, events, first_search, first_action, city
+                           FROM sessions WHERE id = ?`).get(sessionId);
+    if (!session) return null;
+    const path = stmt('SELECT name, detail, at FROM events WHERE session = ? ORDER BY id LIMIT ?')
+      .all(sessionId, limit);
+    return { ...session, path };
+  },
+
   /** Which screen people go to first, and which they leave from. */
   firstScreens(day = today()) {
     // Ordered by row id, not by timestamp. A batch arrives in one insert loop, so several
@@ -1855,8 +1871,9 @@ export const userLocations = {
       return stmt(`SELECT ROUND(AVG(lat), 5) AS lat, ROUND(AVG(lng), 5) AS lng, COUNT(*) AS count,
                           COALESCE(NULLIF(city, ''), 'Gujarat') AS city
                    FROM user_locations
+                   WHERE at >= ?
                    GROUP BY COALESCE(NULLIF(city, ''), 'unknown'), ROUND(lat, 3), ROUND(lng, 3)
-                   ORDER BY count DESC LIMIT 300`).all();
+                   ORDER BY count DESC LIMIT 300`).all(Date.now() - days * 86400000);
     } catch {
       return [];
     }
@@ -2158,6 +2175,7 @@ export function maintain({
   locationKeepDays = 60,
   searchKeepDays = 60,
   errorKeepDays = 30,
+  pnrKeepDays = 60,
 } = {}) {
   open();
   const deleted = {};
@@ -2168,6 +2186,7 @@ export function maintain({
     const cutLoc = new Date(Date.now() - locationKeepDays * 86400000).toISOString().slice(0, 10);
     const cutSearch = new Date(Date.now() - searchKeepDays * 86400000).toISOString().slice(0, 10);
     const cutErr = new Date(Date.now() - errorKeepDays * 86400000).toISOString().slice(0, 10);
+    const cutPnr = new Date(Date.now() - pnrKeepDays * 86400000).toISOString().slice(0, 10);
 
     deleted.api_logs = stmt('DELETE FROM api_logs WHERE day < ?').run(cutApi).changes;
     deleted.bus_positions = stmt('DELETE FROM bus_positions WHERE day < ?').run(cutBus).changes;
@@ -2177,6 +2196,7 @@ export function maintain({
     deleted.timetable_searches = stmt('DELETE FROM timetable_searches WHERE day < ?').run(cutSearch).changes;
     deleted.missed_searches = stmt('DELETE FROM missed_searches WHERE day < ?').run(cutErr).changes;
     deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;
+    deleted.pnr_lookups = stmt('DELETE FROM pnr_lookups WHERE day < ?').run(cutPnr).changes;
 
     try {
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');

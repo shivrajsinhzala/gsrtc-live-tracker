@@ -2265,11 +2265,15 @@ function housekeeping() {
   try {
     db.reports.sweep();
     db.alerts.sweep();
-    db.analytics.sweep(90);
     db.metrics.sweep(180);
-    db.apiLogs.sweep(2);
-    db.busPositions.sweep(3);
-    log('info', 'housekeeping done', db.stats());
+    // db.maintain() covers events/sessions, api_logs, bus_positions, user_locations,
+    // timetable_searches, missed_searches, client_errors and pnr_lookups in one pass — it used
+    // to only run when an operator manually hit /admin/maintain, so everything outside the three
+    // tables above (in particular pnr_lookups, which had no retention anywhere) grew forever.
+    // eventKeepDays is pinned to 90 explicitly — that number is the privacy policy's promise to
+    // riders, not maintain()'s own shorter default, and must not silently drift under it.
+    const result = db.maintain({ eventKeepDays: 90, apiKeepDays: 2, busKeepDays: 3 });
+    log('info', 'housekeeping done', { ...db.stats(), deleted: result.deleted });
   } catch (e) {
     log('warn', 'housekeeping failed', { message: e.message });
   }
