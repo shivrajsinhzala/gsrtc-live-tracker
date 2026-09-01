@@ -426,6 +426,7 @@ const TTL = {
   pnr: 30000,
   ticket: 60000,
   conductor: 5 * 60 * 1000,
+  depotDepartures: 30 * 1000,
 };
 
 // How long past the TTL a cached copy may still be served while it refreshes behind the
@@ -440,6 +441,7 @@ const STALE = {
   nearby: 30 * 60 * 1000,
   stations: 24 * 3600 * 1000,
   serviceTypes: 24 * 3600 * 1000,
+  depotDepartures: 3 * 60 * 1000,
 };
 
 /** endpoint -> last test push, so the test button cannot be used as a relay. */
@@ -1000,8 +1002,14 @@ const routes = {
     const date = dateParam(query.get('date'));
     const key = `depot_buses:${depotId}:${date}:${page}:${pageSize}`;
 
-    const { data } = await cached(key, 30,
-      () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }));
+    // Was `cached(key, 30, ...)` — 30 *milliseconds*, not the 30 seconds the number obviously
+    // meant (every other endpoint here uses ms, and the response below already promised the
+    // client a 20s freshness window it could never actually get). That near-zero TTL meant
+    // almost every request re-hit the upstream fresh, with no staleMs fallback either, so any
+    // transient upstream hiccup surfaced straight through as a 502 to the rider.
+    const { data } = await cached(key, TTL.depotDepartures,
+      () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }),
+      { staleMs: STALE.depotDepartures });
 
     return { body: Array.isArray(data) ? data : [], ttl: 20 };
   },
@@ -1629,7 +1637,7 @@ function safeDetail(name, raw) {
     const candidate = `${plate}:${rest.join(':')}`;
     return TRACK_FAIL_RE.test(candidate) ? candidate : '';
   }
-  if (name === 'act:search-route' || name === 'inactive:no-buses-found') {
+  if (name === 'act:search-route' || name === 'inactive:no-buses-found' || name === 'miss:no-buses') {
     return ROUTE_PAIR_RE.test(value) ? value : '';
   }
   if (name === 'first-search:route') return STATION_PAIR_RE.test(value) ? value : '';

@@ -269,8 +269,10 @@ function renderResults() {
   const container = $('#routes-results');
   if (!rows.length) {
     // A search that returns nothing is a rider who did not get an answer, and the count of
-    // those is the clearest signal of what the app is missing.
-    stats.track('miss:no-buses');
+    // those is the clearest signal of what the app is missing — but only if the route travels
+    // with it. This used to fire with no detail at all, so every miss landed in one undifferentiated
+    // counter with no way to tell which station pairs actually need better coverage.
+    stats.track('miss:no-buses', lastQuery ? `${lastQuery.from}>${lastQuery.to}` : '');
     // A service-type filter that matched nothing is not the same as a route with no buses —
     // saying "nothing scheduled between these stations" when there are fifty of them, just none
     // of the chosen class, sends the rider away from a service they could have caught.
