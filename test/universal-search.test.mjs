@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseUniversalQuery, normalisePlate, formatPlateInput } from '../web/js/ui.js';
+
+/**
+ * scorePlateMatch (and the parsePlateComponents helper it calls) live in server/proxy.mjs, but
+ * that file must never be `import`-ed for a value — its top level unconditionally starts a real
+ * HTTP server, opens the database and arms the housekeeping/tracker timers as a side effect
+ * (see server/proxy.mjs's own `server.listen(...)` at module scope). A previous version of this
+ * test did exactly that via a dynamic import, which left a live listener on the port with
+ * nothing to close it — `npm test` would pass every assertion and then hang forever, since an
+ * open TCP listener keeps Node's event loop alive. scripts/test-banner.mjs hit the same problem
+ * earlier and solved it by lifting the needed functions out of the source text instead; this
+ * follows that same pattern rather than reintroducing the import.
+ */
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const proxySource = fs.readFileSync(path.join(ROOT, 'server', 'proxy.mjs'), 'utf8');
+const scoreStart = proxySource.indexOf('export function parsePlateComponents');
+const scoreEnd = proxySource.indexOf('async function fleet(date)');
+assert.ok(scoreStart > -1 && scoreEnd > scoreStart,
+  'parsePlateComponents/scorePlateMatch are no longer where this test looks');
+const { scorePlateMatch } = new Function(
+  `${proxySource.slice(scoreStart, scoreEnd).replaceAll('export function', 'function')}
+  return { scorePlateMatch };`,
+)();
 
 test('parseUniversalQuery identifies plate formats and normalizes them', () => {
   const p1 = parseUniversalQuery('GJ-18-ZT-2996');
@@ -58,8 +83,7 @@ test('formatPlateInput auto-populates dashes and prefixes without mangling pure 
   assert.equal(formatPlateInput('18zt1255'), 'GJ-18-ZT-1255');
 });
 
-test('scorePlateMatch accurately matches fuzzy, partial series, and typo plate queries', async () => {
-  const { scorePlateMatch } = await import('../server/proxy.mjs');
+test('scorePlateMatch accurately matches fuzzy, partial series, and typo plate queries', () => {
   assert.ok(scorePlateMatch('GJ-18-ZT-1028', 'GJ-18-Z-1028') > 800);
   assert.ok(scorePlateMatch('GJ-18-ZT-1028', 'GJ18Z1028') > 800);
   assert.ok(scorePlateMatch('GJ-18-ZT-1028', '18-1028') > 700);
