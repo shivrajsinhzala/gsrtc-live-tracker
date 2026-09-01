@@ -73,7 +73,7 @@ const GLOBALS = new Set(['document', 'window', 'fetch', 'location', 'setInterval
   'URLSearchParams', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date',
   'Set', 'Map', 'Promise', 'Error', 'RegExp', 'Symbol', 'parseInt', 'parseFloat', 'isNaN',
   'isFinite', 'encodeURIComponent', 'decodeURIComponent', 'Intl', 'console', 'structuredClone',
-  'queueMicrotask']);
+  'queueMicrotask', 'ResizeObserver']);
 
 test('every function it calls is one it declares', () => {
   const code = scriptOf(adminPage('test-nonce'));
@@ -115,8 +115,10 @@ test('every function it calls is one it declares', () => {
   assert.deepEqual(missing, [],
     `called by the dashboard but never declared: ${missing.join(', ')}`);
 
-  // State the render depends on.
-  for (const name of ['days', 'view']) {
+  // State the render depends on. The dashboard now supports explicit date ranges (Yesterday,
+  // This Week, Last Week, a custom from/to) alongside fixed day-counts, so this is `rangeKey`/
+  // `currentView` rather than the old bare `days`/`view`.
+  for (const name of ['rangeKey', 'currentView']) {
     assert.ok(declared.has(name), `${name} is read by load() but never declared`);
   }
 });
@@ -141,7 +143,7 @@ test('the dashboard runs without reaching for anything it has not declared', () 
   const ALLOWED = new Set(['document', 'window', 'fetch', 'location', 'setInterval',
     'setTimeout', 'clearInterval', 'clearTimeout', 'navigator', 'localStorage',
     'getComputedStyle', 'requestAnimationFrame', 'matchMedia', 'history', 'L', 'Blob',
-    'alert', 'confirm', 'URL', 'URLSearchParams']);
+    'alert', 'confirm', 'URL', 'URLSearchParams', 'ResizeObserver']);
 
   const reached = new Set();
   const stub = new Proxy(function () {}, {

@@ -1,0 +1,1353 @@
+import { iconSvg } from './icons.mjs';
+
+/**
+ * The admin dashboard's client application — sidebar/topbar shell, all views, the drawer,
+ * command palette, toasts, and the data-fetch loop. Exported as a JS source string spliced
+ * into the page's one inline <script>; CHARTS_JS (server/admin/charts.mjs) must precede it in
+ * that concatenation, since every view calls into the `Charts` namespace it defines.
+ *
+ * All HTML generation inside CLIENT_JS uses string concatenation (`+`), never a nested
+ * template literal — this file is itself a template literal in server/admin/client.mjs, so a
+ * raw backtick or `${` inside CLIENT_JS's body would terminate it early. This is the same
+ * constraint charts.mjs works under.
+ *
+ * `node --check` cannot see inside a template-literal string, so this — like the file it
+ * replaces — is validated by scripts/test-admin-page.mjs (identifier usage) and
+ * scripts/test-admin-deep.mjs (renders every view in a vm sandbox against real + empty data).
+ */
+
+export const NAV = [
+  { group: 'Overview', items: [{ id: 'overview', title: 'Overview', icon: 'grid' }] },
+  { group: 'Monitor', items: [
+    { id: 'health', title: 'Telemetry & Radar', icon: 'activity' },
+    { id: 'capacity', title: 'Capacity & Readiness', icon: 'gauge' },
+    { id: 'apilogs', title: 'API Traffic', icon: 'bars' },
+  ] },
+  { group: 'Audience', items: [
+    { id: 'people', title: 'Audience & Riders', icon: 'users' },
+    { id: 'sessions', title: 'Journeys & Sessions', icon: 'clock' },
+    { id: 'userflows', title: 'User Flows & Drops', icon: 'branch' },
+  ] },
+  { group: 'Fleet', items: [
+    { id: 'buses', title: 'Buses & Timetables', icon: 'bus' },
+    { id: 'gpstracks', title: 'GPS Tracks Archive', icon: 'map' },
+  ] },
+  { group: 'Places', items: [
+    { id: 'stations', title: 'Stations & Gazetteer', icon: 'pin' },
+    { id: 'aliases', title: 'Station Aliases', icon: 'tag' },
+  ] },
+  { group: 'Community', items: [
+    { id: 'community', title: 'Reports & Alerts', icon: 'message' },
+    { id: 'riderdemand', title: 'Rider Demand', icon: 'flame' },
+  ] },
+  { group: 'Diagnostics', items: [{ id: 'searchintel', title: 'Search Intel & Crashes', icon: 'bug' }] },
+  { group: 'Data', items: [
+    { id: 'sqlstudio', title: 'SQL Studio', icon: 'terminal' },
+    { id: 'rawdata', title: 'All Data Explorer', icon: 'database' },
+  ] },
+];
+
+export function renderSidebarNav() {
+  return NAV.map((g) => (
+    '<div class="nav-group-label">' + g.group + '</div>' +
+    g.items.map((it) => (
+      '<button type="button" data-view="' + it.id + '" onclick="switchView(\'' + it.id + '\')">' +
+      '<span class="nav-left"><span class="nav-icon">' + iconSvg(it.icon, 15) + '</span><span>' + it.title + '</span></span>' +
+      '</button>'
+    )).join('')
+  )).join('');
+}
+
+// Static shell-chrome icons, used by index.mjs when assembling the fixed page markup
+// (buttons whose icon never changes at runtime). Dynamic/per-row icons go through the
+// client-side ICONS lookup object instead (see index.mjs's generated preamble).
+export const SHELL_ICONS = {
+  close: iconSvg('x', 16),
+  trash: iconSvg('trash', 13),
+  plus: iconSvg('plus', 13),
+  download: iconSvg('download', 13),
+  search: iconSvg('search', 14),
+  refresh: iconSvg('refresh', 16),
+  sun: iconSvg('sun', 15),
+  moon: iconSvg('moon', 15),
+  command: iconSvg('command', 15),
+  broom: iconSvg('broom', 13),
+  bell: iconSvg('bell', 15),
+  menu: iconSvg('menu', 18),
+  logout: iconSvg('logout', 15),
+};
+
+export const CLIENT_JS = `
+/* ============================================================== helpers */
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+  return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+});
+function num(n) { return n == null ? '0' : Number(n).toLocaleString(); }
+function pct(n) { return (n == null || isNaN(n)) ? '0%' : Math.round(n) + '%'; }
+function timeAgo(ms) {
+  if (!ms) return String.fromCharCode(8212);
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return Math.round(s) + 's ago';
+  if (s < 3600) return Math.round(s / 60) + 'm ago';
+  if (s < 86400) return Math.round(s / 3600) + 'h ago';
+  return Math.round(s / 86400) + 'd ago';
+}
+function fmtDate(ms) {
+  if (!ms) return String.fromCharCode(8212);
+  return new Date(ms).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function fmtDur(sec) {
+  if (!sec) return '0s';
+  if (sec < 60) return sec + 's';
+  if (sec < 3600) return Math.round(sec / 60) + 'm';
+  return (sec / 3600).toFixed(1) + 'h';
+}
+function debounce(fn, ms) { let t; return function () { const a = arguments; clearTimeout(t); t = setTimeout(function () { fn.apply(null, a); }, ms); }; }
+const PLATE_RE = /^GJ[- ]?\\d{1,2}[- ]?[A-Z]{1,3}[- ]?\\d{1,4}$/i;
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $all(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
+
+/* ================================================================ state */
+let lastData = null;
+let currentView = 'overview';
+let rangeKey = '7';
+let rangeFrom = '', rangeTo = '';
+let autoRefresh = true;
+let refreshTimer = null;
+let mountedCleanups = [];
+const NAV_FLAT = NAV_JSON.reduce(function (a, g) { return a.concat(g.items); }, []);
+const HASH_ALIASES = { realtime: 'health', traffic: 'apilogs', devices: 'people', corridor: 'buses', alerts: 'community', userlocations: 'riderdemand', sql: 'sqlstudio', telemetry: 'health', probes: 'health', settings: 'community' };
+
+function istToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
+function shiftDay(day, delta) { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0, 10); }
+function mondayOf(day) { const d = new Date(day + 'T00:00:00Z'); const dow = d.getUTCDay(); const delta = dow === 0 ? -6 : 1 - dow; d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0, 10); }
+function rangeParams() {
+  const today = istToday();
+  if (rangeKey === 'today') return { from: today, to: today };
+  if (rangeKey === 'yesterday') { const y = shiftDay(today, -1); return { from: y, to: y }; }
+  if (rangeKey === 'thisweek') return { from: mondayOf(today), to: today };
+  if (rangeKey === 'lastweek') { const lastMon = shiftDay(mondayOf(today), -7); const lastSun = shiftDay(lastMon, 6); return { from: lastMon, to: lastSun }; }
+  if (rangeKey === 'custom') return (rangeFrom && rangeTo) ? { from: rangeFrom, to: rangeTo } : { days: '7' };
+  if (rangeKey === 'all') return { days: '0' };
+  return { days: rangeKey };
+}
+const RANGE_PRESETS = [
+  { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' },
+  { key: 'thisweek', label: 'This week' }, { key: 'lastweek', label: 'Last week' },
+  { key: '7', label: '7d' }, { key: '14', label: '14d' }, { key: '30', label: '30d' }, { key: '90', label: '90d' },
+  { key: 'all', label: 'All' },
+];
+
+/* ================================================================ toasts */
+function toast(msg, kind) {
+  const c = $('.toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast' + (kind ? ' ' + kind : '');
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 220); }, 3200);
+}
+
+/* =============================================================== theme */
+function applyTheme() {
+  const saved = localStorage.getItem('admin.theme') || 'system';
+  if (saved === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', saved);
+}
+function toggleTheme() {
+  const cur = localStorage.getItem('admin.theme') || 'system';
+  const dark = cur === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : cur === 'dark';
+  localStorage.setItem('admin.theme', dark ? 'light' : 'dark');
+  applyTheme();
+  renderThemeIcon();
+}
+function renderThemeIcon() {
+  const btn = $('#theme-toggle'); if (!btn) return;
+  const cur = localStorage.getItem('admin.theme') || 'system';
+  const dark = cur === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : cur === 'dark';
+  btn.innerHTML = dark ? ICONS.moon : ICONS.sun;
+}
+
+/* ============================================================= fetching */
+async function load() {
+  const btn = $('.refresh-btn');
+  if (btn) btn.classList.add('spinning');
+  try {
+    const p = rangeParams();
+    const qs = new URLSearchParams(p).toString();
+    const res = await fetch('/admin/stats?' + qs, { credentials: 'same-origin' });
+    if (res.status === 401) { location.replace('/admin'); return; }
+    lastData = await res.json();
+    renderShell();
+    renderCurrentView();
+  } catch (e) {
+    toast('Failed to load: ' + e.message, 'bad');
+  } finally {
+    if (btn) btn.classList.remove('spinning');
+  }
+}
+function renderShell() {
+  const d = lastData; if (!d) return;
+  const v = NAV_FLAT.filter(function (x) { return x.id === currentView; })[0];
+  $('#top-title').textContent = v ? v.title : 'Overview';
+  $('#top-stamp').textContent = 'v' + d.server.version + String.fromCharCode(0x00B7) + ' updated ' + new Date().toLocaleTimeString();
+  $all('.range button').forEach(function (b) { b.classList.toggle('on', b.dataset.range === rangeKey); });
+  if (d.banner && d.banner.enabled) $('#nav')?.insertAdjacentHTML; // no-op guard, banner rendered in community view
+}
+
+/* ========================================================= view switch */
+function teardown() {
+  mountedCleanups.forEach(function (c) { try { c(); } catch (e) {} });
+  mountedCleanups = [];
+  Object.keys(activeMaps).forEach(disposeMap);
+}
+function switchView(id) {
+  if (!VIEWS[id]) id = 'overview';
+  teardown();
+  currentView = id;
+  location.hash = id;
+  $all('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === id); });
+  closeSidebarMobile();
+  closeDrawer();
+  renderShell();
+  renderCurrentView();
+  $('.content').scrollTop = 0;
+}
+function renderCurrentView() {
+  if (!lastData) return;
+  const view = VIEWS[currentView] || VIEWS.overview;
+  $('#content').innerHTML = view.render(lastData);
+  if (view.mount) view.mount(lastData);
+}
+function setRange(key) {
+  rangeKey = key;
+  load();
+}
+function setCustomRange() {
+  const f = $('#range-from').value, t = $('#range-to').value;
+  if (!f || !t) return;
+  rangeFrom = f; rangeTo = t; rangeKey = 'custom';
+  load();
+}
+
+/* ======================================================= generic table */
+function tableComp(container, opts) {
+  let sortKey = opts.defaultSort || (opts.columns[0] && opts.columns[0].key);
+  let sortDir = opts.defaultDir || 'desc';
+  let query = '';
+  let page = 1;
+  const pageSize = opts.pageSize || 25;
+  function filtered() {
+    let rows = opts.rows;
+    if (query) {
+      const q = query.toLowerCase();
+      rows = rows.filter(function (r) {
+        return opts.columns.some(function (c) { return String(r[c.key] == null ? '' : r[c.key]).toLowerCase().indexOf(q) !== -1; });
+      });
+    }
+    if (sortKey) {
+      rows = rows.slice().sort(function (a, b) {
+        const av = a[sortKey], bv = b[sortKey];
+        const cmp = (typeof av === 'number' && typeof bv === 'number') ? av - bv : String(av == null ? '' : av).localeCompare(String(bv == null ? '' : bv));
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+    }
+    return rows;
+  }
+  function render() {
+    const rows = filtered();
+    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    page = Math.min(page, pages);
+    const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+    const gridCols = opts.columns.map(function (c) { return c.width || '1fr'; }).join(' ');
+    let html = '';
+    if (opts.search !== false || opts.actions) {
+      html += '<div class="table-toolbar">';
+      html += opts.search !== false
+        ? '<div class="table-search-wrap">' + ICONS.search + '<input class="table-search" placeholder="Search' + String.fromCharCode(8230) + '" value="' + esc(query) + '"></div>'
+        : '<div></div>';
+      html += '<div class="table-actions">' + (opts.actions || '') + '</div></div>';
+    }
+    html += '<div class="tbl-container"><div class="tbl">';
+    html += '<div class="tr th" style="grid-template-columns:' + gridCols + '">' +
+      opts.columns.map(function (c) {
+        return '<span data-sort="' + c.key + '">' + esc(c.label) + (sortKey === c.key ? (sortDir === 'asc' ? ' \\u25B2' : ' \\u25BC') : '') + '</span>';
+      }).join('') + '</div>';
+    html += pageRows.length ? pageRows.map(function (r) {
+      const idv = r[opts.idKey || 'id'];
+      return '<div class="tr' + (opts.onRowClick ? ' clickable' : '') + '" style="grid-template-columns:' + gridCols + '" data-id="' + esc(idv == null ? '' : idv) + '">' +
+        opts.columns.map(function (c) {
+          const raw = r[c.key];
+          return '<span title="' + esc(raw == null ? '' : raw) + '">' + (c.render ? c.render(r) : esc(raw == null ? '' : raw)) + '</span>';
+        }).join('') + '</div>';
+    }).join('') : '<div class="empty">No rows</div>';
+    html += '</div><div class="tbl-foot"><span>' + rows.length.toLocaleString() + ' rows</span>' +
+      '<div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+    container.innerHTML = html;
+    const search = container.querySelector('.table-search');
+    if (search) {
+      search.addEventListener('input', debounce(function (e) { query = e.target.value; page = 1; render(); }, 250));
+      search.focus(); search.setSelectionRange(query.length, query.length);
+    }
+    container.querySelectorAll('[data-sort]').forEach(function (elx) {
+      elx.addEventListener('click', function () {
+        const k = elx.dataset.sort;
+        if (sortKey === k) sortDir = sortDir === 'asc' ? 'desc' : 'asc'; else { sortKey = k; sortDir = 'desc'; }
+        render();
+      });
+    });
+    const prev = container.querySelector('[data-pg="prev"]'), next = container.querySelector('[data-pg="next"]');
+    if (prev) prev.addEventListener('click', function () { if (page > 1) { page--; render(); } });
+    if (next) next.addEventListener('click', function () { if (page < pages) { page++; render(); } });
+    if (opts.onRowClick) container.querySelectorAll('.tr.clickable').forEach(function (elx) {
+      elx.addEventListener('click', function () { opts.onRowClick(elx.dataset.id); });
+    });
+    if (opts.afterRender) opts.afterRender(container, pageRows);
+  }
+  render();
+  return { refresh: render };
+}
+
+/* =============================================================== cards */
+function kpiCard(title, big, sub) {
+  return '<div class="card"><div class="card-head"><h2>' + esc(title) + '</h2></div>' +
+    '<div class="big">' + big + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>';
+}
+/** "+12% vs previous period" / "-8% vs previous period" — null when there's nothing to compare (All time). */
+function deltaBadge(current, previous) {
+  if (previous == null) return '';
+  if (!previous) return current ? '<span class="badge good">new</span>' : '';
+  const change = Math.round(((current - previous) / previous) * 100);
+  if (change === 0) return '<span class="badge neutral">flat</span>';
+  const cls = change > 0 ? 'good' : 'bad';
+  const sign = change > 0 ? '+' : '';
+  return '<span class="badge ' + cls + '">' + sign + change + '% vs prior</span>';
+}
+function card(title, inner, opts) {
+  opts = opts || {};
+  return '<div class="card' + (opts.cls ? ' ' + opts.cls : '') + '"' + (opts.style ? ' style="' + opts.style + '"' : '') + '>' +
+    '<div class="card-head"><h2>' + esc(title) + '</h2>' + (opts.action || '') + '</div>' + inner + '</div>';
+}
+function chartCanvas(id, opts) {
+  return '<div id="' + id + '" class="chart-canvas-wrap' + (opts && opts.short ? ' short' : '') + '" style="position:relative"></div>';
+}
+
+/* ================================================================ drawer */
+function openDrawer(title, sub, bodyHtml) {
+  $('#drawer-title').textContent = title;
+  $('#drawer-sub').textContent = sub || '';
+  $('#drawer-body').innerHTML = bodyHtml;
+  $('#drawer-overlay').classList.add('open');
+  $('#drawer').classList.add('open');
+}
+function closeDrawer() {
+  $('#drawer-overlay').classList.remove('open');
+  $('#drawer').classList.remove('open');
+}
+/** Elapsed time between two events, as a short "+3s" / "+4.2m" label — how long the rider
+    spent between one action and the next, not just when each one happened. */
+function elapsedLabel(ms) {
+  if (ms == null || ms < 0) return '';
+  if (ms < 1000) return '+' + ms + 'ms';
+  if (ms < 60000) return '+' + (ms / 1000).toFixed(1) + 's';
+  if (ms < 3600000) return '+' + (ms / 60000).toFixed(1) + 'm';
+  return '+' + (ms / 3600000).toFixed(1) + 'h';
+}
+function eventTimeline(path) {
+  if (!path || !path.length) return '<div class="empty">No events recorded</div>';
+  return '<div class="timeline">' + path.map(function (e, i) {
+    const kind = e.name.indexOf('screen:') === 0 ? 'screen' : e.name.indexOf('act:') === 0 ? 'act' : e.name.indexOf('err:') === 0 ? 'err' : e.name.indexOf('set:') === 0 ? 'set' : '';
+    const gap = i > 0 ? elapsedLabel(e.at - path[i - 1].at) : '';
+    return '<div class="timeline-step"><div class="timeline-dot ' + kind + '"></div><div class="timeline-content">' +
+      '<div class="timeline-head"><span class="timeline-name">' + esc(e.name) + '</span><span class="timeline-time">' + fmtDate(e.at) + (gap ? ' <span style="color:var(--accent)">' + gap + '</span>' : '') + '</span></div>' +
+      (e.detail ? '<div class="timeline-detail">' + esc(e.detail) + '</div>' : '') + '</div></div>';
+  }).join('') + '</div>';
+}
+async function inspectSession(id) {
+  openDrawer('Session', id, '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>');
+  try {
+    const res = await fetch('/admin/session-detail?id=' + encodeURIComponent(id), { credentials: 'same-origin' });
+    if (!res.ok) { $('#drawer-body').innerHTML = '<div class="empty">Session not found</div>'; return; }
+    const s = await res.json();
+    let html = '<div class="grid one" style="margin-bottom:14px">';
+    html += '<div class="kv"><span>Device</span><b>' + esc(s.device.slice(0, 10)) + String.fromCharCode(8230) + '</b></div>';
+    html += '<div class="kv"><span>Platform</span><b>' + esc(s.platform) + (s.standalone ? ' (installed)' : '') + '</b></div>';
+    html += '<div class="kv"><span>Language</span><b>' + esc(s.lang || '—') + '</b></div>';
+    html += '<div class="kv"><span>Entry</span><b>' + esc(s.entry || '—') + '</b></div>';
+    html += '<div class="kv"><span>City</span><b>' + esc(s.city || '—') + '</b></div>';
+    html += '<div class="kv"><span>Duration</span><b>' + fmtDur(Math.round((s.last_at - s.started_at) / 1000)) + '</b></div>';
+    html += '<div class="kv"><span>Events</span><b>' + num(s.events) + '</b></div>';
+    html += '</div><h2 style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--ink-3);margin:0 0 4px">Journey</h2>';
+    html += eventTimeline(s.path);
+    $('#drawer-body').innerHTML = html;
+  } catch (e) { $('#drawer-body').innerHTML = '<div class="empty">Failed to load session</div>'; }
+}
+async function inspectPlate(plate) {
+  openDrawer(plate, 'Bus', '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>');
+  try {
+    const res = await fetch('/admin/gps-trail?plate=' + encodeURIComponent(plate) + '&limit=60', { credentials: 'same-origin' });
+    const data = await res.json();
+    const pts = data.points || [];
+    let html = '';
+    if (pts.length) {
+      html += '<div class="kv"><span>Recent fixes</span><b>' + pts.length + '</b></div>';
+      html += '<div class="kv"><span>Last seen</span><b>' + fmtDate(pts[0].at) + '</b></div>';
+      html += '<div class="kv"><span>Last speed</span><b>' + Math.round(pts[0].speed || 0) + ' km/h</b></div>';
+      html += '<div id="drawer-gps-map" class="map-wrap" style="margin:12px 0"></div>';
+    } else {
+      html += '<div class="empty">No recorded positions for this plate yet</div>';
+    }
+    html += '<div class="table-actions" style="margin-top:10px"><button class="btn-sm" type="button" id="drawer-open-gps" data-plate="' + esc(plate) + '">Open in GPS Tracks</button></div>';
+    $('#drawer-body').innerHTML = html;
+    if (pts.length) mountGpsTrailMap('drawer-gps-map', pts);
+    const openBtn = $('#drawer-open-gps');
+    if (openBtn) openBtn.addEventListener('click', function () {
+      const p = openBtn.dataset.plate;
+      switchView('gpstracks');
+      setTimeout(function () { loadGpsTrail(p); }, 50);
+    });
+  } catch (e) { $('#drawer-body').innerHTML = '<div class="empty">Failed to load trail</div>'; }
+}
+async function inspectStation(query) {
+  openDrawer(query, 'Station', '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>');
+  try {
+    const res = await fetch('/admin/raw/stations?search=' + encodeURIComponent(query) + '&limit=15', { credentials: 'same-origin' });
+    const data = await res.json();
+    const rows = data.rows || [];
+    if (!rows.length) { $('#drawer-body').innerHTML = '<div class="empty">No matching station</div>'; return; }
+    $('#drawer-body').innerHTML = rows.map(function (r) {
+      return '<div class="card" style="margin-bottom:8px"><div style="font-weight:700;margin-bottom:4px">' + esc(r.name) + '</div>' +
+        '<div class="kv"><span>Gujarati</span><b>' + esc(r.name_gu || '—') + '</b></div>' +
+        '<div class="kv"><span>Station id</span><b>' + esc(r.id) + '</b></div>' +
+        '<div class="kv"><span>Position</span><b>' + (r.lat ? Number(r.lat).toFixed(4) + ', ' + Number(r.lng).toFixed(4) : 'unplaced') + '</b></div>' +
+        '<div class="kv"><span>Source</span><b>' + esc(r.source || '—') + '</b></div></div>';
+    }).join('');
+  } catch (e) { $('#drawer-body').innerHTML = '<div class="empty">Search failed</div>'; }
+}
+async function inspectRawRow(table, row) {
+  openDrawer(table, 'Row', '<div class="code-box">' + esc(JSON.stringify(row, null, 2)) + '</div>');
+}
+/**
+ * Full detail for one PNR lookup: the mobile number the rider typed alongside everything the
+ * operator actually returned for it. fromStation/toStation/journeyDate/passengers are usually
+ * blank — GetPnrDetails never fills them in — shown as "not returned" rather than hidden, so
+ * that stays visible rather than looking like a missing column.
+ */
+function inspectPnr(row) {
+  const field = function (label, value) {
+    return '<div class="kv"><span>' + esc(label) + '</span><b>' + (value ? esc(value) : '<span style="color:var(--ink-3)">not returned</span>') + '</b></div>';
+  };
+  let html = field('Mobile entered', row.mobile);
+  html += field('Status', row.status);
+  html += field('Route', row.route);
+  html += field('Vehicle', row.vehicle);
+  html += field('From station', row.fromStation || row.from_station);
+  html += field('To station', row.toStation || row.to_station);
+  html += field('Journey date', row.journeyDate || row.journey_date);
+  html += field('Passengers', row.passengers);
+  html += field('Looked up', fmtDate(row.at));
+  openDrawer(row.pnr, 'PNR lookup', html);
+}
+
+/* ======================================================= command palette */
+async function paletteResults(query) {
+  const q = query.trim();
+  const items = [];
+  if (q) {
+    NAV_FLAT.filter(function (v) { return v.title.toLowerCase().indexOf(q.toLowerCase()) !== -1; }).forEach(function (v) {
+      items.push({ icon: v.icon, title: v.title, sub: 'Go to view', action: function () { switchView(v.id); closePalette(); } });
+    });
+  } else {
+    NAV_FLAT.forEach(function (v) { items.push({ icon: v.icon, title: v.title, sub: 'Go to view', action: function () { switchView(v.id); closePalette(); } }); });
+  }
+  if (PLATE_RE.test(q)) {
+    items.unshift({ icon: 'bus', title: 'Inspect bus ' + q.toUpperCase(), sub: 'Live GPS trail', action: function () { inspectPlate(q.toUpperCase()); closePalette(); } });
+  }
+  if (q.length >= 2) {
+    items.unshift({ icon: 'pin', title: 'Search stations for "' + q + '"', sub: 'Gazetteer', action: function () { inspectStation(q); closePalette(); } });
+  }
+  return items.slice(0, 12);
+}
+let paletteSel = 0;
+async function renderPalette(query) {
+  const items = await paletteResults(query || '');
+  paletteSel = 0;
+  $('#cmd-list').innerHTML = items.map(function (it, i) {
+    return '<div class="cmd-item' + (i === 0 ? ' selected' : '') + '" data-i="' + i + '"><div class="cmd-item-left"><span class="cmd-item-icon">' + (ICONS[it.icon] || ICONS.grid) + '</span><span class="cmd-item-title">' + esc(it.title) + '</span><span class="cmd-item-sub">' + esc(it.sub) + '</span></div></div>';
+  }).join('');
+  window._paletteItems = items;
+  $all('.cmd-item').forEach(function (elx) { elx.addEventListener('click', function () { const it = window._paletteItems[+elx.dataset.i]; if (it) it.action(); }); });
+}
+function openPalette() {
+  $('#cmd-overlay').classList.add('open'); $('#cmd-palette').classList.add('open');
+  $('#cmd-input').value = ''; $('#cmd-input').focus();
+  renderPalette('');
+}
+function closePalette() { $('#cmd-overlay').classList.remove('open'); $('#cmd-palette').classList.remove('open'); }
+
+/* ============================================================ mobile nav */
+function openSidebarMobile() { $('.side').classList.add('open'); $('.side-backdrop').classList.add('open'); }
+function closeSidebarMobile() { $('.side').classList.remove('open'); $('.side-backdrop').classList.remove('open'); }
+
+/* ================================================================== maps */
+const activeMaps = {};
+function disposeMap(elId) {
+  if (activeMaps[elId]) { try { activeMaps[elId].remove(); } catch (e) {} delete activeMaps[elId]; }
+}
+function baseTiles(map) {
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '' }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, opacity: 0.85 }).addTo(map);
+}
+function mountFleetMap(elId, buses) {
+  const el = document.getElementById(elId); if (!el || typeof L === 'undefined') return;
+  const pts = (buses || []).filter(function (b) { return b.lat != null && b.lng != null; });
+  disposeMap(elId);
+  const map = L.map(el, { attributionControl: false, zoomControl: true }).setView([22.3, 71.2], pts.length ? 8 : 7);
+  activeMaps[elId] = map;
+  baseTiles(map);
+  const markers = [];
+  const cs = getComputedStyle(document.documentElement);
+  pts.forEach(function (b) {
+    const age = Date.now() - (b.lastFixAt || 0);
+    const varName = age < 60000 ? '--good' : age < 300000 ? '--warn' : '--ink-3';
+    const fillColor = cs.getPropertyValue(varName).trim() || '#5b8def';
+    const m = L.circleMarker([b.lat, b.lng], { radius: 6, color: 'transparent', fillColor: fillColor, fillOpacity: 0.9, weight: 0 }).addTo(map);
+    m.bindTooltip(esc(b.plate) + (b.nextLocation ? ' \\u2192 ' + esc(b.nextLocation) : '') + '<br>' + Math.round(b.speed || 0) + ' km/h \\u00b7 ' + timeAgo(b.lastFixAt));
+    m.on('click', function () { inspectPlate(b.plate); });
+    markers.push(m);
+  });
+  if (markers.length) { try { map.fitBounds(L.featureGroup(markers).getBounds().pad(0.3)); } catch (e) {} }
+  return map;
+}
+function mountHeatmap(elId, points) {
+  const el = document.getElementById(elId); if (!el || typeof L === 'undefined') return;
+  disposeMap(elId);
+  const map = L.map(el, { attributionControl: false }).setView([22.3, 71.2], 7);
+  activeMaps[elId] = map;
+  baseTiles(map);
+  const max = Math.max(1, Math.max.apply(null, (points || []).map(function (p) { return p.count; }).concat([1])));
+  (points || []).forEach(function (p) {
+    if (p.lat == null || p.lng == null) return;
+    const r = 4 + (p.count / max) * 22;
+    const c = L.circleMarker([p.lat, p.lng], { radius: r, color: 'transparent', fillColor: '#ec4899', fillOpacity: 0.35 + (p.count / max) * 0.4, weight: 0 }).addTo(map);
+    c.bindTooltip(esc(p.city || 'Unknown') + ': <b>' + p.count + '</b> lookups');
+  });
+  return map;
+}
+function mountGpsTrailMap(elId, points) {
+  const el = document.getElementById(elId); if (!el || typeof L === 'undefined') return;
+  disposeMap(elId);
+  const pts = (points || []).slice().reverse().filter(function (p) { return p.lat != null && p.lng != null; });
+  const map = L.map(el, { attributionControl: false }).setView(pts.length ? [pts[pts.length - 1].lat, pts[pts.length - 1].lng] : [22.3, 71.2], 12);
+  activeMaps[elId] = map;
+  baseTiles(map);
+  if (pts.length) {
+    const line = L.polyline(pts.map(function (p) { return [p.lat, p.lng]; }), { color: '#5b8def', weight: 3 }).addTo(map);
+    pts.forEach(function (p, i) {
+      L.circleMarker([p.lat, p.lng], { radius: i === pts.length - 1 ? 6 : 3, fillColor: i === pts.length - 1 ? '#22c55e' : '#5b8def', color: 'transparent', fillOpacity: 0.9 })
+        .addTo(map).bindTooltip(fmtDate(p.at) + '<br>' + Math.round(p.speed || 0) + ' km/h');
+    });
+    try { map.fitBounds(line.getBounds().pad(0.2)); } catch (e) {}
+  }
+  return map;
+}
+
+/* ======================================================== shared render */
+function upstreamTableHtml(rows) {
+  if (!rows || !rows.length) return '<div class="empty">No upstream data yet</div>';
+  return '<div class="upstream-table-wrap"><table class="upstream-table"><thead><tr><th>Service</th><th>State</th><th>Calls</th><th>Data errors</th><th>Median</th><th>Last OK</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      const badge = r.state === 'ok' ? 'good' : r.state === 'degraded' ? 'warn' : 'bad';
+      return '<tr><td>' + esc(r.name) + '</td><td><span class="badge ' + badge + '">' + esc(r.state) + '</span></td><td>' + num(r.calls) + '</td><td>' + num(r.dataErrors) + '</td><td>' + (r.medianMs != null ? Math.round(r.medianMs) + 'ms' : String.fromCharCode(8212)) + '</td><td>' + timeAgo(r.lastOkAt) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+function journeyListHtml(rows, limit) {
+  if (!rows || !rows.length) return '<div class="empty">No sessions yet</div>';
+  return rows.slice(0, limit || 12).map(function (s) {
+    return '<div class="row clickable" data-session="' + esc(s.id) + '"><span class="name">' + esc(s.device) + String.fromCharCode(8230) + ' ' + String.fromCharCode(183) + ' ' + esc(s.platform || String.fromCharCode(8212)) + (s.standalone ? ' (installed)' : '') + ' ' + String.fromCharCode(183) + ' ' + esc(s.entry || '') + '</span><span class="n" style="font-weight:500;color:var(--ink-3)">' + fmtDur(s.durationSec != null ? s.durationSec : Math.round((s.last_at - s.started_at) / 1000)) + '</span></div>';
+  }).join('');
+}
+function wireSessionRows(root) {
+  root.querySelectorAll('[data-session]').forEach(function (elx) { elx.addEventListener('click', function () { inspectSession(elx.dataset.session); }); });
+}
+function wirePlateRows(root, sel) {
+  root.querySelectorAll(sel || '[data-plate]').forEach(function (elx) { elx.addEventListener('click', function () { inspectPlate(elx.dataset.plate); }); });
+}
+function triggerBtn(id, label, icon) { return '<button class="btn-sm" type="button" id="' + id + '">' + (ICONS[icon] || '') + ' ' + esc(label) + '</button>'; }
+async function runTrigger(btnId, url, okMsg) {
+  const btn = document.getElementById(btnId); if (!btn) return;
+  const original = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = 'Running' + String.fromCharCode(8230);
+  try {
+    const res = await fetch(url, { method: 'POST', credentials: 'same-origin' });
+    const data = await res.json();
+    toast(data.ok === false ? ('Failed: ' + (data.error || 'unknown error')) : okMsg, data.ok === false ? 'bad' : 'good');
+    if (data.ok !== false) load();
+  } catch (e) {
+    toast('Request failed: ' + e.message, 'bad');
+  } finally {
+    btn.disabled = false; btn.innerHTML = original;
+  }
+}
+
+/* =================================================================== VIEWS */
+const VIEWS = {
+  overview: {
+    render: function (d) {
+      let html = '<div class="launchpad">' +
+        ['health', 'buses', 'stations', 'community', 'sqlstudio', 'rawdata'].map(function (id) {
+          const v = NAV_FLAT.filter(function (x) { return x.id === id; })[0];
+          return '<button type="button" class="launch-btn" data-goto="' + id + '"><span class="launch-icon">' + (ICONS[v.icon] || '') + '</span><span class="launch-text"><span class="launch-title">' + esc(v.title) + '</span><span class="launch-sub">Jump to view</span></span></button>';
+        }).join('') + '</div>';
+      const upOk = (d.uptime || []).filter(function (u) { return u.state === 'ok'; }).length;
+      html += '<div class="grid kpis">';
+      html += kpiCard('Live Fleet', num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions');
+      html += kpiCard('Unique Devices', num(d.people.devices), num(d.people.sessions) + ' sessions ' + deltaBadge(d.people.devices, d.compare && d.compare.devices));
+      html += kpiCard('Returning Rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total) + ' today');
+      html += kpiCard('API Requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests));
+      html += kpiCard('Rider Reports', num(d.community.reports), num(d.community.subscriptions) + ' push subs');
+      html += kpiCard('Upstream Health', upOk + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + (d.uptime || []).length + '</span>', 'services answering normally');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Daily Growth & Traffic', '<div class="chart-head"><span>Devices &amp; sessions</span><div class="chart-legend"><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--accent)"></i>Devices</span><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--purple)"></i>Sessions</span></div></div>' + chartCanvas('chart-growth'));
+      html += card('Activity by Hour (IST)', '<div class="hours-wrap">' + chartCanvas('chart-hours-holder', {}) + '</div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Live Fleet Radar', '<div id="map-overview-fleet" class="map-wrap"></div>') + '</div>';
+      html += '<div class="grid">';
+      html += card('Top Tracked Buses', '<div id="bars-top-plates"></div>');
+      html += card('Busiest Route Corridors', '<div id="bars-top-routes"></div>');
+      html += card('Platform Distribution', '<div id="bars-platforms"></div>');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Upstream Health Matrix', upstreamTableHtml(d.uptime));
+      html += card('Recent Rider Journeys', '<div id="recent-journeys"></div>');
+      html += '</div>';
+      return html;
+    },
+    mount: function (d) {
+      $all('[data-goto]').forEach(function (b) { b.addEventListener('click', function () { switchView(b.dataset.goto); }); });
+      const growth = d.people.daily.map(function (r) { return { day: r.day, devices: r.devices, sessions: r.sessions }; });
+      const growthChart = Charts.line($('#chart-growth'), [
+        { label: 'Devices', color: 'var(--accent)', points: growth.map(function (r) { return { x: r.day, y: r.devices, xLabel: r.day.slice(5) }; }) },
+        { label: 'Sessions', color: 'var(--purple)', points: growth.map(function (r) { return { x: r.day, y: r.sessions, xLabel: r.day.slice(5) }; }) },
+      ]);
+      mountedCleanups.push(growthChart.stop);
+      Charts.hours($('#chart-hours-holder'), d.people.hours.map(function (r) { return { key: r.hour, n: r.n }; }));
+      mountFleetMap('map-overview-fleet', d.buses.activeWatched);
+      Charts.bars($('#bars-top-plates'), d.buses.topPlates, { onClick: function (plate) { inspectPlate(plate); } });
+      Charts.bars($('#bars-top-routes'), d.routes.topRoutes);
+      Charts.bars($('#bars-platforms'), d.people.platforms);
+      $('#recent-journeys').innerHTML = journeyListHtml(d.people.recent);
+      wireSessionRows($('#recent-journeys'));
+    },
+  },
+
+  health: {
+    render: function (d) {
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Watching Now', num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling');
+      html += kpiCard('Polls / sec', d.tracker.pollsPerSecond, num(d.tracker.polls) + ' total ' + String.fromCharCode(183) + ' ' + num(d.tracker.errors) + ' errors');
+      html += kpiCard('Server Memory', d.server.memoryMb + ' MB', 'uptime ' + fmtDur(d.server.uptimeSec));
+      html += kpiCard('Database Size', d.server.dbInfo.dbSizeMb + ' MB', 'WAL ' + d.server.dbInfo.walSizeMb + ' MB ' + String.fromCharCode(183) + ' ' + num(d.server.dbInfo.totalRows) + ' rows');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Live Fleet Radar', '<div id="map-health-fleet" class="map-wrap"></div>') + '</div>';
+      html += '<div class="grid">' + card('Upstream Health Matrix', upstreamTableHtml(d.uptime));
+      html += card('Timetable Harvester', '<div class="kv"><span>Status</span><b>' + (d.harvest.enabled ? 'enabled' : 'disabled') + '</b></div><div class="kv"><span>Every</span><b>' + d.harvest.everyMin + 'm</b></div><div class="kv"><span>Runs</span><b>' + num(d.harvest.runs) + '</b></div><div class="kv"><span>Trips fetched</span><b>' + num(d.harvest.trips) + '</b></div><div class="kv"><span>Arrivals recorded</span><b>' + num(d.harvest.arrivals) + '</b></div><div class="kv"><span>Errors</span><b>' + num(d.harvest.errors) + '</b></div><div class="kv"><span>Corridor buses live</span><b>' + num(d.harvest.watched) + ' / ' + num(d.harvest.trackMax) + '</b></div></div>');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Background Probes & Routing', '<div class="kv"><span>Probe interval</span><b>' + d.probe.everySec + 's</b></div><div class="kv"><span>Checks / cycle</span><b>' + d.probe.checks + '</b></div><div class="kv"><span>Checks / day</span><b>' + num(d.probe.perDay) + '</b></div><div class="kv"><span>Geometry cache hits</span><b>' + num(d.geometry.hits) + '</b></div><div class="kv"><span>Geometry cache misses</span><b>' + num((d.geometry.fetched || 0) + (d.geometry.failed || 0)) + '</b></div>');
+      html += card('SQLite Storage & Maintenance', '<div class="kv"><span>File size</span><b>' + d.server.dbInfo.dbSizeMb + ' MB</b></div><div class="kv"><span>WAL size</span><b>' + d.server.dbInfo.walSizeMb + ' MB</b></div><div class="kv"><span>Total rows</span><b>' + num(d.server.dbInfo.totalRows) + '</b></div><div class="table-actions" style="margin-top:10px">' + triggerBtn('btn-maintain', 'Run retention sweep now', 'broom') + '</div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Active Watched Fleet (in memory)', '<div id="watched-fleet-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      mountFleetMap('map-health-fleet', d.buses.activeWatched);
+      tableComp($('#watched-fleet-table'), {
+        rows: d.buses.activeWatched, idKey: 'plate', pageSize: 15,
+        columns: [
+          { key: 'plate', label: 'Plate' },
+          { key: 'nextLocation', label: 'Heading to' },
+          { key: 'speed', label: 'Speed', render: function (r) { return Math.round(r.speed || 0) + ' km/h'; } },
+          { key: 'fixes', label: 'Fixes' },
+          { key: 'failures', label: 'Failures' },
+          { key: 'lastFixAt', label: 'Last fix', render: function (r) { return timeAgo(r.lastFixAt); } },
+        ],
+        onRowClick: function (plate) { inspectPlate(plate); },
+      });
+      $('#btn-maintain').addEventListener('click', function () { runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete'); });
+    },
+  },
+
+  capacity: {
+    render: function (d) {
+      const fleetPct = Math.min(100, Math.round((d.tracker.watching / Math.max(1, d.tracker.maxPlates)) * 100));
+      const corridorPct = Math.min(100, Math.round((d.harvest.watched / Math.max(1, d.harvest.trackMax)) * 100));
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Fleet Watch Budget', fleetPct + '%', num(d.tracker.watching) + ' of ' + num(d.tracker.maxPlates) + ' plates');
+      html += kpiCard('Corridor Watch Budget', corridorPct + '%', num(d.harvest.watched) + ' of ' + num(d.harvest.trackMax) + ' pinned-corridor buses');
+      html += kpiCard('Push Delivery', num(d.push.sent), num(d.push.failed) + ' failed ' + String.fromCharCode(183) + ' ' + num(d.push.expired) + ' expired');
+      html += kpiCard('DB Growth Headroom', d.server.dbInfo.dbSizeMb + ' MB', 'on a fixed-size instance; retention keeps this bounded');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Watch Budgets', '<div class="step"><div class="step-top"><span>Live fleet (server/tracker.mjs)</span><b>' + fleetPct + '%</b></div><div class="step-bar"><i style="width:' + Math.max(2, fleetPct) + '%"></i></div></div><div class="step"><div class="step-top"><span>Pinned corridor</span><b>' + corridorPct + '%</b></div><div class="step-bar"><i style="width:' + Math.max(2, corridorPct) + '%"></i></div></div><div class="card-sub" style="margin-top:8px">Both are budgets against a third-party API the app has no agreement with &mdash; approaching 100% here means demand, not a bug.</div>');
+      html += card('Retention Windows (automatic, every 6h)', ['api_logs: 2 days', 'bus_positions: 3 days', 'events / sessions: 90 days (privacy policy)', 'user_locations: 60 days', 'timetable_searches: 60 days', 'pnr_lookups: 60 days', 'missed_searches / client_errors: 30 days'].map(function (t) { return '<div class="kv"><span>' + esc(t.split(':')[0]) + '</span><b>' + esc(t.split(':')[1].trim()) + '</b></div>'; }).join('') + '<div class="table-actions" style="margin-top:10px">' + triggerBtn('btn-maintain-2', 'Run retention sweep now', 'broom') + '</div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Table Sizes', '<div id="table-sizes"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      $('#btn-maintain-2').addEventListener('click', function () { runTrigger('btn-maintain-2', '/admin/maintain', 'Retention sweep complete'); });
+      const rows = d.server.dbInfo.tables.map(function (t) { return { key: t.name, n: t.count }; }).sort(function (a, b) { return b.n - a.n; });
+      Charts.bars($('#table-sizes'), rows, { cap: 20 });
+    },
+  },
+
+  apilogs: {
+    render: function (d) {
+      let html = '<div class="grid kpis">';
+      html += kpiCard('API Requests', num(d.apiLogs.total), 'this range');
+      html += kpiCard('Errors (4xx/5xx)', num(d.apiLogs.errors), d.apiLogs.total ? pct((d.apiLogs.errors / d.apiLogs.total) * 100) + ' of requests' : '');
+      html += kpiCard('Avg Latency', Math.round(d.apiLogs.avgMs || 0) + ' ms', '');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Daily API Request Volume', chartCanvas('chart-api-volume')) + '</div>';
+      html += '<div class="grid one">' + card('Live GSRTC Probe', '<div class="probe-box"><div class="card-sub">Send a live request straight to the upstream operator API, bypassing cache.</div><div class="probe-form">' +
+        '<select class="field-select" id="probe-target"><option value="plate">Track a plate</option><option value="timetable">Timetable lookup</option></select>' +
+        '<input class="field-input" id="probe-plate" placeholder="GJ-18-ZT-1234" style="min-width:160px">' +
+        '<button class="btn-sm primary" type="button" id="probe-send">Send</button></div><div id="probe-result" style="margin-top:10px"></div></div>') + '</div>';
+      html += '<div class="grid one">' + card('API Traffic Log', '<div id="apilogs-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      const chart = Charts.line($('#chart-api-volume'), [{ label: 'Requests', color: 'var(--accent)', points: d.traffic.dailyRequests.map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; }) }], { formatY: function (v) { return Math.round(v).toLocaleString(); } });
+      mountedCleanups.push(chart.stop);
+      $('#probe-send').addEventListener('click', async function () {
+        const target = $('#probe-target').value, plate = $('#probe-plate').value.trim();
+        $('#probe-result').innerHTML = '<div class="empty">Sending' + String.fromCharCode(8230) + '</div>';
+        try {
+          const res = await fetch('/admin/probe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target: target, plate: plate }) });
+          const data = await res.json();
+          $('#probe-result').innerHTML = '<div class="code-box">' + esc(JSON.stringify(data, null, 2)) + '</div>';
+        } catch (e) { $('#probe-result').innerHTML = '<div class="empty">Probe failed</div>'; }
+      });
+      tableComp($('#apilogs-table'), {
+        rows: d.apiLogs.recent, pageSize: 25,
+        columns: [
+          { key: 'endpoint', label: 'Endpoint' },
+          { key: 'method', label: 'Method', width: '70px' },
+          { key: 'status', label: 'Status', width: '70px', render: function (r) { return '<span class="badge ' + (r.status >= 500 ? 'bad' : r.status >= 400 ? 'warn' : 'good') + '">' + r.status + '</span>'; } },
+          { key: 'duration_ms', label: 'Time', width: '70px', render: function (r) { return Math.round(r.duration_ms) + 'ms'; } },
+          { key: 'at', label: 'When', render: function (r) { return fmtDate(r.at); } },
+        ],
+        onRowClick: function (id) { const row = d.apiLogs.recent.filter(function (r) { return String(r.id) === id; })[0]; if (row) inspectRawRow('api_logs', row); },
+      });
+    },
+  },
+
+  people: {
+    render: function (d) {
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Unique Devices', num(d.people.devices), num(d.people.sessions) + ' sessions');
+      html += kpiCard('Avg Session', fmtDur(d.people.avgSessionSec), '');
+      html += kpiCard('Bounce Rate', pct(d.people.bouncedPct), 'sessions with no real interaction');
+      html += kpiCard('Returning Today', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total));
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Client Platforms', '<div id="bars-platforms-2"></div>');
+      html += card('How Riders Arrive', '<div id="bars-entries"></div>');
+      html += card('First Screen Seen', '<div id="bars-firstscreens"></div>');
+      html += card('Top Visitor Cities', '<div id="bars-cities"></div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('14-Day Cohort Retention', '<div style="overflow-x:auto"><div id="cohort-matrix"></div></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      Charts.bars($('#bars-platforms-2'), d.people.platforms);
+      Charts.bars($('#bars-entries'), d.people.entries);
+      Charts.bars($('#bars-firstscreens'), d.people.firstScreens);
+      Charts.bars($('#bars-cities'), (d.telemetry.cityBreakdown || []).map(function (r) { return { key: r.city, n: r.devices, sub: r.sessions + ' sessions' }; }));
+      renderCohortMatrix($('#cohort-matrix'), d.people.cohorts);
+    },
+  },
+
+  sessions: {
+    render: function () {
+      let html = '<div class="grid one">' + card('Recent Live Journeys', '<div id="recent-journeys-2"></div>') + '</div>';
+      html += '<div class="grid one">' + card('All Sessions', '<div id="sessions-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      $('#recent-journeys-2').innerHTML = journeyListHtml(d.people.recent, 8);
+      wireSessionRows($('#recent-journeys-2'));
+      tableComp($('#sessions-table'), {
+        rows: d.people.sessionList, pageSize: 30, defaultSort: 'last_at',
+        columns: [
+          { key: 'device', label: 'Device' },
+          { key: 'platform', label: 'Platform', render: function (r) { return esc(r.platform || String.fromCharCode(8212)) + (r.standalone ? ' \\u2022 PWA' : ''); } },
+          { key: 'entry', label: 'Entry' },
+          { key: 'events', label: 'Events', width: '70px' },
+          { key: 'last_at', label: 'Last active', render: function (r) { return timeAgo(r.last_at); } },
+        ],
+        onRowClick: function (id) { inspectSession(id); },
+      });
+    },
+  },
+
+  userflows: {
+    render: function () {
+      let html = '<div class="grid">';
+      html += card('Onboarding Funnel', '<div id="funnel-onboarding"></div>');
+      html += card('Bus Tracking & Alert Funnel', '<div id="funnel-alerts"></div>');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('What Riders Do First', '<div id="bars-firstaction"></div>');
+      html += card('Dwell & Idle Signals', '<div id="bars-dwell"></div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Full Action Sequence (all events)', '<div id="events-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      Charts.funnel($('#funnel-onboarding'), d.people.funnels.onboarding.map(function (s) { return { label: s.label, n: s.devices }; }));
+      Charts.funnel($('#funnel-alerts'), d.people.funnels.alerts.map(function (s) { return { label: s.label, n: s.devices }; }));
+      const ev = d.people.eventCounts;
+      const firstAction = ev.filter(function (r) { return r.key.indexOf('act:') === 0; }).slice(0, 12);
+      const dwell = ev.filter(function (r) { return r.key.indexOf('dwell:') === 0 || r.key.indexOf('inactive:') === 0; });
+      Charts.bars($('#bars-firstaction'), firstAction);
+      Charts.bars($('#bars-dwell'), dwell, { emptyText: 'No dwell/idle signals in this range' });
+      tableComp($('#events-table'), {
+        rows: ev, pageSize: 25, search: true,
+        columns: [{ key: 'key', label: 'Event' }, { key: 'n', label: 'Count', width: '90px' }, { key: 'devices', label: 'Devices', width: '90px' }],
+      });
+    },
+  },
+};
+
+Object.assign(VIEWS, {
+  buses: {
+    render: function () {
+      let html = '<div class="grid">';
+      html += card('Top Tracked Buses', '<div id="bars-buses-1"></div>');
+      html += card('Most Searched Route Corridors', '<div id="bars-buses-2"></div>');
+      html += card('Busiest API Endpoints', '<div id="bars-buses-3"></div>');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Bus Lookup Volume by Device', '<div id="bushistory-table"></div>');
+      html += card('Regular Daily Commuters', '<div id="regulars-table"></div>');
+      html += '</div>';
+      return html;
+    },
+    mount: function (d) {
+      Charts.bars($('#bars-buses-1'), d.buses.topPlates, { onClick: function (plate) { inspectPlate(plate); } });
+      Charts.bars($('#bars-buses-2'), d.routes.topRoutes);
+      Charts.bars($('#bars-buses-3'), d.traffic.byEndpoint);
+      tableComp($('#bushistory-table'), {
+        rows: d.people.busHistory, pageSize: 15,
+        columns: [{ key: 'plate', label: 'Plate' }, { key: 'lookups', label: 'Lookups', width: '80px' }, { key: 'devices', label: 'Devices', width: '80px' }, { key: 'sessions', label: 'Sessions', width: '80px' }],
+        onRowClick: function (plate) { inspectPlate(plate); },
+      });
+      tableComp($('#regulars-table'), {
+        rows: d.people.regulars, pageSize: 15,
+        columns: [{ key: 'device', label: 'Device' }, { key: 'plate', label: 'Plate' }, { key: 'n', label: 'Lookups', width: '80px' }, { key: 'days', label: 'Days', width: '70px' }],
+        onRowClick: function (id, ev) {},
+      });
+    },
+  },
+
+  gpstracks: {
+    render: function (d) {
+      const active = (d.buses.activeWatched || []).slice(0, 10);
+      let html = '<div class="grid one">' + card('Find a Bus', '<div class="field-row"><input class="field-input" id="gps-search" placeholder="GJ-18-ZT-1234" style="flex:1;min-width:200px"><button class="btn-sm primary" type="button" id="gps-search-btn">Load Trail</button></div>' +
+        (active.length ? '<div class="table-actions" style="margin-top:10px">' + active.map(function (b) { return '<button class="btn-sm" type="button" data-plate="' + esc(b.plate) + '">' + esc(b.plate) + '</button>'; }).join('') + '</div>' : '')) + '</div>';
+      html += '<div class="grid one">' + card('Trail', '<div id="gps-trail-map" class="map-wrap"></div>') + '</div>';
+      html += '<div class="grid one">' + card('Coordinates', '<div id="gps-trail-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function () {
+      $('#gps-search-btn').addEventListener('click', function () { loadGpsTrail($('#gps-search').value.trim()); });
+      $('#gps-search').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadGpsTrail($('#gps-search').value.trim()); });
+      $all('[data-plate]').forEach(function (b) { b.addEventListener('click', function () { $('#gps-search').value = b.dataset.plate; loadGpsTrail(b.dataset.plate); }); });
+    },
+  },
+
+  stations: {
+    render: function (d) {
+      const progress = d.stations.progress || { located: 0, explored: 0 };
+      const explorePct = progress.located ? Math.round((progress.explored / progress.located) * 100) : 0;
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Station Names', num(d.stations.total), 'in the learned gazetteer');
+      html += kpiCard('Positioned', num(d.stations.located), d.stations.total ? pct((d.stations.located / d.stations.total) * 100) + ' of all names' : '');
+      html += kpiCard('Aliases', num(d.telemetry.stationAliasesCount), 'colloquial name mappings');
+      html += kpiCard('Explorer Progress', explorePct + '%', num(progress.explored) + ' of ' + num(progress.located) + ' explored');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Coordinate Sources', chartCanvas('chart-sources', { short: true }) + '<div id="sources-legend" style="margin-top:8px"></div>');
+      html += card('Actions', '<div class="card-sub" style="margin-bottom:10px">These call the live upstream API or run a local matching pass &mdash; each is safe to re-run.</div><div class="table-actions" style="flex-direction:column;align-items:stretch;gap:8px">' +
+        triggerBtn('btn-explore', 'Run Route Explorer now', 'branch') +
+        triggerBtn('btn-geocode', 'Run High-Confidence Geocoder', 'pin') +
+        triggerBtn('btn-gazetteer', 'Run Gazetteer Seeder', 'database') +
+        '<button class="btn-sm" type="button" data-goto="aliases">' + (ICONS.tag || '') + ' Manage Station Aliases</button></div>');
+      html += '</div>';
+      const flagged = d.stations.flaggedAliases || [];
+      html += '<div class="grid one">' + card('Alias Integrity Check', flagged.length
+        ? '<div class="card-sub" style="margin-bottom:10px;color:var(--warn)">' + flagged.length + ' alias' + (flagged.length === 1 ? '' : 'es') + ' likely point at the wrong station &mdash; the city label shares no word with either the alias or the station it resolves to. This is the exact class of bug found in the old colloquial-alias list (e.g. "Godhara" once resolved to Nashik, Maharashtra).</div><div id="flagged-aliases"></div>'
+        : '<div class="card-sub" style="color:var(--good)">No suspicious aliases found &mdash; every alias\\'s city label matches its target station.</div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      const donut = Charts.donut($('#chart-sources'), d.stations.bySource.map(function (r) { return { key: r.source, n: r.n }; }));
+      mountedCleanups.push(donut.stop);
+      $('#sources-legend').innerHTML = d.stations.bySource.map(function (r, i) {
+        const colors = ['var(--accent)', 'var(--good)', 'var(--purple)', 'var(--warn)', 'var(--bad)'];
+        return '<div class="kv"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + colors[i % colors.length] + ';margin-right:6px"></i>' + esc(r.source) + '</span><b>' + num(r.n) + '</b></div>';
+      }).join('');
+      $('#btn-explore').addEventListener('click', function () { runTrigger('btn-explore', '/admin/explore/trigger', 'Route explorer run complete'); });
+      $('#btn-geocode').addEventListener('click', function () { runTrigger('btn-geocode', '/admin/geocode/trigger', 'Geocoder run complete'); });
+      $('#btn-gazetteer').addEventListener('click', function () { runTrigger('btn-gazetteer', '/admin/gazetteer/trigger', 'Gazetteer seeder run complete'); });
+      $all('[data-goto]').forEach(function (b) { b.addEventListener('click', function () { switchView(b.dataset.goto); }); });
+      const flaggedHolder = $('#flagged-aliases');
+      if (flaggedHolder) {
+        tableComp(flaggedHolder, {
+          rows: d.stations.flaggedAliases, pageSize: 10, search: false,
+          columns: [
+            { key: 'alias_name', label: 'Alias' },
+            { key: 'city_name', label: 'Labelled city' },
+            { key: 'target_name', label: 'Actually resolves to', render: function (r) { return esc(r.target_name || '(missing station)'); } },
+          ],
+          onRowClick: function () { switchView('aliases'); },
+        });
+      }
+    },
+  },
+
+  aliases: {
+    render: function () {
+      return '<div class="grid one">' + card('Add / Edit Alias', '<div class="field-row">' +
+        '<div><label class="field-label">Colloquial name</label><input class="field-input" id="al-name" placeholder="e.g. Baroda"></div>' +
+        '<div><label class="field-label">Gujarati (optional)</label><input class="field-input" id="al-name-gu" placeholder=""></div>' +
+        '<div><label class="field-label">Target station id</label><input class="field-input" id="al-station-id" placeholder="e.g. 502" style="width:120px"></div>' +
+        '<div><label class="field-label">City label</label><input class="field-input" id="al-city" placeholder="e.g. Vadodara"></div>' +
+        '<div style="align-self:flex-end"><button class="btn-sm primary" type="button" id="al-save">' + (ICONS.plus || '') + ' Save</button></div></div>' +
+        '<div class="card-sub" style="margin-top:8px">Saving validates that the target station id actually exists, so a typo cannot silently misroute a search.</div>') + '</div>' +
+        '<div class="grid one">' + card('All Aliases', '<div id="aliases-table"></div>') + '</div>';
+    },
+    mount: function () {
+      $('#al-save').addEventListener('click', async function () {
+        const body = { name: $('#al-name').value.trim(), nameGu: $('#al-name-gu').value.trim(), stationId: $('#al-station-id').value.trim(), cityName: $('#al-city').value.trim() };
+        if (!body.name || !body.stationId) { toast('Name and station id are required', 'warn'); return; }
+        try {
+          const res = await fetch('/admin/aliases', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await res.json();
+          if (!res.ok || data.ok === false) { toast('Failed: ' + (data.error || res.status), 'bad'); return; }
+          toast('Alias saved', 'good');
+          $('#al-name').value = ''; $('#al-name-gu').value = ''; $('#al-station-id').value = ''; $('#al-city').value = '';
+          loadAliasesTable();
+        } catch (e) { toast('Save failed: ' + e.message, 'bad'); }
+      });
+      loadAliasesTable();
+    },
+  },
+});
+
+let aliasesPage = 1, aliasesSearch = '';
+async function loadAliasesTable() {
+  const container = $('#aliases-table'); if (!container) return;
+  container.innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
+  try {
+    const qs = new URLSearchParams({ page: aliasesPage, limit: 30, search: aliasesSearch }).toString();
+    const res = await fetch('/admin/aliases?' + qs, { credentials: 'same-origin' });
+    const data = await res.json();
+    const pages = Math.max(1, Math.ceil(data.total / data.limit));
+    let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="aliases-search" placeholder="Search aliases' + String.fromCharCode(8230) + '" value="' + esc(aliasesSearch) + '"></div></div>';
+    html += '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:1.4fr 1fr 0.7fr 1fr 60px"><span>Alias</span><span>Gujarati</span><span>Station id</span><span>Resolves to</span><span></span></div>';
+    html += data.rows.length ? data.rows.map(function (r) {
+      return '<div class="tr" style="grid-template-columns:1.4fr 1fr 0.7fr 1fr 60px"><span>' + esc(r.name) + '</span><span>' + esc(r.name_gu || String.fromCharCode(8212)) + '</span><span>' + esc(r.station_id) + '</span><span>' + esc(r.target_name || '(missing station)') + '</span><span><button class="btn-sm danger" type="button" data-del="' + esc(r.name) + '">' + ICONS.trash + '</button></span></div>';
+    }).join('') : '<div class="empty">No aliases match</div>';
+    html += '</div><div class="tbl-foot"><span>' + data.total.toLocaleString() + ' aliases</span><div class="pager"><button class="btn-sm" data-pg="prev"' + (aliasesPage <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + aliasesPage + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (aliasesPage >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+    container.innerHTML = html;
+    const search = container.querySelector('#aliases-search');
+    search.addEventListener('input', debounce(function (e) { aliasesSearch = e.target.value; aliasesPage = 1; loadAliasesTable(); }, 300));
+    search.focus(); search.setSelectionRange(aliasesSearch.length, aliasesSearch.length);
+    container.querySelectorAll('[data-pg="prev"]').forEach(function (b) { b.addEventListener('click', function () { if (aliasesPage > 1) { aliasesPage--; loadAliasesTable(); } }); });
+    container.querySelectorAll('[data-pg="next"]').forEach(function (b) { b.addEventListener('click', function () { if (aliasesPage < pages) { aliasesPage++; loadAliasesTable(); } }); });
+    container.querySelectorAll('[data-del]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        if (!confirm('Delete alias "' + b.dataset.del + '"?')) return;
+        await fetch('/admin/aliases?name=' + encodeURIComponent(b.dataset.del), { method: 'DELETE', credentials: 'same-origin' });
+        toast('Alias removed', 'good');
+        loadAliasesTable();
+      });
+    });
+  } catch (e) { container.innerHTML = '<div class="empty">Failed to load aliases</div>'; }
+}
+async function loadGpsTrail(plate) {
+  if (!plate) return;
+  try {
+    const res = await fetch('/admin/gps-trail?plate=' + encodeURIComponent(plate) + '&limit=300', { credentials: 'same-origin' });
+    const data = await res.json();
+    const pts = data.points || [];
+    if (pts.length) {
+      mountGpsTrailMap('gps-trail-map', pts);
+    } else {
+      disposeMap('gps-trail-map');
+      $('#gps-trail-map').innerHTML = '<div class="empty">No recorded positions for this plate</div>';
+    }
+    tableComp($('#gps-trail-table'), {
+      rows: pts, pageSize: 30,
+      columns: [
+        { key: 'at', label: 'Time', render: function (r) { return fmtDate(r.at); } },
+        { key: 'lat', label: 'Lat', render: function (r) { return Number(r.lat).toFixed(5); } },
+        { key: 'lng', label: 'Lng', render: function (r) { return Number(r.lng).toFixed(5); } },
+        { key: 'speed', label: 'Speed', render: function (r) { return Math.round(r.speed || 0) + ' km/h'; } },
+        { key: 'next_stop', label: 'Heading to' },
+      ],
+    });
+  } catch (e) { toast('Failed to load trail', 'bad'); }
+}
+
+function renderCohortMatrix(container, cohorts) {
+  if (!cohorts || !cohorts.length) { container.innerHTML = '<div class="empty">Not enough data yet</div>'; return; }
+  container.innerHTML = '<table class="cohort-grid"><thead><tr><th>Day</th><th>New devices</th><th>Returned since</th><th>Rate</th></tr></thead><tbody>' +
+    cohorts.map(function (c) {
+      const rate = c.devices ? Math.round((c.returned / c.devices) * 100) : 0;
+      const cls = rate > 40 ? 'good' : rate > 15 ? 'warn' : 'neutral';
+      return '<tr><td>' + esc(c.day) + '</td><td>' + num(c.devices) + '</td><td>' + num(c.returned) + '</td><td><span class="cohort-cell badge ' + cls + '">' + rate + '%</span></td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+const OCC_LABELS = { 1: 'Many seats', 2: 'Some seats', 3: 'Standing room', 4: 'Crowded', 5: 'Cannot board' };
+Object.assign(VIEWS, {
+  community: {
+    render: function (d) {
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Push Subscriptions', num(d.community.subscriptions), num(d.community.pendingAlerts) + ' pending alerts');
+      html += kpiCard('Push Delivered', num(d.push.sent), num(d.push.failed) + ' failed');
+      html += kpiCard('Crowd Reports', num(d.community.reports), 'all time');
+      html += kpiCard('Observed Arrivals', num(d.community.arrivals), 'feeding on-time history');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Crowd Occupancy (today)', '<div id="bars-occupancy"></div>');
+      html += card('Bus Replacements (today)', '<div id="replacements-table"></div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Broadcast Announcement Banner', '<div class="card-sub" style="margin-bottom:10px">Rides on /api/status, which the app already polls every 60s &mdash; no extra cost. Shown to every rider until turned off.</div>' +
+        '<div class="field-row"><label class="field-label" style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="banner-enabled"> Enabled</label>' +
+        '<select class="field-select" id="banner-type"><option value="info">Info</option><option value="warn">Warning</option><option value="alert">Alert</option></select></div>' +
+        '<textarea class="field-input" id="banner-msg" maxlength="280" rows="2" style="width:100%;margin-top:8px;resize:vertical" placeholder="Message shown to every rider' + String.fromCharCode(8230) + '"></textarea>' +
+        '<div class="table-actions" style="margin-top:8px"><button class="btn-sm primary" type="button" id="banner-save">Save Banner</button><span class="card-sub" id="banner-chars">0 / 280</span></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      Charts.bars($('#bars-occupancy'), (d.community.occupancy || []).map(function (r) { return { key: OCC_LABELS[r.level] || ('Level ' + r.level), n: r.n }; }));
+      tableComp($('#replacements-table'), {
+        rows: d.community.replacements, pageSize: 10, search: false,
+        columns: [{ key: 'plate', label: 'Original' }, { key: 'replacement', label: 'Replaced by' }, { key: 'n', label: 'Reports', width: '80px' }],
+      });
+      const b = d.banner || {};
+      $('#banner-enabled').checked = Boolean(b.enabled);
+      $('#banner-type').value = b.type || 'info';
+      $('#banner-msg').value = b.message || '';
+      $('#banner-chars').textContent = ($('#banner-msg').value.length) + ' / 280';
+      $('#banner-msg').addEventListener('input', function () { $('#banner-chars').textContent = $('#banner-msg').value.length + ' / 280'; });
+      $('#banner-save').addEventListener('click', async function () {
+        try {
+          const res = await fetch('/admin/banner', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: $('#banner-enabled').checked, type: $('#banner-type').value, message: $('#banner-msg').value }) });
+          if (!res.ok) throw new Error('save failed');
+          toast('Banner saved', 'good');
+        } catch (e) { toast('Failed to save banner', 'bad'); }
+      });
+    },
+  },
+
+  riderdemand: {
+    render: function (d) {
+      const heat = d.telemetry.userLocationsHeatmap || [];
+      const byCity = {};
+      heat.forEach(function (p) { byCity[p.city || 'Unknown'] = (byCity[p.city || 'Unknown'] || 0) + p.count; });
+      const cityRows = Object.keys(byCity).map(function (k) { return { key: k, n: byCity[k] }; }).sort(function (a, b) { return b.n - a.n; });
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Location Lookups', num(d.telemetry.userLocationsCount), 'nearby-stations feature, last 30 days shown below');
+      html += kpiCard('Distinct Clusters', num(heat.length), 'rounded to ~100m grid');
+      html += kpiCard('Cities Represented', num(cityRows.length), '');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Rider Demand Heatmap', '<div id="map-demand" class="map-wrap"></div>') + '</div>';
+      html += '<div class="grid">';
+      html += card('Top Passenger Origins', '<div id="bars-origins"></div>');
+      html += card('Recent Lookups', '<div id="locations-table"></div>');
+      html += '</div>';
+      return html;
+    },
+    mount: function (d) {
+      mountHeatmap('map-demand', d.telemetry.userLocationsHeatmap);
+      const heat = d.telemetry.userLocationsHeatmap || [];
+      const byCity = {};
+      heat.forEach(function (p) { byCity[p.city || 'Unknown'] = (byCity[p.city || 'Unknown'] || 0) + p.count; });
+      Charts.bars($('#bars-origins'), Object.keys(byCity).map(function (k) { return { key: k, n: byCity[k] }; }).sort(function (a, b) { return b.n - a.n; }));
+      tableComp($('#locations-table'), {
+        rows: d.telemetry.recentLocations, pageSize: 15,
+        columns: [
+          { key: 'city', label: 'City' },
+          { key: 'accuracy', label: 'Accuracy', render: function (r) { return r.accuracy ? Math.round(r.accuracy) + 'm' : String.fromCharCode(8212); } },
+          { key: 'source', label: 'Source' },
+          { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } },
+        ],
+      });
+    },
+  },
+});
+
+const SQL_PRESETS = [
+  { label: 'Top corridors by delay', sql: "SELECT route, stop_name, observations, avg_delay_min FROM (SELECT route, stop_name, COUNT(*) AS observations, ROUND(AVG(CASE WHEN sched_min>=0 THEN arrived_min-sched_min ELSE NULL END),1) AS avg_delay_min FROM arrivals GROUP BY route, stop_name) WHERE observations >= 5 ORDER BY avg_delay_min DESC LIMIT 30" },
+  { label: 'Power commuters', sql: "SELECT substr(device,1,8) AS device, detail AS plate, COUNT(*) AS n FROM events WHERE name='act:track' AND detail<>'' GROUP BY device, detail HAVING n>=5 ORDER BY n DESC LIMIT 30" },
+  { label: 'API performance by endpoint', sql: "SELECT endpoint, COUNT(*) AS calls, ROUND(AVG(duration_ms),1) AS avg_ms, SUM(CASE WHEN status>=400 THEN 1 ELSE 0 END) AS errors FROM api_logs GROUP BY endpoint ORDER BY calls DESC LIMIT 30" },
+  { label: 'Missed searches', sql: "SELECT query, kind, COUNT(*) AS n FROM missed_searches GROUP BY query, kind ORDER BY n DESC LIMIT 30" },
+  { label: 'Language / PWA split', sql: "SELECT lang, standalone, COUNT(*) AS n FROM sessions GROUP BY lang, standalone ORDER BY n DESC" },
+  { label: 'Crowd reports (recent)', sql: 'SELECT plate, kind, level, headcount, created_at FROM reports ORDER BY created_at DESC LIMIT 30' },
+  { label: 'Recent 4xx/5xx', sql: "SELECT endpoint, status, duration_ms, at FROM api_logs WHERE status>=400 ORDER BY at DESC LIMIT 30" },
+];
+function csvEscape(v) { const s = String(v == null ? '' : v); return /[",\\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function downloadText(filename, text, mime) {
+  const blob = new Blob([text], { type: mime || 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+function rowsToCsv(columns, rows) {
+  return [columns.join(',')].concat(rows.map(function (r) { return columns.map(function (c) { return csvEscape(r[c]); }).join(','); })).join('\\n');
+}
+
+Object.assign(VIEWS, {
+  searchintel: {
+    render: function (d) {
+      let html = '<div class="grid">';
+      html += card('Top Missed / Zero-Result Searches', '<div id="missed-table"></div>');
+      html += card('Top Crash Exceptions', '<div id="crashes-table"></div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Zero-Result Trend', chartCanvas('chart-missed-trend')) + '</div>';
+      html += '<div class="grid">';
+      html += card('Recent Crash Traces', '<div id="crashes-recent-table"></div>');
+      html += card('Top Routes by Observed Arrival Data', '<div id="arrivals-table"></div>');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Recent Timetable Searches', '<div id="timetable-searches-table"></div>');
+      html += card('Recent PNR Lookups', '<div id="pnr-table"></div>');
+      html += '</div>';
+      return html;
+    },
+    mount: function (d) {
+      tableComp($('#missed-table'), { rows: d.telemetry.missedSearchesTop, pageSize: 10, columns: [{ key: 'query', label: 'Query' }, { key: 'kind', label: 'Kind', width: '90px' }, { key: 'count', label: 'Count', width: '70px' }] });
+      tableComp($('#crashes-table'), {
+        rows: d.telemetry.clientErrorsTop, pageSize: 10,
+        columns: [
+          { key: 'message', label: 'Message' },
+          { key: 'count', label: 'Count', width: '70px' },
+          { key: 'unresolved', label: 'Unresolved', width: '90px', render: function (r) { return r.unresolved ? '<span class="badge warn">' + r.unresolved + ' new</span>' : '<span class="badge good">all triaged</span>'; } },
+        ],
+      });
+      const chart = Charts.line($('#chart-missed-trend'), [{ label: 'Zero-result searches', color: 'var(--bad)', points: (d.telemetry.missedSearchDaily || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; }) }]);
+      mountedCleanups.push(chart.stop);
+      tableComp($('#crashes-recent-table'), {
+        rows: d.telemetry.clientErrorsRecent, pageSize: 10,
+        columns: [
+          { key: 'message', label: 'Message' },
+          { key: 'url', label: 'URL' },
+          {
+            key: 'status', label: 'Status', width: '110px', render: function (r) {
+              const s = r.status || 'new';
+              return '<select class="field-select" data-status-id="' + r.id + '" style="min-height:26px;padding:2px 6px;font-size:11px">' +
+                ['new', 'viewed', 'fixed'].map(function (v) { return '<option value="' + v + '"' + (v === s ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>';
+            },
+          },
+          { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } },
+        ],
+        onRowClick: function (id) { const row = d.telemetry.clientErrorsRecent.filter(function (r) { return String(r.id) === id; })[0]; if (row) inspectRawRow('client_errors', row); },
+        afterRender: function (container) {
+          container.querySelectorAll('[data-status-id]').forEach(function (sel) {
+            sel.addEventListener('click', function (e) { e.stopPropagation(); });
+            sel.addEventListener('change', async function (e) {
+              e.stopPropagation();
+              const id = sel.dataset.statusId, status = sel.value;
+              try {
+                await fetch('/admin/client-error-status', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: id, status: status }) });
+                toast('Marked ' + status, 'good');
+              } catch (err) { toast('Failed to update status', 'bad'); }
+            });
+          });
+        },
+      });
+      tableComp($('#arrivals-table'), {
+        rows: d.telemetry.arrivalsTopRoutes, pageSize: 10,
+        columns: [{ key: 'route', label: 'Route' }, { key: 'stop_name', label: 'Stop' }, { key: 'observations', label: 'Obs.', width: '60px' }, { key: 'avg_delay_min', label: 'Avg delay', width: '90px', render: function (r) { return r.avg_delay_min == null ? String.fromCharCode(8212) : r.avg_delay_min + ' min'; } }],
+      });
+      tableComp($('#timetable-searches-table'), {
+        rows: d.telemetry.recentTimetableSearches, pageSize: 10,
+        columns: [{ key: 'from_name', label: 'From' }, { key: 'to_name', label: 'To' }, { key: 'total_buses', label: 'Buses', width: '70px' }, { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } }],
+      });
+      tableComp($('#pnr-table'), {
+        rows: d.telemetry.recentPnrLookups, pageSize: 10,
+        columns: [
+          { key: 'pnr', label: 'PNR' },
+          { key: 'mobile', label: 'Mobile entered', render: function (r) { return esc(r.mobile || String.fromCharCode(8212)); } },
+          { key: 'status', label: 'Status' },
+          { key: 'route', label: 'Route' },
+          { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } },
+        ],
+        onRowClick: function (id) {
+          const row = d.telemetry.recentPnrLookups.filter(function (r) { return String(r.id) === id; })[0];
+          if (row) inspectPnr(row);
+        },
+      });
+    },
+  },
+
+  sqlstudio: {
+    render: function () {
+      return '<div class="grid one">' + card('Query', '<div class="sql-presets">' + SQL_PRESETS.map(function (p, i) { return '<button class="preset-btn" type="button" data-preset="' + i + '">' + esc(p.label) + '</button>'; }).join('') + '</div>' +
+        '<textarea class="sql-box" id="sql-box" placeholder="SELECT * FROM sessions LIMIT 20">SELECT * FROM sessions ORDER BY last_at DESC LIMIT 20</textarea>' +
+        '<div class="table-actions"><button class="btn-sm primary" type="button" id="sql-run">Run query</button><button class="btn-sm" type="button" id="sql-csv">' + ICONS.download + ' CSV</button><span class="card-sub" id="sql-meta"></span></div>') + '</div>' +
+        '<div class="grid one">' + card('Results', '<div id="sql-results"><div class="empty">Run a query to see results</div></div>') + '</div>';
+    },
+    mount: function () {
+      let lastResult = null;
+      $all('[data-preset]').forEach(function (b) { b.addEventListener('click', function () { $('#sql-box').value = SQL_PRESETS[+b.dataset.preset].sql; runSql(); }); });
+      $('#sql-run').addEventListener('click', runSql);
+      $('#sql-csv').addEventListener('click', function () {
+        if (!lastResult || !lastResult.rows.length) { toast('Run a query first', 'warn'); return; }
+        downloadText('query-results.csv', rowsToCsv(lastResult.columns, lastResult.rows), 'text/csv');
+      });
+      async function runSql() {
+        const sql = $('#sql-box').value.trim();
+        if (!sql) return;
+        $('#sql-results').innerHTML = '<div class="empty">Running' + String.fromCharCode(8230) + '</div>';
+        try {
+          const res = await fetch('/admin/sql', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: sql, limit: 500 }) });
+          const data = await res.json();
+          if (data.success === false) { $('#sql-results').innerHTML = '<div class="empty">' + esc(data.error) + '</div>'; $('#sql-meta').textContent = ''; return; }
+          lastResult = data;
+          $('#sql-meta').textContent = data.total + ' rows ' + String.fromCharCode(183) + ' ' + data.ms + 'ms' + (data.truncated ? ' (truncated)' : '');
+          if (!data.rows.length) { $('#sql-results').innerHTML = '<div class="empty">No rows</div>'; return; }
+          const cols = data.columns;
+          $('#sql-results').innerHTML = '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:repeat(' + cols.length + ',1fr)">' + cols.map(function (c) { return '<span>' + esc(c) + '</span>'; }).join('') + '</div>' +
+            data.rows.map(function (r) { return '<div class="tr" style="grid-template-columns:repeat(' + cols.length + ',1fr)">' + cols.map(function (c) { return '<span title="' + esc(r[c]) + '">' + esc(r[c]) + '</span>'; }).join('') + '</div>'; }).join('') + '</div></div>';
+        } catch (e) { $('#sql-results').innerHTML = '<div class="empty">Query failed</div>'; }
+      }
+    },
+  },
+
+  rawdata: {
+    render: function (d) {
+      const tables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
+      let html = '<div class="db-tabs">' + tables.map(function (t, i) { return '<button class="db-tab' + (i === 0 ? ' active' : '') + '" type="button" data-table="' + t + '">' + t + '</button>'; }).join('') + '</div>';
+      html += '<div id="rawdata-table"></div>';
+      return html;
+    },
+    mount: function (d) {
+      const tables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
+      let table = tables[0], page = 1, search = '', sort = '', order = 'DESC';
+      async function loadRaw() {
+        $('#rawdata-table').innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
+        const qs = new URLSearchParams({ page: page, limit: 50, search: search, sort: sort, order: order }).toString();
+        const res = await fetch('/admin/raw/' + table + '?' + qs, { credentials: 'same-origin' });
+        const data = await res.json();
+        const cols = data.columns.map(function (c) { return c.name || c; });
+        const pages = Math.max(1, Math.ceil(data.total / data.limit));
+        let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="raw-search" placeholder="Search all columns' + String.fromCharCode(8230) + '" value="' + esc(search) + '"></div>' +
+          '<div class="table-actions"><button class="btn-sm" type="button" id="raw-json">' + ICONS.download + ' JSON</button><button class="btn-sm" type="button" id="raw-csv">' + ICONS.download + ' CSV</button></div></div>';
+        html += '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:repeat(' + cols.length + ',minmax(100px,1fr))">' +
+          cols.map(function (c) { return '<span data-col="' + esc(c) + '">' + esc(c) + (sort === c ? (order === 'ASC' ? ' \\u25B2' : ' \\u25BC') : '') + '</span>'; }).join('') + '</div>';
+        html += data.rows.length ? data.rows.map(function (r) {
+          return '<div class="tr clickable" style="grid-template-columns:repeat(' + cols.length + ',minmax(100px,1fr))" data-rid="' + esc(r.id != null ? r.id : '') + '">' +
+            cols.map(function (c) { return '<span title="' + esc(r[c]) + '">' + esc(r[c]) + '</span>'; }).join('') + '</div>';
+        }).join('') : '<div class="empty">No rows</div>';
+        html += '</div><div class="tbl-foot"><span>' + data.total.toLocaleString() + ' rows in ' + table + '</span><div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+        $('#rawdata-table').innerHTML = html;
+        const s = $('#raw-search');
+        s.addEventListener('input', debounce(function (e) { search = e.target.value; page = 1; loadRaw(); }, 350));
+        s.focus(); s.setSelectionRange(search.length, search.length);
+        $all('[data-col]').forEach(function (elx) { elx.addEventListener('click', function () { const c = elx.dataset.col; if (sort === c) order = order === 'ASC' ? 'DESC' : 'ASC'; else { sort = c; order = 'DESC'; } page = 1; loadRaw(); }); });
+        $all('[data-rid]').forEach(function (elx) { elx.addEventListener('click', function () { const row = data.rows.filter(function (r) { return String(r.id) === elx.dataset.rid; })[0]; if (row) inspectRawRow(table, row); }); });
+        const prevB = $('[data-pg="prev"]'), nextB = $('[data-pg="next"]');
+        if (prevB) prevB.addEventListener('click', function () { if (page > 1) { page--; loadRaw(); } });
+        if (nextB) nextB.addEventListener('click', function () { if (page < pages) { page++; loadRaw(); } });
+        $('#raw-json').addEventListener('click', function () { downloadText(table + '.json', JSON.stringify(data.rows, null, 2), 'application/json'); });
+        $('#raw-csv').addEventListener('click', function () { downloadText(table + '.csv', rowsToCsv(cols, data.rows), 'text/csv'); });
+      }
+      $all('.db-tab').forEach(function (b) { b.addEventListener('click', function () { $all('.db-tab').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active'); table = b.dataset.table; page = 1; search = ''; sort = ''; loadRaw(); }); });
+      loadRaw();
+    },
+  },
+});
+
+/* =================================================================== boot */
+function renderRangePicker() {
+  const el = $('#range-presets');
+  el.innerHTML = RANGE_PRESETS.map(function (p) { return '<button type="button" data-range="' + p.key + '" class="' + (rangeKey === p.key ? 'on' : '') + '">' + p.label + '</button>'; }).join('');
+  $all('[data-range]', el).forEach(function (b) { b.addEventListener('click', function () { setRange(b.dataset.range); }); });
+}
+function wireShell() {
+  renderRangePicker();
+  $('#range-from').addEventListener('change', setCustomRange);
+  $('#range-to').addEventListener('change', setCustomRange);
+  $('.refresh-btn').addEventListener('click', function () { load(); });
+  $('.live-pill').addEventListener('click', function () {
+    autoRefresh = !autoRefresh;
+    $('.live-pill').classList.toggle('active', autoRefresh);
+    resetRefreshTimer();
+  });
+  $('#theme-toggle').addEventListener('click', toggleTheme);
+  $('.mobile-menu-btn').addEventListener('click', openSidebarMobile);
+  $('.side-backdrop').addEventListener('click', closeSidebarMobile);
+  $('.quick-cmd-btn').addEventListener('click', openPalette);
+  $('#cmd-overlay').addEventListener('click', closePalette);
+  $('#cmd-input').addEventListener('input', function (e) { renderPalette(e.target.value); });
+  $('#cmd-input').addEventListener('keydown', function (e) {
+    const items = window._paletteItems || [];
+    if (e.key === 'ArrowDown') { e.preventDefault(); paletteSel = Math.min(items.length - 1, paletteSel + 1); updatePaletteSel(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); paletteSel = Math.max(0, paletteSel - 1); updatePaletteSel(); }
+    else if (e.key === 'Enter') { const it = items[paletteSel]; if (it) it.action(); }
+    else if (e.key === 'Escape') closePalette();
+  });
+  $('#drawer-overlay').addEventListener('click', closeDrawer);
+  $('#drawer-close').addEventListener('click', closeDrawer);
+  $('.signout').addEventListener('click', async function () {
+    await fetch('/admin/logout', { method: 'POST', credentials: 'same-origin' });
+    location.replace('/admin');
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openPalette(); }
+    else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); openPalette(); }
+    else if (e.key === 'Escape') { closePalette(); closeDrawer(); }
+  });
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if ((localStorage.getItem('admin.theme') || 'system') === 'system') renderThemeIcon(); });
+  }
+}
+function updatePaletteSel() {
+  $all('.cmd-item').forEach(function (elx, i) { elx.classList.toggle('selected', i === paletteSel); });
+}
+function resetRefreshTimer() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = autoRefresh ? setInterval(load, 20000) : null;
+}
+function viewIdFromHash() {
+  try {
+    const h = String(location.hash || '').replace('#', '');
+    return VIEWS[h] ? h : (HASH_ALIASES[h] || 'overview');
+  } catch (e) {
+    return 'overview';
+  }
+}
+function boot() {
+  applyTheme();
+  renderThemeIcon();
+  wireShell();
+  currentView = viewIdFromHash();
+  $all('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === currentView); });
+  load();
+  resetRefreshTimer();
+  window.addEventListener('hashchange', function () {
+    const id = viewIdFromHash();
+    if (id !== currentView) switchView(id);
+  });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+`;

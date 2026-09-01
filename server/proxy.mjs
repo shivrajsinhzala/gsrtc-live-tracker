@@ -47,6 +47,7 @@ import * as uptime from './uptime.mjs';
 import * as probe from './probe.mjs';
 import * as harvest from './harvest.mjs';
 import * as geocode from './geocode.mjs';
+import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
@@ -1794,10 +1795,7 @@ async function handleAdmin(req, res, url) {
 
   if (url.pathname === '/admin/stats') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
-    const rawDays = url.searchParams.get('days');
-    const isAll = rawDays === '0' || rawDays === 'all' || rawDays === 'ALL';
-    const days = isAll ? 0 : Math.min(3650, Math.max(1, Number(rawDays) || 1));
-    return send(req, res, 200, cachedAdminStats(days), { 'cache-control': 'no-store' });
+    return send(req, res, 200, cachedAdminStats(resolveAdminRange(url)), { 'cache-control': 'no-store' });
   }
 
   if (url.pathname.startsWith('/admin/raw/') || url.pathname === '/admin/raw' || url.pathname === '/admin/table') {
@@ -1898,10 +1896,67 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, result, { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/gazetteer/trigger' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const result = gazetteer.runNow(db);
+    return send(req, res, 200, result, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/client-error-status' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    const ok = db.clientErrors.updateStatus(body?.id, body?.status);
+    return send(req, res, ok ? 200 : 400, { ok }, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname === '/admin/maintain' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     const result = db.maintain();
     return send(req, res, 200, result, { 'cache-control': 'no-store' });
+  }
+
+  // Narrow, bound-parameter CRUD for the one table riders actually depend on being correct —
+  // deliberately not a generic writable-table endpoint (that stays read-only via queryTable/
+  // executeSql). Fixing a wrong alias here used to mean hand-editing SEED_COLLOQUIAL_ALIASES in
+  // source and redeploying; this lets it happen from the dashboard instead.
+  if (url.pathname === '/admin/aliases') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    if (req.method === 'GET') {
+      const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+      const search = url.searchParams.get('search') || '';
+      return send(req, res, 200, db.stationAliases.list({ page, limit, search }), { 'cache-control': 'no-store' });
+    }
+    if (req.method === 'POST') {
+      const body = await readJson(req).catch(() => null);
+      try {
+        const row = db.stationAliases.upsert(body || {});
+        return send(req, res, 200, { ok: true, row }, { 'cache-control': 'no-store' });
+      } catch (err) {
+        return send(req, res, 400, { ok: false, error: err.message }, { 'cache-control': 'no-store' });
+      }
+    }
+    if (req.method === 'DELETE') {
+      const name = url.searchParams.get('name') || '';
+      const changes = db.stationAliases.remove(name);
+      return send(req, res, 200, { ok: true, changes }, { 'cache-control': 'no-store' });
+    }
+  }
+
+  // Bound-parameter lookups for the admin drawer — replaces call sites that used to build
+  // /admin/sql query text by string-concatenating a session id or plate into it.
+  if (url.pathname === '/admin/session-detail') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const id = url.searchParams.get('id') || '';
+    const row = db.analytics.sessionDetail(id, 200);
+    return send(req, res, row ? 200 : 404, row || { error: 'not found' }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/gps-trail') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const plate = url.searchParams.get('plate') || '';
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+    return send(req, res, 200, { plate, points: db.busPositions.historyFuzzy(plate, limit) }, { 'cache-control': 'no-store' });
   }
 
   if (url.pathname !== '/admin') return send(req, res, 404, { error: 'not found' });
@@ -1948,11 +2003,47 @@ function namedRoutes(rows) {
 const ADMIN_STATS_TTL_MS = 60000;
 const adminStatsCache = new Map();
 
-function cachedAdminStats(days) {
-  const hit = adminStatsCache.get(days);
+/**
+ * Turns the dashboard's date-range picker into a concrete `{from, to, isAll}` — either the
+ * original fixed day-count (`?days=N`, `0`/`all` meaning all-time) or an explicit `?from=&to=`
+ * (IST day strings), which is what the Yesterday/This Week/Last Week presets and the custom
+ * range picker send. Reuses `db.analytics.range()` for the day-count path so that behaviour is
+ * unchanged; the explicit path just validates and orders the two dates.
+ */
+function resolveAdminRange(url) {
+  const from = url.searchParams.get('from');
+  const to = url.searchParams.get('to');
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  if (from && to && dayRe.test(from) && dayRe.test(to)) {
+    return from <= to ? { from, to, isAll: false } : { from: to, to: from, isAll: false };
+  }
+  const rawDays = url.searchParams.get('days');
+  const isAll = rawDays === '0' || rawDays === 'all' || rawDays === 'ALL';
+  const days = isAll ? 0 : Math.min(3650, Math.max(1, Number(rawDays) || 1));
+  const range = db.analytics.range(days);
+  return { from: range.from, to: range.to, isAll: range.isAll };
+}
+
+function cacheKey({ from, to, isAll }) { return isAll ? 'all' : `${from}_${to}`; }
+
+/** The immediately preceding period of equal length, for the dashboard's "vs previous period" deltas. */
+function previousRange({ from, to, isAll }) {
+  if (isAll) return null;
+  const days = Math.round((new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 86400000) + 1;
+  const shift = (day, delta) => {
+    const d = new Date(`${day}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + delta);
+    return d.toISOString().slice(0, 10);
+  };
+  return { from: shift(from, -days), to: shift(from, -1) };
+}
+
+function cachedAdminStats(range) {
+  const key = cacheKey(range);
+  const hit = adminStatsCache.get(key);
   if (hit && Date.now() - hit.at < ADMIN_STATS_TTL_MS) return hit.body;
-  const body = adminStats(days);
-  adminStatsCache.set(days, { at: Date.now(), body });
+  const body = adminStats(range);
+  adminStatsCache.set(key, { at: Date.now(), body });
   // Ranges are a short fixed list in the UI; this only guards against a crafted `days`.
   if (adminStatsCache.size > 24) {
     for (const k of adminStatsCache.keys()) { adminStatsCache.delete(k); if (adminStatsCache.size <= 12) break; }
@@ -1960,13 +2051,25 @@ function cachedAdminStats(days) {
   return body;
 }
 
-function adminStats(days = 1) {
+function adminStats({ from, to, isAll }) {
   const day = db.today();
-  const { from, to, isAll } = db.analytics.range(days);
-  const isRange = days !== 1;
+  // "Today" (from === to === today) keeps the single-day metrics.* helpers (totalFor/top,
+  // keyed on `day` directly) rather than the *Range variants — every other selection, including
+  // a single day that is not today (Yesterday, or a one-day custom range), uses the ranged form.
+  const isRange = !(from === to && from === day);
+  // The immediately preceding period of equal length, so the dashboard can show "+12% vs
+  // previous period" next to the range-scoped KPIs — skipped for "All time", which has no
+  // meaningful predecessor.
+  const prev = previousRange({ from, to, isAll });
+  const compare = prev ? {
+    devices: db.analytics.overviewRange(prev.from, prev.to).devices,
+    sessions: db.analytics.overviewRange(prev.from, prev.to).sessions,
+    requests: db.metrics.totalRange('endpoint', prev.from, prev.to),
+  } : null;
   return {
     day,
-    range: { from, to, days: isAll ? 0 : days, isAll: Boolean(isAll) },
+    range: { from, to, isAll: Boolean(isAll) },
+    compare,
     // The banner as it currently stands, so the dashboard's form can show its real state. It
     // used to render blank and unchecked however loud a notice was live, which meant the owner
     // had no way to tell an announcement was still up — or to take it down deliberately.
@@ -1999,6 +2102,7 @@ function adminStats(days = 1) {
       located: db.stations.located(),
       bySource: db.stations.bySource(),
       progress: db.stations.exploreProgress(),
+      flaggedAliases: db.stationAliases.flaggedMismatches(50),
     },
     people: {
       ...db.analytics.overviewRange(from, to),

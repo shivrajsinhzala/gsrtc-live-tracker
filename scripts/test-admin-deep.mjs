@@ -1,3 +1,15 @@
+/**
+ * Renders every admin dashboard view end-to-end in a sandboxed vm context, against both real
+ * (or best-effort live) data and completely empty data, and asserts nothing throws and nothing
+ * leaks a raw 'undefined' into the rendered HTML.
+ *
+ * The dashboard is a single template-literal string (server/admin/*.mjs -> server/admin-page.mjs),
+ * so `node --check` never sees this code execute; this is the harness that actually runs it.
+ * The mock DOM/fetch/canvas here is intentionally more complete than a minimal stub, because the
+ * dashboard now does real interactive work in mount() (canvas charts via a ResizeObserver, table
+ * search inputs that call .focus()/.setSelectionRange(), several distinct fetch-backed endpoints
+ * per view) that a bare-bones stub would silently skip rather than exercise.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -9,143 +21,193 @@ const scriptOf = (html) => {
   return match ? match[1] : '';
 };
 
-test('all views render without error against live stats and empty stats', async () => {
-  const code = scriptOf(adminPage('test-nonce'));
-  let liveData = {};
-  try {
-    liveData = JSON.parse(fs.readFileSync('/tmp/live_stats_all.json', 'utf8'));
-  } catch {
-    liveData = {};
-  }
+const VIEW_NAMES = [
+  'overview', 'health', 'capacity', 'apilogs', 'people', 'sessions', 'userflows',
+  'buses', 'gpstracks', 'stations', 'aliases', 'community', 'riderdemand',
+  'searchintel', 'sqlstudio', 'rawdata',
+];
 
-  let currentPayload = liveData;
+function fakeCtx2d() {
+  const grad = { addColorStop() {} };
+  return {
+    clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
+    arc() {}, fillText() {}, setTransform() {}, createLinearGradient: () => grad,
+    measureText: (s) => ({ width: String(s).length * 6 }),
+    fillStyle: '', strokeStyle: '', font: '', lineWidth: 1, lineJoin: '', lineCap: '', textAlign: '',
+  };
+}
 
+function makeEl(tag) {
+  const el = {
+    tagName: (tag || 'div').toUpperCase(),
+    innerHTML: '', textContent: '', value: '',
+    dataset: {}, style: {}, disabled: false, checked: false,
+    parentElement: null,
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    addEventListener() {}, removeEventListener() {},
+    appendChild(child) { if (child) child.parentElement = el; return child; },
+    querySelector: () => makeEl(), querySelectorAll: () => [],
+    closest: () => null,
+    focus() {}, setSelectionRange() {}, click() {}, remove() {}, scrollTo() {},
+    setAttribute() {}, getAttribute: () => null,
+    getBoundingClientRect: () => ({ width: 300, height: 150, top: 0, left: 0 }),
+    getContext: () => fakeCtx2d(),
+  };
+  return el;
+}
+
+function buildContext(getPayload) {
   const elements = new Map();
-  const makeEl = () => ({
-    innerHTML: '',
-    textContent: '',
-    classList: { add() {}, remove() {}, toggle() {} },
-    style: {},
-    addEventListener() {},
-    removeEventListener() {},
-    appendChild() {},
-    querySelector() { return makeEl(); },
-    querySelectorAll() { return []; },
-  });
-
+  const byId = (id) => {
+    if (!elements.has(id)) elements.set(id, makeEl());
+    return elements.get(id);
+  };
   const mockDoc = {
-    getElementById: (id) => {
-      if (!elements.has(id)) elements.set(id, makeEl());
-      return elements.get(id);
-    },
-    querySelector: () => makeEl(),
+    readyState: 'complete',
+    documentElement: { setAttribute() {}, removeAttribute() {}, classList: { toggle() {} } },
+    getElementById: byId,
+    // '#id'-style selectors resolve to the same cached element getElementById returns, so
+    // code that mixes $('#content') and getElementById('content') (as real browser code and
+    // this dashboard both do) sees one consistent element instead of two disconnected mocks.
+    querySelector: (sel) => (typeof sel === 'string' && sel[0] === '#' ? byId(sel.slice(1)) : makeEl()),
     querySelectorAll: () => [],
-    createElement: () => makeEl(),
-    addEventListener() {},
-    removeEventListener() {},
+    createElement: (tag) => makeEl(tag),
+    addEventListener() {}, removeEventListener() {},
+    body: makeEl(),
   };
 
-  const context = vm.createContext({
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    const body =
+      u.indexOf('/admin/raw/') === 0 || u.indexOf('/admin/raw/') !== -1
+        ? { table: 'x', total: 0, page: 1, limit: 50, pages: 1, columns: [], rows: [] }
+        : u.indexOf('/admin/aliases') !== -1
+          ? { total: 0, page: 1, limit: 30, rows: [] }
+          : u.indexOf('/admin/gps-trail') !== -1
+            ? { plate: '', points: [] }
+            : u.indexOf('/admin/session-detail') !== -1
+              ? { id: 'x', device: 'abcdefgh', started_at: Date.now(), last_at: Date.now(), platform: '', standalone: 0, lang: '', entry: '', events: 0, city: '', path: [] }
+              : u.indexOf('/admin/sql') !== -1
+                ? { success: true, columns: [], rows: [], total: 0, ms: 1 }
+                : u.indexOf('/admin/stats') !== -1
+                  ? getPayload()
+                  : { ok: true };
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+
+  return vm.createContext({
     document: mockDoc,
-    window: { location: { search: '' }, addEventListener() {} },
-    location: { search: '', replace() {} },
+    window: {
+      location: { hash: '' }, addEventListener() {}, removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      devicePixelRatio: 1,
+    },
+    location: { hash: '', search: '', replace() {} },
     navigator: { clipboard: { writeText: async () => {} } },
-    alert: () => {},
+    localStorage: (() => {
+      const store = {};
+      return { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+    })(),
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    getComputedStyle: () => ({ getPropertyValue: () => '#888888' }),
+    alert: () => {}, confirm: () => true,
     console: { log() {}, warn() {}, error() {} },
-    fetch: async (url) => ({
-      ok: true,
-      status: 200,
-      json: async () => currentPayload,
-    }),
-    setTimeout: (fn) => fn(),
+    fetch: fetchImpl,
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout() {},
     setInterval: () => 1,
     clearInterval: () => {},
+    ResizeObserver: class { observe() {} disconnect() {} },
+    URLSearchParams,
+    Blob: class { constructor() {} },
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
     L: {
-      map: () => ({
-        setView() { return this; },
-        fitBounds() { return this; },
-        invalidateSize() { return this; },
-        remove() {},
-      }),
-      tileLayer: () => ({ addTo() {} }),
-      marker: () => ({ addTo() {}, bindTooltip() { return this; }, on() { return this; } }),
-      circleMarker: () => ({ addTo() {}, bindTooltip() { return this; }, on() { return this; } }),
-      polyline: () => ({ addTo() {} }),
+      map: () => ({ setView() { return this; }, fitBounds() { return this; }, invalidateSize() { return this; }, remove() {}, on() { return this; } }),
+      tileLayer: () => ({ addTo() { return this; } }),
+      marker: () => ({ addTo() { return this; }, bindTooltip() { return this; }, on() { return this; } }),
+      circleMarker: () => ({ addTo() { return this; }, bindTooltip() { return this; }, on() { return this; } }),
+      polyline: () => ({ addTo() { return this; }, getBounds: () => ({ pad: () => ({}) }) }),
+      featureGroup: () => ({ getBounds: () => ({ pad: () => ({}) }) }),
       divIcon: () => ({}),
       latLngBounds: () => ({}),
     },
-  });
+  }, {}, { microtaskMode: 'afterEvaluate' });
+}
 
+async function renderAllViews(label, getPayload) {
+  const code = scriptOf(adminPage('test-nonce'));
+  const context = buildContext(getPayload);
   vm.runInContext(code, context);
-
-  const viewNames = [
-    'overview',
-    'health',
-    'traffic',
-    'analytics',
-    'community',
-    'buses',
-    'routes',
-    'stations',
-    'probes',
-    'rawdata',
-    'sql',
-    'userflows',
-    'riderdemand',
-    'gpstracks',
-    'searchintel',
-  ];
-
-  console.log('Testing live payload views...');
-  currentPayload = liveData;
-  for (const v of viewNames) {
-    context.view = v;
+  await context.load();
+  for (const v of VIEW_NAMES) {
     try {
-      await context.load();
+      context.switchView(v);
     } catch (err) {
-      assert.fail(`View '${v}' crashed with live data: ${err.message}\n${err.stack}`);
+      assert.fail(`[${label}] view '${v}' crashed: ${err.message}\n${err.stack}`);
     }
-    const output = mockDoc.getElementById('view').innerHTML;
-    assert.ok(output.length > 0, `View '${v}' produced empty output with live data`);
-    assert.ok(!output.includes('undefined') || output.includes('typeof undefined') || output.includes('text/javascript'), `View '${v}' leaked raw 'undefined' text in HTML`);
+    const output = context.document.getElementById('content').innerHTML;
+    assert.ok(output.length > 0, `[${label}] view '${v}' produced empty output`);
+    assert.ok(!/[^a-zA-Z]undefined[^a-zA-Z]/.test(output), `[${label}] view '${v}' leaked raw 'undefined' into its HTML`);
+  }
+}
+
+test('all views render without error against live stats and empty stats', async () => {
+  let liveData = null;
+  try {
+    liveData = JSON.parse(fs.readFileSync('/tmp/live_stats_all.json', 'utf8'));
+  } catch {
+    liveData = null;
   }
 
-  console.log('Testing empty payload views...');
-  currentPayload = {};
-  for (const v of viewNames) {
-    context.view = v;
-    try {
-      await context.load();
-    } catch (err) {
-      assert.fail(`View '${v}' crashed with empty data: ${err.message}\n${err.stack}`);
-    }
-    const output = mockDoc.getElementById('view').innerHTML;
-    assert.ok(output.length > 0, `View '${v}' produced empty output with empty data`);
-  }
+  await renderAllViews('empty payload', () => emptyPayload());
+  if (liveData) await renderAllViews('live payload', () => liveData);
 });
 
-test('all 17 SQLite tables can be queried with pagination, search, and sorting', async () => {
+/** A structurally-complete but all-empty adminStats() payload, matching server/proxy.mjs's shape. */
+function emptyPayload() {
+  return {
+    day: '2026-01-01',
+    range: { from: '2026-01-01', to: '2026-01-01', isAll: false },
+    compare: { devices: 0, sessions: 0, requests: 0 },
+    banner: null,
+    server: { version: '0.0.0', uptimeSec: 0, memoryMb: 0, node: 'v22', cacheEntries: 0, dbInfo: { file: '', sizeKb: 0, dbSizeBytes: 0, dbSizeMb: '0.0', walSizeMb: '0.0', totalRows: 0, counts: {}, tables: [] } },
+    traffic: { requests: 0, byEndpoint: [], dailyRequests: [] },
+    buses: { lookupsToday: 0, topPlates: [], watchedNow: 0, activeWatched: [] },
+    routes: { searchesToday: 0, topRoutes: [] },
+    stations: { total: 0, located: 0, bySource: [], progress: { located: 0, explored: 0 }, flaggedAliases: [] },
+    people: {
+      sessions: 0, devices: 0, events: 0, avgSessionSec: 0, bouncedPct: 0,
+      retention: { total: 0, returning: 0, new: 0, returningPct: 0 },
+      cohorts: [], daily: [], hours: [], platforms: [], entries: [], firstScreens: [],
+      recent: [], busHistory: [], regulars: [], sessionList: [], eventCounts: [],
+      funnels: { onboarding: [], alerts: [] },
+    },
+    community: { occupancy: [], replacements: [], subscriptions: 0, pendingAlerts: 0, arrivals: 0, reports: 0 },
+    push: { enabled: true, sent: 0, failed: 0, expired: 0 },
+    tracker: { enabled: true, persisted: false, watching: 0, maxPlates: 80, withFixes: 0, polls: 0, errors: 0, pollsPerSecond: 0, backingOff: false },
+    geometry: { enabled: true, hits: 0, fetched: 0, failed: 0, skipped: 0, cached: 0 },
+    uptime: [],
+    probe: { enabled: true, everySec: 0, checks: 0, perDay: 0 },
+    harvest: { enabled: true, everyMin: 0, routes: [], trackMax: 40, runs: 0, trips: 0, arrivals: 0, errors: 0, watched: 0, located: 0, explored: 0 },
+    apiLogs: { total: 0, errors: 0, avgMs: 0, byStatus: [], recent: [] },
+    telemetry: {
+      busPositionsCount: 0, timetableSearchesCount: 0, pnrLookupsCount: 0, userLocationsCount: 0,
+      pickupPointsCount: 0, stationAliasesCount: 0, missedSearchesCount: 0, clientErrorsCount: 0,
+      userLocationsHeatmap: [], missedSearchesTop: [], clientErrorsTop: [], clientErrorsRecent: [],
+      recentTimetableSearches: [], recentPnrLookups: [], recentLocations: [], cityBreakdown: [],
+      arrivalsTopRoutes: [], missedSearchDaily: [],
+    },
+  };
+}
+
+test('all 18 SQLite tables can be queried with pagination, search, and sorting', async () => {
   const db = await import('../server/db.mjs');
   db.open();
 
   const tables = [
-    'bus_positions',
-    'timetable_searches',
-    'pnr_lookups',
-    'user_locations',
-    'pickup_points',
-    'missed_searches',
-    'client_errors',
-    'api_logs',
-    'sessions',
-    'events',
-    'stations',
-    'arrivals',
-    'reports',
-    'metrics',
-    'alerts',
-    'subscriptions',
-    'state',
+    'bus_positions', 'timetable_searches', 'pnr_lookups', 'user_locations', 'pickup_points',
+    'missed_searches', 'client_errors', 'api_logs', 'sessions', 'events', 'stations', 'arrivals',
+    'reports', 'metrics', 'alerts', 'subscriptions', 'state', 'station_aliases',
   ];
 
   for (const t of tables) {
@@ -155,12 +217,10 @@ test('all 17 SQLite tables can be queried with pagination, search, and sorting',
     assert.ok(Array.isArray(res.rows), `Table ${t} rows should be array`);
     assert.equal(typeof res.total, 'number');
 
-    // Test search
     const searchRes = db.queryTable(t, { page: 1, limit: 5, search: 'test' });
     assert.ok(Array.isArray(searchRes.rows));
   }
 
-  // Test SQL studio read-only safety
   const goodQuery = db.executeSql('SELECT COUNT(*) AS c FROM sessions');
   assert.equal(goodQuery.success, true);
 
@@ -172,5 +232,5 @@ test('all 17 SQLite tables can be queried with pagination, search, and sorting',
 
   const info = db.databaseInfo();
   assert.ok(Array.isArray(info.tables));
-  assert.equal(info.tables.length, 17);
+  assert.equal(info.tables.length, 18);
 });

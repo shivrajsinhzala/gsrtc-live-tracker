@@ -396,6 +396,10 @@ function migrate() {
   addColumn('reports', 'headcount', 'INTEGER');
   addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
 
+  // Lets the owner mark a crash trace as looked at or fixed from the admin dashboard, instead
+  // of every crash staying "new" forever with no way to tell a triaged one from a fresh one.
+  addColumn('client_errors', 'status', "TEXT NOT NULL DEFAULT 'new'");
+
   // Reports collected under the old four-kind scheme. Without this they keep level = NULL and
   // are read as *status* reports, so a bus someone called full would quietly count as neither
   // full nor anything else. 'full' and 'seats' map onto the new scale; 'no_show' is the same
@@ -1327,6 +1331,62 @@ export const stationAliases = {
     return n;
   },
   count: () => stmt('SELECT COUNT(*) AS n FROM station_aliases').get()?.n || 0,
+
+  /** Paginated/searched list, for the admin Alias Manager — bound parameters throughout. */
+  list({ page = 1, limit = 50, search = '' } = {}) {
+    const lim = Math.max(1, Math.min(500, Number(limit) || 50));
+    const off = Math.max(0, (Math.max(1, Number(page) || 1) - 1) * lim);
+    const where = search ? `WHERE sa.name LIKE ? OR sa.city_name LIKE ? OR sa.station_id LIKE ?` : '';
+    const args = search ? [`%${search}%`, `%${search}%`, `%${search}%`] : [];
+    const total = stmt(`SELECT COUNT(*) AS n FROM station_aliases sa ${where}`).get(...args)?.n || 0;
+    const rows = stmt(`SELECT sa.name, sa.name_gu, sa.station_id, sa.city_name, s.name AS target_name
+                       FROM station_aliases sa LEFT JOIN stations s ON s.id = sa.station_id
+                       ${where} ORDER BY sa.name LIMIT ? OFFSET ?`).all(...args, lim, off);
+    return { total, page: Math.max(1, Number(page) || 1), limit: lim, rows };
+  },
+
+  /** Single add/edit — a real target station id is required so a typo can't silently misroute. */
+  upsert({ name, nameGu = '', stationId, cityName = '' }) {
+    const n = String(name || '').trim();
+    const sid = String(stationId || '').trim();
+    if (!n || !sid) throw new Error('name and stationId are required');
+    const target = stmt('SELECT id FROM stations WHERE id = ?').get(sid);
+    if (!target) throw new Error(`no station with id ${sid}`);
+    stmt(`INSERT OR REPLACE INTO station_aliases (name, name_gu, station_id, city_name)
+          VALUES (?, ?, ?, ?)`).run(n, String(nameGu || '').trim(), sid, String(cityName || '').trim());
+    return { name: n, nameGu, stationId: sid, cityName };
+  },
+
+  remove(name) {
+    return stmt('DELETE FROM station_aliases WHERE name = ?').run(String(name || '')).changes;
+  },
+
+  /**
+   * Flags aliases that likely point at the wrong station — the class of bug found live in
+   * SEED_COLLOQUIAL_ALIASES (e.g. "Godhara" resolving to a station in Nashik, Maharashtra
+   * instead of Godhra). Heuristic: an alias's own city_name should share at least one
+   * meaningful word with either its alias name or the name of the station it resolves to;
+   * if it shares none, it is very likely aimed at the wrong target. Cheap enough to run on
+   * every admin dashboard load — station_aliases is a couple of thousand rows, not millions.
+   */
+  flaggedMismatches(limit = 100) {
+    const words = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+      .split(' ').filter((w) => w.length >= 4));
+    const rows = stmt(`SELECT sa.name AS alias_name, sa.city_name, sa.station_id, s.name AS target_name
+                       FROM station_aliases sa LEFT JOIN stations s ON s.id = sa.station_id
+                       WHERE sa.city_name != ''`).all();
+    const flagged = [];
+    for (const r of rows) {
+      const cityW = words(r.city_name);
+      if (!cityW.size) continue;
+      const targetW = words(r.target_name);
+      const aliasW = words(r.alias_name);
+      const overlaps = [...cityW].some((w) => targetW.has(w) || aliasW.has(w));
+      if (!overlaps) flagged.push(r);
+      if (flagged.length >= limit) break;
+    }
+    return flagged;
+  },
 };
 
 export const analytics = {
@@ -1743,6 +1803,23 @@ export const busPositions = {
       return [];
     }
   },
+  /**
+   * Dash-insensitive lookup for the admin GPS trail search box, where a plate is often typed
+   * without dashes. Still a single bound parameter — the wildcarding happens in the value, not
+   * by concatenating the query text.
+   */
+  historyFuzzy(plateQuery, limit = 100) {
+    try {
+      const exact = this.history(plateQuery, limit);
+      if (exact.length) return exact;
+      const normalized = String(plateQuery).toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!normalized) return [];
+      return stmt(`SELECT * FROM bus_positions WHERE REPLACE(REPLACE(UPPER(plate), '-', ''), ' ', '') LIKE ?
+                   ORDER BY at DESC LIMIT ?`).all(`%${normalized}%`, limit);
+    } catch {
+      return [];
+    }
+  },
   recent(limit = 100) {
     try {
       return stmt('SELECT * FROM bus_positions ORDER BY id DESC LIMIT ?').all(limit);
@@ -1990,11 +2067,18 @@ export const clientErrors = {
   },
   top(limit = 30) {
     try {
-      return stmt('SELECT message, COUNT(*) AS count, MAX(at) AS last_seen FROM client_errors GROUP BY message ORDER BY count DESC LIMIT ?')
+      return stmt(`SELECT message, COUNT(*) AS count, MAX(at) AS last_seen,
+                          SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS unresolved
+                   FROM client_errors GROUP BY message ORDER BY count DESC LIMIT ?`)
         .all(limit);
     } catch {
       return [];
     }
+  },
+  /** Owner triage from the admin dashboard: new -> viewed -> fixed (or back). */
+  updateStatus(id, status) {
+    if (!['new', 'viewed', 'fixed'].includes(status)) return false;
+    return stmt('UPDATE client_errors SET status = ? WHERE id = ?').run(status, Number(id)).changes > 0;
   },
   count() {
     try {
@@ -2023,6 +2107,7 @@ const ALLOWED_TABLES = [
   'alerts',
   'subscriptions',
   'state',
+  'station_aliases',
 ];
 
 export function databaseInfo() {

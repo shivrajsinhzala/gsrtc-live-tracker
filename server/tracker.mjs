@@ -144,6 +144,7 @@ export function stats() {
     enabled: config.enabled,
     persisted: config.enabled && fs.existsSync(config.stateFile),
     watching: entries.size,
+    maxPlates: config.maxPlates,
     withFixes: [...entries.values()].filter((e) => e.fixes.length).length,
     polls: counters.polls,
     errors: counters.errors,
