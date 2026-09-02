@@ -10,7 +10,7 @@
  * instead of the old file's hardcoded raw integers. The three Leaflet maps each get their own
  * `.map-wrap` stacking context (`isolation: isolate`, z-index: var(--z-map)) so their internal
  * Leaflet panes — which need their own small 1-8 ordering to draw correctly — can never bleed
- * out and sit above a dropdown, the drawer, the command palette, or a toast.
+ * out and sit above a dropdown, the drawer, or a toast.
  */
 export const SHELL_CSS = `
   :root {
@@ -59,8 +59,6 @@ export const SHELL_CSS = `
     --z-dropdown: 120;
     --z-drawer-overlay: 190;
     --z-drawer: 200;
-    --z-palette-overlay: 240;
-    --z-palette: 250;
     --z-toast: 300;
     color-scheme: light;
   }
@@ -138,7 +136,7 @@ export const SHELL_CSS = `
   html { overflow-x: hidden; }
   body {
     margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font);
-    -webkit-font-smoothing: antialiased; overflow-x: hidden; width: 100%;
+    -webkit-font-smoothing: antialiased; width: 100%;
   }
   a { color: var(--accent); }
   ::selection { background: var(--accent-line); }
@@ -263,17 +261,6 @@ export const SHELL_CSS = `
     border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); cursor: pointer;
     justify-content: center; flex: none;
   }
-  .quick-cmd-btn {
-    display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
-    background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; font-weight: 600;
-    color: var(--ink-2); cursor: pointer; white-space: nowrap; min-height: 32px;
-  }
-  .quick-cmd-btn:hover { color: var(--ink); border-color: var(--border-strong); }
-  .cmd-key {
-    background: var(--surface-3); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px;
-    font-size: 10px; font-family: var(--font-mono); color: var(--ink-3);
-  }
-
   .content { padding: 18px 22px 80px; position: relative; z-index: var(--z-content); }
 
   .launchpad { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -532,32 +519,6 @@ export const SHELL_CSS = `
   .toast.out { opacity: 0; transform: translateY(8px); transition: all .18s ease; }
   @keyframes toastIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
 
-  .cmd-overlay {
-    position: fixed; inset: 0; background: rgba(10, 12, 16, 0.5); backdrop-filter: blur(6px);
-    z-index: var(--z-palette-overlay); opacity: 0; pointer-events: none; transition: opacity .15s ease;
-  }
-  .cmd-overlay.open { opacity: 1; pointer-events: auto; }
-  .cmd-palette {
-    position: fixed; top: 14%; left: 50%; transform: translateX(-50%) translateY(-8px) scale(.98);
-    width: min(560px, 92vw); background: var(--surface); border: 1px solid var(--border-strong);
-    border-radius: 14px; box-shadow: var(--shadow-lg); z-index: var(--z-palette);
-    opacity: 0; pointer-events: none; transition: all .15s cubic-bezier(.16,1,.3,1);
-    display: flex; flex-direction: column; overflow: hidden;
-  }
-  .cmd-palette.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0) scale(1); }
-  .cmd-input-wrap { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
-  .cmd-input-wrap svg { color: var(--ink-3); flex: none; }
-  .cmd-input { flex: 1; background: transparent; border: 0; outline: none; font-size: 14.5px; color: var(--ink); font-family: inherit; }
-  .cmd-esc { font-size: 10px; font-family: var(--font-mono); color: var(--ink-3); background: var(--surface-3); border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; }
-  .cmd-list { max-height: 380px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
-  .cmd-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: var(--ink-2); font-size: 13px; }
-  .cmd-item:hover, .cmd-item.selected { background: var(--surface-3); color: var(--ink); }
-  .cmd-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .cmd-item-icon { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--ink-3); flex: none; }
-  .cmd-item-icon svg { width: 15px; height: 15px; }
-  .cmd-item-title { font-weight: 600; }
-  .cmd-item-sub { font-size: 11px; color: var(--ink-3); margin-left: 6px; }
-  .cmd-badge { font-size: 10.5px; font-family: var(--font-mono); color: var(--ink-3); background: var(--surface-3); border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; }
 
   .btn-sm:active, .preset-btn:active, .db-tab:active, .range button:active { transform: scale(0.96); }
 

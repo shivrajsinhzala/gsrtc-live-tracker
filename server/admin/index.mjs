@@ -11,8 +11,8 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
 
 /**
  * Every icon this dashboard can render at runtime, as a name -> inline-SVG-string JS object,
- * so client-side code (the command palette's dynamic results, generic table/bar helpers) can
- * look one up by name without a second icon system. Server-render-time-known icons (the sidebar
+ * so client-side code (generic table/bar helpers, drawer content) can look one up by name
+ * without a second icon system. Server-render-time-known icons (the sidebar
  * nav, static shell buttons) are inlined directly as markup instead — this object exists for
  * the pieces that are genuinely decided in the browser.
  */
@@ -91,7 +91,6 @@ export function adminPage(nonce) {
           </div>
         </div>
         <div class="top-actions">
-          <button type="button" class="quick-cmd-btn">${SHELL_ICONS.command}<span>Jump to</span><span class="cmd-key">&#8984;K</span></button>
           <button type="button" class="live-pill active"><span class="live-dot"></span>Live (20s)</button>
           <button type="button" class="refresh-btn">${SHELL_ICONS.refresh}</button>
           <button type="button" class="theme-toggle" id="theme-toggle"></button>
@@ -115,12 +114,6 @@ export function adminPage(nonce) {
     <button type="button" class="drawer-close" id="drawer-close">${SHELL_ICONS.close}</button>
   </div>
   <div class="drawer-body" id="drawer-body"></div>
-</div>
-
-<div class="cmd-overlay" id="cmd-overlay"></div>
-<div class="cmd-palette" id="cmd-palette">
-  <div class="cmd-input-wrap">${SHELL_ICONS.search}<input class="cmd-input" id="cmd-input" placeholder="Jump to a view, inspect a bus plate, search a station&#8230;"><span class="cmd-esc">ESC</span></div>
-  <div class="cmd-list" id="cmd-list"></div>
 </div>
 
 <div class="toast-container"></div>

@@ -88,7 +88,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.61.1" />
+<link rel="stylesheet" href="styles.css?v=1.62.0" />
 </head>
 <body>
 
@@ -155,6 +155,7 @@
          segmented switch on the Track screen, so a rider with a ticket doesn't have to find
          the Track tab first just to look it up. -->
     <div class="seg" id="home-mode" role="group" aria-label="Look up by">
+      <span class="seg-indicator"></span>
       <button class="on" data-mode="plate" id="home-mode-plate"></button>
       <button data-mode="route" id="home-mode-route"></button>
       <button data-mode="pnr" id="home-mode-pnr"></button>
@@ -240,6 +241,7 @@
       screen by stacking both fields permanently.
     -->
     <div class="seg" id="track-mode" role="group" aria-label="Look up by">
+      <span class="seg-indicator"></span>
       <button class="on" data-mode="plate" id="track-mode-plate"></button>
       <button data-mode="pnr" id="track-mode-pnr"></button>
     </div>
@@ -330,6 +332,7 @@
   <!-- ------------------------------------------------------------ nearby -->
   <section id="s-nearby" class="screen flow" aria-label="Nearby">
     <div class="seg" id="nearby-mode" role="group" aria-label="Nearby Mode">
+      <span class="seg-indicator"></span>
       <button class="on" data-mode="stations" id="nearby-mode-stations">Stations</button>
       <button data-mode="buses" id="nearby-mode-buses">Live Radar</button>
     </div>
@@ -408,6 +411,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.61.1"></script>
+<script type="module" src="js/app.js?v=1.62.0"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@ let busMarkers = new Map();
 let selectedPlate = null;
 let radarFilter = 'all';     // 'all' | 'moving' | 'stopped'
 let radarSearch = '';
+let radarFitTimer = null;   // cancels a stale fit() from a previous drawRadarMap() call
 let radarTimer = null;
 
 export function init() {
@@ -257,8 +258,10 @@ function renderStations({ around = '', centreId = '' } = {}) {
 }
 
 function drawStationMap() {
+  clearTimeout(radarFitTimer);
   destroyMap(map);
   map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
+  const thisMap = map;
   const centre = L.marker([me.lat, me.lng], {
     icon: me.label ? stopIcon(false, { at: true }) : meIcon(), zIndexOffset: 500,
   }).addTo(map);
@@ -272,7 +275,7 @@ function drawStationMap() {
       .bindTooltip(esc(localName(clean(s.StationName), clean(s.StationNameGuj))), { direction: 'top' })
       .addTo(map);
   });
-  setTimeout(() => { map?.invalidateSize(); fit(map, pts, 34); }, 80);
+  radarFitTimer = setTimeout(() => { thisMap.invalidateSize(); fit(thisMap, pts, 34); }, 80);
 }
 
 function formatRelativeEta(etaString) {
@@ -457,9 +460,15 @@ function radarMarkerIcon(b, isSelected = false) {
 }
 
 function drawRadarMap() {
+  // A refresh landing inside the previous call's 80ms fit() delay left that stale timeout
+  // reading the live `map` binding — by then reassigned to *this* new instance — and firing
+  // fitBounds against it with the old call's bus positions. Cancelling the old timer here, and
+  // pinning this call's own map in the closure below, removes the race instead of the symptom.
+  clearTimeout(radarFitTimer);
   destroyMap(map);
   busMarkers.clear();
   map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
+  const thisMap = map;
 
   L.marker([me.lat, me.lng], { icon: meIcon(), zIndexOffset: 500 })
     .bindTooltip(esc(t('alertMyCurrent')), { permanent: false, direction: 'top' })
@@ -535,7 +544,7 @@ function drawRadarMap() {
     busMarkers.set(b.plate, marker);
   });
 
-  setTimeout(() => { map?.invalidateSize(); fit(map, pts, 34); }, 80);
+  radarFitTimer = setTimeout(() => { thisMap.invalidateSize(); fit(thisMap, pts, 34); }, 80);
 }
 
 function selectBus(plate) {

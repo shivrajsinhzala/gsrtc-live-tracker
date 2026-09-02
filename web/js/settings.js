@@ -31,7 +31,7 @@ export function init() {
 export function onShow() { render(); }
 
 function seg(name, options, current) {
-  return `<div class="seg" role="group">${options.map(([value, label]) =>
+  return `<div class="seg" role="group"><span class="seg-indicator"></span>${options.map(([value, label]) =>
     `<button class="${value === current ? 'on' : ''}" data-set="${name}" data-value="${esc(value)}">${
       esc(label)}</button>`).join('')}</div>`;
 }

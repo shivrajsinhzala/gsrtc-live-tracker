@@ -1,8 +1,8 @@
 /**
  * Small inline stroke-SVG icon set for the admin dashboard — mirrors the rider app's
  * "no emoji in the UI" convention (web/js/icons.js), which the old admin page didn't follow
- * (raw emoji in the launchpad, buttons, and command palette). Kept as simple geometric shapes
- * rather than a full icon-library replica.
+ * (raw emoji in the launchpad and buttons). Kept as simple geometric shapes rather than a
+ * full icon-library replica.
  */
 const PATHS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',

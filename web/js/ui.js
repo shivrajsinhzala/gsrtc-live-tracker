@@ -236,6 +236,71 @@ export function fitMarquee(root) {
     });
 }
 
+/**
+ * Slides a `.seg` control's pill indicator under its active button — the detail that reads as
+ * an iOS segmented control rather than each button cross-fading its own background. `animate:
+ * false` is for first paint (a new screen, a freshly re-rendered settings row): the pill should
+ * appear already in place, not glide in from the left edge.
+ */
+export function positionSegIndicator(seg, { animate = true } = {}) {
+  const indicator = seg?.querySelector(':scope > .seg-indicator');
+  const active = seg?.querySelector('button.on');
+  if (!indicator || !active) return;
+  if (!animate) indicator.classList.add('no-anim');
+  indicator.style.left = `${active.offsetLeft}px`;
+  indicator.style.width = `${active.offsetWidth}px`;
+  if (!animate) {
+    // Force the no-transition style to apply before releasing it, or the browser can coalesce
+    // both style writes into one frame and animate anyway.
+    void indicator.offsetWidth;
+    indicator.classList.remove('no-anim');
+  }
+}
+
+/**
+ * Wires every `.seg` control on the page — present now or added later (a re-rendered Settings
+ * screen builds fresh ones) — so its pill follows the active button automatically. Callers keep
+ * doing exactly what they already did (`classList.toggle('on', ...)` / re-render the markup);
+ * nothing has to remember to call positionSegIndicator itself.
+ */
+export function initSegIndicators() {
+  const settle = (seg) => positionSegIndicator(seg, { animate: false });
+  document.querySelectorAll('.seg').forEach(settle);
+
+  const observer = new MutationObserver((mutations) => {
+    const slide = new Set();  // a real mode switch on an already-visible control — animate it
+    const snap = new Set();   // first paint, or a screen that just went from display:none to visible
+    mutations.forEach((m) => {
+      if (m.type === 'attributes') {
+        const target = m.target;
+        if (target.nodeType !== 1) return;
+        const seg = target.closest?.('.seg');
+        if (seg) slide.add(seg);
+        // A screen's own `.on` toggle is how it goes from display:none to visible (styles.css,
+        // `.screen{display:none} .screen.on{display:block}`) — a `.seg` inside it was measuring
+        // a zero-size button the whole time it was hidden, so its pill needs a fresh measurement,
+        // not an animated one; there is nothing honest to slide from.
+        if (target.classList?.contains('screen')) {
+          target.querySelectorAll?.('.seg').forEach((s) => snap.add(s));
+        }
+      } else if (m.type === 'childList') {
+        m.addedNodes.forEach((node) => {
+          if (node.nodeType !== 1) return;
+          if (node.matches?.('.seg')) snap.add(node);
+          node.querySelectorAll?.('.seg').forEach((seg) => snap.add(seg));
+        });
+      }
+    });
+    snap.forEach((seg) => positionSegIndicator(seg, { animate: false }));
+    slide.forEach((seg) => { if (!snap.has(seg)) positionSegIndicator(seg, { animate: true }); });
+  });
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
+
+  // The pill is measured in pixels, so a font-size change (Settings > text size), a language
+  // switch that changes label widths, or the viewport resizing all have to re-measure it too.
+  window.addEventListener('resize', () => document.querySelectorAll('.seg').forEach(settle));
+}
+
 export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, delay = 200 }) {
   let timer, rows = [], sel = -1, seq = 0;
 

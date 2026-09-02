@@ -2,7 +2,7 @@ import { iconSvg } from './icons.mjs';
 
 /**
  * The admin dashboard's client application — sidebar/topbar shell, all views, the drawer,
- * command palette, toasts, and the data-fetch loop. Exported as a JS source string spliced
+ * toasts, and the data-fetch loop. Exported as a JS source string spliced
  * into the page's one inline <script>; CHARTS_JS (server/admin/charts.mjs) must precede it in
  * that concatenation, since every view calls into the `Charts` namespace it defines.
  *
@@ -110,11 +110,12 @@ function $all(sel, root) { return Array.from((root || document).querySelectorAll
 /* ================================================================ state */
 let lastData = null;
 let currentView = 'overview';
-let rangeKey = '7';
+let rangeKey = 'today';
 let rangeFrom = '', rangeTo = '';
 let autoRefresh = true;
 let refreshTimer = null;
 let mountedCleanups = [];
+let gpsSelectedPlate = '';
 const NAV_FLAT = NAV_JSON.reduce(function (a, g) { return a.concat(g.items); }, []);
 const HASH_ALIASES = { realtime: 'health', traffic: 'apilogs', devices: 'people', corridor: 'buses', alerts: 'community', userlocations: 'riderdemand', sql: 'sqlstudio', telemetry: 'health', probes: 'health', settings: 'community' };
 
@@ -130,6 +131,20 @@ function rangeParams() {
   if (rangeKey === 'custom') return (rangeFrom && rangeTo) ? { from: rangeFrom, to: rangeTo } : { days: '7' };
   if (rangeKey === 'all') return { days: '0' };
   return { days: rangeKey };
+}
+/** The concrete from/to dates the current preset resolves to, for the date-picker display —
+ * separate from rangeParams() because numeric-day presets send {days:N} to the API but still
+ * have a real anchored date range worth showing the admin. */
+function resolvedRangeDates() {
+  const today = istToday();
+  if (rangeKey === 'today') return { from: today, to: today };
+  if (rangeKey === 'yesterday') { const y = shiftDay(today, -1); return { from: y, to: y }; }
+  if (rangeKey === 'thisweek') return { from: mondayOf(today), to: today };
+  if (rangeKey === 'lastweek') { const lastMon = shiftDay(mondayOf(today), -7); const lastSun = shiftDay(lastMon, 6); return { from: lastMon, to: lastSun }; }
+  if (rangeKey === 'custom') return { from: rangeFrom, to: rangeTo };
+  if (rangeKey === 'all') return { from: '', to: '' };
+  const days = parseInt(rangeKey, 10) || 7;
+  return { from: shiftDay(today, -(days - 1)), to: today };
 }
 const RANGE_PRESETS = [
   { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' },
@@ -169,7 +184,16 @@ function renderThemeIcon() {
 }
 
 /* ============================================================= fetching */
-async function load() {
+/** True while the admin has a form control inside #content focused — a background refresh
+ * must never remount underneath that (it would steal focus and wipe whatever they're typing). */
+function contentEngaged() {
+  const el = document.activeElement;
+  const content = document.getElementById('content');
+  if (!el || !content || !content.contains(el)) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
+}
+async function load(opts) {
+  const background = !!(opts && opts.background);
   const btn = $('.refresh-btn');
   if (btn) btn.classList.add('spinning');
   try {
@@ -179,7 +203,7 @@ async function load() {
     if (res.status === 401) { location.replace('/admin'); return; }
     lastData = await res.json();
     renderShell();
-    renderCurrentView();
+    if (!background || !contentEngaged()) renderCurrentView();
   } catch (e) {
     toast('Failed to load: ' + e.message, 'bad');
   } finally {
@@ -192,6 +216,11 @@ function renderShell() {
   $('#top-title').textContent = v ? v.title : 'Overview';
   $('#top-stamp').textContent = 'v' + d.server.version + String.fromCharCode(0x00B7) + ' updated ' + new Date().toLocaleTimeString();
   $all('.range button').forEach(function (b) { b.classList.toggle('on', b.dataset.range === rangeKey); });
+  const fromEl = $('#range-from'), toEl = $('#range-to');
+  if (fromEl && toEl && document.activeElement !== fromEl && document.activeElement !== toEl) {
+    const resolved = resolvedRangeDates();
+    fromEl.value = resolved.from; toEl.value = resolved.to;
+  }
   if (d.banner && d.banner.enabled) $('#nav')?.insertAdjacentHTML; // no-op guard, banner rendered in community view
 }
 
@@ -449,42 +478,6 @@ function inspectPnr(row) {
   openDrawer(row.pnr, 'PNR lookup', html);
 }
 
-/* ======================================================= command palette */
-async function paletteResults(query) {
-  const q = query.trim();
-  const items = [];
-  if (q) {
-    NAV_FLAT.filter(function (v) { return v.title.toLowerCase().indexOf(q.toLowerCase()) !== -1; }).forEach(function (v) {
-      items.push({ icon: v.icon, title: v.title, sub: 'Go to view', action: function () { switchView(v.id); closePalette(); } });
-    });
-  } else {
-    NAV_FLAT.forEach(function (v) { items.push({ icon: v.icon, title: v.title, sub: 'Go to view', action: function () { switchView(v.id); closePalette(); } }); });
-  }
-  if (PLATE_RE.test(q)) {
-    items.unshift({ icon: 'bus', title: 'Inspect bus ' + q.toUpperCase(), sub: 'Live GPS trail', action: function () { inspectPlate(q.toUpperCase()); closePalette(); } });
-  }
-  if (q.length >= 2) {
-    items.unshift({ icon: 'pin', title: 'Search stations for "' + q + '"', sub: 'Gazetteer', action: function () { inspectStation(q); closePalette(); } });
-  }
-  return items.slice(0, 12);
-}
-let paletteSel = 0;
-async function renderPalette(query) {
-  const items = await paletteResults(query || '');
-  paletteSel = 0;
-  $('#cmd-list').innerHTML = items.map(function (it, i) {
-    return '<div class="cmd-item' + (i === 0 ? ' selected' : '') + '" data-i="' + i + '"><div class="cmd-item-left"><span class="cmd-item-icon">' + (ICONS[it.icon] || ICONS.grid) + '</span><span class="cmd-item-title">' + esc(it.title) + '</span><span class="cmd-item-sub">' + esc(it.sub) + '</span></div></div>';
-  }).join('');
-  window._paletteItems = items;
-  $all('.cmd-item').forEach(function (elx) { elx.addEventListener('click', function () { const it = window._paletteItems[+elx.dataset.i]; if (it) it.action(); }); });
-}
-function openPalette() {
-  $('#cmd-overlay').classList.add('open'); $('#cmd-palette').classList.add('open');
-  $('#cmd-input').value = ''; $('#cmd-input').focus();
-  renderPalette('');
-}
-function closePalette() { $('#cmd-overlay').classList.remove('open'); $('#cmd-palette').classList.remove('open'); }
-
 /* ============================================================ mobile nav */
 function openSidebarMobile() { $('.side').classList.add('open'); $('.side-backdrop').classList.add('open'); }
 function closeSidebarMobile() { $('.side').classList.remove('open'); $('.side-backdrop').classList.remove('open'); }
@@ -603,6 +596,7 @@ const VIEWS = {
       html += '<div class="grid kpis">';
       html += kpiCard('Live Fleet', num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions');
       html += kpiCard('Unique Devices', num(d.people.devices), num(d.people.sessions) + ' sessions ' + deltaBadge(d.people.devices, d.compare && d.compare.devices));
+      html += kpiCard('Avg Time in App', fmtDur(d.people.avgSessionSec), 'per session ' + String.fromCharCode(183) + ' ' + pct(d.people.bouncedPct) + ' bounced');
       html += kpiCard('Returning Rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total) + ' today');
       html += kpiCard('API Requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests));
       html += kpiCard('Rider Reports', num(d.community.reports), num(d.community.subscriptions) + ' push subs');
@@ -856,7 +850,7 @@ Object.assign(VIEWS, {
   gpstracks: {
     render: function (d) {
       const active = (d.buses.activeWatched || []).slice(0, 10);
-      let html = '<div class="grid one">' + card('Find a Bus', '<div class="field-row"><input class="field-input" id="gps-search" placeholder="GJ-18-ZT-1234" style="flex:1;min-width:200px"><button class="btn-sm primary" type="button" id="gps-search-btn">Load Trail</button></div>' +
+      let html = '<div class="grid one">' + card('Find a Bus', '<div class="field-row"><input class="field-input" id="gps-search" placeholder="GJ-18-ZT-1234" value="' + esc(gpsSelectedPlate) + '" style="flex:1;min-width:200px"><button class="btn-sm primary" type="button" id="gps-search-btn">Load Trail</button></div>' +
         (active.length ? '<div class="table-actions" style="margin-top:10px">' + active.map(function (b) { return '<button class="btn-sm" type="button" data-plate="' + esc(b.plate) + '">' + esc(b.plate) + '</button>'; }).join('') + '</div>' : '')) + '</div>';
       html += '<div class="grid one">' + card('Trail', '<div id="gps-trail-map" class="map-wrap"></div>') + '</div>';
       html += '<div class="grid one">' + card('Coordinates', '<div id="gps-trail-table"></div>') + '</div>';
@@ -866,6 +860,9 @@ Object.assign(VIEWS, {
       $('#gps-search-btn').addEventListener('click', function () { loadGpsTrail($('#gps-search').value.trim()); });
       $('#gps-search').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadGpsTrail($('#gps-search').value.trim()); });
       $all('[data-plate]').forEach(function (b) { b.addEventListener('click', function () { $('#gps-search').value = b.dataset.plate; loadGpsTrail(b.dataset.plate); }); });
+      // A periodic background refresh remounts this view fresh — reload whichever plate was
+      // already selected so the trail keeps updating live instead of going blank.
+      if (gpsSelectedPlate) loadGpsTrail(gpsSelectedPlate);
     },
   },
 
@@ -981,6 +978,7 @@ async function loadAliasesTable() {
 }
 async function loadGpsTrail(plate) {
   if (!plate) return;
+  gpsSelectedPlate = plate;
   try {
     const res = await fetch('/admin/gps-trail?plate=' + encodeURIComponent(plate) + '&limit=300', { credentials: 'same-origin' });
     const data = await res.json();
@@ -1296,16 +1294,6 @@ function wireShell() {
   $('#theme-toggle').addEventListener('click', toggleTheme);
   $('.mobile-menu-btn').addEventListener('click', openSidebarMobile);
   $('.side-backdrop').addEventListener('click', closeSidebarMobile);
-  $('.quick-cmd-btn').addEventListener('click', openPalette);
-  $('#cmd-overlay').addEventListener('click', closePalette);
-  $('#cmd-input').addEventListener('input', function (e) { renderPalette(e.target.value); });
-  $('#cmd-input').addEventListener('keydown', function (e) {
-    const items = window._paletteItems || [];
-    if (e.key === 'ArrowDown') { e.preventDefault(); paletteSel = Math.min(items.length - 1, paletteSel + 1); updatePaletteSel(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); paletteSel = Math.max(0, paletteSel - 1); updatePaletteSel(); }
-    else if (e.key === 'Enter') { const it = items[paletteSel]; if (it) it.action(); }
-    else if (e.key === 'Escape') closePalette();
-  });
   $('#drawer-overlay').addEventListener('click', closeDrawer);
   $('#drawer-close').addEventListener('click', closeDrawer);
   $('.signout').addEventListener('click', async function () {
@@ -1313,20 +1301,15 @@ function wireShell() {
     location.replace('/admin');
   });
   document.addEventListener('keydown', function (e) {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); openPalette(); }
-    else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') { e.preventDefault(); openPalette(); }
-    else if (e.key === 'Escape') { closePalette(); closeDrawer(); }
+    if (e.key === 'Escape') closeDrawer();
   });
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if ((localStorage.getItem('admin.theme') || 'system') === 'system') renderThemeIcon(); });
   }
 }
-function updatePaletteSel() {
-  $all('.cmd-item').forEach(function (elx, i) { elx.classList.toggle('selected', i === paletteSel); });
-}
 function resetRefreshTimer() {
   if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = autoRefresh ? setInterval(load, 20000) : null;
+  refreshTimer = autoRefresh ? setInterval(function () { load({ background: true }); }, 20000) : null;
 }
 function viewIdFromHash() {
   try {

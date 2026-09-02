@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { t, setLang, detectLang } from './i18n.js';
 import * as store from './store.js';
 import { on, emit } from './events.js';
-import { $, $$, esc, closeSheet, isSheetOpen, toast } from './ui.js';
+import { $, $$, esc, closeSheet, isSheetOpen, toast, initSegIndicators } from './ui.js';
 import { refreshTiles } from './map.js';
 
 import * as home from './home.js';
@@ -140,6 +140,7 @@ function boot() {
   ga.init();
 
   Object.values(SCREENS).forEach((s) => s.init?.());
+  initSegIndicators();
 
   $$('.tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.screen)));
   $('#settings-btn').addEventListener('click', () => go(current === 'settings' ? 'home' : 'settings'));
@@ -299,6 +300,11 @@ function registerServiceWorker() {
       if (!pending) return;
       // A reload during tracking loses the rider their live map for no reason they asked for.
       if (track.isActive?.()) return;
+      // Same idea for anything they're mid-typing anywhere else — a search box, a plate field.
+      // The periodic check runs every 15 minutes in a tab that's never backgrounded, and landing
+      // on a keystroke would silently discard what they'd typed.
+      const el = document.activeElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
       pending = false;
       location.reload();
     };

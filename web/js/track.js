@@ -56,6 +56,8 @@ let conductorData = null;   // { conductorMobile, depot, division, serviceClass,
 let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
 let conductorOpen = false;   // conductor contact details revealed on-demand
 let watchingSince = 0;       // when this plate started being watched, for the alert nudge
+let lastPollAt = 0;          // watchdog: how long since a poll was last attempted, not just succeeded
+let screenActive = false;    // on the Track screen right now — distinct from `timer`, which a broken schedule() chain can leave null while still "active"
 const nudgeDismissed = new Set();   // plates the rider has waved the alert nudge away for
 let nudgeCounted = false;    // the suggestion is counted once, not once per 20s poll
 
@@ -169,6 +171,15 @@ export function init() {
     else if (plate) { poll(); requestWakeLock(); }
   });
   window.addEventListener('online', () => { if (plate) poll(); });
+
+  // Watchdog: a mobile browser can silently drop a setTimeout chain (screen lock, memory
+  // pressure, a stalled promise) with no error to catch — the polling loop just goes quiet.
+  // If it's been far longer than any legitimate poll interval, force one rather than leave
+  // the rider staring at a bus that stopped moving.
+  setInterval(() => {
+    if (!plate || document.hidden || !screenActive) return;
+    if (Date.now() - lastPollAt > 45000) poll();
+  }, 15000);
 
   renderChips();
   renderIdle();
@@ -403,6 +414,7 @@ async function openTicketSheet(pnrNo) {
 }
 
 export function onShow() {
+  screenActive = true;
   setTimeout(() => map?.invalidateSize(), 60);
   renderChips();
   if (!plate) {
@@ -414,7 +426,7 @@ export function onShow() {
   ensureMyLocation();
 }
 
-export function onHide() { stopPolling(); releaseWakeLock(); }
+export function onHide() { screenActive = false; stopPolling(); releaseWakeLock(); }
 
 /** Entry point used by every other screen. */
 /**
@@ -561,6 +573,7 @@ function schedule() {
 
 async function poll() {
   if (!plate) return;
+  lastPollAt = Date.now();
   const mine = plate;
   controller?.abort();
   controller = new AbortController();
@@ -580,7 +593,9 @@ async function poll() {
     );
     renderOfflineOrError(e);
   } finally {
-    if (mine === plate) schedule();
+    // schedule() reasons about route geometry to pick the next interval — if that ever throws
+    // on a malformed fix, the timer must still get set, or this was the last poll of the trip.
+    if (mine === plate) { try { schedule(); } catch { timer = setTimeout(poll, 20000); } }
     // Riders walk to the stop while they watch, so "from you" has to keep up. The staleness
     // guard inside makes this a no-op on most polls.
     if (mine === plate) ensureMyLocation();
