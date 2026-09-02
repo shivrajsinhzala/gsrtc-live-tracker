@@ -312,11 +312,14 @@ function tableComp(container, opts) {
     }).join('') : '<div class="empty">No rows</div>';
     html += '</div><div class="tbl-foot"><span>' + rows.length.toLocaleString() + ' rows</span>' +
       '<div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+    // Only restore focus if the user was already typing here — landing on this view fresh (a
+    // sidebar click, a periodic refresh) must never grab focus into the search box on its own.
+    const wasFocused = document.activeElement === container.querySelector('.table-search');
     container.innerHTML = html;
     const search = container.querySelector('.table-search');
     if (search) {
       search.addEventListener('input', debounce(function (e) { query = e.target.value; page = 1; render(); }, 250));
-      search.focus(); search.setSelectionRange(query.length, query.length);
+      if (wasFocused) { search.focus(); search.setSelectionRange(query.length, query.length); }
     }
     container.querySelectorAll('[data-sort]').forEach(function (elx) {
       elx.addEventListener('click', function () {
@@ -948,6 +951,10 @@ Object.assign(VIEWS, {
 let aliasesPage = 1, aliasesSearch = '';
 async function loadAliasesTable() {
   const container = $('#aliases-table'); if (!container) return;
+  // Captured here, not right before the final render below — the "Loading…" placeholder a few
+  // lines down already destroys the old search box (and with it, focus) well before the fetch
+  // resolves, so checking activeElement after that point would always read false.
+  const wasFocused = document.activeElement === container.querySelector('#aliases-search');
   container.innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
   try {
     const qs = new URLSearchParams({ page: aliasesPage, limit: 30, search: aliasesSearch }).toString();
@@ -963,7 +970,7 @@ async function loadAliasesTable() {
     container.innerHTML = html;
     const search = container.querySelector('#aliases-search');
     search.addEventListener('input', debounce(function (e) { aliasesSearch = e.target.value; aliasesPage = 1; loadAliasesTable(); }, 300));
-    search.focus(); search.setSelectionRange(aliasesSearch.length, aliasesSearch.length);
+    if (wasFocused) { search.focus(); search.setSelectionRange(aliasesSearch.length, aliasesSearch.length); }
     container.querySelectorAll('[data-pg="prev"]').forEach(function (b) { b.addEventListener('click', function () { if (aliasesPage > 1) { aliasesPage--; loadAliasesTable(); } }); });
     container.querySelectorAll('[data-pg="next"]').forEach(function (b) { b.addEventListener('click', function () { if (aliasesPage < pages) { aliasesPage++; loadAliasesTable(); } }); });
     container.querySelectorAll('[data-del]').forEach(function (b) {
@@ -1242,6 +1249,9 @@ Object.assign(VIEWS, {
       const tables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
       let table = tables[0], page = 1, search = '', sort = '', order = 'DESC';
       async function loadRaw() {
+        // Same reasoning as loadAliasesTable: capture this before the "Loading…" swap below
+        // destroys the old search box, not after the fetch resolves.
+        const wasFocused = document.activeElement === $('#raw-search');
         $('#rawdata-table').innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
         const qs = new URLSearchParams({ page: page, limit: 50, search: search, sort: sort, order: order }).toString();
         const res = await fetch('/admin/raw/' + table + '?' + qs, { credentials: 'same-origin' });
@@ -1260,7 +1270,7 @@ Object.assign(VIEWS, {
         $('#rawdata-table').innerHTML = html;
         const s = $('#raw-search');
         s.addEventListener('input', debounce(function (e) { search = e.target.value; page = 1; loadRaw(); }, 350));
-        s.focus(); s.setSelectionRange(search.length, search.length);
+        if (wasFocused) { s.focus(); s.setSelectionRange(search.length, search.length); }
         $all('[data-col]').forEach(function (elx) { elx.addEventListener('click', function () { const c = elx.dataset.col; if (sort === c) order = order === 'ASC' ? 'DESC' : 'ASC'; else { sort = c; order = 'DESC'; } page = 1; loadRaw(); }); });
         $all('[data-rid]').forEach(function (elx) { elx.addEventListener('click', function () { const row = data.rows.filter(function (r) { return String(r.id) === elx.dataset.rid; })[0]; if (row) inspectRawRow(table, row); }); });
         const prevB = $('[data-pg="prev"]'), nextB = $('[data-pg="next"]');

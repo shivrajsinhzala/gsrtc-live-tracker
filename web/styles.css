@@ -1919,9 +1919,15 @@ body.tour-open { overflow: hidden; }
   animation: apple-tile-in .26s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
-/* Map tiles smooth transition */
+/* Map tiles smooth transition — NOT `!important`. Leaflet's own CSS (vendor/leaflet.css)
+   deliberately turns this off mid-zoom/pan (`.leaflet-zoom-anim .leaflet-tile, .leaflet-pan-anim
+   .leaflet-tile { transition: none }`), because a per-tile opacity fade fighting the whole-pane
+   CSS transform Leaflet animates zoom/pan with is what "jerky zoom" actually looks like. `!important`
+   was overriding that protection outright, which is exactly backwards — normal cascade already
+   lets Leaflet's two-class selector win while an animation is active (higher specificity), and
+   only this fade applies once it's settled. */
 .leaflet-tile, .st-tile-layer {
-  transition: opacity .32s cubic-bezier(0.32, 0.72, 0, 1) !important;
+  transition: opacity .32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Map style cards in Settings */

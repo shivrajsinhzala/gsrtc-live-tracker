@@ -919,7 +919,12 @@ function drawBus(pos, row) {
   if (!marker) {
     marker = L.marker([pos.lat, pos.lng], { icon: busIcon(), zIndexOffset: 500 }).addTo(map);
     tooltip(marker, busLabel(row));
-    map.setView([pos.lat, pos.lng], 14);
+    // flyTo, not setView: setView with no animate option leaves Leaflet to decide per-call
+    // whether the jump is "close enough" to animate, so switching buses looked smooth sometimes
+    // and cut instantly other times — same inconsistency recentre()/showMe() already avoid this
+    // way. Math.max keeps whatever zoom the rider was already at instead of always snapping to
+    // 14, so a rider zoomed in on the last bus isn't zoomed back out just for switching plates.
+    map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 14), { duration: .6 });
   } else {
     marker.setTooltipContent(esc(busLabel(row)));
     glideTo(marker, L.latLng(pos.lat, pos.lng));
