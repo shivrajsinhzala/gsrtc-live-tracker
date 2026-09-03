@@ -354,6 +354,74 @@ function tableComp(container, opts) {
   return { refresh: render };
 }
 
+/*
+ * A tableComp fed from /admin/telemetry instead of from the polled stats payload.
+ *
+ * The diagnostics tables used to show whatever slice /admin/stats happened to carry, which made
+ * "how far back can I look" a function of how big a payload we are willing to resend every 20s.
+ * This seeds from that slice so the table paints instantly, then fetches real pages behind it —
+ * so sorting and searching still work across everything loaded (tableComp does both client-side,
+ * which is far better than paging blind), and "Load more" is there when there is genuinely more.
+ */
+function loadTelemetryTable(container, opts) {
+  var rows = (opts.seed || []).slice();
+  var total = rows.length;
+  var pageNo = 0;
+  var busy = false;
+
+  function actionsHtml() {
+    if (busy) return '<span class="muted">loading' + String.fromCharCode(8230) + '</span>';
+    if (total > rows.length) {
+      return '<button class="btn-sm" data-load-more>Load more (' + rows.length.toLocaleString() +
+        ' of ' + total.toLocaleString() + ')</button>';
+    }
+    return total ? '<span class="muted">all ' + total.toLocaleString() + ' loaded</span>' : '';
+  }
+
+  function draw() {
+    tableComp(container, Object.assign({}, opts, {
+      rows: rows,
+      actions: actionsHtml(),
+      onRowClick: opts.onRowClick ? function (id) { opts.onRowClick(id, rows); } : undefined,
+      afterRender: function (c, pageRows) {
+        var more = c.querySelector('[data-load-more]');
+        if (more) more.addEventListener('click', function () { fetchPage(pageNo + 1); });
+        if (opts.afterRender) opts.afterRender(c, pageRows, rows);
+      },
+    }));
+  }
+
+  async function fetchPage(n) {
+    if (busy) return;
+    busy = true;
+    draw();
+    try {
+      const qs = new URLSearchParams({ table: opts.table, page: String(n), limit: '500' }).toString();
+      const res = await fetch('/admin/telemetry?' + qs, { credentials: 'same-origin' });
+      if (res.status === 401) { location.replace('/admin'); return; }
+      const data = await res.json();
+      const got = data.rows || [];
+      // Never let an empty answer blank a table that is already showing the seed. A first page
+      // that legitimately has nothing also has total 0, so the two cases stay distinguishable.
+      if (n <= 1 && !got.length && rows.length && (data.total || 0) > 0) {
+        toast('Kept the cached rows: history request came back empty', 'bad');
+        return;
+      }
+      total = data.total || 0;
+      rows = n <= 1 ? got : rows.concat(got);
+      pageNo = n;
+    } catch (e) {
+      toast('Could not load full history: ' + e.message, 'bad');
+    } finally {
+      busy = false;
+      draw();
+    }
+  }
+
+  draw();
+  fetchPage(1);
+}
+
 /* =============================================================== cards */
 function kpiCard(title, big, sub) {
   return '<div class="card"><div class="card-head"><h2>' + esc(title) + '</h2></div>' +
@@ -1153,7 +1221,7 @@ Object.assign(VIEWS, {
       return html;
     },
     mount: function (d) {
-      tableComp($('#missed-table'), { rows: d.telemetry.missedSearchesTop, pageSize: 25, columns: [{ key: 'query', label: 'Query' }, { key: 'kind', label: 'Kind', width: '90px' }, { key: 'count', label: 'Count', width: '70px' }] });
+      loadTelemetryTable($('#missed-table'), { table: 'missed', seed: d.telemetry.missedSearchesTop, pageSize: 25, columns: [{ key: 'query', label: 'Query' }, { key: 'kind', label: 'Kind', width: '90px' }, { key: 'count', label: 'Count', width: '70px' }] });
       tableComp($('#crashes-table'), {
         rows: d.telemetry.clientErrorsTop, pageSize: 25,
         columns: [
@@ -1164,8 +1232,8 @@ Object.assign(VIEWS, {
       });
       const chart = Charts.line($('#chart-missed-trend'), [{ label: 'Zero-result searches', color: 'var(--bad)', points: (d.telemetry.missedSearchDaily || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; }) }]);
       mountedCleanups.push(chart.stop);
-      tableComp($('#crashes-recent-table'), {
-        rows: d.telemetry.clientErrorsRecent, pageSize: 25,
+      loadTelemetryTable($('#crashes-recent-table'), {
+        table: 'crashes', seed: d.telemetry.clientErrorsRecent, pageSize: 25,
         columns: [
           { key: 'message', label: 'Message' },
           { key: 'url', label: 'URL' },
@@ -1178,7 +1246,7 @@ Object.assign(VIEWS, {
           },
           { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } },
         ],
-        onRowClick: function (id) { const row = d.telemetry.clientErrorsRecent.filter(function (r) { return String(r.id) === id; })[0]; if (row) inspectRawRow('client_errors', row); },
+        onRowClick: function (id, rows) { const row = rows.filter(function (r) { return String(r.id) === id; })[0]; if (row) inspectRawRow('client_errors', row); },
         afterRender: function (container) {
           container.querySelectorAll('[data-status-id]').forEach(function (sel) {
             sel.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -1197,12 +1265,12 @@ Object.assign(VIEWS, {
         rows: d.telemetry.arrivalsTopRoutes, pageSize: 10,
         columns: [{ key: 'route', label: 'Route' }, { key: 'stop_name', label: 'Stop' }, { key: 'observations', label: 'Obs.', width: '60px' }, { key: 'avg_delay_min', label: 'Avg delay', width: '90px', render: function (r) { return r.avg_delay_min == null ? String.fromCharCode(8212) : r.avg_delay_min + ' min'; } }],
       });
-      tableComp($('#timetable-searches-table'), {
-        rows: d.telemetry.recentTimetableSearches, pageSize: 25,
+      loadTelemetryTable($('#timetable-searches-table'), {
+        table: 'timetable', seed: d.telemetry.recentTimetableSearches, pageSize: 25,
         columns: [{ key: 'from_name', label: 'From' }, { key: 'to_name', label: 'To' }, { key: 'total_buses', label: 'Buses', width: '70px' }, { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } }],
       });
-      tableComp($('#pnr-table'), {
-        rows: d.telemetry.recentPnrLookups, pageSize: 25,
+      loadTelemetryTable($('#pnr-table'), {
+        table: 'pnr', seed: d.telemetry.recentPnrLookups, pageSize: 25,
         columns: [
           { key: 'pnr', label: 'PNR' },
           { key: 'mobile', label: 'Mobile entered', render: function (r) { return esc(r.mobile || String.fromCharCode(8212)); } },
@@ -1210,8 +1278,8 @@ Object.assign(VIEWS, {
           { key: 'route', label: 'Route' },
           { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } },
         ],
-        onRowClick: function (id) {
-          const row = d.telemetry.recentPnrLookups.filter(function (r) { return String(r.id) === id; })[0];
+        onRowClick: function (id, rows) {
+          const row = rows.filter(function (r) { return String(r.id) === id; })[0];
           if (row) inspectPnr(row);
         },
       });

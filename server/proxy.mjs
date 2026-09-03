@@ -1919,6 +1919,35 @@ async function handleAdmin(req, res, url) {
   // deliberately not a generic writable-table endpoint (that stays read-only via queryTable/
   // executeSql). Fixing a wrong alias here used to mean hand-editing SEED_COLLOQUIAL_ALIASES in
   // source and redeploying; this lets it happen from the dashboard instead.
+  /*
+   * Paged access to the diagnostics tables behind the Search Intel page.
+   *
+   * Those tables used to be read only as a fixed slice bundled into /admin/stats, which is
+   * refetched every 20s — so "how much history can the owner see" was really "how much history
+   * fits in a payload we resend three times a minute", and the answer was 20 rows. That is not a
+   * crash log. They page through this instead, and the slice in /admin/stats stays small because
+   * it now only has to fill the first screen.
+   *
+   * `table` is a key into a fixed map, never a table name from the request, so there is no path
+   * from the query string to a SQL identifier.
+   */
+  if (url.pathname === '/admin/telemetry') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const SOURCES = {
+      crashes: (opts) => db.clientErrors.page(opts),
+      pnr: (opts) => db.pnrLookups.page(opts),
+      timetable: (opts) => db.timetableSearches.page(opts),
+      missed: (opts) => db.missedSearches.page(opts),
+    };
+    const source = SOURCES[url.searchParams.get('table') || ''];
+    if (!source) return send(req, res, 400, { error: 'unknown table' }, { 'cache-control': 'no-store' });
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 25));
+    const search = url.searchParams.get('search') || '';
+    const status = url.searchParams.get('status') || '';
+    return send(req, res, 200, source({ page, limit, search, status }), { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname === '/admin/aliases') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     if (req.method === 'GET') {
@@ -2173,9 +2202,12 @@ function adminStats({ from, to, isAll }) {
       // it would cost the 1GB box more than the extra history is worth.
       missedSearchesTop: db.missedSearches.top(null, 100),
       clientErrorsTop: db.clientErrors.top(100),
-      clientErrorsRecent: db.clientErrors.recent(500),
-      recentTimetableSearches: db.timetableSearches.recentWithNames?.(300) || db.timetableSearches.recent(300),
-      recentPnrLookups: db.pnrLookups.recent(300),
+      // First screen only. Everything past it comes from /admin/telemetry, which pages properly —
+      // so this no longer has to choose between the owner's history and the size of a payload
+      // refetched every 20s.
+      clientErrorsRecent: db.clientErrors.recent(25),
+      recentTimetableSearches: db.timetableSearches.recentWithNames?.(25) || db.timetableSearches.recent(25),
+      recentPnrLookups: db.pnrLookups.recent(25),
       recentLocations: db.userLocations.recent(30),
       cityBreakdown: db.analytics.cityBreakdown?.(from, to, 20) || [],
       arrivalsTopRoutes: db.analytics.arrivalsTopRoutes?.() || [],

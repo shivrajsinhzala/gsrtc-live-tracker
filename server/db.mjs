@@ -1878,6 +1878,35 @@ export const timetableSearches = {
       return [];
     }
   },
+  /**
+   * Paged timetable searches, keeping the station-name joins so cities stay readable.
+   *
+   * Same shape as stationAliases.list(): { total, page, limit, rows }. The dashboard's
+   * tables page through this instead of reading a slice bundled into /admin/stats, so how
+   * far back the owner can look is no longer capped by what fits in a payload refetched
+   * every 20s. Every filter is a bound parameter; nothing from the query string reaches
+   * SQL as an identifier.
+   */
+  page({ page = 1, limit = 50, search = '' } = {}) {
+    try {
+      const clause = search ? 'WHERE (s1.name LIKE ? OR s2.name LIKE ?)' : '';
+      const q = `%${search}%`;
+      const args = search ? [q, q] : [];
+      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`SELECT COUNT(*) AS n FROM timetable_searches ts
+        LEFT JOIN stations s1 ON s1.id = ts.from_id
+        LEFT JOIN stations s2 ON s2.id = ts.to_id ${clause}`).get(...args)?.n || 0;
+      const rows = stmt(`SELECT ts.*, s1.name AS from_name, s2.name AS to_name
+        FROM timetable_searches ts
+        LEFT JOIN stations s1 ON s1.id = ts.from_id
+        LEFT JOIN stations s2 ON s2.id = ts.to_id
+        ${clause} ORDER BY ts.id DESC LIMIT ? OFFSET ?`).all(...args, lim, (pg - 1) * lim);
+      return { total, page: pg, limit: lim, rows };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
+    }
+  },
   /** Like recent() but joins station names so the admin shows readable city names instead of raw IDs. */
   recentWithNames(limit = 50) {
     try {
@@ -1921,6 +1950,30 @@ export const pnrLookups = {
       return stmt('SELECT * FROM pnr_lookups ORDER BY id DESC LIMIT ?').all(limit);
     } catch {
       return [];
+    }
+  },
+  /**
+   * Paged PNR lookups.
+   *
+   * Same shape as stationAliases.list(): { total, page, limit, rows }. The dashboard's
+   * tables page through this instead of reading a slice bundled into /admin/stats, so how
+   * far back the owner can look is no longer capped by what fits in a payload refetched
+   * every 20s. Every filter is a bound parameter; nothing from the query string reaches
+   * SQL as an identifier.
+   */
+  page({ page = 1, limit = 50, search = '' } = {}) {
+    try {
+      const clause = search ? 'WHERE (pnr LIKE ? OR route LIKE ? OR status LIKE ?)' : '';
+      const q = `%${search}%`;
+      const args = search ? [q, q, q] : [];
+      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`SELECT COUNT(*) AS n FROM pnr_lookups ${clause}`).get(...args)?.n || 0;
+      const rows = stmt(`SELECT * FROM pnr_lookups ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`)
+        .all(...args, lim, (pg - 1) * lim);
+      return { total, page: pg, limit: lim, rows };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
     }
   },
   count() {
@@ -2042,6 +2095,31 @@ export const missedSearches = {
       return [];
     }
   },
+  /**
+   * Paged zero-result searches, aggregated worst-first like top().
+   *
+   * Same shape as stationAliases.list(): { total, page, limit, rows }. The dashboard's
+   * tables page through this instead of reading a slice bundled into /admin/stats, so how
+   * far back the owner can look is no longer capped by what fits in a payload refetched
+   * every 20s. Every filter is a bound parameter; nothing from the query string reaches
+   * SQL as an identifier.
+   */
+  page({ page = 1, limit = 50, search = '' } = {}) {
+    try {
+      const clause = search ? 'WHERE query LIKE ?' : '';
+      const args = search ? [`%${search}%`] : [];
+      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`SELECT COUNT(*) AS n FROM
+        (SELECT query FROM missed_searches ${clause} GROUP BY query, kind)`).get(...args)?.n || 0;
+      const rows = stmt(`SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen
+        FROM missed_searches ${clause} GROUP BY query, kind
+        ORDER BY count DESC LIMIT ? OFFSET ?`).all(...args, lim, (pg - 1) * lim);
+      return { total, page: pg, limit: lim, rows };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
+    }
+  },
   count() {
     try {
       return stmt('SELECT COUNT(*) AS c FROM missed_searches').get()?.c || 0;
@@ -2078,6 +2156,32 @@ export const clientErrors = {
       return stmt('SELECT * FROM client_errors ORDER BY id DESC LIMIT ?').all(limit);
     } catch {
       return [];
+    }
+  },
+  /**
+   * Paged crash log - the whole retained window, filterable by triage status.
+   *
+   * Same shape as stationAliases.list(): { total, page, limit, rows }. The dashboard's
+   * tables page through this instead of reading a slice bundled into /admin/stats, so how
+   * far back the owner can look is no longer capped by what fits in a payload refetched
+   * every 20s. Every filter is a bound parameter; nothing from the query string reaches
+   * SQL as an identifier.
+   */
+  page({ page = 1, limit = 50, search = '', status = '' } = {}) {
+    try {
+      const where = [];
+      const args = [];
+      if (status) { where.push('status = ?'); args.push(String(status)); }
+      if (search) { const q = `%${search}%`; where.push('(message LIKE ? OR url LIKE ?)'); args.push(q, q); }
+      const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`SELECT COUNT(*) AS n FROM client_errors ${clause}`).get(...args)?.n || 0;
+      const rows = stmt(`SELECT * FROM client_errors ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`)
+        .all(...args, lim, (pg - 1) * lim);
+      return { total, page: pg, limit: lim, rows };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
     }
   },
   top(limit = 30) {
