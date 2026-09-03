@@ -310,18 +310,21 @@ function commuteSection(commutes) {
     : ''}</div>`;
 
   if (!commutes.length) {
+    // The English name stays the lookup key — it is what api.stations() is asked for — while the
+    // Gujarati one is only ever the label. Without the second half these four chips were the one
+    // place on a Gujarati home screen still reading "Morbi -> Rajkot" in Latin script.
     const popular = [
-      { from: 'Morbi', to: 'Rajkot' },
-      { from: 'Ahmedabad', to: 'Surat' },
-      { from: 'Rajkot', to: 'Ahmedabad' },
-      { from: 'Morbi', to: 'Halvad' },
+      { from: 'Morbi', to: 'Rajkot', fromGu: 'મોરબી', toGu: 'રાજકોટ' },
+      { from: 'Ahmedabad', to: 'Surat', fromGu: 'અમદાવાદ', toGu: 'સુરત' },
+      { from: 'Rajkot', to: 'Ahmedabad', fromGu: 'રાજકોટ', toGu: 'અમદાવાદ' },
+      { from: 'Morbi', to: 'Halvad', fromGu: 'મોરબી', toGu: 'હળવદ' },
     ];
     return header + miniEmpty('route', t('noCommutesT'), t('noCommutesB'),
       'add-commute', t('addCommute'), 'plus')
       + `<div class="sec-title" style="margin-top: 14px;">${esc(t('popularCorridors'))}</div>
          <div class="chips">${popular.map((c) => `
            <button class="chip strong" data-act="quick-route" data-from="${esc(c.from)}" data-to="${esc(c.to)}">
-             ${icon('route', 'i i-sm')}${esc(c.from)} ${icon('arrowRight', 'i i-xs')} ${esc(c.to)}
+             ${icon('route', 'i i-sm')}${esc(localName(c.from, c.fromGu))} ${icon('arrowRight', 'i i-xs')} ${esc(localName(c.to, c.toGu))}
            </button>`).join('')}
          </div>`;
   }

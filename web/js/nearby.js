@@ -96,6 +96,13 @@ function setMode(mode) {
   }
 }
 
+/** Same contract as routes.relabel(): repaint dictionary-driven text after a language change. */
+export function relabel() {
+  if (currentMode === 'buses' && nearbyBuses.length) renderRadar();
+  else if (currentMode !== 'buses' && stations.length) renderStations();
+  else renderIdle();
+}
+
 function renderIdle() {
   const locateBtn = $('#locate');
   if (locateBtn) locateBtn.hidden = false;

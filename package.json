@@ -1,6 +1,6 @@
 {
   "name": "gsrtc-live-tracker",
-  "version": "1.63.7",
+  "version": "1.63.8",
   "description": "Clean, live-first PWA for Gujarat State Road Transport Corporation (GSRTC) buses — built for daily commuters.",
   "type": "module",
   "private": true,

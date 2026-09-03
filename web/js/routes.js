@@ -54,6 +54,21 @@ export function onShow() {
 
 export function onHide() { routemap.onHide(); }
 
+/**
+ * Repaint everything on this screen whose text comes from the dictionary.
+ *
+ * onShow() deliberately does not do this — it calls renderIdle(keep) and leaves a result list
+ * alone, which is right when you are merely returning to the screen. But a language change has
+ * to reach screens that are not currently visible, and the filter chips are built once and then
+ * only rebuilt by a search, so "Map", "Running now" and the service-type names stayed in
+ * whichever language they were first drawn in.
+ */
+export function relabel() {
+  renderFilters();
+  if (results.length) renderResults();
+  else renderIdle();
+}
+
 function stationField(inputSel, popSel) {
   const input = $(inputSel);
   autocomplete(input, $(popSel), {
@@ -173,9 +188,12 @@ async function search({ reset = false } = {}) {
     totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
     results = page === 1 ? rows : results.concat(rows);
     if (!rows.length && page === 1) stats.track('inactive:no-buses-found', `${from}>${to}`);
+    // Both scripts, because this row is redrawn long after the search: a recent search stored
+    // only in English kept showing "Morbi -> Rajkot" in Latin text on an otherwise Gujarati
+    // screen. The ids stay the identity; the names are only ever labels.
     store.recents.pushRoute({
-      fromId: from, fromName,
-      toId: to, toName,
+      fromId: from, fromName, fromGu: $('#from').dataset.gu || '',
+      toId: to, toName, toGu: $('#to').dataset.gu || '',
     });
     if (view === 'map') routemap.open({ from, to, date: lastQuery.date });
     else renderResults();
@@ -202,7 +220,7 @@ function renderIdle(keep = false) {
     ? `<div class="sec-title">${esc(t('recent'))}</div>` + recent.map((r) =>
       `<button class="tile" data-recent='${esc(JSON.stringify(r))}'>
         <span class="glyph">${icon('route', 'i i-sm')}</span>
-        <span class="body"><span class="t1">${esc(r.fromName)} → ${esc(r.toName)}</span>
+        <span class="body"><span class="t1">${esc(localName(r.fromName, r.fromGu))} → ${esc(localName(r.toName, r.toGu))}</span>
         <span class="t2">${esc(t('nextDepartures'))}</span></span>
         <span class="end">${icon('right', 'i i-sm')}</span>
       </button>`).join('')

@@ -91,6 +91,11 @@ function paintStaticText() {
   $('#route-swap').setAttribute('aria-label', t('swap'));
   $('#locate').innerHTML = icon('crosshair', 'i i-sm') + esc(t('useLocation'));
   $('#nearby-title').textContent = t('nearbyT');
+  // These two live in index.html with English text and were never repainted, so the Nearby
+  // switch stayed in English for every Gujarati rider — on a fresh load too, not just after a
+  // language change. Every other .seg on the app is painted here; this one was simply missed.
+  if ($('#nearby-mode-stations')) $('#nearby-mode-stations').textContent = t('nearbyModeStations');
+  if ($('#nearby-mode-buses')) $('#nearby-mode-buses').textContent = t('nearbyModeBuses');
   $('#nearby-q').placeholder = t('nearbySearchPh');
   $('#nearby-q').setAttribute('aria-label', t('nearbySearchPh'));
   $('#settings-btn').setAttribute('aria-label', t('settings'));
@@ -180,7 +185,16 @@ function boot() {
     { ...payload, myStopIndex: track.targetStopIndex() },
     (stop) => track.setStopAlert(stop),
   ));
-  on('lang-changed', () => { paintStaticText(); home.invalidate(); SCREENS[current].onShow?.(); });
+  // Every screen, not just the visible one. A screen that was rendered in English and then left
+  // keeps that DOM until something rebuilds it, and several rebuild only on a real interaction
+  // (routes' filter chips on a search, nearby's idle body never) — so switching to Gujarati and
+  // navigating left English text stranded on screens the rider had already opened.
+  on('lang-changed', () => {
+    paintStaticText();
+    home.invalidate();
+    Object.values(SCREENS).forEach((s) => s.relabel?.());
+    SCREENS[current].onShow?.();
+  });
   on('appearance-changed', applyAppearance);
   on('data-cleared', () => { home.invalidate(); applyAppearance(); applyLanguage(); });
 
