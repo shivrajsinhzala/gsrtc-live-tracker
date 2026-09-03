@@ -42,6 +42,21 @@ function applyLanguage() {
 
 /** Text that lives in index.html rather than inside a screen's render function. */
 function paintStaticText() {
+  /*
+   * Wrapped, because this runs on the first line of boot() and a throw here takes the whole app
+   * with it.
+   *
+   * A returning rider's first load after a deploy runs the NEW app code against the PREVIOUS
+   * shell's markup: navigations are cache-first, so index.html can be one launch behind, while
+   * app code is network-first and is always current. Any element added to index.html in a
+   * release therefore does not exist yet on that one load. 1.63.0 added the Route button and
+   * painted its label unguarded, so every returning rider got `Cannot set properties of null`
+   * before registerServiceWorker() had run — which is the one thing that would have replaced
+   * the stale shell and healed it. Observed live.
+   *
+   * Labels are best-effort and the next load repaints them all. Booting is not optional.
+   */
+  try {
   document.title = `${t('appName')} — ${t('tagline')}`;
   $('#app-title').textContent = t('appName');
   $('#app-sub').textContent = t('tagline');
@@ -49,7 +64,7 @@ function paintStaticText() {
   $('#plate').setAttribute('aria-label', t('plateLabel'));
   $('#track-go').textContent = t('track');
   $('#track-mode-plate').textContent = t('trackByPlate');
-  $('#track-mode-route').textContent = t('trackByRoute');
+  if ($('#track-mode-route')) $('#track-mode-route').textContent = t('trackByRoute');
   $('#track-mode-pnr').textContent = t('trackByPnr');
   $('#pnr').placeholder = t('pnrPlaceholder');
   $('#pnr').setAttribute('aria-label', t('pnrLabel'));
@@ -88,6 +103,10 @@ function paintStaticText() {
     const cap = $(`.tabbar button[data-screen="${name}"] .cap`);
     if (cap) cap.textContent = t(`nav${name[0].toUpperCase()}${name.slice(1)}`);
   });
+  } catch (e) {
+    // Not silent: a stale shell is expected exactly once after a deploy, anything else is a bug.
+    console.warn('paintStaticText: element missing (stale shell?) — labels left unpainted', e);
+  }
 }
 
 /* ------------------------------------------------------------------ navigation */
@@ -135,6 +154,10 @@ window.addEventListener('popstate', (e) => {
 const START_AT = performance.now();
 
 function boot() {
+  // First, before any DOM painting that a stale shell could throw on. Whatever else goes wrong
+  // on this load, the worker still installs, re-caches the shell and reloads when safe — so a
+  // mismatched build is one bad load rather than a permanently dead app.
+  registerServiceWorker();
   applyLanguage();
   applyAppearance();
   ga.init();
@@ -166,7 +189,6 @@ function boot() {
   if (!navigator.onLine) $('#offline-bar').classList.add('on');
 
   handleDeepLink();
-  registerServiceWorker();
   install.init();
   dismissSplash();
   maybeOnboard();
