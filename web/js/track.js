@@ -2297,7 +2297,13 @@ async function openAlertSheet() {
   }
 
   function buildMap() {
-    const seed = selectedTarget && isFinite(selectedTarget.lat)
+    // Both coordinates, not just the latitude. The operator sends "0", "" and "N/A" for stops
+    // it has no position for, and those become NaN one field at a time — a stop with a real lat
+    // and an unusable lng passed this check, seeded the map at [lat, NaN], and every later
+    // Leaflet call on it threw `Invalid LatLng object: (NaN, NaN)` from deep inside the library
+    // with none of our own frames on the stack. 36 of those reached the crash log from real
+    // riders before the cause was found.
+    const seed = selectedTarget && isFinite(selectedTarget.lat) && isFinite(selectedTarget.lng)
       ? { lat: selectedTarget.lat, lng: selectedTarget.lng }
       : pinSeed();
 

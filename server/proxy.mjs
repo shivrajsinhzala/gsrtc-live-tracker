@@ -2163,11 +2163,19 @@ function adminStats({ from, to, isAll }) {
       missedSearchesCount: db.missedSearches.count(),
       clientErrorsCount: db.clientErrors.count(),
       userLocationsHeatmap: db.userLocations.heatmap(30),
-      missedSearchesTop: db.missedSearches.top(null, 30),
-      clientErrorsTop: db.clientErrors.top(20),
-      clientErrorsRecent: db.clientErrors.recent(20),
-      recentTimetableSearches: db.timetableSearches.recentWithNames?.(20) || db.timetableSearches.recent(20),
-      recentPnrLookups: db.pnrLookups.recent(20),
+      // These feed paginated tables on the dashboard, so the cap is how much history the owner
+      // can page back through — not how much is shown at once. At 20 the Search Intel page
+      // could only ever answer "what happened in the last few hours", which is the opposite of
+      // what a crash log is for. Sized against the live table counts and the retention sweeps
+      // that bound them: client_errors is kept 30 days (160 rows live, so 500 is all of it);
+      // pnr_lookups and timetable_searches are kept 60 days and run to hundreds and thousands,
+      // so those stay capped — this payload is refetched every 20s and shipping 3,000 rows of
+      // it would cost the 1GB box more than the extra history is worth.
+      missedSearchesTop: db.missedSearches.top(null, 100),
+      clientErrorsTop: db.clientErrors.top(100),
+      clientErrorsRecent: db.clientErrors.recent(500),
+      recentTimetableSearches: db.timetableSearches.recentWithNames?.(300) || db.timetableSearches.recent(300),
+      recentPnrLookups: db.pnrLookups.recent(300),
       recentLocations: db.userLocations.recent(30),
       cityBreakdown: db.analytics.cityBreakdown?.(from, to, 20) || [],
       arrivalsTopRoutes: db.analytics.arrivalsTopRoutes?.() || [],

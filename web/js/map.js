@@ -122,6 +122,16 @@ function paint(map) {
 }
 
 export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
+  // A map given a non-finite centre does not fail here — it fails later, from inside Leaflet,
+  // on whatever next asks it to convert between screen and world coordinates (getBounds() in
+  // showBusStands is the usual one). The stack is then entirely library frames and says nothing
+  // about where the bad number came from, which is how the same NaN centre produced dozens of
+  // untraceable `Invalid LatLng object: (NaN, NaN)` reports. Callers guard their own inputs;
+  // this is the backstop that keeps one bad coordinate from poisoning the whole map object.
+  if (!Array.isArray(centre) || !isFinite(centre[0]) || !isFinite(centre[1])) {
+    centre = GUJARAT_CENTRE;
+  }
+  if (!isFinite(zoom)) zoom = 7;
   // scrollWheelZoom off on purpose: this map sits inline in a scrolling page, not as a
   // full-page app, so a stray wheel pass over it used to zoom the map instead of moving the
   // page — a scroll trap with no warning. The on-screen +/- control (zoomControl below) and

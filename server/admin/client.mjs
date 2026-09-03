@@ -1153,9 +1153,9 @@ Object.assign(VIEWS, {
       return html;
     },
     mount: function (d) {
-      tableComp($('#missed-table'), { rows: d.telemetry.missedSearchesTop, pageSize: 10, columns: [{ key: 'query', label: 'Query' }, { key: 'kind', label: 'Kind', width: '90px' }, { key: 'count', label: 'Count', width: '70px' }] });
+      tableComp($('#missed-table'), { rows: d.telemetry.missedSearchesTop, pageSize: 25, columns: [{ key: 'query', label: 'Query' }, { key: 'kind', label: 'Kind', width: '90px' }, { key: 'count', label: 'Count', width: '70px' }] });
       tableComp($('#crashes-table'), {
-        rows: d.telemetry.clientErrorsTop, pageSize: 10,
+        rows: d.telemetry.clientErrorsTop, pageSize: 25,
         columns: [
           { key: 'message', label: 'Message' },
           { key: 'count', label: 'Count', width: '70px' },
@@ -1165,7 +1165,7 @@ Object.assign(VIEWS, {
       const chart = Charts.line($('#chart-missed-trend'), [{ label: 'Zero-result searches', color: 'var(--bad)', points: (d.telemetry.missedSearchDaily || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; }) }]);
       mountedCleanups.push(chart.stop);
       tableComp($('#crashes-recent-table'), {
-        rows: d.telemetry.clientErrorsRecent, pageSize: 10,
+        rows: d.telemetry.clientErrorsRecent, pageSize: 25,
         columns: [
           { key: 'message', label: 'Message' },
           { key: 'url', label: 'URL' },
@@ -1198,11 +1198,11 @@ Object.assign(VIEWS, {
         columns: [{ key: 'route', label: 'Route' }, { key: 'stop_name', label: 'Stop' }, { key: 'observations', label: 'Obs.', width: '60px' }, { key: 'avg_delay_min', label: 'Avg delay', width: '90px', render: function (r) { return r.avg_delay_min == null ? String.fromCharCode(8212) : r.avg_delay_min + ' min'; } }],
       });
       tableComp($('#timetable-searches-table'), {
-        rows: d.telemetry.recentTimetableSearches, pageSize: 10,
+        rows: d.telemetry.recentTimetableSearches, pageSize: 25,
         columns: [{ key: 'from_name', label: 'From' }, { key: 'to_name', label: 'To' }, { key: 'total_buses', label: 'Buses', width: '70px' }, { key: 'at', label: 'When', render: function (r) { return timeAgo(r.at); } }],
       });
       tableComp($('#pnr-table'), {
-        rows: d.telemetry.recentPnrLookups, pageSize: 10,
+        rows: d.telemetry.recentPnrLookups, pageSize: 25,
         columns: [
           { key: 'pnr', label: 'PNR' },
           { key: 'mobile', label: 'Mobile entered', render: function (r) { return esc(r.mobile || String.fromCharCode(8212)); } },
