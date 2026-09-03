@@ -2136,6 +2136,11 @@ function adminStats({ from, to, isAll }) {
       platforms: db.analytics.platformsRange(from, to),
       entries: db.analytics.entriesRange(from, to),
       firstScreens: db.analytics.firstScreens(day),
+      // What riders came to do, and what they looked up first. Written on every session since
+      // the columns existed and, until now, read by nothing.
+      firstActions: db.analytics.firstActions(from, to),
+      firstPlates: db.analytics.firstSearches('plate', from, to, 12),
+      firstRoutes: db.analytics.firstSearches('route', from, to, 12),
       recent: db.analytics.recentSessions(50),
       busHistory: db.analytics.busHistory(from, to, isAll ? 500 : 150),
       regulars: db.analytics.regulars(from, to, isAll ? 300 : 100),

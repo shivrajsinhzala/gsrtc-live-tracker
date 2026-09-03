@@ -1696,6 +1696,54 @@ export const analytics = {
     }
   },
 
+  /*
+   * What a rider did first, and what they looked up first.
+   *
+   * `sessions.first_search` and `first_action` have been written on every session since the
+   * columns were added and read by nothing — thousands of rows of the one question analytics is
+   * actually for ("what did they come here to do?") with no way to see the answer. These two are
+   * the readout.
+   *
+   * The no-action bucket is counted here rather than left to the caller: a session that did
+   * nothing is the single most interesting bar on the chart, and it is invisible if you only
+   * group the rows that have a value.
+   */
+  firstActions(from, to) {
+    try {
+      const rows = stmt(`
+        SELECT first_action AS key, COUNT(*) AS n
+        FROM sessions
+        WHERE first_action != '' AND day BETWEEN ? AND ?
+        GROUP BY first_action ORDER BY n DESC
+      `).all(from, to);
+      const idle = stmt(`
+        SELECT COUNT(*) AS n FROM sessions WHERE first_action = '' AND day BETWEEN ? AND ?
+      `).get(from, to)?.n || 0;
+      return idle ? rows.concat([{ key: '(no action taken)', n: idle }]).sort((a, b) => b.n - a.n) : rows;
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * The first thing searched, split by what kind of thing it was. Values are stored prefixed
+   * ("plate:GJ-18-ZT-1028", "route:Rajkot to Morbi"), so the prefix both selects the kind and
+   * comes off the label — a chart of raw values would read as a column dump.
+   */
+  firstSearches(kind, from, to, limit = 12) {
+    try {
+      const prefix = String(kind || 'plate') + ':';
+      return stmt(`
+        SELECT SUBSTR(first_search, ?) AS key, COUNT(*) AS n
+        FROM sessions
+        WHERE first_search LIKE ? AND day BETWEEN ? AND ?
+        GROUP BY key ORDER BY n DESC LIMIT ?
+      `).all(prefix.length + 1, prefix + '%', from, to, limit);
+    } catch {
+      return [];
+    }
+  },
+
   /** Top routes with the most observed arrival times — shows which data we have for delays. */
   arrivalsTopRoutes(limit = 15) {
     try {

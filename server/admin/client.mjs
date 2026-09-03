@@ -438,8 +438,12 @@ function deltaBadge(current, previous) {
 }
 function card(title, inner, opts) {
   opts = opts || {};
+  // opts.sub is a one-line explanation under the title, for charts whose axis labels cannot carry
+  // their own meaning — "what riders do first" is not self-evident from a bar called
+  // "(no action taken)". Callers passed it before this existed and it was silently dropped.
   return '<div class="card' + (opts.cls ? ' ' + opts.cls : '') + '"' + (opts.style ? ' style="' + opts.style + '"' : '') + '>' +
-    '<div class="card-head"><h2>' + esc(title) + '</h2>' + (opts.action || '') + '</div>' + inner + '</div>';
+    '<div class="card-head"><h2>' + esc(title) + '</h2>' + (opts.action || '') + '</div>' +
+    (opts.sub ? '<div class="card-sub">' + esc(opts.sub) + '</div>' : '') + inner + '</div>';
 }
 function chartCanvas(id, opts) {
   return '<div id="' + id + '" class="chart-canvas-wrap' + (opts && opts.short ? ' short' : '') + '" style="position:relative"></div>';
@@ -836,6 +840,14 @@ const VIEWS = {
       html += card('First Screen Seen', '<div id="bars-firstscreens"></div>');
       html += card('Top Visitor Cities', '<div id="bars-cities"></div>');
       html += '</div>';
+      // The question analytics exists to answer, and until now the only one it could not show.
+      html += '<div class="grid one">' + card('What Riders Do First',
+        '<div id="bars-firstactions"></div>',
+        { sub: 'the first meaningful thing in a session, including the ones that never got that far' }) + '</div>';
+      html += '<div class="grid">';
+      html += card('First Bus Looked Up', '<div id="bars-firstplates"></div>', { sub: 'the bus that brought them in' });
+      html += card('First Route Looked Up', '<div id="bars-firstroutes"></div>', { sub: 'the journey that brought them in' });
+      html += '</div>';
       html += '<div class="grid one">' + card('14-Day Cohort Retention', '<div style="overflow-x:auto"><div id="cohort-matrix"></div></div>') + '</div>';
       return html;
     },
@@ -844,6 +856,11 @@ const VIEWS = {
       Charts.bars($('#bars-entries'), d.people.entries);
       Charts.bars($('#bars-firstscreens'), d.people.firstScreens);
       Charts.bars($('#bars-cities'), (d.telemetry.cityBreakdown || []).map(function (r) { return { key: r.city, n: r.devices, sub: r.sessions + ' sessions' }; }));
+      Charts.bars($('#bars-firstactions'), d.people.firstActions || [], { cap: 10 });
+      // Clicking through to the bus drawer, the same as the Top Buses chart — the whole point of
+      // knowing which bus brought someone in is being able to go and look at it.
+      Charts.bars($('#bars-firstplates'), d.people.firstPlates || [], { onClick: function (plate) { inspectPlate(plate); } });
+      Charts.bars($('#bars-firstroutes'), d.people.firstRoutes || []);
       renderCohortMatrix($('#cohort-matrix'), d.people.cohorts);
     },
   },
