@@ -23,6 +23,51 @@ Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
   key), then `BASE=https://tracker.shivrajsinh.in npm run smoke`.
 - SSH from the owner's Mac: `ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111`.
 
+## The marketing/SEO site (gsrtc.shivrajsinh.in) — a SEPARATE project, not this repo
+The old `landing/` folder that used to live in *this* repo was split out and rebuilt in Astro,
+then removed from here entirely (2026-09-03) — do not recreate it here if asked for "the landing
+page" or "the SEO site". The real thing lives at **`~/gsrtc-landing`** on the owner's Mac, its own
+git repo (local only, no GitHub remote), separate from `ST-Tracker`. Read its own `CLAUDE.md`-
+equivalent — `README.md` and `deploy/README.md` — before touching it; the short version:
+
+- **Not Cloudflare Pages**, despite what an earlier README revision said (fixed 2026-09-03).
+  Cloudflare is DNS + CDN only. The site is `npm run build`'d locally and shipped over **SSH** to
+  `/var/www/gsrtc-astro` on the *same* Oracle VM that runs the tracker app (130.210.21.111) —
+  nginx serves it directly from a static `server_name gsrtc.shivrajsinh.in` block, root
+  `/var/www/gsrtc-astro`. No CI, no git push triggers anything.
+- Redeploy:
+  ```bash
+  cd ~/gsrtc-landing && npm run build
+  COPYFILE_DISABLE=1 tar --exclude='_headers' --exclude='_redirects' -czf - -C dist . \
+    | ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111 \
+      'mkdir -p /tmp/gsrtc-astro-new && tar -xzf - -C /tmp/gsrtc-astro-new'
+  ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111 '
+    sudo rm -rf /var/www/gsrtc-astro.prev
+    sudo mv /var/www/gsrtc-astro /var/www/gsrtc-astro.prev
+    sudo mv /tmp/gsrtc-astro-new /var/www/gsrtc-astro
+    sudo chown -R www-data:www-data /var/www/gsrtc-astro
+  '
+  ```
+  **`COPYFILE_DISABLE=1` is load-bearing, not decoration.** Without it, macOS `tar` embeds
+  resource-fork/xattr metadata that GNU tar on the Linux server unpacks as real `._*` AppleDouble
+  files — 168 of them showed up in `/var/www/gsrtc-astro` from an earlier deploy done without it,
+  silently, and were only found by `find /var/www/gsrtc-astro -name '._*'` during an unrelated
+  cleanup pass. Harmless to nginx, but junk, and worth not reintroducing.
+- Rollback: swap `/var/www/gsrtc-astro` and `/var/www/gsrtc-astro.prev` back, or point nginx's
+  `root` at the pre-Astro build still sitting at `/var/www/gsrtc` untouched.
+- The old flat `<slug>.html` URLs (70 of them, already indexed) still work — nginx 301s them per
+  `deploy/nginx-gsrtc.conf`'s rules, not via a `_redirects` file (that's Cloudflare Pages/Netlify
+  convention and is explicitly excluded from what ships).
+- **Every new route/city page's "track this route" deep link must be verified against the live
+  tracker before shipping**, not assumed from a valid station ID. Kevadia (Statue of Unity,
+  station id 2515, verified real) was built as three route pages and a city hub, then dropped
+  entirely (2026-09-03) after every from/to combination the operator's own trip search offers —
+  both station-name variants, from three different hub cities, today and tomorrow — came back "No
+  buses found." A real, correct station ID is not the same as a route the operator's timetable
+  search actually has data for; check in the app (or via `?from=<id>&to=<id>` on
+  tracker.shivrajsinh.in) before publishing, or the page's whole reason to exist is a dead button.
+  Rajkot ↔ Diu was checked the same way and kept — 3 real services found.
+
 **Deploy traps already hit — do not reintroduce:**
 1. The upstream token is validated against an **IST** clock; a UTC host gets a bare HTTP 401.
    Fixed in code (Intl, `Asia/Kolkata`), not by setting the server timezone. Regression-tested.
