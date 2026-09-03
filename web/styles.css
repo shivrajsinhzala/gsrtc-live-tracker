@@ -379,9 +379,21 @@ select.input {
   border-radius: var(--r-lg); box-shadow: var(--shadow-2); overflow: hidden;
 }
 .card.pad { padding: var(--space-3); }
-/* Only while a dropdown is open. `overflow: hidden` exists so the card's rounded corners clip
-   what is inside it, but it also cropped an autocomplete list to the height of the card. */
-.card.has-open-list { overflow: visible; }
+/*
+ * Only while a dropdown is open. `overflow: hidden` exists so the card's rounded corners clip
+ * what is inside it, but it also cropped an autocomplete list to the height of the card.
+ *
+ * The lift is the other half, and for the same reason `.row:has(.field.open)` above needs one:
+ * a card carries the `apple-view-enter` entrance animation, whose `both` fill mode leaves it a
+ * stacking context for good — even once finished holding `transform: none`. That boxes the open
+ * field's z-index inside the card, so it could never be compared against anything drawn after
+ * it. On Routes the fields sit in `.card.pad > .od > .stack`, which `.row:has(...)` never
+ * matched, and the results list below (tiles, each its own stacking context from
+ * `apple-tile-in`) therefore painted straight over the station dropdown. Reproduced live on
+ * 1.63.0. Keyed on the class the autocomplete already sets on exactly the right element rather
+ * than another `:has()` guess at the markup.
+ */
+.card.has-open-list { overflow: visible; position: relative; z-index: var(--z-field-open); }
 .card.flat { box-shadow: var(--shadow-1); }
 
 .tile {
@@ -1922,10 +1934,23 @@ body.tour-open { overflow: hidden; }
 .card { animation: apple-view-enter .32s cubic-bezier(0.32, 0.72, 0, 1) both; }
 .screen.on { animation: apple-view-enter .32s cubic-bezier(0.32, 0.72, 0, 1) both; }
 
-/* Status morphing on live track screen */
+/*
+ * Status morphing on live track screen — on arrival only, never on a refresh.
+ *
+ * The live poll rebuilds #track-status's innerHTML every ~20s, which makes new nodes for all
+ * four of these, and a fresh node runs its entrance animation. So the entire panel a rider is
+ * reading — the countdown, the delay, the distance, the action buttons — slid up and faded back
+ * in three times a minute, unprompted. render() sets `live-update` on the card for any repaint
+ * that is not the first for this bus; a different plate still animates, because that really is
+ * new content arriving.
+ */
 .status-head, .metrics, .actions, .crowd {
   animation: apple-tile-in .26s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
+#track-status.live-update .status-head,
+#track-status.live-update .metrics,
+#track-status.live-update .actions,
+#track-status.live-update .crowd { animation: none; }
 
 /* Map tiles smooth transition — NOT `!important`. Leaflet's own CSS (vendor/leaflet.css)
    deliberately turns this off mid-zoom/pan (`.leaflet-zoom-anim .leaflet-tile, .leaflet-pan-anim

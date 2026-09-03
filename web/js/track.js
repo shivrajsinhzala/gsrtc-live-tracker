@@ -52,6 +52,12 @@ let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
 let repStops = {};           // stop name -> observed on-time reputation, for the current route
 let lastAlertedIconState = null;   // the alert button's previous `alerted` value, for the morph
+// The live poll rebuilds the status card every ~20s. These two let render() tell a genuine
+// change from a repaint of identical markup, and a refresh of the same bus from a switch to a
+// different one — see the comment on the innerHTML write in render().
+let lastRenderHtml = '';
+let renderedPlate = '';
+let lastChipsHtml = '';
 let conductorData = null;   // { conductorMobile, depot, division, serviceClass, startPlace, endPlace, tripCode }
 let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
 let conductorOpen = false;   // conductor contact details revealed on-demand
@@ -1077,7 +1083,7 @@ function renderChips() {
   // Recents get a dismiss here too. Home has had one since the list started filling itself in
   // without being asked, and the same row on this screen offering no way out was simply an
   // oversight. A saved bus keeps no dismiss — that one was deliberate, and the star removes it.
-  $('#track-chips').innerHTML = items.map((i) => (i.saved
+  const chipsHtml = items.map((i) => (i.saved
     ? `<button class="chip${i.plate === plate ? ' on' : ''}" data-plate="${esc(i.plate)}">${
       iconFilled('star', 'i i-sm')}<span class="num">${esc(i.plate)}</span></button>`
     : `<span class="chip removable${i.plate === plate ? ' on' : ''}">
@@ -1086,6 +1092,12 @@ function renderChips() {
          <button class="chip-x" data-forget-recent="${esc(i.plate)}"
            aria-label="${esc(t('removeRecent'))} ${esc(i.plate)}">${icon('x', 'i i-sm')}</button>
        </span>`)).join('');
+  // Same reasoning as the status card: this runs on every live poll, and rewriting an identical
+  // row throws away the rider's scroll position in it mid-swipe for no change on screen.
+  if (chipsHtml !== lastChipsHtml) {
+    $('#track-chips').innerHTML = chipsHtml;
+    lastChipsHtml = chipsHtml;
+  }
 }
 
 /** The three headline numbers, chosen by what we can actually answer right now. */
@@ -1164,6 +1176,7 @@ function render(row, pos) {
         glyph: 'alert', title: t('noDataToday'), body: t('noDataTodayB'),
       }) + plateFormatHint()
       : emptyState({ glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB') });
+    lastRenderHtml = '';
     renderChips();
     return;
   }
@@ -1186,7 +1199,7 @@ function render(row, pos) {
     [t('departed'), clean(row.DepartureDateTime)],
   ].filter(([, v]) => v);
 
-  el.innerHTML = head(fresh)
+  const html = head(fresh)
     + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
     + `<div class="metrics">${metrics(row).map((m) => `
         <div class="metric">
@@ -1212,6 +1225,24 @@ function render(row, pos) {
         <button class="btn ghost" data-act="share">${icon('share', 'i i-sm')}${esc(t('shareLive'))}</button>
        </div>`
     + crowdBlock();
+
+  // Two guards, because this runs on every live poll rather than only when a rider does
+  // something.
+  //
+  // 1. Identical markup is not written at all. A parked bus, or any poll that moves nothing the
+  //    card actually shows, used to still replace the whole subtree — throwing away and
+  //    rebuilding every node behind an unchanged picture.
+  // 2. When it *has* changed, the entrance animation is suppressed unless this is the first
+  //    paint for this bus. `.status-head`, `.metrics`, `.actions` and `.crowd` each animate in
+  //    on creation, and innerHTML makes new nodes every time — so the whole panel slid and
+  //    faded back in three times a minute while the rider was trying to read the numbers on it.
+  //    A different plate still animates: that genuinely is new content arriving.
+  if (html !== lastRenderHtml) {
+    el.classList.toggle('live-update', renderedPlate === plate);
+    el.innerHTML = html;
+    lastRenderHtml = html;
+    renderedPlate = plate;
+  }
   renderChips();
   animateAlertIcon(alerted);
 }

@@ -109,6 +109,9 @@ function $all(sel, root) { return Array.from((root || document).querySelectorAll
 
 /* ================================================================ state */
 let lastData = null;
+// The markup #content last had written into it, so a background refresh that changes nothing
+// can leave the DOM alone entirely — see renderCurrentView.
+let lastContentHtml = '';
 let currentView = 'overview';
 let rangeKey = 'today';
 let rangeFrom = '', rangeTo = '';
@@ -203,7 +206,7 @@ async function load(opts) {
     if (res.status === 401) { location.replace('/admin'); return; }
     lastData = await res.json();
     renderShell();
-    if (!background || !contentEngaged()) renderCurrentView();
+    if (!background || !contentEngaged()) renderCurrentView({ background: background });
   } catch (e) {
     toast('Failed to load: ' + e.message, 'bad');
   } finally {
@@ -242,10 +245,21 @@ function switchView(id) {
   renderCurrentView();
   $('.content').scrollTop = 0;
 }
-function renderCurrentView() {
+function renderCurrentView(opts) {
   if (!lastData) return;
   const view = VIEWS[currentView] || VIEWS.overview;
-  $('#content').innerHTML = view.render(lastData);
+  const html = view.render(lastData);
+  // A background refresh runs every 20s whether or not anything moved. Rewriting #content when
+  // the markup is byte-identical tore down and rebuilt the whole view for no visible change —
+  // losing scroll position inside long tables, any text selection, hover state, and re-mounting
+  // the charts and maps (which disposeMap only cleans up on a real view switch, so those leaked
+  // three times a minute). An explicit re-render — switching view, changing the range, pressing
+  // refresh — always writes, because the view or its shape may differ even when this string
+  // does not.
+  const force = !(opts && opts.background);
+  if (!force && html === lastContentHtml) return;
+  $('#content').innerHTML = html;
+  lastContentHtml = html;
   if (view.mount) view.mount(lastData);
 }
 function setRange(key) {
