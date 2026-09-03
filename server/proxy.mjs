@@ -1815,13 +1815,6 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, db.databaseInfo(), { 'cache-control': 'no-store' });
   }
 
-  if (url.pathname === '/admin/sql' && req.method === 'POST') {
-    if (!authed) return send(req, res, 401, { error: 'not signed in' });
-    const body = await readJson(req).catch(() => null);
-    const result = db.executeSql(body?.query, body?.limit || 200);
-    return send(req, res, 200, result, { 'cache-control': 'no-store' });
-  }
-
   if (url.pathname === '/admin/probe' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     const body = await readJson(req).catch(() => null);
@@ -1972,8 +1965,9 @@ async function handleAdmin(req, res, url) {
     }
   }
 
-  // Bound-parameter lookups for the admin drawer — replaces call sites that used to build
-  // /admin/sql query text by string-concatenating a session id or plate into it.
+  // Bound-parameter lookups for the admin drawer — replaced call sites that used to build
+  // free-SQL query text by string-concatenating a session id or plate into it. That endpoint
+  // (/admin/sql) and its SQL Studio view were removed in v1.63.5; these are the only way in.
   if (url.pathname === '/admin/session-detail') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     const id = url.searchParams.get('id') || '';

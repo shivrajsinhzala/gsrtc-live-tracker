@@ -42,7 +42,6 @@ export const NAV = [
   ] },
   { group: 'Diagnostics', items: [{ id: 'searchintel', title: 'Search Intel & Crashes', icon: 'bug' }] },
   { group: 'Data', items: [
-    { id: 'sqlstudio', title: 'SQL Studio', icon: 'terminal' },
     { id: 'rawdata', title: 'All Data Explorer', icon: 'database' },
   ] },
 ];
@@ -120,7 +119,7 @@ let refreshTimer = null;
 let mountedCleanups = [];
 let gpsSelectedPlate = '';
 const NAV_FLAT = NAV_JSON.reduce(function (a, g) { return a.concat(g.items); }, []);
-const HASH_ALIASES = { realtime: 'health', traffic: 'apilogs', devices: 'people', corridor: 'buses', alerts: 'community', userlocations: 'riderdemand', sql: 'sqlstudio', telemetry: 'health', probes: 'health', settings: 'community' };
+const HASH_ALIASES = { realtime: 'health', traffic: 'apilogs', devices: 'people', corridor: 'buses', alerts: 'community', userlocations: 'riderdemand', sql: 'rawdata', telemetry: 'health', probes: 'health', settings: 'community' };
 
 function istToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
 function shiftDay(day, delta) { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + delta); return d.toISOString().slice(0, 10); }
@@ -673,7 +672,7 @@ const VIEWS = {
   overview: {
     render: function (d) {
       let html = '<div class="launchpad">' +
-        ['health', 'buses', 'stations', 'community', 'sqlstudio', 'rawdata'].map(function (id) {
+        ['health', 'buses', 'stations', 'community', 'rawdata'].map(function (id) {
           const v = NAV_FLAT.filter(function (x) { return x.id === id; })[0];
           return '<button type="button" class="launch-btn" data-goto="' + id + '"><span class="launch-icon">' + (ICONS[v.icon] || '') + '</span><span class="launch-text"><span class="launch-title">' + esc(v.title) + '</span><span class="launch-sub">Jump to view</span></span></button>';
         }).join('') + '</div>';
@@ -1181,15 +1180,6 @@ Object.assign(VIEWS, {
   },
 });
 
-const SQL_PRESETS = [
-  { label: 'Top corridors by delay', sql: "SELECT route, stop_name, observations, avg_delay_min FROM (SELECT route, stop_name, COUNT(*) AS observations, ROUND(AVG(CASE WHEN sched_min>=0 THEN arrived_min-sched_min ELSE NULL END),1) AS avg_delay_min FROM arrivals GROUP BY route, stop_name) WHERE observations >= 5 ORDER BY avg_delay_min DESC LIMIT 30" },
-  { label: 'Power commuters', sql: "SELECT substr(device,1,8) AS device, detail AS plate, COUNT(*) AS n FROM events WHERE name='act:track' AND detail<>'' GROUP BY device, detail HAVING n>=5 ORDER BY n DESC LIMIT 30" },
-  { label: 'API performance by endpoint', sql: "SELECT endpoint, COUNT(*) AS calls, ROUND(AVG(duration_ms),1) AS avg_ms, SUM(CASE WHEN status>=400 THEN 1 ELSE 0 END) AS errors FROM api_logs GROUP BY endpoint ORDER BY calls DESC LIMIT 30" },
-  { label: 'Missed searches', sql: "SELECT query, kind, COUNT(*) AS n FROM missed_searches GROUP BY query, kind ORDER BY n DESC LIMIT 30" },
-  { label: 'Language / PWA split', sql: "SELECT lang, standalone, COUNT(*) AS n FROM sessions GROUP BY lang, standalone ORDER BY n DESC" },
-  { label: 'Crowd reports (recent)', sql: 'SELECT plate, kind, level, headcount, created_at FROM reports ORDER BY created_at DESC LIMIT 30' },
-  { label: 'Recent 4xx/5xx', sql: "SELECT endpoint, status, duration_ms, at FROM api_logs WHERE status>=400 ORDER BY at DESC LIMIT 30" },
-];
 function csvEscape(v) { const s = String(v == null ? '' : v); return /[",\\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function downloadText(filename, text, mime) {
   const blob = new Blob([text], { type: mime || 'text/plain' });
@@ -1283,40 +1273,6 @@ Object.assign(VIEWS, {
           if (row) inspectPnr(row);
         },
       });
-    },
-  },
-
-  sqlstudio: {
-    render: function () {
-      return '<div class="grid one">' + card('Query', '<div class="sql-presets">' + SQL_PRESETS.map(function (p, i) { return '<button class="preset-btn" type="button" data-preset="' + i + '">' + esc(p.label) + '</button>'; }).join('') + '</div>' +
-        '<textarea class="sql-box" id="sql-box" placeholder="SELECT * FROM sessions LIMIT 20">SELECT * FROM sessions ORDER BY last_at DESC LIMIT 20</textarea>' +
-        '<div class="table-actions"><button class="btn-sm primary" type="button" id="sql-run">Run query</button><button class="btn-sm" type="button" id="sql-csv">' + ICONS.download + ' CSV</button><span class="card-sub" id="sql-meta"></span></div>') + '</div>' +
-        '<div class="grid one">' + card('Results', '<div id="sql-results"><div class="empty">Run a query to see results</div></div>') + '</div>';
-    },
-    mount: function () {
-      let lastResult = null;
-      $all('[data-preset]').forEach(function (b) { b.addEventListener('click', function () { $('#sql-box').value = SQL_PRESETS[+b.dataset.preset].sql; runSql(); }); });
-      $('#sql-run').addEventListener('click', runSql);
-      $('#sql-csv').addEventListener('click', function () {
-        if (!lastResult || !lastResult.rows.length) { toast('Run a query first', 'warn'); return; }
-        downloadText('query-results.csv', rowsToCsv(lastResult.columns, lastResult.rows), 'text/csv');
-      });
-      async function runSql() {
-        const sql = $('#sql-box').value.trim();
-        if (!sql) return;
-        $('#sql-results').innerHTML = '<div class="empty">Running' + String.fromCharCode(8230) + '</div>';
-        try {
-          const res = await fetch('/admin/sql', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: sql, limit: 500 }) });
-          const data = await res.json();
-          if (data.success === false) { $('#sql-results').innerHTML = '<div class="empty">' + esc(data.error) + '</div>'; $('#sql-meta').textContent = ''; return; }
-          lastResult = data;
-          $('#sql-meta').textContent = data.total + ' rows ' + String.fromCharCode(183) + ' ' + data.ms + 'ms' + (data.truncated ? ' (truncated)' : '');
-          if (!data.rows.length) { $('#sql-results').innerHTML = '<div class="empty">No rows</div>'; return; }
-          const cols = data.columns;
-          $('#sql-results').innerHTML = '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:repeat(' + cols.length + ',1fr)">' + cols.map(function (c) { return '<span>' + esc(c) + '</span>'; }).join('') + '</div>' +
-            data.rows.map(function (r) { return '<div class="tr" style="grid-template-columns:repeat(' + cols.length + ',1fr)">' + cols.map(function (c) { return '<span title="' + esc(r[c]) + '">' + esc(r[c]) + '</span>'; }).join('') + '</div>'; }).join('') + '</div></div>';
-        } catch (e) { $('#sql-results').innerHTML = '<div class="empty">Query failed</div>'; }
-      }
     },
   },
 

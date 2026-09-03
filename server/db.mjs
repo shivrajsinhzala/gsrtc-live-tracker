@@ -1612,8 +1612,9 @@ export const analytics = {
   /**
    * The full session record plus its event path, for the admin journey drawer. Bound-parameter
    * lookup by session id — the admin UI used to build this by string-concatenating the id into
-   * `/admin/sql` query text (mitigated only by regex-stripping the id first), which this replaces
-   * outright rather than tightening the regex around it.
+   * the free-SQL endpoint's query text (mitigated only by regex-stripping the id first), which
+   * this replaced outright rather than tightening the regex around it. That endpoint and its
+   * SQL Studio view are gone entirely as of v1.63.5; this is how the drawer has worked since.
    */
   sessionDetail(sessionId, limit = 200) {
     const session = stmt(`SELECT id, device, started_at, last_at, day, platform, standalone,

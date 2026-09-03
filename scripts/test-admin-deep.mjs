@@ -24,7 +24,7 @@ const scriptOf = (html) => {
 const VIEW_NAMES = [
   'overview', 'health', 'capacity', 'apilogs', 'people', 'sessions', 'userflows',
   'buses', 'gpstracks', 'stations', 'aliases', 'community', 'riderdemand',
-  'searchintel', 'sqlstudio', 'rawdata',
+  'searchintel', 'rawdata',
 ];
 
 function fakeCtx2d() {
@@ -87,11 +87,9 @@ function buildContext(getPayload) {
             ? { plate: '', points: [] }
             : u.indexOf('/admin/session-detail') !== -1
               ? { id: 'x', device: 'abcdefgh', started_at: Date.now(), last_at: Date.now(), platform: '', standalone: 0, lang: '', entry: '', events: 0, city: '', path: [] }
-              : u.indexOf('/admin/sql') !== -1
-                ? { success: true, columns: [], rows: [], total: 0, ms: 1 }
-                : u.indexOf('/admin/stats') !== -1
-                  ? getPayload()
-                  : { ok: true };
+              : u.indexOf('/admin/stats') !== -1
+                ? getPayload()
+                : { ok: true };
     return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
   };
 

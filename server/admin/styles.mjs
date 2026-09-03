@@ -478,17 +478,6 @@ export const SHELL_CSS = `
   .db-tab:hover { background: var(--surface-hover); color: var(--ink); }
   .db-tab.active { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-line); }
 
-  .sql-box {
-    width: 100%; height: 100px; padding: 10px; font-family: var(--font-mono); font-size: 12.5px;
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; color: var(--ink); margin-bottom: 8px; resize: vertical;
-  }
-  .sql-box:focus { outline: none; border-color: var(--accent); }
-  .sql-presets { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
-  .preset-btn {
-    padding: 4px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border);
-    color: var(--ink-2); font-size: 11px; cursor: pointer; min-height: 26px;
-  }
-  .preset-btn:hover { background: var(--surface-hover); color: var(--ink); border-color: var(--border-strong); }
 
   .probe-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
   .probe-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
@@ -520,7 +509,7 @@ export const SHELL_CSS = `
   @keyframes toastIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
 
 
-  .btn-sm:active, .preset-btn:active, .db-tab:active, .range button:active { transform: scale(0.96); }
+  .btn-sm:active, .db-tab:active, .range button:active { transform: scale(0.96); }
 
   @media (max-width: 900px) {
     .app { flex-direction: column; }
