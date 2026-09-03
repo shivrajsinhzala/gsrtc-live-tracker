@@ -287,8 +287,27 @@ async function harvestTrips(db, candidates) {
     const plate = String(row.BusNo || '').trim();
     const route = String(row.RouteName || '').trim();
     if (!plate || !route) continue;
-    // The scheduled departure is what identifies this service among all the others on the route.
-    const schedMin = clockToMinutes(row.ArrivalTime);
+    /*
+     * The scheduled departure is what identifies this service among all the others on the route,
+     * and it has to be the *scheduled* one — `ArrivalTime` is not it.
+     *
+     * `ArrivalTime` tracks the service live: once a bus is running the operator updates it, so
+     * the same service came back as 4:20 PM one day and 4:53 PM the next, and the 5:25 PM
+     * service reported 5:22. Keying on it gave every observation of one service its own
+     * `sched_min`, so nothing ever accumulated: of 8,402 (route, stop, service) keys in the live
+     * table, 7,999 held exactly one observation and not one had reached the five that
+     * `reputation()` needs before it will speak. Eleven days of harvesting, 9,182 rows, and the
+     * on-time history still could not answer a single question — this is why.
+     *
+     * `ArrivalTimeAtBoarding` is the fixed timetable departure. Confirmed against our own stored
+     * timetable snapshots: across separate days one bus reads 7:05:00 AM and 3:10:00 PM every
+     * time, while its `ArrivalTime` wanders. clockToMinutes finds the h:mm:ss AM/PM inside the
+     * full `M/d/yyyy h:mm:ss tt` string, and the date part carries no colon to confuse it.
+     *
+     * Rows written before this are keyed on the drifting value. They are not corrupt, merely
+     * unmatchable, and they age out of reputation()'s 60-day window on their own.
+     */
+    const schedMin = clockToMinutes(row.ArrivalTimeAtBoarding) ?? clockToMinutes(row.ArrivalTime);
 
     try {
       const stops = await gsrtc.tripDetails({
