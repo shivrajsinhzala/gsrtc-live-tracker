@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-text="normal">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -88,7 +88,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.62.1" />
+<link rel="stylesheet" href="styles.css?v=1.63.0" />
 </head>
 <body>
 
@@ -239,10 +239,16 @@
       PNR was previously a collapsed text link under it and easy to miss on a first visit. A
       segmented switch keeps the same one-row footprint either way, rather than growing the
       screen by stacking both fields permanently.
+
+      Route mirrors Home's switcher rather than living only as the "search route timetable
+      instead" fallback under a not-found result — the same three ways to look something up
+      should be reachable the same way from either screen. It carries no field of its own here;
+      picking it hands off to the Routes screen, which already owns that search.
     -->
     <div class="seg" id="track-mode" role="group" aria-label="Look up by">
       <span class="seg-indicator"></span>
       <button class="on" data-mode="plate" id="track-mode-plate"></button>
+      <button data-mode="route" id="track-mode-route"></button>
       <button data-mode="pnr" id="track-mode-pnr"></button>
     </div>
     <div class="row" id="plate-row">
@@ -411,6 +417,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.62.1"></script>
+<script type="module" src="js/app.js?v=1.63.0"></script>
 </body>
 </html>

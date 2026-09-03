@@ -118,7 +118,11 @@ export function init() {
 
   $('#home-track-go').addEventListener('click', () => trackFromHome(plate.value));
   plate.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && $('#home-plate-ac').getAttribute('aria-expanded') !== 'true') {
+    // Checking aria-expanded here would swallow Enter the instant the dropdown opens with
+    // results, even before anything is highlighted — the near-universal state right after
+    // typing. aria-activedescendant is only set once a suggestion is actually selected via the
+    // arrow keys, so that's the one that should defer to the autocomplete's own Enter handler.
+    if (e.key === 'Enter' && !plate.hasAttribute('aria-activedescendant')) {
       trackFromHome(plate.value);
     }
   });
@@ -639,7 +643,9 @@ function initRouteFields() {
 
   $('#home-route-go')?.addEventListener('click', () => goRoute());
   toInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && $('#home-route-to-ac').getAttribute('aria-expanded') !== 'true') goRoute();
+    // Same reasoning as the plate field's Enter handler: gate on an actual highlighted
+    // suggestion (aria-activedescendant), not merely an open dropdown.
+    if (e.key === 'Enter' && !toInput.hasAttribute('aria-activedescendant')) goRoute();
   });
 }
 

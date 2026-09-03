@@ -53,11 +53,6 @@ function render() {
         <span class="lbl">${esc(t('theme'))}</span>
         ${seg('theme', [['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]], s.theme)}
       </div>
-      <div class="list-row">
-        <span class="row-glyph">${icon('type')}</span>
-        <span class="lbl">${esc(t('textSize'))}</span>
-        ${seg('text', [['normal', t('textNormal')], ['large', t('textLarge')]], s.text)}
-      </div>
       <!-- A sound that fires unasked on a quiet bus is worse than no sound, so this is a real
            switch rather than something buried. It only governs the chime the app plays itself:
            a notification arriving with the app closed uses the system sound, which no site can
@@ -213,16 +208,6 @@ function render() {
 
     <div class="sec-title">${esc(t('dataAndPrivacy'))}</div>
     <div class="list">
-      <div class="list-row top">
-        <span class="row-glyph">${icon('info')}</span>
-        <span class="lbl">${esc(t('aboutData'))}
-          <span class="hint">${esc(t('aboutDataB'))}</span></span>
-      </div>
-      <div class="list-row top">
-        <span class="row-glyph">${icon('shield')}</span>
-        <span class="lbl">${esc(t('dataAndPrivacy'))}
-          <span class="hint">${esc(t('privacyB'))}</span></span>
-      </div>
       <a class="list-row" href="privacy.html" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('shield')}</span>
         <span class="lbl">${esc(t('privacyPolicy'))}

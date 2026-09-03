@@ -82,6 +82,7 @@ function swap() {
 
 /** Fills the two fields from outside (home commutes, nearby stations). */
 export async function setStations({ fromId, fromName, fromGu, toId, toName, toGu }, autoSearch = true) {
+  let fromNotFound = false, toNotFound = false;
   if (!fromId && fromName) {
     try {
       const list = await api.stations(fromName);
@@ -89,6 +90,8 @@ export async function setStations({ fromId, fromName, fromGu, toId, toName, toGu
         fromId = list[0].id || list[0].StationId;
         fromName = list[0].name || list[0].StationName;
         fromGu = list[0].nameGu || list[0].StationNameGuj;
+      } else {
+        fromNotFound = true;
       }
     } catch {}
   }
@@ -99,20 +102,39 @@ export async function setStations({ fromId, fromName, fromGu, toId, toName, toGu
         toId = list[0].id || list[0].StationId;
         toName = list[0].name || list[0].StationName;
         toGu = list[0].nameGu || list[0].StationNameGuj;
+      } else {
+        toNotFound = true;
       }
     } catch {}
   }
 
-  if (fromId || fromName) {
+  // A name that didn't resolve to a real station is shown as what was typed, not filled in as
+  // if it were a picked value — dataset.val staying empty is what the code below (and the
+  // field's own "open" styling) reads as "nothing selected yet".
+  if (fromId) {
     $('#from').value = localName(fromName, fromGu);
-    Object.assign($('#from').dataset, { val: fromId || '', en: fromName || '', gu: fromGu || '' });
+    Object.assign($('#from').dataset, { val: fromId, en: fromName || '', gu: fromGu || '' });
+  } else if (fromName) {
+    $('#from').value = fromName;
+    Object.assign($('#from').dataset, { val: '', en: '', gu: '' });
   }
-  if (toId || toName) {
+  if (toId) {
     $('#to').value = localName(toName, toGu);
-    Object.assign($('#to').dataset, { val: toId || '', en: toName || '', gu: toGu || '' });
+    Object.assign($('#to').dataset, { val: toId, en: toName || '', gu: toGu || '' });
+  } else if (toName) {
+    $('#to').value = toName;
+    Object.assign($('#to').dataset, { val: '', en: '', gu: '' });
   }
   emit('nav', 'routes');
+  if (fromNotFound) toast(t('stationNotFound', { query: fromName }), 'alert');
+  else if (toNotFound) toast(t('stationNotFound', { query: toName }), 'alert');
+  // Focus follows the field the rider has to fix. When a lookup actually failed that is the
+  // field it failed for — otherwise the toast names one station while the cursor sits in the
+  // other, which reads as the app blaming the wrong box. Only when nothing failed does this
+  // fall back to "whichever is still empty", with `to` first as the usual next thing to fill.
   if (autoSearch && $('#from').dataset.val && $('#to').dataset.val) search({ reset: true });
+  else if (fromNotFound) $('#from').focus();
+  else if (toNotFound) $('#to').focus();
   else if (!$('#to').dataset.val) $('#to').focus();
   else if (!$('#from').dataset.val) $('#from').focus();
 }

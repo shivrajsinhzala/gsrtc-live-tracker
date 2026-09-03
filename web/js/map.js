@@ -122,7 +122,11 @@ function paint(map) {
 }
 
 export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
-  const map = L.map(elId, { zoomControl: true, attributionControl: true, tap: false })
+  // scrollWheelZoom off on purpose: this map sits inline in a scrolling page, not as a
+  // full-page app, so a stray wheel pass over it used to zoom the map instead of moving the
+  // page — a scroll trap with no warning. The on-screen +/- control (zoomControl below) and
+  // touch pinch-zoom (unaffected by this option) are still there for anyone who wants to zoom.
+  const map = L.map(elId, { zoomControl: true, attributionControl: true, tap: false, scrollWheelZoom: false })
     .setView(centre, zoom);
   map.attributionControl.setPrefix('');
   maps.add(map);

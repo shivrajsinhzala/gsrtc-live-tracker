@@ -221,18 +221,10 @@ const en = {
 
   // settings
   language: 'Language', theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
-  textSize: 'Text size', textNormal: 'Normal', textLarge: 'Large',
   refreshRate: 'Live refresh', seconds: '{n}s',
   dataAndPrivacy: 'Data & privacy',
   clearData: 'Clear saved data', clearDataHint: 'Removes commutes, saved buses and recents from this device',
   cleared: 'Saved data cleared',
-  aboutData: 'Where this data comes from',
-  aboutDataB: 'Positions come from the GSRTC vehicle-tracking backend operated by Infinium/Amnex. ST Tracker is an independent app and is not affiliated with or endorsed by GSRTC. Data is provided as-is and can be delayed or unavailable.',
-  privacyB: 'Your location is used on this device to work out how far a bus is and to sort nearby '
-    + 'stops. A position fix is also sent to this server and kept indefinitely, tied to a random ID '
-    + 'for this install, not to you. Saved buses and commutes stay in this browser. No accounts, no '
-    + 'ads, nothing sold. How you use the app is recorded against that same random ID, and against '
-    + 'Google Analytics, a third-party service — see the full policy for what that means.',
   on: 'On', off: 'Off', hide: 'Hide', show: 'Show',
   alertSound: 'Alert sound',
   yourBuses: 'Your buses',
@@ -335,6 +327,7 @@ const en = {
   dropoff: 'Drop-off',
   mobileNumber: 'Mobile number',
   autoMatchedPlate: 'Tracking matching bus: {plate}',
+  stationNotFound: 'No station found matching "{query}" — try a different name, or search by bus number instead.',
   busParkedTitle: 'Bus {plate} is parked or between trips',
   busParkedDesc: 'This vehicle currently has no active trip running. Live GPS coordinates will activate automatically on its next scheduled departure.',
   searchRoutesInstead: 'Search route timetable instead',
@@ -589,18 +582,10 @@ const gu = {
   filterSearchPlate: 'બસ નંબર અથવા સ્ટોપ શોધો...',
 
   language: 'ભાષા', theme: 'થીમ', themeSystem: 'સિસ્ટમ', themeLight: 'લાઇટ', themeDark: 'ડાર્ક',
-  textSize: 'અક્ષરનું કદ', textNormal: 'સામાન્ય', textLarge: 'મોટું',
   refreshRate: 'લાઇવ રિફ્રેશ', seconds: '{n} સેકન્ડ',
   dataAndPrivacy: 'ડેટા અને ગોપનીયતા',
   clearData: 'સાચવેલો ડેટા ભૂંસો', clearDataHint: 'આ ડિવાઇસમાંથી મુસાફરી, સાચવેલી બસ અને તાજેતરના દૂર કરે છે',
   cleared: 'સાચવેલો ડેટા ભૂંસાયો',
-  aboutData: 'આ ડેટા ક્યાંથી આવે છે',
-  aboutDataB: 'બસનું લોકેશન ઇન્ફિનિયમ/એમ્નેક્સ દ્વારા સંચાલિત GSRTC વાહન-ટ્રેકિંગ સિસ્ટમમાંથી આવે છે. એસટી ટ્રેકર એક સ્વતંત્ર એપ છે અને GSRTC સાથે જોડાયેલી નથી. ડેટા જેમ છે તેમ આપવામાં આવે છે અને મોડો કે અનુપલબ્ધ હોઈ શકે છે.',
-  privacyB: 'બસ કેટલી દૂર છે અને નજીકના સ્ટોપ ગોઠવવા માટે તમારું લોકેશન આ ડિવાઇસ પર વપરાય છે. એક '
-    + 'પોઝિશન ફિક્સ આ સર્વર પર પણ મોકલાય છે અને કાયમ માટે સચવાય છે — તમારી સાથે નહીં, પણ આ ઇન્સ્ટોલના '
-    + 'એક રેન્ડમ ID સાથે જોડાયેલો. સાચવેલી બસ અને મુસાફરી આ બ્રાઉઝરમાં જ રહે છે. કોઈ એકાઉન્ટ નહીં, '
-    + 'જાહેરાત નહીં, કશું વેચાતું નહીં. તમે એપ કેવી રીતે વાપરો છો તે એ જ રેન્ડમ ID સાથે, અને Google '
-    + 'Analytics (એક તૃતીય-પક્ષ સેવા) સાથે નોંધાય છે — સંપૂર્ણ વિગત માટે નીતિ જુઓ.',
   on: 'ચાલુ', off: 'બંધ', hide: 'છુપાવો', show: 'બતાવો',
   alertSound: 'એલર્ટનો અવાજ',
   yourBuses: 'તમારી બસ',
@@ -701,6 +686,7 @@ const gu = {
   dropoff: 'ડ્રોપ-ઓફ',
   mobileNumber: 'મોબાઇલ નંબર',
   autoMatchedPlate: 'મેચિંગ બસ ટ્રેક કરી રહ્યા છીએ: {plate}',
+  stationNotFound: '"{query}" સાથે મેળ ખાતું કોઈ સ્ટેશન મળ્યું નથી — બીજું નામ અજમાવો, અથવા બસ નંબરથી શોધો.',
   busParkedTitle: 'બસ {plate} હાલમાં પાર્ક કરેલી છે',
   busParkedDesc: 'આ વાહન હાલમાં કોઈ સક્રિય રૂટ પર દોડી રહ્યું નથી. આગળની મુસાફરી શરૂ થતાં જ લાઈવ GPS આપોઆપ શરૂ થશે.',
   searchRoutesInstead: 'તેના બદલે રૂટ ટાઈમટેબલ શોધો',

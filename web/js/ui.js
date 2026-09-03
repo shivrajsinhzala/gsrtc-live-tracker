@@ -296,9 +296,60 @@ export function initSegIndicators() {
   });
   observer.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
 
-  // The pill is measured in pixels, so a font-size change (Settings > text size), a language
-  // switch that changes label widths, or the viewport resizing all have to re-measure it too.
+  // The pill is measured in pixels, so a language switch that changes label widths, or the
+  // viewport resizing, both have to re-measure it too.
   window.addEventListener('resize', () => document.querySelectorAll('.seg').forEach(settle));
+}
+
+/**
+ * The horizontal chip rows fade their trailing edge to signal "there is more to scroll to".
+ * That fade is only honest when it is true: painted unconditionally it also dimmed the last
+ * chip of a row that already fitted, and the final chip once you had scrolled to the end —
+ * reading as content clipped for no reason rather than as an affordance. So the mask lives on
+ * `.chips.has-more` and this keeps that class in step with the actual scroll position.
+ *
+ * Wired globally like initSegIndicators: chip rows are built and discarded constantly by every
+ * screen that renders a list, so nothing has to remember to call this.
+ */
+export function initChipFades() {
+  const update = (el) => {
+    // 1px of slack: fractional layout widths leave scrollWidth a hair above clientWidth on a
+    // row that visually fits exactly, which would fade every row on the screen.
+    el.classList.toggle('has-more', el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+  };
+
+  // A chip row built inside a screen that is still display:none measures zero on every axis,
+  // so a one-shot pass at render time decides "nothing to scroll to" and is never revisited —
+  // the same trap positionSegIndicator documents. A ResizeObserver is the honest answer rather
+  // than guessing which class change made it visible: the box going from 0 to a real width is
+  // itself the signal, and it covers screens, sheets and orientation changes alike.
+  const ro = new ResizeObserver((entries) => entries.forEach((e) => update(e.target)));
+
+  let raf = 0;
+  const updateAll = () => {
+    raf = 0;
+    // Re-observing from scratch keeps the observer from holding on to the rows every list
+    // re-render throws away. Toggling `has-more` cannot resize anything (a mask does not
+    // affect layout), so this cannot feed itself.
+    ro.disconnect();
+    document.querySelectorAll('.chips').forEach((el) => { update(el); ro.observe(el); });
+  };
+  // Reading scrollWidth forces layout, and the screens re-render lists constantly, so every
+  // trigger is coalesced into at most one measuring pass per frame.
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(updateAll); };
+
+  // `scroll` does not bubble, so it is caught on the way down rather than bound per row —
+  // there is no stable set of elements to bind to.
+  document.addEventListener('scroll', (e) => {
+    const el = e.target;
+    if (el?.classList?.contains?.('chips')) update(el);
+  }, true);
+
+  // childList only: a row gaining or losing chips changes scrollWidth without changing its own
+  // box, which is the one thing the ResizeObserver above cannot see.
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', schedule);
+  schedule();
 }
 
 export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, delay = 200 }) {
@@ -321,6 +372,12 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
     pop.innerHTML = '';
     rows = []; sel = -1;
     input.setAttribute('aria-expanded', 'false');
+    // `sel = -1` and a lingering aria-activedescendant is an impossible pair: the attribute
+    // names an option that no longer exists. Screens gate their own Enter handler on this
+    // attribute to tell "a suggestion is highlighted" from "a list is merely open", so leaving
+    // it set here left the field pointing at a dead option and swallowed Enter for the rest of
+    // the visit — every close path (Escape, blur, picking a row, retyping) went through here.
+    input.removeAttribute('aria-activedescendant');
     field?.classList.remove('open');
     card?.classList.remove('has-open-list');
   };
@@ -328,6 +385,9 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
   const open = (list) => {
     rows = list; sel = -1;
     if (!list.length) return close();
+    // Same invariant as close(): a newly rendered list has no highlighted option yet, and the
+    // ids below are regenerated, so any previous activedescendant is stale by definition.
+    input.removeAttribute('aria-activedescendant');
     pop.innerHTML = list.map((r, i) =>
       `<button type="button" class="ac-item" role="option" id="${pop.id}-o${i}" aria-selected="false">${render(r)}</button>`).join('');
     [...pop.children].forEach((node, i) => {

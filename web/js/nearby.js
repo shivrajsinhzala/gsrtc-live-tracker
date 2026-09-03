@@ -265,7 +265,10 @@ function drawStationMap() {
   const centre = L.marker([me.lat, me.lng], {
     icon: me.label ? stopIcon(false, { at: true }) : meIcon(), zIndexOffset: 500,
   }).addTo(map);
-  if (me.label) centre.bindTooltip(esc(me.label), { permanent: true, direction: 'top', className: 'map-tip' });
+  // Extra offset on top of the icon's own tooltipAnchor: this marker sits on a searched
+  // station's coordinate, which is often a city centre — exactly where the basemap draws its
+  // own place-name label, so the two used to render right on top of each other.
+  if (me.label) centre.bindTooltip(esc(me.label), { permanent: true, direction: 'top', className: 'map-tip', offset: [0, -8] });
   const pts = [[me.lat, me.lng]];
   stations.slice(0, 15).forEach((s) => {
     const lat = parseFloat(s.Center_Lat), lng = parseFloat(s.Center_Lon);

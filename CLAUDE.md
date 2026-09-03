@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.62.1**.
+Owner: the user. Started 2026-08-23. Current version: **1.63.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -454,9 +454,16 @@ the moment the operator rotates keys or adds attestation. The official GSRTC app
 Integrity**, which a third party cannot obtain.
 
 This caveat is stated plainly in the README, in `docs/API_RESEARCH.md`, in `server/upstream.mjs`, and
-in the app's own Settings screen ("Where this data comes from"). **Keep it visible.** Do not craft
-anything to hide or route around it. Every credential is env-overridable so official access is a
-config change, not a rewrite.
+— the copy riders actually see — in **`web/privacy.html`**, which the Settings screen links to as
+*Privacy policy*. **Keep it visible.** Do not craft anything to hide or route around it. Every
+credential is env-overridable so official access is a config change, not a rewrite.
+
+Until v1.63.0 the rider-facing copy was two always-expanded blocks *inside* Settings ("Where this
+data comes from" and a "Data & privacy" summary). The owner removed both on 2026-09-03 — the wall
+of small print sat above the controls people actually came for. Do not re-add them; the
+non-affiliation line ("not operated by, affiliated with, or endorsed by GSRTC") and the full data
+story both live in `web/privacy.html`, one tap away and still linked from that same section. What
+must not happen is that link going too.
 
 ## The upstream API (verified working)
 Host: `https://gujaratrajyamargvahanvyavaharcorporationmobileapi.infinium.management`

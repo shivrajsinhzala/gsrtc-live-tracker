@@ -10,7 +10,6 @@ const DEFAULTS = {
   settings: {
     lang: null,              // null => detect from the browser
     theme: 'system',         // system | light | dark
-    text: 'normal',          // normal | large
     refresh: 20,             // seconds between live polls
     mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
     stats: true,             // anonymous feature counters; see stats.js and Settings
@@ -31,7 +30,6 @@ function read() {
     if (!raw) return structuredClone(DEFAULTS);
     const parsed = JSON.parse(raw);
     const res = { ...structuredClone(DEFAULTS), ...parsed, settings: { ...DEFAULTS.settings, ...(parsed.settings || {}) } };
-    if (res.settings.text === 'largest') res.settings.text = 'large';
     return res;
   } catch {
     return structuredClone(DEFAULTS);

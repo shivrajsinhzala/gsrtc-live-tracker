@@ -216,7 +216,6 @@ export function init(entryKind = 'entry:direct') {
   track(entryKind);
   track(`set:lang-${s.lang === 'gu' ? 'gu' : 'en'}`);
   track(`set:theme-${s.theme || 'system'}`);
-  if (s.text === 'large') track('set:text-large');
   track(`set:map-${s.mapStyle || 'standard'}`);
   if (!navigator.onLine) track('app:offline');
   recordEnvironment();

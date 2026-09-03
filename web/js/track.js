@@ -119,12 +119,18 @@ export function init() {
 
   $('#track-go').addEventListener('click', () => start($('#plate').value));
   $('#plate').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && $('#plate-ac').getAttribute('aria-expanded') !== 'true') start($('#plate').value);
+    // Gate on an actual highlighted suggestion (aria-activedescendant), not merely an open
+    // dropdown — aria-expanded flips true the instant results appear, before anything is
+    // selected, which used to swallow Enter on the near-universal "just typed, hit Enter" path.
+    if (e.key === 'Enter' && !$('#plate').hasAttribute('aria-activedescendant')) start($('#plate').value);
   });
 
   $('#track-mode')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-mode]');
     if (!btn) return;
+    // Route carries no field of its own on this screen — it hands off to the screen that
+    // already owns that search, rather than toggling plate/PNR row visibility here.
+    if (btn.dataset.mode === 'route') { emit('nav', 'routes'); return; }
     setTrackMode(btn.dataset.mode);
   });
 

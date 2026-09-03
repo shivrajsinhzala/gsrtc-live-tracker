@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { t, setLang, detectLang } from './i18n.js';
 import * as store from './store.js';
 import { on, emit } from './events.js';
-import { $, $$, esc, closeSheet, isSheetOpen, toast, initSegIndicators } from './ui.js';
+import { $, $$, esc, closeSheet, isSheetOpen, toast, initSegIndicators, initChipFades } from './ui.js';
 import { refreshTiles } from './map.js';
 
 import * as home from './home.js';
@@ -28,7 +28,6 @@ function applyAppearance() {
   const s = store.settings.get();
   const theme = s.theme === 'system' ? (media.matches ? 'dark' : 'light') : s.theme;
   document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.text = s.text;
   const bar = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
   $('meta[name="theme-color"]').setAttribute('content', bar || (theme === 'dark' ? '#111a2c' : '#ffffff'));
   refreshTiles();
@@ -50,6 +49,7 @@ function paintStaticText() {
   $('#plate').setAttribute('aria-label', t('plateLabel'));
   $('#track-go').textContent = t('track');
   $('#track-mode-plate').textContent = t('trackByPlate');
+  $('#track-mode-route').textContent = t('trackByRoute');
   $('#track-mode-pnr').textContent = t('trackByPnr');
   $('#pnr').placeholder = t('pnrPlaceholder');
   $('#pnr').setAttribute('aria-label', t('pnrLabel'));
@@ -141,6 +141,7 @@ function boot() {
 
   Object.values(SCREENS).forEach((s) => s.init?.());
   initSegIndicators();
+  initChipFades();
 
   $$('.tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.screen)));
   $('#settings-btn').addEventListener('click', () => go(current === 'settings' ? 'home' : 'settings'));
@@ -295,6 +296,7 @@ function registerServiceWorker() {
   navigator.serviceWorker.register(url).then((reg) => {
     let pending = false;
     let lastCheck = Date.now();
+    let retryTimer = null;
 
     const applyWhenSafe = () => {
       if (!pending) return;
@@ -306,6 +308,7 @@ function registerServiceWorker() {
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
       pending = false;
+      if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
       location.reload();
     };
 
@@ -315,6 +318,13 @@ function registerServiceWorker() {
         if (sw.state === 'installed' && navigator.serviceWorker.controller) {
           pending = true;
           toast(t('updateReady'), 'refresh');
+          // Waiting on the next visibilitychange or the full 15-minute poll means someone
+          // tracking a bus for their whole commute, or just idly focused in a search field,
+          // sits on the old build for far longer than "updating automatically" should mean —
+          // and if they never background the tab, could stay on it their entire visit. A short
+          // poll while an update is actually pending picks up the moment either condition
+          // clears, at negligible cost: both checks below are local, no network involved.
+          if (!retryTimer) retryTimer = setInterval(applyWhenSafe, 5000);
         }
       });
     });
