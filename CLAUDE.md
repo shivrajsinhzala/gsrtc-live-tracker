@@ -30,29 +30,19 @@ page" or "the SEO site". The real thing lives at **`~/gsrtc-landing`** on the ow
 git repo (local only, no GitHub remote), separate from `ST-Tracker`. Read its own `CLAUDE.md`-
 equivalent — `README.md` and `deploy/README.md` — before touching it; the short version:
 
-- **Not Cloudflare Pages**, despite what an earlier README revision said (fixed 2026-09-03).
-  Cloudflare is DNS + CDN only. The site is `npm run build`'d locally and shipped over **SSH** to
-  `/var/www/gsrtc-astro` on the *same* Oracle VM that runs the tracker app (130.210.21.111) —
-  nginx serves it directly from a static `server_name gsrtc.shivrajsinh.in` block, root
-  `/var/www/gsrtc-astro`. No CI, no git push triggers anything.
-- Redeploy:
-  ```bash
-  cd ~/gsrtc-landing && npm run build
-  COPYFILE_DISABLE=1 tar --exclude='_headers' --exclude='_redirects' -czf - -C dist . \
-    | ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111 \
-      'mkdir -p /tmp/gsrtc-astro-new && tar -xzf - -C /tmp/gsrtc-astro-new'
-  ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111 '
-    sudo rm -rf /var/www/gsrtc-astro.prev
-    sudo mv /var/www/gsrtc-astro /var/www/gsrtc-astro.prev
-    sudo mv /tmp/gsrtc-astro-new /var/www/gsrtc-astro
-    sudo chown -R www-data:www-data /var/www/gsrtc-astro
-  '
-  ```
-  **`COPYFILE_DISABLE=1` is load-bearing, not decoration.** Without it, macOS `tar` embeds
-  resource-fork/xattr metadata that GNU tar on the Linux server unpacks as real `._*` AppleDouble
-  files — 168 of them showed up in `/var/www/gsrtc-astro` from an earlier deploy done without it,
-  silently, and were only found by `find /var/www/gsrtc-astro -name '._*'` during an unrelated
-  cleanup pass. Harmless to nginx, but junk, and worth not reintroducing.
+- **It IS Cloudflare Pages, deployed by pushing to GitHub** (corrected 2026-09-04). An earlier
+  revision of this file said the opposite — "not Cloudflare Pages, shipped over SSH" — and that
+  is now wrong and cost real time: an SSH deploy to `/var/www/gsrtc-astro` landed correctly on
+  the VM and changed nothing, because nginx's `location / { try_files $uri $uri/index.html }`
+  cannot serve the build's flat `<slug>.html` files and 404s every real URL at origin. The site
+  visitors see comes from Pages.
+  - The repo now has a GitHub remote (`shivrajsinhzala/gsrtc-landing`) — this file previously
+    said "local only, no GitHub remote", also wrong.
+  - Deploy is: commit, `git push origin main`, and Cloudflare Pages builds it. Nothing else.
+  - `functions/_middleware.js` is a Pages Function and only runs on Pages, which is the other
+    tell that this is where production lives.
+  - The nginx block and `/var/www/gsrtc-astro` are leftovers from the pre-Pages setup. They are
+    harmless but serve nothing; don't deploy there and don't trust what is in that directory.
 - Rollback: swap `/var/www/gsrtc-astro` and `/var/www/gsrtc-astro.prev` back, or point nginx's
   `root` at the pre-Astro build still sitting at `/var/www/gsrtc` untouched.
 - The old flat `<slug>.html` URLs (70 of them, already indexed) still work — nginx 301s them per
