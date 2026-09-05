@@ -205,6 +205,106 @@ async function fetchGeometry(points, key) {
   }
 }
 
+export async function matchTrail(points) {
+  if (!config.enabled) return null;
+  const usable = (points || []).filter(
+    ([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0),
+  );
+  if (usable.length < 2) return null;
+
+  // Thin if fixes exceed maxStops to keep URL length and OSRM processing modest
+  const maxPoints = config.maxStops;
+  const step = Math.ceil(usable.length / maxPoints);
+  const sampled = step > 1
+    ? usable.filter((_, i) => i % step === 0 || i === usable.length - 1)
+    : usable;
+
+  const key = trailCacheKey(sampled);
+  if (memory.has(key)) {
+    counters.hits += 1;
+    return memory.get(key);
+  }
+
+  const onDisk = readDisk(key);
+  if (onDisk) {
+    counters.hits += 1;
+    memory.set(key, onDisk);
+    return onDisk;
+  }
+
+  if (inFlight) {
+    try { await inFlight; } catch { /* best-effort wait */ }
+    if (memory.has(key)) {
+      counters.hits += 1;
+      return memory.get(key);
+    }
+  }
+
+  inFlight = fetchTrailMatch(sampled, key);
+  try {
+    return await inFlight;
+  } finally {
+    inFlight = null;
+  }
+}
+
+function trailCacheKey(points) {
+  const canonical = points.map(([lat, lng]) => `${lat.toFixed(5)},${lng.toFixed(5)}`).join(';');
+  return 'trail-' + crypto.createHash('sha1').update(canonical).digest('hex');
+}
+
+async function fetchTrailMatch(points, key) {
+  const wait = config.minGapMs - (Date.now() - lastRequestAt);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastRequestAt = Date.now();
+
+  const coords = points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
+  const url = `${config.host}/match/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`;
+
+  try {
+    const res = await fetch(url, {
+      headers: { 'user-agent': config.userAgent, accept: 'application/json' },
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+    if (!res.ok) {
+      counters.failed += 1;
+      return null;
+    }
+    const body = await res.json();
+    if (body?.code !== 'Ok' || !Array.isArray(body?.matchings) || !body.matchings.length) {
+      counters.failed += 1;
+      return null;
+    }
+
+    const line = [];
+    for (const match of body.matchings) {
+      const coords = match?.geometry?.coordinates;
+      if (Array.isArray(coords)) {
+        for (const [lng, lat] of coords) {
+          const last = line[line.length - 1];
+          if (!last || Math.abs(last[0] - lat) > 1e-6 || Math.abs(last[1] - lng) > 1e-6) {
+            line.push([lat, lng]);
+          }
+        }
+      }
+    }
+
+    if (line.length < 2) {
+      counters.failed += 1;
+      return null;
+    }
+
+    memory.set(key, line);
+    writeDisk(key, line);
+    counters.fetched += 1;
+    return line;
+  } catch {
+    counters.failed += 1;
+    return null;
+  }
+}
+
 export function stats() {
   return { enabled: config.enabled, ...counters, cached: memory.size };
 }
+

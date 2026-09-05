@@ -30,6 +30,8 @@ const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
 
 let map, marker, meMarker, trailLine;
+let roadTrail = null;         // road-matched coordinates [[lat, lng], ...] from OSRM
+let matchingInFlight = false;
 let plate = '';
 let trip = null;              // { tripId, status, start, route } when we came from a timetable
 let timer = null;
@@ -485,6 +487,8 @@ function resetBusTracking() {
   fixes = [];
   renderFabs();   // a new bus has no position yet, so nothing to recentre on
   trailLine?.remove(); trailLine = null;
+  roadTrail = null;
+  matchingInFlight = false;
   stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
   lastHeading = null;
   lastTrack = null;
@@ -668,7 +672,7 @@ async function poll() {
     const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
     if (mine !== plate) return;
     lastTrack = track || null;
-    if (track?.fixes?.length) adoptServerFixes(track.fixes);
+    if (track?.fixes?.length) adoptServerFixes(track.fixes, track.trail);
     handleRow(vehicle, track);
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
   } catch (e) {
@@ -734,10 +738,13 @@ async function refreshTrip(forPlate) {
  * than anything this page could have gathered. Take it as the baseline and keep only our
  * own fixes that are newer, rather than waiting two polls to know the speed.
  */
-function adoptServerFixes(serverFixes) {
+function adoptServerFixes(serverFixes, trail = null) {
   const newest = serverFixes[serverFixes.length - 1]?.at ?? 0;
   const ours = fixes.filter((f) => f.at > newest);
   fixes = [...serverFixes, ...ours].slice(-TRAIL_MAX);
+  if (Array.isArray(trail) && trail.length > 1) {
+    roadTrail = trail;
+  }
   renderFabs();
 }
 
@@ -1117,10 +1124,41 @@ function drawBus(pos, row, trackData = lastTrack) {
     const prev = fixes[fixes.length - 2];
     if (prev && haversineKm(prev, pos) > 30) {
       fixes = [{ ...pos, at: Date.now() }];
+      roadTrail = null;
       trailLine?.remove();
       trailLine = null;
     } else {
-      const line = fixes.map((f) => [f.lat, f.lng]);
+      if (Array.isArray(trackData?.trail) && trackData.trail.length > 1) {
+        roadTrail = trackData.trail;
+      }
+
+      // If roadTrail is not yet available and we have 3+ fixes, request map matching in background
+      if (!roadTrail && fixes.length >= 3 && !matchingInFlight) {
+        matchingInFlight = true;
+        api.matchTrail(fixes.map((f) => [f.lat, f.lng]))
+          .then((matched) => {
+            if (matched && matched.length > 1) {
+              roadTrail = matched;
+              if (trailLine) trailLine.setLatLngs(roadTrail);
+            }
+          })
+          .catch(() => {})
+          .finally(() => { matchingInFlight = false; });
+      }
+
+      let line = (roadTrail && roadTrail.length > 1)
+        ? roadTrail
+        : fixes.map((f) => [f.lat, f.lng]);
+
+      // If the bus has driven ahead of the last matched point before the next poll,
+      // seamlessly connect the latest live position to the end of the trail
+      if (roadTrail && roadTrail.length > 1) {
+        const lastPt = roadTrail[roadTrail.length - 1];
+        if (haversineKm({ lat: lastPt[0], lng: lastPt[1] }, pos) > 0.02) {
+          line = [...roadTrail, [pos.lat, pos.lng]];
+        }
+      }
+
       if (trailLine) trailLine.setLatLngs(line);
       // Solid and bold, well above the dashed route line's opacity — this is the one line on the
       // map that means "the bus was actually here," and it needs to read as unmistakably live.

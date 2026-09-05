@@ -150,6 +150,16 @@ export const api = {
     return body?.line || null;
   },
 
+  /** Snaps GPS fixes to the real road network using OSRM map matching. */
+  matchTrail: async (points, opts) => {
+    try {
+      const body = await post('/api/geometry/match', { points }, { timeout: 15000, ...opts });
+      return body?.line || null;
+    } catch {
+      return null;
+    }
+  },
+
   /** Typical arrival times for every stop on a route we have enough data for. */
   /** Where particular stations are. Absent from the reply means we have not learned it yet. */
   stopPositions: (ids) => get(`/api/stops?ids=${q((ids || []).join(','))}`, { timeout: 6000 }),

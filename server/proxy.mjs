@@ -554,13 +554,13 @@ const routes = {
 
     const tracked = today ? tracker.get(plate) : null;
     if (tracked?.row && Date.now() - tracked.updatedAt < TTL.vehicle) {
-      return { body: { vehicle: tracked.row, track: trackPayload(tracked) }, ttl: 5 };
+      return { body: { vehicle: tracked.row, track: await trackPayload(tracked) }, ttl: 5 };
     }
 
     const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle,
       () => gsrtc.vehicleStatus(plate, date), { staleMs: STALE.vehicle });
     const row = Array.isArray(data) ? data[0] || null : null;
-    return { body: { vehicle: row, track: tracked ? trackPayload(tracked) : null }, ttl: 5 };
+    return { body: { vehicle: row, track: tracked ? await trackPayload(tracked) : null }, ttl: 5 };
   },
 
   /**
@@ -1292,6 +1292,15 @@ const routes = {
  * limiting. No accounts, no identifiers, nothing that says who anybody is.
  */
 const postRoutes = {
+  'POST /api/geometry/match': async (_segments, _query, body) => {
+    const rawPoints = Array.isArray(body?.points) ? body.points : [];
+    const points = rawPoints
+      .map(([lat, lng]) => [Number(lat), Number(lng)])
+      .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+    const line = await geometry.matchTrail(points);
+    return { body: { line }, ttl: line ? 3600 : 0 };
+  },
+
   'POST /api/push/subscribe': async (_segments, _query, body) => {
     if (!push.enabled) throw new BadRequest('push is not configured on this server');
     const endpoint = endpointParam(body?.subscription?.endpoint);
@@ -1605,9 +1614,18 @@ function recordArrivals(plate, route, rows, schedMin = -1) {
 }
 
 /** Trims a tracker snapshot down to what a client needs to seed its own history. */
-function trackPayload(snap) {
+async function trackPayload(snap) {
+  let trail = null;
+  if (Array.isArray(snap.fixes) && snap.fixes.length >= 2) {
+    try {
+      trail = await geometry.matchTrail(snap.fixes.map((f) => [f.lat, f.lng]));
+    } catch {
+      trail = null;
+    }
+  }
   return {
     fixes: snap.fixes,
+    trail,
     speedKmh: snap.speedKmh,
     speedConfidence: snap.speedConfidence,
     movement: snap.movement,
