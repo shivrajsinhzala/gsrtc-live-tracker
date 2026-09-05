@@ -2655,16 +2655,16 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 }
 
 /* ------------------------------------------------------------------ services */
-.services-head { display: flex; align-items: flex-start; gap: 12px; }
-.services-head > div { min-width: 0; }
-/* The white tile the emblem sits on. `contain` because the source is 162x148, not square,
-   and cropping a circular seal to fit would clip its outer ring. */
+/* Centred rather than top-aligned: the lede runs to two lines on a phone and one on a wider
+   screen, and a top-aligned emblem left the tile hanging above the second line. */
+.services-intro { align-items: center; }
+/* The white ground the emblem needs. `contain`, because the source is 162x148 and cropping a
+   circular seal to a square would clip its outer ring. */
 .services-seal {
   flex: none; display: grid; place-items: center;
-  width: 48px; height: 48px; border-radius: 12px;
+  width: 44px; height: 44px; border-radius: 11px;
   background: #fff; border: 1px solid var(--line);
 }
-.services-seal img { width: 40px; height: 40px; object-fit: contain; }
-.services-head .sec-title { margin-bottom: 2px; }
+.services-seal img { width: 34px; height: 34px; object-fit: contain; }
 
 

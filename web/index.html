@@ -429,26 +429,28 @@
   <!-- ------------------------------------------------------------ settings -->
   <!-- ------------------------------------------------------------ services -->
   <section id="s-services" class="screen flow" aria-label="Services">
-    <div class="services-head">
-      <!-- GSRTC's own seal, at a size where its lettering is legible. It sits here, labelling
-           the operator whose counters these are, rather than in the app's navigation — this
-           app states plainly that it is not operated by or endorsed by GSRTC, and their mark
-           in our own chrome would say otherwise. -->
-      <!-- GSRTC's own emblem. It only exists as dark navy on white, so it is shown on a
-           white tile of its own rather than recoloured or knocked out — a third-party mark
-           belongs on its own ground, and it then reads identically in both themes instead
-           of disappearing into the dark one. It sits here, labelling whose counters these
-           are, and not in the app's navigation: this app states plainly that it is not
-           operated by or endorsed by GSRTC, and their emblem in our own chrome would
-           suggest otherwise. -->
+    <!--
+      The heading sits flush left, like "Depot directory" and "GSRTC services" below it. It was
+      indented beside the emblem before, which made one of the three section headings on this
+      screen start 90px further right than the other two.
+
+      The emblem and the lede go in a `.note` instead — the same component the "these open the
+      official GSRTC website" row already uses further down, so the intro reads as a block of
+      its own rather than as a misaligned heading.
+    -->
+    <h2 class="sec-title" id="services-title">Services</h2>
+    <div class="note services-intro">
+      <!-- GSRTC's own emblem. It exists only as dark navy on white, so it is shown on a white
+           tile rather than recoloured or knocked out: a third-party mark belongs on its own
+           ground, and it then reads the same in both themes instead of vanishing into the dark
+           one. It sits here, labelling whose counters these are, and not in the app's own
+           navigation — this app states plainly that it is not operated by or endorsed by
+           GSRTC, and their emblem in our chrome would suggest otherwise. -->
       <span class="services-seal">
-        <img src="icons/gsrtc-logo.png" alt="" width="40" height="40" decoding="async" />
+        <img src="icons/gsrtc-logo.png" alt="" width="34" height="34" decoding="async" />
       </span>
-      <div>
-        <h2 class="sec-title" id="services-title">Services</h2>
-        <p class="hint" id="services-sub">Depot phone numbers, and the official GSRTC counters for
-          tickets, passes and refunds.</p>
-      </div>
+      <div id="services-sub">Depot phone numbers, and the official GSRTC counters for tickets,
+        passes and refunds.</div>
     </div>
     <div id="services-body" class="flow"></div>
   </section>
