@@ -95,8 +95,8 @@ function migrate() {
       observed_at   INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS arrivals_lookup ON arrivals (route, stop_name);
-    CREATE UNIQUE INDEX IF NOT EXISTS arrivals_once
-      ON arrivals (plate, service_day, stop_name);
+    -- The uniqueness rule lives with the migrations below, not here: it spans sched_min, and an
+    -- index naming that column cannot be created on a database old enough to predate it.
 
     CREATE TABLE IF NOT EXISTS reports (
       id            INTEGER PRIMARY KEY,
@@ -392,6 +392,35 @@ function migrate() {
   db.exec(`CREATE INDEX IF NOT EXISTS arrivals_service
            ON arrivals (route, sched_min, stop_name);`);
 
+  /*
+   * A bus is not a service, and the write side had not caught up with that.
+   *
+   * `reputation()` was re-keyed onto `sched_min` so the 06:40 and the 21:10 stop being averaged
+   * together — but the unique index underneath it was still `(plate, service_day, stop_name)`.
+   * One bus shuttling Morbi->Rajkot->Morbi passes Tankara three times a day, and rows two and
+   * three were refused as duplicates of row one. So the storage layer could hold at most a
+   * single observation per bus per stop per day no matter how many services that bus ran, which
+   * is the other half of why nothing ever reached `reputation()`'s five.
+   *
+   * The old index is strictly tighter than the new one, so every existing row still satisfies
+   * it and the swap needs no data rewrite. Dropped and recreated rather than left alongside:
+   * leaving it would keep enforcing exactly the constraint being removed.
+   */
+  db.exec('DROP INDEX IF EXISTS arrivals_once;');
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS arrivals_once_v2
+           ON arrivals (plate, service_day, stop_name, sched_min);`);
+
+  // Bring rows already stored onto the same spelling new writes use, or the normalisation would
+  // simply create a third variant and strand the history behind it. Runs over the distinct route
+  // names only — a few thousand — and updates nothing once they are all tidy, so it costs a
+  // single scan on the boots after this one.
+  for (const { route } of db.prepare('SELECT DISTINCT route FROM arrivals').all()) {
+    const tidy = tidyRoute(route);
+    if (tidy !== route) {
+      db.prepare('UPDATE arrivals SET route = ? WHERE route = ?').run(tidy, route);
+    }
+  }
+
   addColumn('reports', 'level', 'INTEGER');
   addColumn('reports', 'headcount', 'INTEGER');
   addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
@@ -603,15 +632,43 @@ export const alerts = {
 };
 
 /* ------------------------------------------------------------------ on-time history */
+
+/**
+ * How one bus's one service of the day is named, for "have I already read this?".
+ *
+ * Deliberately not the plate alone. A bus runs several services a day — on the pinned corridor
+ * the same vehicle shuttles back and forth — and skipping a plate because *some* trip of its
+ * was recorded meant every later trip that bus made was never fetched at all. Arrivals on the
+ * corridor fell from ~25 a day to nought that way, silently, because a skip looks exactly like
+ * having nothing left to do.
+ */
+export const tripKey = (plate, schedMin) =>
+  `${String(plate || '').trim()}|${Number.isFinite(schedMin) ? Math.round(schedMin) : -1}`;
+
+/**
+ * The operator's route names are typed, not generated, and the same service comes back spelled
+ * two ways — "Bhuj to Rajkot (Volvo)" and "Bhuj to Rajkot(volvo)", "Adajan to Morbi" and
+ * "Adajan To Morbi". Each spelling became its own key, so one service's observations were split
+ * across two buckets and neither reached the threshold to say anything.
+ *
+ * Spacing is normalised on the way in; case is left alone so the dashboard still shows the name
+ * as the operator writes it, and the lookups below compare COLLATE NOCASE instead.
+ */
+export const tidyRoute = (route) => String(route || '')
+  .replace(/\s*\(\s*/g, ' (')
+  .replace(/\s*\)/g, ')')
+  .replace(/\s+/g, ' ')
+  .trim();
+
 export const arrivals = {
-  /** Ignores a repeat for the same bus, day and stop — a trip is fetched many times a day. */
+  /** Ignores a repeat for the same bus, day, stop and service — trips are fetched many times a day. */
   record({ plate, route, stopName, serviceDay, arrivedMin, schedMin = -1 }) {
     if (!Number.isFinite(arrivedMin)) return false;
     try {
       stmt(`INSERT INTO arrivals
               (plate, route, stop_name, service_day, arrived_min, sched_min, observed_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(plate, route || '', stopName, serviceDay, Math.round(arrivedMin),
+        .run(plate, tidyRoute(route), stopName, serviceDay, Math.round(arrivedMin),
           Number.isFinite(schedMin) ? Math.round(schedMin) : -1, Date.now());
       return true;
     } catch (e) {
@@ -647,11 +704,11 @@ export const arrivals = {
   harvested(plates, serviceDay) {
     const wanted = [...new Set((plates || []).map(String).filter(Boolean))];
     if (!wanted.length) return new Set();
-    const rows = stmt(`SELECT DISTINCT plate FROM arrivals
+    const rows = stmt(`SELECT DISTINCT plate, sched_min FROM arrivals
                        WHERE service_day = ?
                          AND plate IN (SELECT value FROM json_each(?))`)
       .all(serviceDay, JSON.stringify(wanted));
-    return new Set(rows.map((r) => r.plate));
+    return new Set(rows.map((r) => tripKey(r.plate, r.sched_min)));
   },
 
   /**
@@ -664,9 +721,10 @@ export const arrivals = {
   reputation(route, stopName, schedMin, { minSamples = 5, days = 60 } = {}) {
     if (!Number.isFinite(schedMin) || schedMin < 0) return null;
     const rows = stmt(`SELECT arrived_min FROM arrivals
-                       WHERE route = ? AND stop_name = ? AND sched_min = ? AND observed_at > ?
+                       WHERE route = ? COLLATE NOCASE AND stop_name = ?
+                         AND sched_min = ? AND observed_at > ?
                        ORDER BY arrived_min`)
-      .all(route, stopName, Math.round(schedMin), Date.now() - days * 86400000);
+      .all(tidyRoute(route), stopName, Math.round(schedMin), Date.now() - days * 86400000);
     if (rows.length < minSamples) return null;
 
     const values = rows.map((r) => r.arrived_min);
@@ -685,9 +743,9 @@ export const arrivals = {
   reputationForRoute(route, schedMin, { minSamples = 5, days = 60 } = {}) {
     if (!Number.isFinite(schedMin) || schedMin < 0) return {};
     const rows = stmt(`SELECT stop_name, arrived_min FROM arrivals
-                       WHERE route = ? AND sched_min = ? AND observed_at > ?
+                       WHERE route = ? COLLATE NOCASE AND sched_min = ? AND observed_at > ?
                        ORDER BY stop_name, arrived_min`)
-      .all(route, Math.round(schedMin), Date.now() - days * 86400000);
+      .all(tidyRoute(route), Math.round(schedMin), Date.now() - days * 86400000);
 
     const byStop = new Map();
     for (const row of rows) {
@@ -1432,6 +1490,7 @@ export const analytics = {
     const bounced = stmt(`SELECT COUNT(*) AS n FROM (
                             SELECT s.id, SUM(CASE
                               WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
+                                OR e.name LIKE 'perf:%' OR e.name LIKE 'net:%' OR e.name LIKE 'screen:%'
                               THEN 0 ELSE 1 END) AS acted
                             FROM sessions s LEFT JOIN events e ON e.session = s.id
                             WHERE s.day BETWEEN ? AND ? GROUP BY s.id
@@ -1527,9 +1586,17 @@ export const analytics = {
     // opens with a burst of five or six describing the device and its settings. Counting raw
     // events made the floor five and the bounce rate a permanent, meaningless 0%. Only events
     // that represent a rider doing something count.
+    //
+    // The exclusion list has to be the whole automatic set, not most of it. `screen:` was the
+    // one missing, and it is emitted on arrival for every session without exception — so every
+    // visit had `acted >= 1` and the rate stayed pinned at 0% anyway, which is the same bug in
+    // a new place. These are exactly the prefixes stats.js already treats as "not an action"
+    // when it decides a session's firstAction; the two lists mean the same thing and should
+    // not drift.
     const bounced = stmt(`SELECT COUNT(*) AS n FROM (
                             SELECT s.id, SUM(CASE
                               WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
+                                OR e.name LIKE 'perf:%' OR e.name LIKE 'net:%' OR e.name LIKE 'screen:%'
                               THEN 0 ELSE 1 END) AS acted
                             FROM sessions s LEFT JOIN events e ON e.session = s.id
                             WHERE s.day = ? GROUP BY s.id

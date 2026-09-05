@@ -312,7 +312,10 @@ function renderResults() {
     // those is the clearest signal of what the app is missing — but only if the route travels
     // with it. This used to fire with no detail at all, so every miss landed in one undifferentiated
     // counter with no way to tell which station pairs actually need better coverage.
-    stats.track('miss:no-buses', lastQuery ? `${lastQuery.from}>${lastQuery.to}` : '');
+    // Only when we know which pair missed. A detail-less miss is stored under the bare event
+    // name, and 1,186 of those piled into a single row that says a search failed without saying
+    // what was searched — noise that outnumbered every real pair put together.
+    if (lastQuery) stats.track('miss:no-buses', `${lastQuery.from}>${lastQuery.to}`);
     // A service-type filter that matched nothing is not the same as a route with no buses —
     // saying "nothing scheduled between these stations" when there are fifty of them, just none
     // of the chosen class, sends the rider away from a service they could have caught.

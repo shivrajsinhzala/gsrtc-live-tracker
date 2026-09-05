@@ -9,7 +9,7 @@ import { location } from './store.js';
 import {
   $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons, autocomplete, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, destroyMap, meIcon, stopIcon, fit } from './map.js';
+import { createMap, destroyMap, isLive, meIcon, stopIcon, fit } from './map.js';
 import * as stats from './stats.js';
 
 let map = null;
@@ -22,6 +22,7 @@ let selectedPlate = null;
 let radarFilter = 'all';     // 'all' | 'moving' | 'stopped'
 let radarSearch = '';
 let radarFitTimer = null;   // cancels a stale fit() from a previous drawRadarMap() call
+let showFitTimer = null;    // the same, for the invalidateSize() deferred on every show
 let radarTimer = null;
 
 export function init() {
@@ -40,7 +41,8 @@ export function init() {
 }
 
 export function onShow() {
-  setTimeout(() => map?.invalidateSize(), 60);
+  clearTimeout(showFitTimer);
+  showFitTimer = setTimeout(() => { if (isLive(map)) map.invalidateSize(); }, 60);
   if (!stations.length && !nearbyBuses.length && navigator.permissions) {
     navigator.permissions.query({ name: 'geolocation' })
       .then((p) => { if (p.state === 'granted') run(); })
@@ -51,6 +53,11 @@ export function onShow() {
 
 export function onHide() {
   stopRadarAutoRefresh();
+  // Both of these land on a map this screen may be about to replace or remove. They were
+  // only ever cancelled at the top of the two draw functions, so leaving the screen inside
+  // their delay let them fire into a torn-down map.
+  clearTimeout(radarFitTimer);
+  clearTimeout(showFitTimer);
 }
 
 function startRadarAutoRefresh() {
@@ -285,7 +292,10 @@ function drawStationMap() {
       .bindTooltip(esc(localName(clean(s.StationName), clean(s.StationNameGuj))), { direction: 'top' })
       .addTo(map);
   });
-  radarFitTimer = setTimeout(() => { thisMap.invalidateSize(); fit(thisMap, pts, 34); }, 80);
+  radarFitTimer = setTimeout(() => {
+    if (!isLive(thisMap)) return;
+    thisMap.invalidateSize(); fit(thisMap, pts, 34);
+  }, 80);
 }
 
 function formatRelativeEta(etaString) {
@@ -554,7 +564,10 @@ function drawRadarMap() {
     busMarkers.set(b.plate, marker);
   });
 
-  radarFitTimer = setTimeout(() => { thisMap.invalidateSize(); fit(thisMap, pts, 34); }, 80);
+  radarFitTimer = setTimeout(() => {
+    if (!isLive(thisMap)) return;
+    thisMap.invalidateSize(); fit(thisMap, pts, 34);
+  }, 80);
 }
 
 function selectBus(plate) {

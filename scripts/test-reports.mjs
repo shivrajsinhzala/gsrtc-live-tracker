@@ -249,25 +249,81 @@ test('a geocoded station is never paid for twice, and can be forgotten wholesale
   assert.ok(after.operator >= 1, 'and nothing learned from the operator went with it');
 });
 
-test('the harvester can tell which buses it has already read today', () => {
+test('the harvester can tell which services it has already read today', () => {
   db.open();
   const day = '2026-08-30';
   const other = '2026-08-29';
+  const morning = 390;   // 06:30 out
+  const evening = 1140;  // 19:00 back
 
-  db.arrivals.record({ plate: 'GJ-1-A', route: 'r', stopName: 's1', serviceDay: day, arrivedMin: 400, schedMin: 390 });
-  db.arrivals.record({ plate: 'GJ-1-B', route: 'r', stopName: 's1', serviceDay: other, arrivedMin: 400, schedMin: 390 });
+  db.arrivals.record({ plate: 'GJ-1-A', route: 'r', stopName: 's1', serviceDay: day, arrivedMin: 400, schedMin: morning });
+  db.arrivals.record({ plate: 'GJ-1-B', route: 'r', stopName: 's1', serviceDay: other, arrivedMin: 400, schedMin: morning });
 
   const seen = db.arrivals.harvested(['GJ-1-A', 'GJ-1-B', 'GJ-1-C'], day);
 
-  assert.ok(seen.has('GJ-1-A'), 'a bus read today is skipped');
-  assert.ok(!seen.has('GJ-1-B'), "yesterday's read says nothing about today — it must be read again");
-  assert.ok(!seen.has('GJ-1-C'), 'a bus never read is never skipped');
+  assert.ok(seen.has(db.tripKey('GJ-1-A', morning)), 'a service read today is skipped');
+  assert.ok(!seen.has(db.tripKey('GJ-1-B', morning)), "yesterday's read says nothing about today — it must be read again");
+  assert.ok(!seen.has(db.tripKey('GJ-1-C', morning)), 'a service never read is never skipped');
 
-  // The failure that matters is the over-report: if this ever answered for buses it has not
+  // The whole point of keying on the service rather than the bus. One vehicle runs the corridor
+  // several times a day; skipping it for the rest of the day after its first trip is how
+  // arrivals on the pinned corridor fell from ~25 a day to nought — a skip and a finished day
+  // look identical from outside.
+  assert.ok(!seen.has(db.tripKey('GJ-1-A', evening)),
+    "the same bus's later service today has not been read and must not be skipped");
+
+  // The failure that matters is the over-report: if this ever answered for services it has not
   // seen, the harvester would skip everything and the timetable would stop being built, in
   // silence, exactly as it did when every insert was failing.
   assert.equal(seen.size, 1);
   assert.equal(db.arrivals.harvested([], day).size, 0, 'no plates asked, none answered');
+});
+
+test('one service spelled two ways is still one service', () => {
+  db.open();
+  const stop = 'Gondal';
+  const sched = 16 * 60 + 30;
+  // Both spellings came back from the operator for the same service on the same corridor. Each
+  // became its own key, so a service seen every day for a week still had two buckets of three
+  // or four and never reached the five it needs to say anything.
+  const spellings = ['Bhuj to Rajkot (Volvo)', 'Bhuj to Rajkot(volvo)', 'Bhuj  to  Rajkot ( Volvo )'];
+  spellings.forEach((route, i) => {
+    db.arrivals.record({
+      plate: `GJ-3-${i}`, route, stopName: stop,
+      serviceDay: `2026-08-1${i}`, arrivedMin: 990 + i, schedMin: sched,
+    });
+  });
+
+  // Spacing is normalised away; case is deliberately left as the operator wrote it, so the
+  // dashboard still shows a readable name. What must hold is that the differences no longer
+  // split the history.
+  const stored = new Set(db.executeSql(
+    `SELECT DISTINCT route FROM arrivals WHERE stop_name = '${stop}'`,
+  ).rows.map((r) => r.route.toLowerCase()));
+  assert.equal(stored.size, 1, `spacing no longer distinguishes them: ${[...stored].join(' | ')}`);
+
+  // The real contract: all three observations pool, so asking with any spelling clears a
+  // threshold that no single spelling could have reached alone.
+  for (const route of spellings) {
+    const rows = db.arrivals.reputationForRoute(route, sched, { minSamples: 3, days: 3650 });
+    assert.ok(rows[stop], `"${route}" finds all three observations pooled`);
+  }
+});
+
+test('a bus running the same stop twice in a day records both services', () => {
+  db.open();
+  const day = '2026-08-28';
+  const stop = 'Tankara';
+  // The corridor shuttle: out in the morning, back in the evening, past the same stop both
+  // ways. The unique index used to span (plate, day, stop) only, so the return leg was refused
+  // as a duplicate and the evening service could never accumulate a history at all.
+  const out = db.arrivals.record({ plate: 'GJ-2-A', route: 'Morbi to Rajkot', stopName: stop, serviceDay: day, arrivedMin: 425, schedMin: 390 });
+  const back = db.arrivals.record({ plate: 'GJ-2-A', route: 'Rajkot to Morbi', stopName: stop, serviceDay: day, arrivedMin: 1175, schedMin: 1140 });
+  assert.ok(out, 'the morning service is recorded');
+  assert.ok(back, 'and so is the evening one, on the same bus at the same stop');
+
+  const again = db.arrivals.record({ plate: 'GJ-2-A', route: 'Morbi to Rajkot', stopName: stop, serviceDay: day, arrivedMin: 999, schedMin: 390 });
+  assert.ok(!again, 'while a genuine repeat of one service is still refused');
 });
 
 test('one service\'s history is not pooled with every other bus on the route', () => {

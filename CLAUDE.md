@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.63.8**.
+Owner: the user. Started 2026-08-23. Current version: **1.64.0**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -267,9 +267,30 @@ already does. Blocked permissions get platform-specific recovery steps rather th
   is keyed on `sched_min`, the service's scheduled departure, so the 06:40 and the 21:10 are
   counted apart. Rows recorded before that carry -1 and are never matched.
 
-  It still stays silent below five observations *per service per stop*, which is now five days
-  rather than five buses — so it will take a week or so to start speaking, and the harvester
-  running every two minutes is what gets it there.
+  **Keying `reputation()` on `sched_min` was only half the fix, and the other half took another
+  ten days to find (2026-09-05).** The write side was still keyed on the bus: the unique index
+  was `(plate, service_day, stop_name)`, and `arrivals.harvested()` answered "already read" for
+  any plate with *any* row that day. A bus is not a service. One vehicle shuttling the corridor
+  passes Tankara three times a day, so trips two and three were refused as duplicates — and
+  worse, the harvester skipped that bus entirely for the rest of the day after its first trip.
+  Corridor arrivals fell from ~25 a day to nought over 1-2 September and nothing said so, because
+  a skip and a finished day look identical from outside. Measured before the fix: 1,325 distinct
+  (route, stop, service) keys from 1,407 post-fix rows, only **5.1%** seen on more than one day,
+  and not one key anywhere in a 10,616-row table had reached five.
+
+  Both are now keyed on the service: `arrivals_once_v2 (plate, service_day, stop_name,
+  sched_min)`, and `harvested()` returns `db.tripKey(plate, schedMin)` pairs. `schedMinFor()` in
+  `harvest.mjs` is the single definition of that value — if the skip check and the write ever
+  disagree, the harvester decides it has read a trip it has not, and stops dead in silence.
+
+  Route names are normalised on the way in (`db.tidyRoute`) and matched `COLLATE NOCASE`, because
+  the operator types them: "Bhuj to Rajkot (Volvo)" and "Bhuj to Rajkot(volvo)" were two keys for
+  one service. Spacing is normalised, case is left alone so the dashboard still reads properly.
+
+  It stays silent below five observations *per service per stop*. With the write path actually
+  recording, that is five days of the same service — **do not read a low count as "nearly there"
+  again without checking that keys are repeating across days**, which is the leading indicator and
+  the thing that was quietly at 5%.
 
 - **TWA is prepared but not built** — no JDK/Android SDK here, and the signing key is the
   owner's to generate and back up. See `twa/README.md`.
@@ -358,8 +379,23 @@ Cloudflare Web Analytics **off in the Cloudflare dashboard**; do not widen the C
 and retention. That makes it **pseudonymous, not anonymous** — say it that way, because
 `web/privacy.html` says it that way, and the two must not drift apart.
 
-**The line that does not move: no location, ever.** A movement trail re-identifies a person
-with no name anywhere — home plus workplace is enough. There is no column for it. Do not add one.
+**Location IS recorded now, and this file said the opposite until 2026-09-05.** It used to read
+"no location, ever — there is no column for it", and that was badly stale: `user_locations` holds
+a position fix, its accuracy, a resolved city, the install's random id and the **raw IP**, written
+from `/api/nearby` and from the client session endpoint (`proxy.mjs`, two `db.userLocations.record`
+call sites). Roughly 2,150 rows and growing. It went in at the owner's direction and
+`web/privacy.html` discloses it, so the app matches its own policy — but anyone trusting the old
+sentence here would have reasoned about a guarantee the code stopped making.
+
+Retention is **60 days** (`locationKeepDays` in `db.maintain`). The policy claimed "kept
+indefinitely" until the same date; the page now says 60 days, matching the code. If indefinite
+retention is actually wanted, that is a code change *and* a policy the owner has to stand behind —
+not a doc edit.
+
+What remains true is the shape of the risk, so it is worth restating rather than deleting: a
+movement trail re-identifies a person with no name anywhere — home plus workplace is enough. Every
+addition here should be weighed against that, and lat/lng beside a raw IP is the strongest
+identifier in this database.
 
 Which buses a device looks up **is** now recorded (`act:track` with the plate in `detail`), at
 the owner's explicit and repeated direction, and `web/privacy.html` says so plainly including
@@ -376,9 +412,21 @@ stops the sending (and discards the queue, since flushing on the way out would s
 they just declined), and *Reset my analytics ID* calls `POST /api/stat/forget`, which really
 deletes every row for that device before the app takes a new id.
 
+Retention windows live in one place — `RETENTION` in `proxy.mjs` — used by both the six-hourly
+`housekeeping()` timer and the dashboard's "Run retention sweep now" button. They were separate
+until 2026-09-05: the timer pinned `eventKeepDays: 90` with a comment saying it must never drift
+under the policy, while the button called `db.maintain()` bare and took the module default of 60.
+One press deleted thirty days more than the panel above the button says it keeps.
+
 `housekeeping()` in `proxy.mjs` runs the retention sweeps every six hours. **Nothing was calling
 them before** — reports and fired alerts had been growing without limit since v1.6 — and the
 90-day analytics retention the policy promises is only true because that timer exists.
+
+`bouncedPct` counts a visit as bounced when it recorded no *deliberate* event. The exclusion
+list has to be the whole automatic set — `app:` `entry:` `set:` `perf:` `net:` `screen:`, the same
+prefixes `stats.js` uses to decide a session's `firstAction`. `screen:` was missing until
+2026-09-05, and since it fires on arrival for every session without exception the rate sat at a
+meaningless 0% forever. Two lists meaning the same thing; they must not drift.
 
 Event ordering inside a session uses **row id, not `at`**: a batch inserts in one loop, so many
 events share a millisecond and ordering by timestamp made one visit look like it started on
@@ -389,8 +437,8 @@ three different screens.
 to set it is closed rather than open. Sessions are HMAC-signed cookies (HttpOnly, SameSite=Strict,
 Secure behind the proxy) keyed off the password, so changing the password invalidates them.
 Password comparison is constant-time over hashes, and logins are capped at 6 attempts per IP per
-15 minutes — the password is currently an email address, which is guessable, so that lockout is
-the only thing standing between it and a dictionary. **Tell the owner to set a random one.**
+15 minutes. The password is no longer the email address this file used to describe, but it is
+still short, and that lockout is most of what stands between it and a dictionary.
 
 **It is no longer aggregates only — that changed at the owner's explicit and repeated
 direction.** It used to be true by construction: `db.metrics` is keyed on the *thing asked for*
@@ -400,7 +448,8 @@ reads them directly: `sessionList` shows individual visits with their screen-by-
 `busHistory` and `regulars` show which device looks up which bus and how often. That is
 pseudonymous, not anonymous, and `web/privacy.html` says so plainly including what it implies.
 **The Settings screen must not claim "no tracking"** while that is true, and the two must not
-drift apart. The line that has not moved: **no location, ever** — there is no column for it.
+drift apart. Location is recorded too — see the analytics section above; the claim that it never
+was is stale.
 
 **`node --check` cannot see the dashboard's script** — it lives inside a template literal, so
 the checker validates a string. Three separate refactors deleted helper functions while their
@@ -497,7 +546,11 @@ the string that will say so.
    `server/upstream.mjs` adds these as `FILLER`.
 
 Not available on this older host (404): `GetBusScheduleForRoute_V1`, `GetRoutePoints_V1`,
-`GetETATime_V1`, `Page_GetDepotWiseBusList`. `?WSDL` is 401-gated, so the surface is empirical.
+`GetETATime_V1`. `?WSDL` is 401-gated, so the surface is empirical — which also means this list
+goes stale silently. `Page_GetDepotWiseBusList` was on it until 2026-09-05 and is in daily use
+(~3,700 calls a day, and it is the "Depot departures" row on `/api/status`); it answers, but with
+the worst data-error rate of any method — **466 of 3,707 in one day, 12.6%**, against 0% for most
+others. Worth understanding before leaning on it further.
 
 ## Architecture
 ```
@@ -638,6 +691,22 @@ and neither runs an engine.
 - Motion is one shared vocabulary near the end of `styles.css` (things rise in, pressed things
   give slightly), all of it collapsing under the `prefers-reduced-motion` block — which also
   has to stop infinite animations, not just shorten them.
+- **Animated map moves are guarded because Leaflet's `flyTo` divides by the container size.**
+  On a container that is still 0x0 the interpolation is NaN on its first frame and throws
+  `Invalid LatLng object: (NaN, NaN)` *synchronously, out of the flyTo call*. A cold deep link
+  (`?plate=…`) creates the map and starts polling in the same tick, so the first fix can land
+  before the track screen has been laid out — which is how the app's core screen intermittently
+  replaced every bus detail with "something went wrong" for data that had arrived perfectly.
+  Reproduced exactly, in a zero-sized div, matching the production stack frame for frame.
+  `guardMoves()` in `map.js` wraps `flyTo`/`panTo`/`flyToBounds`/`fitBounds` on every map at
+  construction — the same reasoning that keeps tile choice inside `paint()`: a screen cannot
+  forget to do it. The move still happens, via a non-animated `setView`.
+  Two related rules: **anything deferred onto a map must call `isLive(map)` first** (a
+  `setTimeout` that outlives its screen lands on a removed map and dies reading `_leaflet_pos`
+  of undefined — this is the long-running `#nearby` crash), and **a map failure must never take
+  the data panel with it** — `handleRow` catches around `drawBus` precisely so a drawing fault
+  cannot be mistaken by `poll()`'s catch for a dead network.
+
 - The map basemap is a rider setting (`mapStyle`): **standard / detailed / satellite**, with
   **detailed** the default. Tile layers are built in exactly one function (`map.paint`), so a
   style applies to all map screens by construction. **Never add Google's tile URLs to

@@ -95,6 +95,17 @@ function clockToMinutes(value) {
 }
 
 /**
+ * Which service on this route a timetable row is, as a minute of the day.
+ *
+ * One definition, because two would be worse than none: the value written onto every arrival
+ * row has to be the same one the skip check asks about, or the harvester decides it has already
+ * read a trip it has not — and then simply stops, with nothing to show that it did.
+ */
+function schedMinFor(row) {
+  return clockToMinutes(row.ArrivalTimeAtBoarding) ?? clockToMinutes(row.ArrivalTime);
+}
+
+/**
  * Routes that are always harvested, whatever the day's popularity looks like.
  *
  * Morbi and Rajkot in both directions: it is the corridor this app's community actually rides,
@@ -267,7 +278,9 @@ async function harvestRoute(db, from, to, {
     const done = db.arrivals.harvested(
       live.map((r) => String(r.BusNo || '').trim()).filter(Boolean), ymd(),
     );
-    return harvestTrips(db, live.filter((r) => !done.has(String(r.BusNo || '').trim())).slice(0, maxTrips));
+    return harvestTrips(db, live
+      .filter((r) => !done.has(db.tripKey(String(r.BusNo || '').trim(), schedMinFor(r))))
+      .slice(0, maxTrips));
   }
 
   // Ask the database what it already has before asking the operator for it again. Without this
@@ -278,7 +291,7 @@ async function harvestRoute(db, from, to, {
     departed.map((r) => String(r.BusNo || '').trim()).filter(Boolean), ymd(),
   );
   return harvestTrips(db, departed
-    .filter((r) => !done.has(String(r.BusNo || '').trim()))
+    .filter((r) => !done.has(db.tripKey(String(r.BusNo || '').trim(), schedMinFor(r))))
     .slice(0, maxTrips));
 }
 
@@ -307,7 +320,7 @@ async function harvestTrips(db, candidates) {
      * Rows written before this are keyed on the drifting value. They are not corrupt, merely
      * unmatchable, and they age out of reputation()'s 60-day window on their own.
      */
-    const schedMin = clockToMinutes(row.ArrivalTimeAtBoarding) ?? clockToMinutes(row.ArrivalTime);
+    const schedMin = schedMinFor(row);
 
     try {
       const stops = await gsrtc.tripDetails({

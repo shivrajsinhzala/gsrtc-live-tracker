@@ -1904,7 +1904,11 @@ async function handleAdmin(req, res, url) {
 
   if (url.pathname === '/admin/maintain' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
-    const result = db.maintain();
+    // The same windows the scheduled sweep uses, and for the same reason: 90 days is what the
+    // privacy policy promises riders, not maintain()'s own shorter default. Calling it bare
+    // here meant one press of "Run retention sweep now" quietly deleted thirty days more than
+    // the panel above the button says it keeps.
+    const result = db.maintain(RETENTION);
     return send(req, res, 200, result, { 'cache-control': 'no-store' });
   }
 
@@ -2404,6 +2408,13 @@ try {
  * Retention is deliberate rather than incidental: the privacy policy tells riders their
  * analytics are deleted after 90 days, and this is the code that has to make that true.
  */
+/**
+ * How long each table is kept. One definition, used by both the timer and the dashboard's
+ * button, because the two disagreeing is not a difference anyone would notice from outside —
+ * the rows are simply gone.
+ */
+const RETENTION = { eventKeepDays: 90, apiKeepDays: 2, busKeepDays: 3 };
+
 function housekeeping() {
   try {
     db.reports.sweep();
@@ -2415,7 +2426,7 @@ function housekeeping() {
     // tables above (in particular pnr_lookups, which had no retention anywhere) grew forever.
     // eventKeepDays is pinned to 90 explicitly — that number is the privacy policy's promise to
     // riders, not maintain()'s own shorter default, and must not silently drift under it.
-    const result = db.maintain({ eventKeepDays: 90, apiKeepDays: 2, busKeepDays: 3 });
+    const result = db.maintain(RETENTION);
     log('info', 'housekeeping done', { ...db.stats(), deleted: result.deleted });
   } catch (e) {
     log('warn', 'housekeeping failed', { message: e.message });

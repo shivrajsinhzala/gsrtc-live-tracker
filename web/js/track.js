@@ -739,7 +739,20 @@ function handleRow(row) {
     if (fixes.length > TRAIL_MAX) fixes.shift();
     store.lastSeen.put(plate, { lat, lng, row });
     alerts.check(plate, pos, typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0));
-    drawBus(pos, row);
+    // The map is the one part of this screen that can fail on its own — it depends on layout
+    // and on a third-party library, neither of which the arriving data has any say over.
+    // Letting it throw here sent a *drawing* error into poll()'s catch, which cannot tell it
+    // from a dead network and so replaced the entire panel — ETA, delay, speed, stops, the lot
+    // — with "something went wrong", for data that had arrived perfectly. The bus's own details
+    // are worth more than its dot, so they render either way.
+    // Still reported, just no longer fatal: catching it here takes it out of the global
+    // handler's reach, and a fault we have stopped showing anyone is exactly the kind that
+    // goes unnoticed for weeks.
+    try {
+      drawBus(pos, row);
+    } catch (e) {
+      stats.reportError(e, 'track:drawBus');
+    }
   }
   render(row, pos);
 }

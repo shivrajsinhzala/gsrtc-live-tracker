@@ -121,6 +121,63 @@ function paint(map) {
   return map;
 }
 
+/**
+ * Whether the map's container has a real size yet, and so whether Leaflet's size-dependent
+ * maths can be trusted.
+ *
+ * `flyTo` interpolates along a curve whose denominator is the container's larger side. On a
+ * container that is still 0x0 that division yields NaN for every frame, and the very first one
+ * throws `Invalid LatLng object: (NaN, NaN)` from inside Leaflet — synchronously, out of the
+ * flyTo call itself. Reproduced exactly: a zero-sized container plus one flyTo gives the same
+ * five-frame stack (unproject -> pointToLatLng -> unproject -> LatLng) that riders were sending
+ * us from the track screen.
+ *
+ * The window is real and routine. A cold deep link (`?plate=…`) creates the map and starts
+ * polling in the same tick, so the first fix can land before the track screen has been laid
+ * out — which is why it hit hardest on a first load and cleared on Retry, and why it recurred
+ * every 20s on the devices where the timing landed badly.
+ */
+function laidOut(map) {
+  if (!map || !map._mapPane) return false;
+  try {
+    const size = map.getSize();
+    return size.x > 0 && size.y > 0;
+  } catch { return false; }
+}
+
+/**
+ * Animated moves, made safe by construction rather than at each call site.
+ *
+ * Wrapping the instance here means every screen — and anything added later — gets the guard
+ * without having to know about it, the same reasoning that keeps tile choice inside paint().
+ * When the container has no size the move still *happens*, just without the animation nobody
+ * could have seen anyway: setView stores the centre and zoom, and the invalidateSize() that
+ * every screen already runs on show paints it correctly the moment it has a size.
+ */
+function guardMoves(map) {
+  for (const name of ['flyTo', 'panTo', 'flyToBounds', 'fitBounds']) {
+    const original = map[name];
+    if (typeof original !== 'function') continue;
+    map[name] = function guarded(target, ...rest) {
+      if (laidOut(this)) return original.call(this, target, ...rest);
+      try { this.invalidateSize({ animate: false, pan: false }); } catch { /* not attached yet */ }
+      if (laidOut(this)) return original.call(this, target, ...rest);
+      // Still no size: fall back to the one move that does no size-dependent interpolation.
+      try {
+        if (name === 'fitBounds' || name === 'flyToBounds') {
+          const centre = L.latLngBounds(target).getCenter();
+          this.setView(centre, this.getZoom(), { animate: false });
+        } else {
+          const zoom = typeof rest[0] === 'number' ? rest[0] : this.getZoom();
+          this.setView(target, zoom, { animate: false });
+        }
+      } catch { /* a move we cannot make is not worth taking the screen down for */ }
+      return this;
+    };
+  }
+  return map;
+}
+
 export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
   // A map given a non-finite centre does not fail here — it fails later, from inside Leaflet,
   // on whatever next asks it to convert between screen and world coordinates (getBounds() in
@@ -140,7 +197,7 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
     .setView(centre, zoom);
   map.attributionControl.setPrefix('');
   maps.add(map);
-  return paint(map);
+  return paint(guardMoves(map));
 }
 
 export function destroyMap(map) {
@@ -153,6 +210,22 @@ export function destroyMap(map) {
   // Leaflet workaround — means there is no stray async callback left to crash later.
   if (map._animatingZoom) map._onZoomTransitionEnd();
   map.remove();
+  map._stDestroyed = true;
+}
+
+/**
+ * Whether a map is still attached and safe to call into.
+ *
+ * Screens defer work onto their maps — an invalidateSize() once layout has settled, a fit()
+ * once the markers are placed — and a rider who leaves within that delay lands the callback on
+ * a map that has since been removed. Leaflet's remove() deletes `_mapPane`, so the deferred
+ * call dies reading `_leaflet_pos` of undefined, which is what riders on the nearby screen have
+ * been sending us since August. Holding the instance in a closure (rather than reading the live
+ * binding) fixed those callbacks addressing the *wrong* map; it could not help with the map
+ * being gone. Anything deferred onto a map must ask this first.
+ */
+export function isLive(map) {
+  return !!(map && !map._stDestroyed && map._mapPane);
 }
 
 /** Called by the theme switcher and the style picker, so every open map follows along. */

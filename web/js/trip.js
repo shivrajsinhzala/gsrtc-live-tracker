@@ -6,9 +6,10 @@ import { api } from './api.js';
 import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { $, esc, clean, distance, toast, openSheet, emptyState, errorState, skeletons } from './ui.js';
-import { createMap, destroyMap, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour, showBusStands, setRouteStops} from './map.js';
+import { createMap, destroyMap, isLive, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour, showBusStands, setRouteStops} from './map.js';
 
 let sheetMap = null;
+let fitTimer = null;      // the deferred fit() after a draw; cancelled when the sheet closes
 let refreshTimer = null;
 let ctx = null;
 let reputation = {};   // stop name -> observed typical arrival
@@ -31,6 +32,8 @@ function teardown() {
   roadLine = null;
   clearTimeout(refreshTimer);
   refreshTimer = null;
+  clearTimeout(fitTimer);
+  fitTimer = null;
   destroyMap(sheetMap);
   sheetMap = null;
   ctx = null;
@@ -186,7 +189,14 @@ function drawMap(stops, bus, coveredIndex) {
     tooltip(L.marker([bus.lat, bus.lng], { icon: busIcon(), zIndexOffset: 600 }).addTo(sheetMap), ctx.plate);
     pts.push([bus.lat, bus.lng]);
   }
-  setTimeout(() => { sheetMap?.invalidateSize(); fit(sheetMap, pts, 30); }, 80);
+  // Pinned to this call's own map and checked before use: teardown() nulls sheetMap, so a
+  // sheet closed inside these 80ms used to land fit() on null.
+  const thisMap = sheetMap;
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => {
+    if (!isLive(thisMap)) return;
+    thisMap.invalidateSize(); fit(thisMap, pts, 30);
+  }, 80);
 }
 
 /** Index of the point on a line closest to a target — used to split travelled from remaining. */
