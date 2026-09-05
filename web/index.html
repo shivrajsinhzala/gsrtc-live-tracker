@@ -105,18 +105,17 @@
   0% { transform: translateX(-100%) scaleX(.45); }
   100% { transform: translateX(100%) scaleX(.45); }
 }
-@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 
 @media (prefers-reduced-motion: reduce) {
   #splash, #splash * { animation-duration: .001ms !important; animation-delay: 0s !important; }
   #splash .s-load { display: none; }
 }
 </style>
-<link rel="preload" href="styles.css?v=2.4.4" as="style" />
+<link rel="preload" href="styles.css?v=2.5.0" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="modulepreload" href="js/app.js?v=2.4.4" />
+<link rel="modulepreload" href="js/app.js?v=2.5.0" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.4.4" />
+<link rel="stylesheet" href="styles.css?v=2.5.0" />
 </head>
 <body>
 
@@ -603,6 +602,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=2.4.4"></script>
+<script type="module" src="js/app.js?v=2.5.0"></script>
 </body>
 </html>
