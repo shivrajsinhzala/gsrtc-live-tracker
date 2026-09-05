@@ -107,11 +107,29 @@ export class UpstreamError extends Error {
 /**
  * The operator's ways of saying "nothing here".
  *
- * Observed live, in these exact words: NO DATA FOUND, NO BUS AVAILABLE, NO DATA AVAILABLE.
- * Anchored rather than merely contained, so a genuine error page that happens to mention data
- * is not silently swallowed as an empty result.
+ * Observed live, in these exact words: NO DATA FOUND, NO BUS AVAILABLE, NO DATA AVAILABLE, and
+ * — the one that went unrecognised for a fortnight — NO NEARBY STAIONS AVAILABLE, the
+ * operator's own misspelling of "STATIONS" included.
+ *
+ * That last one is why the noun is no longer a fixed list. Enumerating the subjects meant every
+ * method the app reached for later brought a new phrasing that nothing matched, and each one
+ * surfaced to riders as "the bus operator's service is not responding". Standing at a stop in
+ * Delhi, or anywhere the operator has no stations, the Nearby screen reported an outage instead
+ * of simply having nothing to show. Matching on the *shape* — "NO <something> AVAILABLE" —
+ * survives both a new subject and a new typo in one.
+ *
+ * Still anchored at both ends, and still requiring the sentence to both open with "NO" and
+ * close on an availability word, so a genuine error page that happens to mention data is not
+ * swallowed as an empty result. In particular `INVALID AUTHENTICATION.` cannot match, which
+ * matters: that is the string credential rotation will arrive as, and it has to stay loud.
  */
-const EMPTY_ANSWERS = /^(NO (BUS|DATA|RECORD|RESULT)S?\s*(AVAILABLE|FOUND|EXIST)?\.?)$/i;
+const EMPTY_ANSWERS = new RegExp(
+  // "NO NEARBY STAIONS AVAILABLE", "NO DATA FOUND", "NO BUS AVAILABLE"
+  '^NO\\s+[A-Z][A-Z ]{0,60}?(?:AVAILABLE|FOUND|EXISTS?)\\.?$'
+  // ...and the bare forms, which carry no closing word at all: "NO DATA", "NO RECORDS"
+  + '|^NO\\s+(?:BUS(?:ES)?|DATA|RECORDS?|RESULTS?)\\.?$',
+  'i',
+);
 
 /**
  * "INVALID AUTHENTICATION." — which does not mean what it says.
@@ -137,7 +155,12 @@ function unwrap(text, method) {
     .replace(/^[\s\S]*?<string[^>]*>/, '')
     .replace(/<\/string>[\s\S]*$/, '')
     .trim();
-  const payload = inner || text.trim();
+  // Whether there was an envelope at all decides what an empty `inner` means. Falling back to
+  // the raw text whenever `inner` came out empty conflated two different answers: a response
+  // with no envelope (use the body as-is) and `<string></string>` with nothing in it, which is
+  // the operator saying "no rows". The latter then had the whole XML document handed to
+  // JSON.parse, failed, and was reported to riders as an outage.
+  const payload = /<string[^>]*>/.test(text) ? inner : text.trim();
   if (!payload) return [];
   try {
     return JSON.parse(payload);
@@ -320,5 +343,10 @@ export const gsrtc = {
     call(TRANSIST, 'GetRoutePoints_V1', { RouteId: String(routeId), ...FILLER }),
 };
 
-/** Exposed for tests: the IST-anchored timestamp the Authorization token is built from. */
-export const _internals = { stamp, istParts };
+/**
+ * Exposed for tests: the IST-anchored timestamp the Authorization token is built from, and
+ * `unwrap`, which decides whether the operator said "nothing here" or actually broke. That
+ * distinction is the difference between an empty screen and a false outage banner, and it is
+ * made by a regex — so it is worth being able to test directly rather than through the network.
+ */
+export const _internals = { stamp, istParts, unwrap };

@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.64.0**.
+Owner: the user. Started 2026-08-23. Current version: **1.64.1**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -527,6 +527,23 @@ Methods in use (shapes in `docs/API_RESEARCH.md`):
 `unwrap()` handles this; do not undo it. Bodies of `NO BUS AVAILABLE`, `NO DATA FOUND` and
 `NO DATA AVAILABLE` are empty results, not faults — there were **1,215** of them in one day's
 logs, every one shown to a rider as "the bus operator's service is not responding · HTTP 502".
+
+**`EMPTY_ANSWERS` matches the sentence's shape, not a list of nouns** (changed 2026-09-05).
+Enumerating the subjects meant each method reached for later brought a phrasing nothing matched.
+`GetNearByDepotList_V1` answers **`NO NEARBY STAIONS AVAILABLE`** — the operator's own
+misspelling of "STATIONS" — so anyone standing where it has no stations got a false outage on the
+Nearby screen rather than an empty list, which the screen already knows how to draw
+(`nearbyEmptyB`, both languages). The pattern is now "NO &lt;anything&gt; AVAILABLE/FOUND/EXISTS",
+still anchored at both ends. Two properties must survive any edit, and `scripts/test-upstream-answers.mjs`
+pins both: a `.NET` runtime error page mentioning "no data available" mid-sentence stays loud
+because the match is anchored, and **`INVALID AUTHENTICATION.` can never match** — that is the
+string credential rotation will arrive as, and swallowing it would leave the app reporting itself
+healthy while answering nothing.
+
+Also in `unwrap()`: whether an envelope was present decides what an empty body means. `inner ||
+text.trim()` conflated "no envelope, use the body" with "`<string></string>` containing nothing",
+and handed the whole XML document to `JSON.parse` for the second — a 502 for what was a
+perfectly good "no rows".
 
 **`INVALID AUTHENTICATION.` does not mean the credentials are wrong.** It is what
 `GetVehicleCurrentStatus_V1` returns for a bus that is **not currently running**. Verified live:
