@@ -702,10 +702,14 @@ export function fit(map, latlngs, padding = 46) {
 }
 
 export function brandColour() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#1b3c77';
+  const current = styleId();
+  if (current.includes('satellite')) return '#3b82f6';
+  const theme = effectiveMapTheme();
+  return theme === 'dark' ? '#3b82f6' : '#1b3c77';
 }
 export function mutedColour() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--ink-3').trim() || '#78839a';
+  const theme = effectiveMapTheme();
+  return theme === 'dark' ? '#64748b' : '#94a3b8';
 }
 
 /**

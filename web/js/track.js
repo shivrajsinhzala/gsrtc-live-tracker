@@ -1287,9 +1287,18 @@ function renderChips() {
 function metrics(row) {
   const eta = currentEta();
   const delay = currentDelay();
-  const move = insight.movementFrom(fixes);
-  const speed = insight.speedFrom(fixes);
+  const calcMove = insight.movementFrom(fixes);
+  const calcSpeed = insight.speedFrom(fixes);
   const distToMe = myPos && fixes.length ? haversineKm(fixes[fixes.length - 1], myPos) : null;
+
+  const serverSpeed = typeof lastTrack?.speedKmh === 'number' ? lastTrack.speedKmh : null;
+  const rowSpeed = typeof row?.Speed === 'number' ? row.Speed : (parseFloat(row?.Speed) || null);
+  const effectiveSpeed = calcSpeed?.kmh ?? serverSpeed ?? rowSpeed;
+
+  const serverMovement = lastTrack?.movement;
+  const stillForMs = calcMove?.stillForMs ?? lastTrack?.stillForMs ?? 0;
+  const movementState = calcMove?.state !== 'unknown' ? calcMove.state
+    : (serverMovement || (effectiveSpeed != null ? (effectiveSpeed >= 5 ? 'moving' : 'stopped') : 'unknown'));
 
   const out = [];
 
@@ -1305,9 +1314,9 @@ function metrics(row) {
   } else {
     out.push({
       k: t('movement'),
-      v: move.state === 'moving' ? t('moving')
-        : move.state === 'stopped' ? t('stopped') : t('measuring'),
-      muted: move.state === 'unknown',
+      v: movementState === 'moving' ? t('moving')
+        : movementState === 'stopped' ? t('stopped') : t('measuring'),
+      muted: movementState === 'unknown',
     });
   }
 
@@ -1319,20 +1328,26 @@ function metrics(row) {
       tone: Math.abs(delay) <= 3 ? 'live' : delay > 10 ? 'warn' : '',
       small: true,
     });
-  } else if (move.state === 'stopped' && move.stillForMs > 120000) {
+  } else if (movementState === 'stopped' && stillForMs > 120000) {
     out.push({
       k: t('movement'),
-      v: t('stoppedFor', { n: Math.round(move.stillForMs / 60000) }),
+      v: t('stoppedFor', { n: Math.max(1, Math.round(stillForMs / 60000)) }),
+      small: true, tone: 'warn',
+    });
+  } else if (movementState === 'stopped' || (effectiveSpeed != null && effectiveSpeed < 5)) {
+    out.push({
+      k: t('movement'),
+      v: t('stopped'),
       small: true, tone: 'warn',
     });
   } else {
     out.push({
       k: t('speed'),
-      v: speed.kmh != null && speed.kmh >= 8
-        ? `${num(speed.kmh)}<span class="unit"> ${esc(t('kmh'))}</span>`
+      v: effectiveSpeed != null && effectiveSpeed >= 5
+        ? `${num(effectiveSpeed)}<span class="unit"> ${esc(t('kmh'))}</span>`
         : t('measuring'),
-      muted: speed.kmh == null,
-      small: speed.kmh == null,
+      muted: effectiveSpeed == null,
+      small: effectiveSpeed == null,
     });
   }
 

@@ -731,8 +731,14 @@ select.input {
 .bus-pin {
   position: relative;
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
-  background: var(--brand); color: var(--brand-ink);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .25), 0 0 0 3px color-mix(in srgb, var(--brand) 26%, transparent);
+  background: #1b3c77; color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25), 0 0 0 3px rgba(27, 60, 119, 0.26);
+}
+.leaflet-container[data-map-theme="dark"] .bus-pin,
+.leaflet-container[data-map-style*="satellite"] .bus-pin {
+  background: #2563eb; color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35), 0 0 0 3px rgba(37, 99, 235, 0.35);
 }
 .nav-arrow-bus {
   position: relative;
@@ -745,14 +751,19 @@ select.input {
   transition: transform 0.4s cubic-bezier(0.2, 0, 0.2, 1);
   transform-origin: center center;
 }
+/* Basemap-adaptive arrow body: light maps get deep navy (#1b3c77); dark maps/satellite get vibrant blue (#2563eb) */
 .nav-arrow-bus .arrow-body {
-  fill: var(--brand);
+  fill: #1b3c77;
   stroke: #ffffff;
   stroke-width: 2.5;
 }
-/* Glyph strokes and fills are always white — not brand-ink — because in dark mode
-   brand-ink flips to #10131a (near-black), making the icon unreadable on the
-   light-blue squircle. The squircle always uses var(--brand) as its fill. */
+.leaflet-container[data-map-theme="dark"] .nav-arrow-bus .arrow-body,
+.leaflet-container[data-map-style*="satellite"] .nav-arrow-bus .arrow-body {
+  fill: #2563eb;
+  stroke: #ffffff;
+  stroke-width: 2.5;
+}
+/* Glyph strokes and fills are always white for maximum readability on both themes */
 .nav-arrow-bus .arrow-bus-glyph {
   stroke: #ffffff;
   stroke-width: 2.2;
