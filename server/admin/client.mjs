@@ -118,6 +118,7 @@ let autoRefresh = true;
 let refreshTimer = null;
 let mountedCleanups = [];
 let gpsSelectedPlate = '';
+let activeRawBackgroundPoll = null;
 const NAV_FLAT = NAV_JSON.reduce(function (a, g) { return a.concat(g.items); }, []);
 const HASH_ALIASES = { realtime: 'health', traffic: 'apilogs', devices: 'people', corridor: 'buses', alerts: 'community', userlocations: 'riderdemand', sql: 'rawdata', telemetry: 'health', probes: 'health', settings: 'community' };
 
@@ -238,13 +239,28 @@ async function load(opts) {
     if (res.status === 401) { location.replace('/admin'); return; }
     lastData = await readJson(res);
     renderShell();
-    if (!background || !contentEngaged()) renderCurrentView({ background: background });
+    if (!background) {
+      renderCurrentView();
+    } else {
+      updateCurrentView(lastData);
+    }
   } catch (e) {
-    toast('Failed to load: ' + e.message, 'bad');
+    if (!background) toast('Failed to load: ' + e.message, 'bad');
   } finally {
     if (btn) btn.classList.remove('spinning');
   }
 }
+
+function updateCurrentView(d) {
+  const view = VIEWS[currentView];
+  if (!view) return;
+  if (typeof view.update === 'function') {
+    try { view.update(d); } catch (e) {}
+  } else if (currentView === 'rawdata' && typeof activeRawBackgroundPoll === 'function') {
+    activeRawBackgroundPoll();
+  }
+}
+
 function renderShell() {
   const d = lastData; if (!d) return;
   const v = NAV_FLAT.filter(function (x) { return x.id === currentView; })[0];
@@ -261,6 +277,7 @@ function renderShell() {
 
 /* ========================================================= view switch */
 function teardown() {
+  activeRawBackgroundPoll = null;
   mountedCleanups.forEach(function (c) { try { c(); } catch (e) {} });
   mountedCleanups = [];
   Object.keys(activeMaps).forEach(disposeMap);
@@ -305,13 +322,52 @@ function setCustomRange() {
   load();
 }
 
-/* ======================================================= generic table */
+/* ======================================================= pagination & table */
+const DEFAULT_PAGE_SIZES = [10, 25, 50, 100, 200, 500, 1000, 2000];
+
+function getStoredPageSize(fallback) {
+  try {
+    const s = localStorage.getItem('admin.pageSize');
+    if (!s) return fallback;
+    if (s === 'all') return 'all';
+    const n = parseInt(s, 10);
+    return isNaN(n) || n <= 0 ? fallback : n;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function setStoredPageSize(size) {
+  try {
+    localStorage.setItem('admin.pageSize', String(size));
+  } catch (e) {}
+}
+
+function pageSizeSelectHtml(currentSize, customSizes) {
+  const set = new Set(DEFAULT_PAGE_SIZES);
+  if (Array.isArray(customSizes)) {
+    for (const s of customSizes) {
+      const n = parseInt(s, 10);
+      if (!isNaN(n) && n > 0) set.add(n);
+    }
+  }
+  const currNum = parseInt(currentSize, 10);
+  if (!isNaN(currNum) && currNum > 0) set.add(currNum);
+  const sorted = Array.from(set).sort(function (a, b) { return a - b; });
+  const isAll = currentSize === 'all';
+  let optsHtml = sorted.map(function (sz) {
+    return '<option value="' + sz + '"' + (!isAll && currNum === sz ? ' selected' : '') + '>' + sz + '</option>';
+  }).join('');
+  optsHtml += '<option value="all"' + (isAll ? ' selected' : '') + '>All</option>';
+  return '<label class="page-size-label"><span>Per page:</span><select class="page-size-select">' + optsHtml + '</select></label>';
+}
+
 function tableComp(container, opts) {
   let sortKey = opts.defaultSort || (opts.columns[0] && opts.columns[0].key);
   let sortDir = opts.defaultDir || 'desc';
   let query = '';
   let page = 1;
-  const pageSize = opts.pageSize || 25;
+  let pageSize = getStoredPageSize(opts.pageSize || 1000);
   function filtered() {
     let rows = opts.rows;
     if (query) {
@@ -330,18 +386,23 @@ function tableComp(container, opts) {
     return rows;
   }
   function render() {
+    const tblEl = container.querySelector('.tbl');
+    const scrollY = tblEl ? tblEl.scrollTop : 0;
+    const scrollX = tblEl ? tblEl.scrollLeft : 0;
     const rows = filtered();
-    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    const isAll = pageSize === 'all';
+    const effectivePageSize = isAll ? Math.max(1, rows.length) : Number(pageSize);
+    const pages = isAll ? 1 : Math.max(1, Math.ceil(rows.length / effectivePageSize));
     page = Math.min(page, pages);
-    const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+    const pageRows = isAll ? rows : rows.slice((page - 1) * effectivePageSize, page * effectivePageSize);
     const gridCols = opts.columns.map(function (c) { return c.width || '1fr'; }).join(' ');
     let html = '';
-    if (opts.search !== false || opts.actions) {
+    if (opts.search !== false || opts.actions || opts.pageSizeSelector !== false) {
       html += '<div class="table-toolbar">';
       html += opts.search !== false
         ? '<div class="table-search-wrap">' + ICONS.search + '<input class="table-search" placeholder="Search' + String.fromCharCode(8230) + '" value="' + esc(query) + '"></div>'
         : '<div></div>';
-      html += '<div class="table-actions">' + (opts.actions || '') + '</div></div>';
+      html += '<div class="table-actions">' + pageSizeSelectHtml(pageSize, [opts.pageSize || 1000]) + (opts.actions || '') + '</div></div>';
     }
     html += '<div class="tbl-container"><div class="tbl">';
     html += '<div class="tr th" style="grid-template-columns:' + gridCols + '">' +
@@ -357,11 +418,18 @@ function tableComp(container, opts) {
         }).join('') + '</div>';
     }).join('') : '<div class="empty">No rows</div>';
     html += '</div><div class="tbl-foot"><span>' + rows.length.toLocaleString() + ' rows</span>' +
-      '<div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+      '<div class="tbl-foot-controls">' +
+      pageSizeSelectHtml(pageSize, [opts.pageSize || 1000]) +
+      '<div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div></div>';
     // Only restore focus if the user was already typing here — landing on this view fresh (a
     // sidebar click, a periodic refresh) must never grab focus into the search box on its own.
     const wasFocused = document.activeElement === container.querySelector('.table-search');
     container.innerHTML = html;
+    const newTblEl = container.querySelector('.tbl');
+    if (newTblEl && (scrollY > 0 || scrollX > 0)) {
+      newTblEl.scrollTop = scrollY;
+      newTblEl.scrollLeft = scrollX;
+    }
     const search = container.querySelector('.table-search');
     if (search) {
       search.addEventListener('input', debounce(function (e) { query = e.target.value; page = 1; render(); }, 250));
@@ -371,6 +439,14 @@ function tableComp(container, opts) {
       elx.addEventListener('click', function () {
         const k = elx.dataset.sort;
         if (sortKey === k) sortDir = sortDir === 'asc' ? 'desc' : 'asc'; else { sortKey = k; sortDir = 'desc'; }
+        render();
+      });
+    });
+    container.querySelectorAll('.page-size-select').forEach(function (pz) {
+      pz.addEventListener('change', function (e) {
+        pageSize = e.target.value === 'all' ? 'all' : Number(e.target.value);
+        setStoredPageSize(pageSize);
+        page = 1;
         render();
       });
     });
@@ -755,6 +831,19 @@ const VIEWS = {
       $('#recent-journeys').innerHTML = journeyListHtml(d.people.recent);
       wireSessionRows($('#recent-journeys'));
     },
+    update: function (d) {
+      const upOk = (d.uptime || []).filter(function (u) { return u.state === 'ok'; }).length;
+      const kpis = $all('.kpis .kpi-val');
+      if (kpis.length >= 7) {
+        kpis[0].innerHTML = num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>';
+        kpis[1].innerHTML = num(d.people.devices);
+        kpis[2].innerHTML = fmtDur(d.people.avgSessionSec);
+        kpis[3].innerHTML = pct(d.people.retention.returningPct);
+        kpis[4].innerHTML = num(d.traffic.requests);
+        kpis[5].innerHTML = num(d.community.reports);
+        kpis[6].innerHTML = upOk + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + (d.uptime || []).length + '</span>';
+      }
+    },
   },
 
   health: {
@@ -791,6 +880,15 @@ const VIEWS = {
         onRowClick: function (plate) { inspectPlate(plate); },
       });
       $('#btn-maintain').addEventListener('click', function () { runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete'); });
+    },
+    update: function (d) {
+      const kpis = $all('.kpis .kpi-val');
+      if (kpis.length >= 4) {
+        kpis[0].innerHTML = num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>';
+        kpis[1].innerHTML = d.tracker.pollsPerSecond;
+        kpis[2].innerHTML = d.server.memoryMb + ' MB';
+        kpis[3].innerHTML = d.server.dbInfo.dbSizeMb + ' MB';
+      }
     },
   },
 
@@ -1079,7 +1177,7 @@ Object.assign(VIEWS, {
   },
 });
 
-let aliasesPage = 1, aliasesSearch = '';
+let aliasesPage = 1, aliasesSearch = '', aliasesLimit = getStoredPageSize(30);
 async function loadAliasesTable() {
   const container = $('#aliases-table'); if (!container) return;
   // Captured here, not right before the final render below — the "Loading…" placeholder a few
@@ -1088,20 +1186,34 @@ async function loadAliasesTable() {
   const wasFocused = document.activeElement === container.querySelector('#aliases-search');
   container.innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
   try {
-    const qs = new URLSearchParams({ page: aliasesPage, limit: 30, search: aliasesSearch }).toString();
+    const isAll = aliasesLimit === 'all';
+    const reqLimit = isAll ? 5000 : Number(aliasesLimit);
+    const qs = new URLSearchParams({ page: aliasesPage, limit: reqLimit, search: aliasesSearch }).toString();
     const res = await fetch('/admin/aliases?' + qs, { credentials: 'same-origin' });
     const data = await readJson(res);
-    const pages = Math.max(1, Math.ceil(data.total / data.limit));
-    let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="aliases-search" placeholder="Search aliases' + String.fromCharCode(8230) + '" value="' + esc(aliasesSearch) + '"></div></div>';
+    const pages = isAll ? 1 : Math.max(1, Math.ceil(data.total / (data.limit || reqLimit)));
+    let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="aliases-search" placeholder="Search aliases' + String.fromCharCode(8230) + '" value="' + esc(aliasesSearch) + '"></div>' +
+      '<div class="table-actions">' + pageSizeSelectHtml(aliasesLimit, [30]) + '</div></div>';
     html += '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:1.4fr 1fr 0.7fr 1fr 60px"><span>Alias</span><span>Gujarati</span><span>Station id</span><span>Resolves to</span><span></span></div>';
     html += data.rows.length ? data.rows.map(function (r) {
       return '<div class="tr" style="grid-template-columns:1.4fr 1fr 0.7fr 1fr 60px"><span>' + esc(r.name) + '</span><span>' + esc(r.name_gu || String.fromCharCode(8212)) + '</span><span>' + esc(r.station_id) + '</span><span>' + esc(r.target_name || '(missing station)') + '</span><span><button class="btn-sm danger" type="button" data-del="' + esc(r.name) + '">' + ICONS.trash + '</button></span></div>';
     }).join('') : '<div class="empty">No aliases match</div>';
-    html += '</div><div class="tbl-foot"><span>' + data.total.toLocaleString() + ' aliases</span><div class="pager"><button class="btn-sm" data-pg="prev"' + (aliasesPage <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + aliasesPage + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (aliasesPage >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+    html += '</div><div class="tbl-foot"><span>' + data.total.toLocaleString() + ' aliases</span>' +
+      '<div class="tbl-foot-controls">' +
+      pageSizeSelectHtml(aliasesLimit, [30]) +
+      '<div class="pager"><button class="btn-sm" data-pg="prev"' + (aliasesPage <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + aliasesPage + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (aliasesPage >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div></div>';
     container.innerHTML = html;
     const search = container.querySelector('#aliases-search');
     search.addEventListener('input', debounce(function (e) { aliasesSearch = e.target.value; aliasesPage = 1; loadAliasesTable(); }, 300));
     if (wasFocused) { search.focus(); search.setSelectionRange(aliasesSearch.length, aliasesSearch.length); }
+    container.querySelectorAll('.page-size-select').forEach(function (pz) {
+      pz.addEventListener('change', function (e) {
+        aliasesLimit = e.target.value === 'all' ? 'all' : Number(e.target.value);
+        setStoredPageSize(aliasesLimit);
+        aliasesPage = 1;
+        loadAliasesTable();
+      });
+    });
     container.querySelectorAll('[data-pg="prev"]').forEach(function (b) { b.addEventListener('click', function () { if (aliasesPage > 1) { aliasesPage--; loadAliasesTable(); } }); });
     container.querySelectorAll('[data-pg="next"]').forEach(function (b) { b.addEventListener('click', function () { if (aliasesPage < pages) { aliasesPage++; loadAliasesTable(); } }); });
     container.querySelectorAll('[data-del]').forEach(function (b) {
@@ -1335,30 +1447,66 @@ Object.assign(VIEWS, {
     },
     mount: function (d) {
       const tables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
-      let table = tables[0], page = 1, search = '', sort = '', order = 'DESC';
+      let table = tables[0], page = 1, search = '', sort = '', order = 'DESC', rawLimit = getStoredPageSize(1000);
+      let currentRows = [];
+      let currentCols = [];
+      let isPolling = false;
+
+      function rawRowKey(r) {
+        if (r.id != null) return 'id:' + r.id;
+        if (r.timestamp != null && r.plate) return 'ts:' + r.timestamp + ':' + r.plate;
+        if (r.at != null && r.device) return 'at:' + r.at + ':' + r.device;
+        return JSON.stringify(r);
+      }
+
       async function loadRaw() {
-        // Same reasoning as loadAliasesTable: capture this before the "Loading…" swap below
-        // destroys the old search box, not after the fetch resolves.
         const wasFocused = document.activeElement === $('#raw-search');
-        $('#rawdata-table').innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
-        const qs = new URLSearchParams({ page: page, limit: 50, search: search, sort: sort, order: order }).toString();
+        const tblEl = $('#rawdata-table .tbl');
+        const scrollY = tblEl ? tblEl.scrollTop : 0;
+        const scrollX = tblEl ? tblEl.scrollLeft : 0;
+        if (!$('#rawdata-table').innerHTML) {
+          $('#rawdata-table').innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
+        }
+        const isAll = rawLimit === 'all';
+        const reqLimit = isAll ? 5000 : Number(rawLimit);
+        const qs = new URLSearchParams({ page: page, limit: reqLimit, search: search, sort: sort, order: order }).toString();
         const res = await fetch('/admin/raw/' + table + '?' + qs, { credentials: 'same-origin' });
         const data = await readJson(res);
         const cols = data.columns.map(function (c) { return c.name || c; });
-        const pages = Math.max(1, Math.ceil(data.total / data.limit));
+        currentRows = data.rows ? data.rows.slice() : [];
+        currentCols = cols;
+        const pages = isAll ? 1 : Math.max(1, Math.ceil(data.total / (data.limit || reqLimit)));
         let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="raw-search" placeholder="Search all columns' + String.fromCharCode(8230) + '" value="' + esc(search) + '"></div>' +
-          '<div class="table-actions"><button class="btn-sm" type="button" id="raw-json">' + ICONS.download + ' JSON</button><button class="btn-sm" type="button" id="raw-csv">' + ICONS.download + ' CSV</button></div></div>';
+          '<div class="table-actions">' +
+          pageSizeSelectHtml(rawLimit, [1000]) +
+          '<button class="btn-sm" type="button" id="raw-json">' + ICONS.download + ' JSON</button><button class="btn-sm" type="button" id="raw-csv">' + ICONS.download + ' CSV</button></div></div>';
         html += '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:repeat(' + cols.length + ',minmax(100px,1fr))">' +
           cols.map(function (c) { return '<span data-col="' + esc(c) + '">' + esc(c) + (sort === c ? (order === 'ASC' ? ' \\u25B2' : ' \\u25BC') : '') + '</span>'; }).join('') + '</div>';
         html += data.rows.length ? data.rows.map(function (r) {
           return '<div class="tr clickable" style="grid-template-columns:repeat(' + cols.length + ',minmax(100px,1fr))" data-rid="' + esc(r.id != null ? r.id : '') + '">' +
             cols.map(function (c) { return '<span title="' + esc(r[c]) + '">' + esc(r[c]) + '</span>'; }).join('') + '</div>';
         }).join('') : '<div class="empty">No rows</div>';
-        html += '</div><div class="tbl-foot"><span>' + data.total.toLocaleString() + ' rows in ' + table + '</span><div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div>';
+        html += '</div><div class="tbl-foot"><span>' + data.total.toLocaleString() + ' rows in ' + table + '</span>' +
+          '<div class="tbl-foot-controls">' +
+          pageSizeSelectHtml(rawLimit, [1000]) +
+          '<div class="pager"><button class="btn-sm" data-pg="prev"' + (page <= 1 ? ' disabled' : '') + '>\\u2190</button><span>' + page + ' / ' + pages + '</span><button class="btn-sm" data-pg="next"' + (page >= pages ? ' disabled' : '') + '>\\u2192</button></div></div></div></div>';
         $('#rawdata-table').innerHTML = html;
+        const newTblEl = $('#rawdata-table .tbl');
+        if (newTblEl && (scrollY > 0 || scrollX > 0)) {
+          newTblEl.scrollTop = scrollY;
+          newTblEl.scrollLeft = scrollX;
+        }
         const s = $('#raw-search');
         s.addEventListener('input', debounce(function (e) { search = e.target.value; page = 1; loadRaw(); }, 350));
         if (wasFocused) { s.focus(); s.setSelectionRange(search.length, search.length); }
+        $all('#rawdata-table .page-size-select').forEach(function (pz) {
+          pz.addEventListener('change', function (e) {
+            rawLimit = e.target.value === 'all' ? 'all' : Number(e.target.value);
+            setStoredPageSize(rawLimit);
+            page = 1;
+            loadRaw();
+          });
+        });
         $all('[data-col]').forEach(function (elx) { elx.addEventListener('click', function () { const c = elx.dataset.col; if (sort === c) order = order === 'ASC' ? 'DESC' : 'ASC'; else { sort = c; order = 'DESC'; } page = 1; loadRaw(); }); });
         $all('[data-rid]').forEach(function (elx) { elx.addEventListener('click', function () { const row = data.rows.filter(function (r) { return String(r.id) === elx.dataset.rid; })[0]; if (row) inspectRawRow(table, row); }); });
         const prevB = $('[data-pg="prev"]'), nextB = $('[data-pg="next"]');
@@ -1367,6 +1515,67 @@ Object.assign(VIEWS, {
         $('#raw-json').addEventListener('click', function () { downloadText(table + '.json', JSON.stringify(data.rows, null, 2), 'application/json'); });
         $('#raw-csv').addEventListener('click', function () { downloadText(table + '.csv', rowsToCsv(cols, data.rows), 'text/csv'); });
       }
+
+      activeRawBackgroundPoll = async function () {
+        if (isPolling) return;
+        if (page !== 1) return;
+        isPolling = true;
+        try {
+          const isAll = rawLimit === 'all';
+          const reqLimit = isAll ? 5000 : Number(rawLimit);
+          const qs = new URLSearchParams({ page: 1, limit: reqLimit, search: search, sort: sort, order: order }).toString();
+          const res = await fetch('/admin/raw/' + table + '?' + qs, { credentials: 'same-origin' });
+          if (!res.ok) return;
+          const fresh = await readJson(res);
+          if (!fresh || !Array.isArray(fresh.rows)) return;
+          const existingKeys = new Set(currentRows.map(rawRowKey));
+          const newRows = fresh.rows.filter(function (r) { return !existingKeys.has(rawRowKey(r)); });
+          const totalEl = $('#rawdata-table .tbl-foot > span');
+          if (totalEl && typeof fresh.total === 'number') totalEl.textContent = fresh.total.toLocaleString() + ' rows in ' + table;
+          if (newRows.length === 0) return;
+          const tblEl = $('#rawdata-table .tbl');
+          if (!tblEl) return;
+          const emptyEl = tblEl.querySelector('.empty');
+          if (emptyEl && emptyEl.remove) emptyEl.remove();
+          const cols = (fresh.columns || currentCols).map(function (c) { return c.name || c; });
+          const newRowsHtml = newRows.map(function (r) {
+            return '<div class="tr clickable" style="grid-template-columns:repeat(' + cols.length + ',minmax(100px,1fr))" data-rid="' + esc(r.id != null ? r.id : '') + '">' +
+              cols.map(function (c) { return '<span title="' + esc(r[c]) + '">' + esc(r[c]) + '</span>'; }).join('') + '</div>';
+          }).join('');
+          const thEl = tblEl.querySelector('.tr.th');
+          if (order === 'ASC') {
+            if (tblEl.insertAdjacentHTML) tblEl.insertAdjacentHTML('beforeend', newRowsHtml);
+            currentRows = currentRows.concat(newRows);
+          } else {
+            if (thEl && thEl.insertAdjacentHTML) thEl.insertAdjacentHTML('afterend', newRowsHtml);
+            else if (tblEl.insertAdjacentHTML) tblEl.insertAdjacentHTML('afterbegin', newRowsHtml);
+            currentRows = newRows.concat(currentRows);
+          }
+          if (!isAll && currentRows.length > reqLimit) {
+            const excess = currentRows.length - reqLimit;
+            currentRows = currentRows.slice(0, reqLimit);
+            const allTrs = tblEl.querySelectorAll('.tr:not(.th)');
+            for (let i = allTrs.length - excess; i < allTrs.length; i++) {
+              if (allTrs[i] && allTrs[i].remove) allTrs[i].remove();
+            }
+          }
+          newRows.forEach(function (r) {
+            const rid = esc(r.id != null ? r.id : '');
+            const rowEls = tblEl.querySelectorAll('.tr[data-rid="' + rid + '"]');
+            rowEls.forEach(function (elx) {
+              if (!elx._hasClick) {
+                elx._hasClick = true;
+                elx.addEventListener('click', function () { inspectRawRow(table, r); });
+              }
+            });
+          });
+        } catch (e) {
+        } finally {
+          isPolling = false;
+        }
+      };
+
+      mountedCleanups.push(function () { activeRawBackgroundPoll = null; });
       $all('.db-tab').forEach(function (b) { b.addEventListener('click', function () { $all('.db-tab').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active'); table = b.dataset.table; page = 1; search = ''; sort = ''; loadRaw(); }); });
       loadRaw();
     },

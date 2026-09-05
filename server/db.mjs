@@ -1397,7 +1397,7 @@ export const stationAliases = {
 
   /** Paginated/searched list, for the admin Alias Manager — bound parameters throughout. */
   list({ page = 1, limit = 50, search = '' } = {}) {
-    const lim = Math.max(1, Math.min(500, Number(limit) || 50));
+    const lim = Math.max(1, Math.min(5000, Number(limit) || 50));
     const off = Math.max(0, (Math.max(1, Number(page) || 1) - 1) * lim);
     const where = search ? `WHERE sa.name LIKE ? OR sa.city_name LIKE ? OR sa.station_id LIKE ?` : '';
     const args = search ? [`%${search}%`, `%${search}%`, `%${search}%`] : [];
@@ -2059,7 +2059,7 @@ export const timetableSearches = {
       const clause = search ? 'WHERE (s1.name LIKE ? OR s2.name LIKE ?)' : '';
       const q = `%${search}%`;
       const args = search ? [q, q] : [];
-      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
       const pg = Math.max(1, Number(page) || 1);
       const total = stmt(`SELECT COUNT(*) AS n FROM timetable_searches ts
         LEFT JOIN stations s1 ON s1.id = ts.from_id
@@ -2133,7 +2133,7 @@ export const pnrLookups = {
       const clause = search ? 'WHERE (pnr LIKE ? OR route LIKE ? OR status LIKE ?)' : '';
       const q = `%${search}%`;
       const args = search ? [q, q, q] : [];
-      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
       const pg = Math.max(1, Number(page) || 1);
       const total = stmt(`SELECT COUNT(*) AS n FROM pnr_lookups ${clause}`).get(...args)?.n || 0;
       const rows = stmt(`SELECT * FROM pnr_lookups ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`)
@@ -2275,7 +2275,7 @@ export const missedSearches = {
     try {
       const clause = search ? 'WHERE query LIKE ?' : '';
       const args = search ? [`%${search}%`] : [];
-      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
       const pg = Math.max(1, Number(page) || 1);
       const total = stmt(`SELECT COUNT(*) AS n FROM
         (SELECT query FROM missed_searches ${clause} GROUP BY query, kind)`).get(...args)?.n || 0;
@@ -2351,7 +2351,7 @@ export const clientErrors = {
       if (status) { where.push('status = ?'); args.push(String(status)); }
       if (search) { const q = `%${search}%`; where.push('(message LIKE ? OR url LIKE ?)'); args.push(q, q); }
       const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-      const lim = Math.min(500, Math.max(1, Number(limit) || 50));
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
       const pg = Math.max(1, Number(page) || 1);
       const total = stmt(`SELECT COUNT(*) AS n FROM client_errors ${clause}`).get(...args)?.n || 0;
       const rows = stmt(`SELECT * FROM client_errors ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`)
@@ -2463,7 +2463,7 @@ export function queryTable(name, { page = 1, limit = 50, search = '', sortBy = '
   const safeSort = columns.includes(sortBy) ? sortBy : defaultSort;
   const safeOrder = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
-  const safeLimit = Math.min(500, Math.max(1, limit));
+  const safeLimit = Math.min(5000, Math.max(1, limit));
   const safePage = Math.max(1, page);
   const offset = (safePage - 1) * safeLimit;
 

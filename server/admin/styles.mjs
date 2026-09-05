@@ -416,6 +416,13 @@ export const SHELL_CSS = `
     display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 8px; flex-wrap: wrap;
     font-size: 11.5px; color: var(--ink-3); background: var(--surface-2); border-top: 1px solid var(--border);
   }
+  .tbl-foot-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .page-size-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+  .page-size-select {
+    padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink); font: inherit; font-size: 11.5px; min-height: 28px; cursor: pointer;
+  }
+  .page-size-select:focus { outline: none; border-color: var(--accent); }
   .pager { display: flex; align-items: center; gap: 6px; }
 
   /* Forms */

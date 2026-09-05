@@ -232,3 +232,20 @@ test('all 18 SQLite tables can be queried with pagination, search, and sorting',
   assert.ok(Array.isArray(info.tables));
   assert.equal(info.tables.length, 18);
 });
+
+test('higher page size limits up to 2000 are supported across admin queries', async () => {
+  const db = await import('../server/db.mjs');
+  db.open();
+  const res = db.queryTable('stations', { page: 1, limit: 1000 });
+  assert.equal(res.limit, 1000);
+
+  const aliases = db.stationAliases.list({ page: 1, limit: 2000 });
+  assert.equal(aliases.limit, 2000);
+});
+
+test('the dashboard markup includes page size selector options', () => {
+  const html = adminPage('test-nonce');
+  assert.ok(html.includes('page-size-select'), 'should contain page-size-select');
+  assert.ok(html.includes('DEFAULT_PAGE_SIZES'), 'should contain DEFAULT_PAGE_SIZES declaration');
+});
+

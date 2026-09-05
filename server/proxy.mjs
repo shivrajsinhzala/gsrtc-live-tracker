@@ -1884,7 +1884,7 @@ async function handleAdmin(req, res, url) {
     const match = url.pathname.match(/^\/admin\/raw\/([A-Za-z0-9_]+)/);
     const name = match ? match[1] : (url.searchParams.get('name') || 'bus_positions');
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
-    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+    const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit')) || 50));
     const search = url.searchParams.get('search') || '';
     const sort = url.searchParams.get('sort') || '';
     const order = url.searchParams.get('order') || 'DESC';
@@ -2020,7 +2020,7 @@ async function handleAdmin(req, res, url) {
     const source = SOURCES[url.searchParams.get('table') || ''];
     if (!source) return send(req, res, 400, { error: 'unknown table' }, { 'cache-control': 'no-store' });
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
-    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 25));
+    const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit')) || 25));
     const search = url.searchParams.get('search') || '';
     const status = url.searchParams.get('status') || '';
     return send(req, res, 200, source({ page, limit, search, status }), { 'cache-control': 'no-store' });
@@ -2030,7 +2030,7 @@ async function handleAdmin(req, res, url) {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     if (req.method === 'GET') {
       const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
-      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+      const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const search = url.searchParams.get('search') || '';
       return send(req, res, 200, db.stationAliases.list({ page, limit, search }), { 'cache-control': 'no-store' });
     }
