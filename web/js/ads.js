@@ -199,3 +199,29 @@ export function setAnchorScreen(screen) {
   el.hidden = !show;
   document.body.classList.toggle('has-anchor', show);
 }
+
+/* -------------------------------------------------- vignette disarm */
+
+// Disarm Google AdSense Auto Ads Vignettes on all interactive controls (map zoom, tabs, buttons)
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!target) return;
+    const link = target.closest('a');
+    if (link) {
+      // Any link inside the map, or any in-page button-like link without an external href
+      if (
+        link.closest('#map')
+        || link.closest('.leaflet-container')
+        || link.classList.contains('leaflet-control-zoom-in')
+        || link.classList.contains('leaflet-control-zoom-out')
+        || !link.getAttribute('href')
+        || link.getAttribute('href') === '#'
+        || link.getAttribute('href')?.startsWith('javascript:')
+      ) {
+        link.setAttribute('data-google-vignette', 'false');
+      }
+    }
+  }, true); // Capture phase: intercepts BEFORE AdSense document/window click listeners
+}
+

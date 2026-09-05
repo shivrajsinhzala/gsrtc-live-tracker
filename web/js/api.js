@@ -150,7 +150,7 @@ export const api = {
     return body?.line || null;
   },
 
-  /** Snaps GPS fixes to the real road network using OSRM map matching. */
+  /** Snaps GPS fixes to the real road network using OSRM with median loop pruning. */
   matchTrail: async (points, opts = {}) => {
     if (!Array.isArray(points) || points.length < 2) return null;
 
@@ -163,11 +163,49 @@ export const api = {
     // 2. Direct client-side fetch: OSM router allows CORS (*) and serves residential visitor IPs
     const coords = points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
     try {
-      const res = await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false&continue_straight=true`, {
+      const res = await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`, {
         signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) return null;
       const data = await res.json();
+      const legs = data?.routes?.[0]?.legs;
+      if (Array.isArray(legs) && legs.length > 0) {
+        const clean = [];
+        const haversineM = (p1, p2) => {
+          const R = 6371000;
+          const dLat = (p2[0] - p1[0]) * Math.PI / 180;
+          const dLng = (p2[1] - p1[1]) * Math.PI / 180;
+          const a = Math.sin(dLat / 2) ** 2
+            + Math.cos(p1[0] * Math.PI / 180) * Math.cos(p2[0] * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+          return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        };
+
+        for (let i = 0; i < legs.length; i++) {
+          const leg = legs[i];
+          const pStart = points[i];
+          const pEnd = points[i + 1] || points[i];
+          const straight = haversineM(pStart, pEnd);
+          const isAnomalous = leg.distance > 2.5 * straight && (leg.distance - straight) > 1000;
+
+          if (isAnomalous) {
+            if (clean.length === 0) clean.push(pStart);
+            clean.push(pEnd);
+          } else {
+            const stepCoords = (leg.steps || []).flatMap((s) =>
+              (s.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng])
+            );
+            if (stepCoords.length > 0) {
+              if (clean.length === 0) clean.push(stepCoords[0]);
+              for (let j = 1; j < stepCoords.length; j++) clean.push(stepCoords[j]);
+            } else {
+              if (clean.length === 0) clean.push(pStart);
+              clean.push(pEnd);
+            }
+          }
+        }
+        if (clean.length > 1) return clean;
+      }
+
       const coordinates = data?.routes?.[0]?.geometry?.coordinates;
       if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
 

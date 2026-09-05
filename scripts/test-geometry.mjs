@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodePolyline, decodePolyline, matchTrail, stats } from '../server/geometry.mjs';
+import { encodePolyline, decodePolyline, matchTrail, stats, pruneMedianLoops } from '../server/geometry.mjs';
 
 test('encodePolyline and decodePolyline roundtrip losslessly', () => {
   const original = [
@@ -22,6 +22,40 @@ test('matchTrail returns null for fewer than two valid coordinates', async () =>
   assert.equal(await matchTrail([]), null);
   assert.equal(await matchTrail([[22.43, 71.21]]), null);
   assert.equal(await matchTrail([[0, 0], [NaN, 71.21]]), null);
+});
+
+test('pruneMedianLoops removes multi-kilometre U-turn highway detours', () => {
+  const points = [
+    [20.94762, 72.95920], // Near Navsari exit on NH 48
+    [20.94733, 72.95899], // 38m away, across median
+    [20.94805, 72.95618], // Turning into Navsari town
+  ];
+
+  // Mock legs where leg 0 has a 5.1km U-turn loop down to Sisodra for a 38m straight gap
+  const legs = [
+    {
+      distance: 5110.9,
+      steps: [
+        { geometry: { coordinates: [[72.95920, 20.94762], [72.97823, 20.93332], [72.95899, 20.94733]] } }
+      ]
+    },
+    {
+      distance: 343.0,
+      steps: [
+        { geometry: { coordinates: [[72.95899, 20.94733], [72.95750, 20.94780], [72.95618, 20.94805]] } }
+      ]
+    }
+  ];
+
+  const cleaned = pruneMedianLoops(points, legs);
+  assert.ok(Array.isArray(cleaned) && cleaned.length > 1);
+
+  // Assert that min latitude is never near Sisodra (20.9333)
+  const lats = cleaned.map(p => p[0]);
+  assert.ok(Math.min(...lats) > 20.945, 'anomalous 5km U-turn loop to Sisodra must be pruned');
+
+  // Assert that normal leg points are preserved
+  assert.ok(cleaned.some(p => Math.abs(p[0] - 20.94780) < 1e-4));
 });
 
 test('matchTrail matches real GPS trace and hits cache on repeat', async () => {

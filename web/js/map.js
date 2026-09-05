@@ -372,6 +372,27 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
   map.attributionControl.setPrefix('');
   maps.add(map);
 
+  // Disarm Google AdSense Vignette popups on Leaflet zoom buttons and map interactions
+  const mapEl = typeof elId === 'string' ? document.getElementById(elId) : elId;
+  if (mapEl) {
+    mapEl.setAttribute('data-google-vignette', 'false');
+    const disarmMapControls = () => {
+      mapEl.querySelectorAll('a').forEach((a) => {
+        a.setAttribute('data-google-vignette', 'false');
+        if (a.classList.contains('leaflet-control-zoom-in') || a.classList.contains('leaflet-control-zoom-out')) {
+          a.removeAttribute('href');
+          a.setAttribute('role', 'button');
+          a.setAttribute('tabindex', '0');
+        }
+      });
+    };
+    disarmMapControls();
+    if (typeof window !== 'undefined' && window.MutationObserver) {
+      const mo = new MutationObserver(disarmMapControls);
+      mo.observe(mapEl, { childList: true, subtree: true });
+    }
+  }
+
   let prewarmTimer = null;
   map.on('moveend', () => {
     clearTimeout(prewarmTimer);

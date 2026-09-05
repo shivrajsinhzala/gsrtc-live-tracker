@@ -261,6 +261,56 @@ function trailCacheKey(points) {
   return 'trail-' + crypto.createHash('sha1').update(canonical).digest('hex');
 }
 
+export function haversineM(p1, p2) {
+  const R = 6371000;
+  const dLat = (p2[0] - p1[0]) * Math.PI / 180;
+  const dLng = (p2[1] - p1[1]) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(p1[0] * Math.PI / 180) * Math.cos(p2[0] * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Prunes artificial multi-kilometre U-turn detours caused by GPS noise on divided highways (e.g. NH 48).
+ * When a GPS fix is slightly across the median or near an exit ramp, turn-by-turn routing engines
+ * often force a 5-8 km detour down to the next flyover interchange and back.
+ */
+export function pruneMedianLoops(points, legs) {
+  const cleanTrail = [];
+
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i];
+    const pStart = points[i];
+    const pEnd = points[i + 1] || points[i];
+    const straight = haversineM(pStart, pEnd);
+
+    // If OSRM routes a leg > 2.5x longer than straight-line AND adds > 1000m of excess driving,
+    // it was forced onto an artificial median U-turn detour (e.g. divided highway / interchange).
+    // Prune the multi-kilometre detour and connect the fixes directly.
+    const isAnomalous = leg.distance > 2.5 * straight && (leg.distance - straight) > 1000;
+
+    if (isAnomalous) {
+      if (cleanTrail.length === 0) cleanTrail.push(pStart);
+      cleanTrail.push(pEnd);
+    } else {
+      const stepCoords = (leg.steps || []).flatMap((s) =>
+        (s.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng])
+      );
+      if (stepCoords.length > 0) {
+        if (cleanTrail.length === 0) cleanTrail.push(stepCoords[0]);
+        for (let j = 1; j < stepCoords.length; j++) {
+          cleanTrail.push(stepCoords[j]);
+        }
+      } else {
+        if (cleanTrail.length === 0) cleanTrail.push(pStart);
+        cleanTrail.push(pEnd);
+      }
+    }
+  }
+
+  return cleanTrail.length > 1 ? cleanTrail : null;
+}
+
 async function fetchTrailMatch(points, key) {
   const wait = config.minGapMs - (Date.now() - lastRequestAt);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -270,7 +320,7 @@ async function fetchTrailMatch(points, key) {
   const hosts = getHosts();
 
   for (const host of hosts) {
-    const url = `${host}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false&continue_straight=true`;
+    const url = `${host}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`;
 
     try {
       const res = await fetch(url, {
@@ -279,10 +329,19 @@ async function fetchTrailMatch(points, key) {
       });
       if (!res.ok) continue;
       const body = await res.json();
-      const coordinates = body?.routes?.[0]?.geometry?.coordinates;
-      if (!Array.isArray(coordinates) || coordinates.length < 2) continue;
+      const legs = body?.routes?.[0]?.legs;
+      let line = null;
+      if (Array.isArray(legs) && legs.length > 0) {
+        line = pruneMedianLoops(points, legs);
+      }
+      if (!Array.isArray(line) || line.length < 2) {
+        const coordinates = body?.routes?.[0]?.geometry?.coordinates;
+        if (Array.isArray(coordinates) && coordinates.length >= 2) {
+          line = coordinates.map(([lng, lat]) => [lat, lng]);
+        }
+      }
+      if (!Array.isArray(line) || line.length < 2) continue;
 
-      const line = coordinates.map(([lng, lat]) => [lat, lng]);
       memory.set(key, line);
       writeDisk(key, line, body.routes[0].distance);
       counters.fetched += 1;
