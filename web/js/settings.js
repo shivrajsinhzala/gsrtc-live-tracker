@@ -223,6 +223,12 @@ function render() {
           <span class="hint">${esc(t('privacyPolicyHint'))}</span></span>
         <span class="row-tail">${icon('external')}</span>
       </a>
+      <button class="list-row" data-act="clear-cache">
+        <span class="row-glyph">${icon('refresh')}</span>
+        <span class="lbl">${esc(t('clearCache'))}
+          <span class="hint">${esc(t('clearCacheHint'))}</span></span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>
       <button class="list-row" data-act="clear">
         <span class="row-glyph danger">${icon('trash')}</span>
         <span class="lbl danger">${esc(t('clearData'))}
@@ -306,6 +312,24 @@ function onClick(e) {
     }).finally(() => {
       if (btn) btn.disabled = false;
     });
+  }
+  if (act === 'clear-cache') {
+    const btn = e.target.closest('.list-row');
+    if (btn) btn.disabled = true;
+    (async () => {
+      try {
+        if (typeof caches !== 'undefined') {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        toast(t('cacheCleared'), 'check');
+        updateMapCacheStat();
+      } catch {
+        toast(t('cacheCleared'), 'check');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    })();
   }
   if (act === 'clear') {
     store.clearAll();
