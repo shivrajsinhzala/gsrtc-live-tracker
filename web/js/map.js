@@ -63,25 +63,25 @@ export const MAP_STYLES = {
     overlays: [PLACE_LABELS],
   },
   google_standard: {
-    light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&scale=2',
     attribution: '&copy; Google Maps',
     maxZoom: 20,
     subdomains: ['0', '1', '2', '3'],
   },
   google_detailed: {
-    light: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
+    light: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}&scale=2',
     attribution: '&copy; Google Maps (Terrain)',
     maxZoom: 20,
     subdomains: ['0', '1', '2', '3'],
   },
   google_satellite: {
-    light: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    light: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2',
     attribution: '&copy; Google Maps (Satellite)',
     maxZoom: 20,
     subdomains: ['0', '1', '2', '3'],
   },
   google: {
-    light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&scale=2',
     attribution: '&copy; Google Maps',
     maxZoom: 20,
     subdomains: ['0', '1', '2', '3'],
@@ -644,7 +644,7 @@ export function mutedColour() {
 export async function getTileCacheStats() {
   if (typeof caches === 'undefined') return { count: 0, text: t('mapCacheEmpty') };
   try {
-    const cache = await caches.open('st-tiles-v1');
+    const cache = await caches.open('st-tiles-v2');
     const keys = await cache.keys();
     const count = keys.length;
     if (count === 0) return { count: 0, text: t('mapCacheEmpty') };
@@ -668,6 +668,7 @@ export async function getTileCacheStats() {
 export async function clearTileCache() {
   if (typeof caches === 'undefined') return false;
   try {
+    await caches.delete('st-tiles-v2');
     await caches.delete('st-tiles-v1');
     return true;
   } catch {
