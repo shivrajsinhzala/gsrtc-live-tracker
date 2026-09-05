@@ -15,6 +15,7 @@ import * as feedback from './feedback.js';
 import * as push from './push.js';
 import * as stats from './stats.js';
 import * as chime from './chime.js';
+import * as haptics from './haptics.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
 let version = '';
@@ -68,6 +69,13 @@ function render() {
         <span class="row-glyph">${icon('bell')}</span>
         <span class="lbl">${esc(t('alertSound'))}</span>
         ${seg('alertSound', [['on', t('on')], ['off', t('off')]], s.alertSound === false ? 'off' : 'on')}
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('radar')}</span>
+        <span class="lbl">${esc(t('haptics'))}
+          <span class="hint">${esc(t('hapticsHint'))}</span>
+        </span>
+        ${seg('haptics', [['on', t('on')], ['off', t('off')]], s.haptics === false ? 'off' : 'on')}
       </div>
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>
@@ -235,6 +243,10 @@ function onClick(e) {
       // the tone here doubles as the only way to find out what it sounds like before a bus is
       // actually coming.
       if (on) { chime.unlock(); chime.play('approaching'); }
+    } else if (set === 'haptics') {
+      const on = value === 'on';
+      store.settings.set({ haptics: on });
+      if (on) haptics.medium();
     } else if (set === 'mapStyle') {
       store.settings.set({ mapStyle: value, googleMaps: false });
       emit('appearance-changed');

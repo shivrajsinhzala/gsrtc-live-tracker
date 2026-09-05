@@ -21,6 +21,7 @@ import * as ads from './ads.js';
 import * as status from './status.js';
 import * as services from './services.js';
 import * as feedback from './feedback.js';
+import * as haptics from './haptics.js';
 
 const SCREENS = { home, track, routes, nearby, settings, services };
 const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
@@ -276,6 +277,7 @@ function boot() {
   feedback.maybeNudge();
   ads.initAnchor?.();
   install.init();
+  haptics.init();
   status.applyPlacement?.();
   dismissSplash();
   maybeOnboard();

@@ -458,6 +458,29 @@ export function isActive() {
   return Boolean(plate && timer);
 }
 
+let trackSessionSeq = 0;
+
+function resetBusTracking() {
+  stopPolling();
+  fixes = [];
+  renderFabs();   // a new bus has no position yet, so nothing to recentre on
+  trailLine?.remove(); trailLine = null;
+  stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+  repStops = {};
+  conductorData = null; conductorFetchedFor = ''; conductorOpen = false;
+  watchingSince = 0;
+  nudgeCounted = false;
+  occupancyOpen = false;
+  clearUndo();
+  roadIndex = null;
+  trip = null;
+  marker?.remove(); marker = null;
+  if (routeLayer && map) map.removeLayer(routeLayer);
+  routeLayer = null; routeDrawnFor = null;
+  if (map) map._stUserMoved = false;
+  lastAlertedIconState = null;
+}
+
 export async function start(nextPlate, context = null) {
   const raw = String(nextPlate || '').trim();
   if (!raw) return;
@@ -478,21 +501,30 @@ export async function start(nextPlate, context = null) {
     return emit('set-stations', { fromName: parsed.station }, false);
   }
 
+  let next = normalisePlate(parsed?.plate || nextPlate);
+  if (!next) return;
+
+  const mySeq = ++trackSessionSeq;
+  const prevPlate = plate;
+  if (next !== prevPlate) {
+    resetBusTracking();
+  }
+  plate = next;
+  $('#plate').value = next;
+  $('#plate').dataset.val = next;
+
   // Show immediate loading indicator so user gets instant visual feedback
   const statusEl = $('#track-status');
   if (statusEl) statusEl.innerHTML = `<div class="pad-3">${skeletons(3)}</div>`;
 
-  let next = normalisePlate(parsed?.plate || nextPlate);
-  if (next) {
-    plate = next;
-    $('#plate').value = next;
-    $('#plate').dataset.val = next;
-  }
   try {
     const matches = await api.plates(raw);
-    if (matches?.length) {
-      if (matches[0].plate !== next) {
-        next = matches[0].plate;
+    if (mySeq !== trackSessionSeq) return;
+    if (matches?.length && matches[0].plate !== next) {
+      const corrected = matches[0].plate;
+      if (corrected !== plate) {
+        resetBusTracking();
+        next = corrected;
         plate = next;
         $('#plate').value = next;
         $('#plate').dataset.val = next;
@@ -501,30 +533,7 @@ export async function start(nextPlate, context = null) {
     }
   } catch { /* proceed */ }
 
-  if (!next) return;
-  if (next !== plate) {
-    stopPolling();
-    fixes = [];
-    renderFabs();   // a new bus has no position yet, so nothing to recentre on
-    trailLine?.remove(); trailLine = null;
-    stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
-    repStops = {};
-    conductorData = null; conductorFetchedFor = ''; conductorOpen = false;
-    watchingSince = 0;
-    nudgeCounted = false;
-    occupancyOpen = false;
-    clearUndo();
-    roadIndex = null;
-    trip = null;
-    marker?.remove(); marker = null;
-    if (routeLayer && map) map.removeLayer(routeLayer);
-    routeLayer = null; routeDrawnFor = null;
-    if (map) map._stUserMoved = false;
-    // Unset, not carried over: a different bus's alert state has nothing to do with the last
-    // one's, so the new button must paint at rest rather than animate in from a stale value.
-    lastAlertedIconState = null;
-  }
-  plate = next;
+  if (mySeq !== trackSessionSeq) return;
   if (context?.trip) trip = context.trip;
   $('#plate').value = next;
   $('#plate').dataset.val = next;
@@ -970,11 +979,18 @@ function drawBus(pos, row) {
     glideTo(marker, L.latLng(pos.lat, pos.lng));
   }
   if (fixes.length > 1) {
-    const line = fixes.map((f) => [f.lat, f.lng]);
-    if (trailLine) trailLine.setLatLngs(line);
-    // Solid and bold, well above the dashed route line's opacity — this is the one line on the
-    // map that means "the bus was actually here," and it needs to read as unmistakably live.
-    else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
+    const prev = fixes[fixes.length - 2];
+    if (prev && haversineKm(prev, pos) > 30) {
+      fixes = [{ ...pos, at: Date.now() }];
+      trailLine?.remove();
+      trailLine = null;
+    } else {
+      const line = fixes.map((f) => [f.lat, f.lng]);
+      if (trailLine) trailLine.setLatLngs(line);
+      // Solid and bold, well above the dashed route line's opacity — this is the one line on the
+      // map that means "the bus was actually here," and it needs to read as unmistakably live.
+      else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
+    }
   }
   if (!map._stUserMoved) map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
   // So the stand the bus is drawing level with names itself, which is the question a rider

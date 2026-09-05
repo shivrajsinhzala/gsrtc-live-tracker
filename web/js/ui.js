@@ -3,6 +3,7 @@
 
 import { icon } from './icons.js';
 import { t, getLang } from './i18n.js';
+import * as haptics from './haptics.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -191,6 +192,8 @@ export function toast(message, iconName = null) {
   el.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+  if (iconName === 'alert' || iconName === 'wifiOff') haptics.warning();
+  else if (iconName === 'check' || iconName === 'star') haptics.success();
 }
 
 /* ------------------------------------------------------------------ sheet */
