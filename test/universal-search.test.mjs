@@ -63,6 +63,20 @@ test('parseUniversalQuery identifies PNR booking numbers', () => {
   assert.equal(pnr2?.pnr, 'G12006883');
 });
 
+test('parseUniversalQuery extracts plates and PNRs from shared SMS tickets', () => {
+  const sms1 = parseUniversalQuery('GSRTC Ticket Bus No: GJ-18-ZT-0084 Seat 12');
+  assert.equal(sms1?.type, 'plate');
+  assert.equal(sms1?.plate, 'GJ-18-ZT-0084');
+
+  const sms2 = parseUniversalQuery('Your GSRTC booking is confirmed. PNR: G230921083. Safe journey!');
+  assert.equal(sms2?.type, 'pnr');
+  assert.equal(sms2?.pnr, 'G230921083');
+
+  const sms3 = parseUniversalQuery('Trip from Ahmedabad to Rajkot, Bus: GJ18ZT1255');
+  assert.equal(sms3?.type, 'plate');
+  assert.equal(sms3?.plate, 'GJ-18-ZT-1255');
+});
+
 test('normalisePlate converts raw strings to standard plate formats', () => {
   assert.equal(normalisePlate('GJ18ZT1255'), 'GJ-18-ZT-1255');
   assert.equal(normalisePlate('gj18zt1255'), 'GJ-18-ZT-1255');

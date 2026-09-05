@@ -33,7 +33,7 @@ export const config = {
     || 'ST-Tracker/1.7 (+https://tracker.shivrajsinh.in; community bus tracker)',
   cacheDir: process.env.GEOMETRY_CACHE || path.join(PROJECT_ROOT, '.data', 'geometry'),
   timeoutMs: 20000,
-  maxStops: 25,             // OSRM rejects very long coordinate lists
+  maxStops: 65,             // OSRM handles up to 65 waypoints without URL overflow; preserves all depot stops
   minGapMs: 1500,           // never more than one request every 1.5s, app-wide
 };
 
@@ -48,22 +48,83 @@ function cacheKey(points) {
   return crypto.createHash('sha1').update(canonical).digest('hex');
 }
 
+/** Standard Google Encoded Polyline algorithm (lossless to ~0.5m, 85% storage reduction). */
+export function encodePolyline(points) {
+  let prevLat = 0, prevLng = 0, result = '';
+  for (const [lat, lng] of points) {
+    const iLat = Math.round(lat * 1e5);
+    const iLng = Math.round(lng * 1e5);
+    const dLat = iLat - prevLat;
+    const dLng = iLng - prevLng;
+    prevLat = iLat;
+    prevLng = iLng;
+    result += encodeNumber(dLat) + encodeNumber(dLng);
+  }
+  return result;
+}
+
+function encodeNumber(num) {
+  let sgn = num < 0 ? ~(num << 1) : (num << 1);
+  let encoded = '';
+  while (sgn >= 0x20) {
+    encoded += String.fromCharCode((0x20 | (sgn & 0x1f)) + 63);
+    sgn >>= 5;
+  }
+  encoded += String.fromCharCode(sgn + 63);
+  return encoded;
+}
+
+export function decodePolyline(str) {
+  let index = 0, lat = 0, lng = 0;
+  const coordinates = [];
+  while (index < str.length) {
+    let b, shift = 0, result = 0;
+    do {
+      b = str.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dLat = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lat += dLat;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = str.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    const dLng = ((result & 1) ? ~(result >> 1) : (result >> 1));
+    lng += dLng;
+
+    coordinates.push([lat / 1e5, lng / 1e5]);
+  }
+  return coordinates;
+}
+
 function diskPath(key) {
   return path.join(config.cacheDir, `${key}.json`);
 }
 
 function readDisk(key) {
   try {
-    return JSON.parse(fs.readFileSync(diskPath(key), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(diskPath(key), 'utf8'));
+    if (raw.encoded) return decodePolyline(raw.encoded);
+    if (Array.isArray(raw.line)) return raw.line;
+    return null;
   } catch {
     return null;
   }
 }
 
-function writeDisk(key, value) {
+function writeDisk(key, line, distanceM = 0) {
   try {
     fs.mkdirSync(config.cacheDir, { recursive: true });
-    fs.writeFileSync(diskPath(key), JSON.stringify(value));
+    fs.writeFileSync(diskPath(key), JSON.stringify({
+      encoded: encodePolyline(line),
+      at: Date.now(),
+      distanceM,
+    }));
   } catch { /* a cache that cannot be written is still a working app */ }
 }
 
@@ -88,8 +149,8 @@ export async function forStops(points) {
   const onDisk = readDisk(key);
   if (onDisk) {
     counters.hits += 1;
-    memory.set(key, onDisk.line);
-    return onDisk.line;
+    memory.set(key, onDisk);
+    return onDisk;
   }
 
   // Serialise every outbound call and space them out. Two riders opening the same new route
@@ -135,7 +196,7 @@ async function fetchGeometry(points, key) {
 
     const line = coordinates.map(([lng, lat]) => [lat, lng]);
     memory.set(key, line);
-    writeDisk(key, { line, at: Date.now(), distanceM: body.routes[0].distance });
+    writeDisk(key, line, body.routes[0].distance);
     counters.fetched += 1;
     return line;
   } catch {

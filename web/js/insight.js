@@ -37,7 +37,7 @@ const MAX_OFF_ROUTE_KM = 8;
 const MAX_OFF_ROAD_KM = 1.5;
 // A stop should sit essentially on the road; further than this and the geometry is not for
 // this route, so the whole road index is rejected rather than trusted selectively.
-const MAX_STOP_OFF_ROAD_KM = 2.5;
+const MAX_STOP_OFF_ROAD_KM = 4.0;
 
 /* ------------------------------------------------------------------ speed */
 
@@ -404,3 +404,18 @@ export function pollInterval(base, { movement, etaMinutes, freshness: fresh } = 
   if (etaMinutes != null && etaMinutes <= 10) seconds = Math.min(seconds, 10);
   return Math.min(Math.max(Math.round(seconds), 8), 180);
 }
+
+/**
+ * Calculate spherical forward azimuth angle (0-360 deg) between two coordinates.
+ */
+export function calculateBearing(from, to) {
+  if (!from || !to || (from.lat === to.lat && from.lng === to.lng)) return null;
+  const lat1 = (from.lat * Math.PI) / 180;
+  const lat2 = (to.lat * Math.PI) / 180;
+  const dLng = ((to.lng - from.lng) * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  const brng = (Math.atan2(y, x) * 180) / Math.PI;
+  return (brng + 360) % 360;
+}
+

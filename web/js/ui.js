@@ -711,6 +711,18 @@ export function parseUniversalQuery(raw) {
     return { type: 'pnr', pnr: q.toUpperCase(), raw: q };
   }
 
+  // 1b. Check for embedded plate in shared messages / SMS tickets (e.g. "GSRTC Ticket Bus No: GJ-18-ZT-0084 Seat 12")
+  const embeddedPlate = q.match(/\b(GJ[-\s]?\d{1,2}[-\s]?[A-Za-z]{1,3}[-\s]?\d{1,4})\b/i);
+  if (embeddedPlate) {
+    return { type: 'plate', plate: normalisePlate(embeddedPlate[1]), raw: q };
+  }
+
+  // 1c. Check for embedded PNR in ticket SMS (e.g. "Ticket confirmed PNR: G230921083")
+  const embeddedPnr = q.match(/\b(G\d{7,14})\b/i) || q.match(/(?:PNR|booking|ticket)[:\s#]*([A-Za-z0-9]{7,14})/i);
+  if (embeddedPnr) {
+    return { type: 'pnr', pnr: (embeddedPnr[1] || embeddedPnr[0]).toUpperCase(), raw: q };
+  }
+
   // 2. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"
   const sepMatch = q.match(/^(.*?)\s+(?:to|->|=>|–|—|થી|thi)\s+(.*)$/i)
     || q.match(/^(.*?)\s+[-]\s+(.*)$/);

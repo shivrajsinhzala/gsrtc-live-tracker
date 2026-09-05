@@ -253,8 +253,19 @@ class PayloadTooLarge extends BadRequest {
 const PLATE_RE = /^[A-Z0-9][A-Z0-9-]{3,19}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function normalisePlateParam(v) {
+  const clean = String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const m = clean.match(/^(?:GJ)?(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
+  if (m) {
+    const rto = m[1].length === 1 ? '0' + m[1] : m[1];
+    return `GJ-${rto}-${m[2]}-${m[3]}`;
+  }
+  return String(v || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
 function plateParam(value) {
-  const plate = decodeURIComponent(value || '').trim().toUpperCase().replace(/\s+/g, '');
+  const decoded = decodeURIComponent(value || '').trim();
+  const plate = normalisePlateParam(decoded);
   if (!PLATE_RE.test(plate)) throw new BadRequest('invalid vehicle number');
   return plate;
 }

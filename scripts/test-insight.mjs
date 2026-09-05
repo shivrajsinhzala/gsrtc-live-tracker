@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import {
   speedFrom, movementFrom, parseStopTime, normaliseStops,
   locateOnRoute, delayMinutes, etaToStop, nextStopIndex, freshness, pollInterval,
+  calculateBearing,
 } from '../web/js/insight.js';
 
 /* A straight west-bound line, roughly Ahmedabad -> Rajkot, one degree of longitude apart. */
@@ -312,3 +313,43 @@ test('locateOnRoute trusts a road fit more than a straight-line one', () => {
   assert.equal(withRoad.confidence, 'good', 'a tight fit on the real road is trustworthy');
   assert.ok(withoutRoad.confidence !== 'good', 'the same fix against chords cannot be');
 });
+
+test('calculateBearing calculates directional azimuth between coordinates', () => {
+  const p0 = { lat: 20, lng: 70 };
+  const north = { lat: 21, lng: 70 };
+  const east = { lat: 20, lng: 71 };
+  const south = { lat: 19, lng: 70 };
+  const west = { lat: 20, lng: 69 };
+
+  const bN = calculateBearing(p0, north);
+  const bE = calculateBearing(p0, east);
+  const bS = calculateBearing(p0, south);
+  const bW = calculateBearing(p0, west);
+
+  assert.ok(Math.abs(bN - 0) < 1 || Math.abs(bN - 360) < 1);
+  assert.ok(Math.abs(bE - 90) < 1);
+  assert.ok(Math.abs(bS - 180) < 1);
+  assert.ok(Math.abs(bW - 270) < 1);
+  assert.equal(calculateBearing(null, p0), null);
+});
+
+test('encodePolyline and decodePolyline preserve road geometry losslessly to < 1 meter', async () => {
+  const { encodePolyline, decodePolyline } = await import('../server/geometry.mjs');
+  const samplePoints = [
+    [23.01379, 72.59263],
+    [23.01415, 72.56438],
+    [22.57046, 71.80842],
+    [22.29098, 70.80225],
+  ];
+  const encoded = encodePolyline(samplePoints);
+  assert.equal(typeof encoded, 'string');
+  assert.ok(encoded.length > 0);
+
+  const decoded = decodePolyline(encoded);
+  assert.equal(decoded.length, samplePoints.length);
+  for (let i = 0; i < samplePoints.length; i++) {
+    assert.ok(Math.abs(decoded[i][0] - samplePoints[i][0]) < 0.00001);
+    assert.ok(Math.abs(decoded[i][1] - samplePoints[i][1]) < 0.00001);
+  }
+});
+

@@ -414,12 +414,42 @@ export function refreshTiles() {
   maps.forEach(paint);
 }
 
-export const busIcon = (label = '') => L.divIcon({
-  className: '',
-  html: `<div class="bus-pin">${icon('bus', 'i i-sm')}</div>`,
-  iconSize: [34, 34], iconAnchor: [17, 17], tooltipAnchor: [0, -18],
-  ...(label ? {} : {}),
-});
+import { calculateBearing } from './insight.js';
+export { calculateBearing };
+
+
+export const busIcon = (label = '', { heading = null, moving = false } = {}) => {
+  const showBearing = heading != null && moving;
+  const rot = showBearing ? Math.round(heading) : 0;
+  if (showBearing) {
+    return L.divIcon({
+      className: '',
+      html: `<div class="nav-arrow-bus" style="transform: rotate(${rot}deg);" aria-label="${esc(label || t('bus'))}">
+        <svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
+          <path d="M22 2 L39 36 C39 39 36 41 33 39.5 L22 34 L11 39.5 C8 41 5 39 5 36 Z" 
+                class="arrow-body" stroke-linejoin="round"/>
+          <g class="arrow-bus-glyph" transform="translate(14, 15) scale(0.66)">
+            <path d="M4 17V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9"/>
+            <path d="M2.5 12h19"/>
+            <path d="M8 6.5v5.5"/>
+            <path d="M16 6.5v5.5"/>
+            <path d="M4 17h16"/>
+            <circle cx="6.5" cy="18.5" r="1.8"/>
+            <circle cx="17.5" cy="18.5" r="1.8"/>
+          </g>
+        </svg>
+      </div>`,
+      iconSize: [40, 40], iconAnchor: [20, 20], tooltipAnchor: [0, -22],
+    });
+  }
+  return L.divIcon({
+    className: '',
+    html: `<div class="bus-pin">
+      ${icon('bus', 'i i-sm')}
+    </div>`,
+    iconSize: [34, 34], iconAnchor: [17, 17], tooltipAnchor: [0, -20],
+  });
+};
 
 /**
  * A stop on the route. `at` marks the one the bus is standing at right now, which is the single
@@ -627,7 +657,9 @@ export const standIcon = () => L.divIcon({
 export function glideTo(marker, latlng, ms = 900) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = marker.getLatLng();
-  if (reduce || !from || from.equals(latlng)) return marker.setLatLng(latlng);
+  if (reduce || !from || from.equals(latlng) || (typeof from.distanceTo === 'function' && from.distanceTo(latlng) < 3)) {
+    return marker.setLatLng(latlng);
+  }
   const start = performance.now();
   const step = (now) => {
     const k = Math.min(1, (now - start) / ms);

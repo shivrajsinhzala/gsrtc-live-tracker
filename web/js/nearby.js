@@ -9,7 +9,7 @@ import { location } from './store.js';
 import {
   $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons, autocomplete, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, destroyMap, isLive, meIcon, stopIcon, fit, preloadArea } from './map.js';
+import { createMap, destroyMap, isLive, meIcon, stopIcon, fit, preloadArea, glideTo } from './map.js';
 import * as stats from './stats.js';
 
 let map = null;
@@ -348,7 +348,7 @@ async function runRadar(silent = false) {
   try {
     const data = await api.nearbyBuses(me.lat.toFixed(5), me.lng.toFixed(5), 20);
     nearbyBuses = Array.isArray(data) ? data : [];
-    renderRadar();
+    renderRadar(silent);
   } catch (e) {
     if (!silent) {
       if (locateBtn) locateBtn.hidden = false;
@@ -357,7 +357,7 @@ async function runRadar(silent = false) {
   }
 }
 
-function renderRadar() {
+function renderRadar(isRefresh = false) {
   if (!nearbyBuses.length) {
     $('#nearby-title').textContent = t('nearbyBusesMode');
     $('#nearby-body').innerHTML = `
@@ -385,6 +385,29 @@ function renderRadar() {
     }
     return true;
   });
+
+  const existingMapEl = $('#nearby-map');
+  if (isRefresh && existingMapEl && isLive(map)) {
+    // Live update: preserve map canvas, zoom, pan, and active typing focus
+    $('#nearby-title').textContent = t('radarBusesCount', { n: nearbyBuses.length, r: 20 });
+
+    const chips = document.querySelectorAll('.radar-filter-chips .chip');
+    if (chips.length >= 3) {
+      chips[0].textContent = `${t('filterAll')} (${nearbyBuses.length})`;
+      chips[1].textContent = `${t('filterMoving')} (${movingCount})`;
+      chips[2].textContent = `${t('filterStopped')} (${stoppedCount})`;
+    }
+
+    const listEl = document.querySelector('.radar-bus-list');
+    if (listEl) {
+      listEl.innerHTML = filteredBuses.length ? filteredBuses.map((b) => renderRadarCard(b)).join('') : `
+        <div class="empty">${esc(t('radarNoBuses'))}</div>
+      `;
+    }
+
+    drawRadarMap({ isRefresh: true });
+    return;
+  }
 
   $('#nearby-title').textContent = t('radarBusesCount', { n: nearbyBuses.length, r: 20 });
   $('#nearby-body').innerHTML = `
@@ -422,49 +445,51 @@ function renderRadar() {
     </div>
 
     <div class="radar-bus-list">
-      ${filteredBuses.length ? filteredBuses.map((b) => {
-        const rawRoute = localName(b.routeName, b.routeNameGuj) || b.routeName;
-        const hasRoute = !!rawRoute && rawRoute !== 'Running';
-        const displayRoute = hasRoute ? rawRoute : 'Active Transit';
-        const isMoving = b.isMoving || b.speedKmh > 0;
-        const etaText = formatRelativeEta(b.eta);
-        const isSelected = b.plate === selectedPlate;
-        const speedText = b.speedKmh > 0
-          ? `${Math.round(b.speedKmh)} km/h`
-          : (isMoving ? 'Moving' : 'Stopped');
-
-        return `<div class="card radar-card${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}">
-          <div class="radar-card-top">
-            <div class="radar-card-vehicle">
-              <span class="glyph${isMoving ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
-              <span class="radar-plate-num num">${esc(b.plate)}</span>
-              <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
-            </div>
-            <span class="radar-dist-tag">${esc(distance(b.distanceKm))}</span>
-          </div>
-
-          <div class="radar-route-title">${esc(displayRoute)}</div>
-
-          ${b.nextStation ? `
-            <div class="radar-next-pill">
-              <span class="radar-next-icon">${icon('signpost', 'i i-xs')}</span>
-              <span class="radar-next-label">${esc(t('nextStopLabel'))}:</span>
-              <span class="radar-next-name"><b>${esc(b.nextStation)}</b>${etaText ? ` · <span class="radar-next-eta">${esc(etaText)}</span>` : ''}</span>
-            </div>
-          ` : ''}
-
-          <div class="radar-card-actions">
-            <button class="btn brand sm track-live-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
-              ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
-            </button>
-          </div>
-        </div>`;
-      }).join('') : `
+      ${filteredBuses.length ? filteredBuses.map((b) => renderRadarCard(b)).join('') : `
         <div class="empty">${esc(t('radarNoBuses'))}</div>
       `}
     </div>`;
 
-  drawRadarMap();
+  drawRadarMap({ isRefresh: false });
+}
+
+function renderRadarCard(b) {
+  const rawRoute = localName(b.routeName, b.routeNameGuj) || b.routeName;
+  const hasRoute = !!rawRoute && rawRoute !== 'Running';
+  const displayRoute = hasRoute ? rawRoute : 'Active Transit';
+  const isMoving = b.isMoving || b.speedKmh > 0;
+  const etaText = formatRelativeEta(b.eta);
+  const isSelected = b.plate === selectedPlate;
+  const speedText = b.speedKmh > 0
+    ? `${Math.round(b.speedKmh)} km/h`
+    : (isMoving ? 'Moving' : 'Stopped');
+
+  return `<div class="card radar-card${isSelected ? ' active' : ''}" data-plate="${esc(b.plate)}">
+    <div class="radar-card-top">
+      <div class="radar-card-vehicle">
+        <span class="glyph${isMoving ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
+        <span class="radar-plate-num num">${esc(b.plate)}</span>
+        <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
+      </div>
+      <span class="radar-dist-tag">${esc(distance(b.distanceKm))}</span>
+    </div>
+
+    <div class="radar-route-title">${esc(displayRoute)}</div>
+
+    ${b.nextStation ? `
+      <div class="radar-next-pill">
+        <span class="radar-next-icon">${icon('signpost', 'i i-xs')}</span>
+        <span class="radar-next-label">${esc(t('nextStopLabel'))}:</span>
+        <span class="radar-next-name"><b>${esc(b.nextStation)}</b>${etaText ? ` · <span class="radar-next-eta">${esc(etaText)}</span>` : ''}</span>
+      </div>
+    ` : ''}
+
+    <div class="radar-card-actions">
+      <button class="btn brand sm track-live-btn" data-act="track-plate" data-plate="${esc(b.plate)}">
+        ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+      </button>
+    </div>
+  </div>`;
 }
 
 function radarMarkerIcon(b, isSelected = false) {
@@ -481,20 +506,39 @@ function radarMarkerIcon(b, isSelected = false) {
   });
 }
 
-function drawRadarMap() {
-  // A refresh landing inside the previous call's 80ms fit() delay left that stale timeout
-  // reading the live `map` binding — by then reassigned to *this* new instance — and firing
-  // fitBounds against it with the old call's bus positions. Cancelling the old timer here, and
-  // pinning this call's own map in the closure below, removes the race instead of the symptom.
-  clearTimeout(radarFitTimer);
-  destroyMap(map);
-  busMarkers.clear();
-  map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
-  const thisMap = map;
+function radarPopupHtml(b) {
+  const route = localName(b.routeName, b.routeNameGuj) || b.routeName || '';
+  const etaText = formatRelativeEta(b.eta);
+  const isMoving = b.isMoving || b.speedKmh > 0;
+  const speedText = b.speedKmh > 0
+    ? `${Math.round(b.speedKmh)} km/h`
+    : (isMoving ? 'Moving' : 'Stopped');
 
-  L.marker([me.lat, me.lng], { icon: meIcon(), zIndexOffset: 500 })
-    .bindTooltip(esc(t('alertMyCurrent')), { permanent: false, direction: 'top' })
-    .addTo(map);
+  return `
+    <div class="radar-popup">
+      <div class="radar-popup-head">
+        <div class="radar-popup-plate num">${esc(b.plate)}</div>
+        <div class="radar-popup-dist">${esc(distance(b.distanceKm))}</div>
+      </div>
+      <div class="radar-popup-route">${esc(route || 'Active Transit')}</div>
+      <div class="radar-popup-meta">
+        <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
+        ${b.nextStation ? `<span class="radar-popup-next">· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
+      </div>
+      ${etaText ? `<div class="radar-popup-eta">ETA: ${esc(etaText)}</div>` : ''}
+      <div class="radar-popup-actions">
+        <button class="btn brand sm" data-act="track-plate" data-plate="${esc(b.plate)}">
+          ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
+        </button>
+        <button class="btn ghost sm" data-act="bus-maps" data-lat="${b.lat}" data-lng="${b.lng}" title="${esc(t('openInMaps'))}">
+          ${icon('pin', 'i i-xs')} ${esc(t('openInMaps'))}
+        </button>
+      </div>
+    </div>`;
+}
+
+function drawRadarMap({ isRefresh = false } = {}) {
+  clearTimeout(radarFitTimer);
 
   const pts = [[me.lat, me.lng]];
   const validBuses = nearbyBuses.filter((b) => isFinite(b.lat) && isFinite(b.lng));
@@ -523,46 +567,59 @@ function drawRadarMap() {
     }
   });
 
+  // If map already exists and is valid, update markers in place without reloading tiles or interrupting camera
+  if (isRefresh && map && isLive(map)) {
+    const validPlates = new Set(validBuses.map((b) => b.plate));
+    // Remove markers for buses that departed
+    for (const [plate, marker] of busMarkers.entries()) {
+      if (!validPlates.has(plate)) {
+        marker.remove();
+        busMarkers.delete(plate);
+      }
+    }
+
+    // Update existing or add new markers
+    validBuses.forEach((b) => {
+      const pos = busPositions.get(b.plate) || [b.lat, b.lng];
+      const popupHtml = radarPopupHtml(b);
+
+      if (busMarkers.has(b.plate)) {
+        const marker = busMarkers.get(b.plate);
+        glideTo(marker, L.latLng(pos[0], pos[1]), 800);
+        marker.setPopupContent(popupHtml);
+        marker.setIcon(radarMarkerIcon(b, b.plate === selectedPlate));
+      } else {
+        const marker = L.marker(pos, { icon: radarMarkerIcon(b, b.plate === selectedPlate), zIndexOffset: 100 })
+          .bindPopup(popupHtml, { className: 'bus-popup', closeButton: false, maxWidth: 280, minWidth: 230 })
+          .addTo(map);
+        marker.on('click', () => { selectBus(b.plate); });
+        busMarkers.set(b.plate, marker);
+      }
+    });
+
+    return;
+  }
+
+  // Full initial creation (or rebuild when map was not active)
+  destroyMap(map);
+  busMarkers.clear();
+  map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
+  const thisMap = map;
+
+  L.marker([me.lat, me.lng], { icon: meIcon(), zIndexOffset: 500 })
+    .bindTooltip(esc(t('alertMyCurrent')), { permanent: false, direction: 'top' })
+    .addTo(map);
+
   validBuses.forEach((b) => {
     const pos = busPositions.get(b.plate) || [b.lat, b.lng];
     pts.push(pos);
-    const route = localName(b.routeName, b.routeNameGuj) || b.routeName || '';
-    const etaText = formatRelativeEta(b.eta);
-    const isMoving = b.isMoving || b.speedKmh > 0;
-    const speedText = b.speedKmh > 0
-      ? `${Math.round(b.speedKmh)} km/h`
-      : (isMoving ? 'Moving' : 'Stopped');
-
-    const popupHtml = `
-      <div class="radar-popup">
-        <div class="radar-popup-head">
-          <div class="radar-popup-plate num">${esc(b.plate)}</div>
-          <div class="radar-popup-dist">${esc(distance(b.distanceKm))}</div>
-        </div>
-        <div class="radar-popup-route">${esc(route || 'Active Transit')}</div>
-        <div class="radar-popup-meta">
-          <span class="badge ${isMoving ? 'live' : ''}">${esc(speedText)}</span>
-          ${b.nextStation ? `<span class="radar-popup-next">· Next: <b>${esc(b.nextStation)}</b></span>` : ''}
-        </div>
-        ${etaText ? `<div class="radar-popup-eta">ETA: ${esc(etaText)}</div>` : ''}
-        <div class="radar-popup-actions">
-          <button class="btn brand sm" data-act="track-plate" data-plate="${esc(b.plate)}">
-            ${icon('navigation', 'i i-xs')} ${esc(t('trackLiveBtn'))}
-          </button>
-          <button class="btn ghost sm" data-act="bus-maps" data-lat="${b.lat}" data-lng="${b.lng}" title="${esc(t('openInMaps'))}">
-            ${icon('pin', 'i i-xs')} ${esc(t('openInMaps'))}
-          </button>
-        </div>
-      </div>`;
+    const popupHtml = radarPopupHtml(b);
 
     const marker = L.marker(pos, { icon: radarMarkerIcon(b, b.plate === selectedPlate), zIndexOffset: 100 })
       .bindPopup(popupHtml, { className: 'bus-popup', closeButton: false, maxWidth: 280, minWidth: 230 })
       .addTo(map);
 
-    marker.on('click', () => {
-      selectBus(b.plate);
-    });
-
+    marker.on('click', () => { selectBus(b.plate); });
     busMarkers.set(b.plate, marker);
   });
 

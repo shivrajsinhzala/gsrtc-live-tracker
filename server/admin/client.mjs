@@ -231,8 +231,12 @@ async function readJson(res) {
 
 async function load(opts) {
   const background = !!(opts && opts.background);
+  // On background refresh, skip polling if on a static diagnostic view with no live telemetry
+  if (background && currentView !== 'overview' && currentView !== 'health' && currentView !== 'gpstracks' && currentView !== 'rawdata') {
+    return;
+  }
   const btn = $('.refresh-btn');
-  if (btn) btn.classList.add('spinning');
+  if (btn && !background) btn.classList.add('spinning');
   try {
     const p = rangeParams();
     const qs = new URLSearchParams(p).toString();
@@ -257,6 +261,11 @@ function updateCurrentView(d) {
   if (!view) return;
   if (typeof view.update === 'function') {
     try { view.update(d); } catch (e) {}
+  } else if (currentView === 'gpstracks' && gpsSelectedPlate) {
+    const input = $('#gps-search');
+    if (document.activeElement !== input) {
+      loadGpsTrail(gpsSelectedPlate);
+    }
   } else if (currentView === 'rawdata' && typeof activeRawBackgroundPoll === 'function') {
     activeRawBackgroundPoll();
   }
@@ -627,7 +636,12 @@ async function inspectPlate(plate) {
     }
     html += '<div class="table-actions" style="margin-top:10px"><button class="btn-sm" type="button" id="drawer-open-gps" data-plate="' + esc(plate) + '">Open in GPS Tracks</button></div>';
     $('#drawer-body').innerHTML = html;
-    if (pts.length) mountGpsTrailMap('drawer-gps-map', pts);
+    if (pts.length) {
+      mountGpsTrailMap('drawer-gps-map', pts);
+      setTimeout(function () {
+        if (activeMaps['drawer-gps-map']) activeMaps['drawer-gps-map'].invalidateSize();
+      }, 250);
+    }
     const openBtn = $('#drawer-open-gps');
     if (openBtn) openBtn.addEventListener('click', function () {
       const p = openBtn.dataset.plate;
@@ -750,6 +764,24 @@ function baseTiles(map) {
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '' }).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, opacity: 0.85 }).addTo(map);
 }
+function updateFleetMapMarkers(map, buses) {
+  if (!map) return;
+  if (map._fleetMarkers && Array.isArray(map._fleetMarkers)) {
+    map._fleetMarkers.forEach(function (m) { try { m.remove(); } catch (e) {} });
+  }
+  map._fleetMarkers = [];
+  const pts = (buses || []).filter(function (b) { return b.lat != null && b.lng != null; });
+  const cs = getComputedStyle(document.documentElement);
+  pts.forEach(function (b) {
+    const age = Date.now() - (b.lastFixAt || 0);
+    const varName = age < 60000 ? '--good' : age < 300000 ? '--warn' : '--ink-3';
+    const fillColor = cs.getPropertyValue(varName).trim() || '#5b8def';
+    const m = L.circleMarker([b.lat, b.lng], { radius: 6, color: 'transparent', fillColor: fillColor, fillOpacity: 0.9, weight: 0 }).addTo(map);
+    m.bindTooltip(esc(b.plate) + (b.nextLocation ? ' \u2192 ' + esc(b.nextLocation) : '') + '<br>' + Math.round(b.speed || 0) + ' km/h \u00b7 ' + timeAgo(b.lastFixAt));
+    m.on('click', function () { inspectPlate(b.plate); });
+    map._fleetMarkers.push(m);
+  });
+}
 function mountFleetMap(elId, buses) {
   const el = document.getElementById(elId); if (!el || typeof L === 'undefined') return;
   const pts = (buses || []).filter(function (b) { return b.lat != null && b.lng != null; });
@@ -757,18 +789,14 @@ function mountFleetMap(elId, buses) {
   const map = L.map(el, { attributionControl: false, zoomControl: true }).setView([22.3, 71.2], pts.length ? 8 : 7);
   activeMaps[elId] = map;
   baseTiles(map);
-  const markers = [];
-  const cs = getComputedStyle(document.documentElement);
-  pts.forEach(function (b) {
-    const age = Date.now() - (b.lastFixAt || 0);
-    const varName = age < 60000 ? '--good' : age < 300000 ? '--warn' : '--ink-3';
-    const fillColor = cs.getPropertyValue(varName).trim() || '#5b8def';
-    const m = L.circleMarker([b.lat, b.lng], { radius: 6, color: 'transparent', fillColor: fillColor, fillOpacity: 0.9, weight: 0 }).addTo(map);
-    m.bindTooltip(esc(b.plate) + (b.nextLocation ? ' \\u2192 ' + esc(b.nextLocation) : '') + '<br>' + Math.round(b.speed || 0) + ' km/h \\u00b7 ' + timeAgo(b.lastFixAt));
-    m.on('click', function () { inspectPlate(b.plate); });
-    markers.push(m);
-  });
-  if (markers.length) { try { map.fitBounds(L.featureGroup(markers).getBounds().pad(0.3)); } catch (e) {} }
+  map._fleetMarkers = [];
+  updateFleetMapMarkers(map, buses);
+  if (pts.length) {
+    try {
+      const markers = pts.map(function (b) { return L.marker([b.lat, b.lng]); });
+      map.fitBounds(L.featureGroup(markers).getBounds().pad(0.3));
+    } catch (e) {}
+  }
   return map;
 }
 function mountHeatmap(elId, points) {
@@ -966,6 +994,9 @@ const VIEWS = {
         kpis[5].innerHTML = num(d.community.reports);
         kpis[6].innerHTML = upOk + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + (d.uptime || []).length + '</span>';
       }
+      if (activeMaps['map-overview-fleet']) {
+        updateFleetMapMarkers(activeMaps['map-overview-fleet'], d.buses.activeWatched);
+      }
     },
   },
 
@@ -1011,6 +1042,9 @@ const VIEWS = {
         kpis[1].innerHTML = d.tracker.pollsPerSecond;
         kpis[2].innerHTML = d.server.memoryMb + ' MB';
         kpis[3].innerHTML = d.server.dbInfo.dbSizeMb + ' MB';
+      }
+      if (activeMaps['map-health-fleet']) {
+        updateFleetMapMarkers(activeMaps['map-health-fleet'], d.buses.activeWatched);
       }
     },
   },
@@ -1207,8 +1241,12 @@ Object.assign(VIEWS, {
       const active = (d.buses.activeWatched || []).slice(0, 10);
       let html = '<div class="grid one">' + card('Find a Bus', '<div class="field-row"><input class="field-input" id="gps-search" placeholder="GJ-18-ZT-1234" value="' + esc(gpsSelectedPlate) + '" style="flex:1;min-width:200px"><button class="btn-sm primary" type="button" id="gps-search-btn">Load Trail</button></div>' +
         (active.length ? '<div class="table-actions" style="margin-top:10px">' + active.map(function (b) { return '<button class="btn-sm" type="button" data-plate="' + esc(b.plate) + '">' + esc(b.plate) + '</button>'; }).join('') + '</div>' : '')) + '</div>';
-      html += '<div class="grid one">' + card('Trail', '<div id="gps-trail-map" class="map-wrap"></div>') + '</div>';
-      html += '<div class="grid one">' + card('Coordinates', '<div id="gps-trail-table"></div>') + '</div>';
+      html += '<div class="grid one">' + card('Trail', '<div id="gps-trail-map" class="map-wrap">' +
+        (gpsSelectedPlate ? '' : '<div class="empty" style="padding-top:140px">Select or enter a bus plate above to view its GPS trail</div>') +
+        '</div>') + '</div>';
+      html += '<div class="grid one">' + card('Coordinates', '<div id="gps-trail-table">' +
+        (gpsSelectedPlate ? '' : '<div class="empty">Select a bus plate above to view recorded coordinates</div>') +
+        '</div>') + '</div>';
       return html;
     },
     mount: function () {

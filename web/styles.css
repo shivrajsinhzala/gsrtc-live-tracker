@@ -734,6 +734,73 @@ select.input {
   background: var(--brand); color: var(--brand-ink);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .25), 0 0 0 3px color-mix(in srgb, var(--brand) 26%, transparent);
 }
+.nav-arrow-bus {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+  transition: transform 0.4s cubic-bezier(0.2, 0, 0.2, 1);
+}
+.nav-arrow-bus .arrow-body {
+  fill: var(--brand);
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
+.nav-arrow-bus .arrow-bus-glyph {
+  stroke: var(--brand-ink, #ffffff);
+  stroke-width: 2.2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nav-arrow-bus .arrow-bus-glyph circle {
+  fill: var(--brand-ink, #ffffff);
+  stroke: none;
+}
+.bus-bearing-arrow {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  margin-left: -5px;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  transform-origin: 5px 23px;
+  transition: transform 0.4s cubic-bezier(0.2, 0, 0.2, 1);
+  z-index: 2;
+}
+.bus-bearing-arrow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 7px solid var(--brand, #1b3c77);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+.offline-snapshot-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--warn, #f59e0b) 14%, var(--surface));
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--warn, #f59e0b) 32%, var(--line));
+  border-radius: 9999px;
+  font-size: calc(12px * var(--step));
+  font-weight: 550;
+  margin-bottom: var(--space-2);
+}
+.offline-snapshot-pill .i {
+  color: var(--warn, #f59e0b);
+  flex-shrink: 0;
+}
 .stop-pin {
   width: 10px; height: 10px; border-radius: 50%;
   background: #ffffff; border: 2.5px solid var(--brand);
@@ -1593,19 +1660,30 @@ body.tour-open { overflow: hidden; }
 
 /* ---------------------------------------------------------------- nav */
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-tabbar); display: flex;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: saturate(1.6) blur(14px);
-  -webkit-backdrop-filter: saturate(1.6) blur(14px);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  position: fixed;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
+  max-width: 460px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-tabbar);
+  display: flex;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: saturate(1.8) blur(20px);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
+  padding: 3px 8px;
 }
 .tabbar button {
-  flex: 1; min-height: 54px; border: 0; background: none; color: var(--ink-3);
+  flex: 1; min-height: 52px; border: 0; background: none; color: var(--ink-3);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  font-size: calc(10.5px * var(--step)); font-weight: 620; padding: 6px 0 8px;
+  font-size: calc(10.5px * var(--step)); font-weight: 620; padding: 5px 0 6px;
   transition: color .2s cubic-bezier(0.32, 0.72, 0, 1), transform .18s cubic-bezier(0.34, 1.56, 0.64, 1);
   position: relative;
+  border-radius: 999px;
   -webkit-tap-highlight-color: transparent;
 }
 .tabbar button:active {
@@ -1618,7 +1696,7 @@ body.tour-open { overflow: hidden; }
  * with five tabs rather than four, "which one am I on" needs to answer at a glance.
  */
 .tabbar button::before {
-  content: ''; position: absolute; top: 5px; left: 50%;
+  content: ''; position: absolute; top: 4px; left: 50%;
   width: 44px; height: 26px; border-radius: 999px;
   background: color-mix(in srgb, var(--brand) 16%, transparent);
   transform: translateX(-50%) scale(.6); opacity: 0;
@@ -1633,23 +1711,20 @@ body.tour-open { overflow: hidden; }
 .tabbar button.on .i {
   animation: tab-bounce .36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-/* Five captions across a 320px phone leaves ~64px each; let the longest shrink rather than
-   wrap onto a second line and push the bar taller. */
+/* Five captions across a small phone leaves limited room; shrink font slightly if needed */
 @media (max-width: 359px) {
+  .tabbar {
+    width: calc(100% - 16px);
+    padding: 2px 4px;
+  }
   .tabbar button { font-size: calc(9.5px * var(--step)); }
   .tabbar button::before { width: 38px; }
 }
 @media (min-width: 768px) {
   .tabbar {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
     width: 520px;
     max-width: calc(100vw - 32px);
     bottom: 20px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow-3, 0 10px 30px rgba(0, 0, 0, 0.12));
     padding: 3px 12px;
   }
 }

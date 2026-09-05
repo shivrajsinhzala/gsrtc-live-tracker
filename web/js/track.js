@@ -24,7 +24,7 @@ import {
   toast, autocomplete, emptyState, errorState, skeletons, openSheet, closeSheet, parseUniversalQuery,
   normalisePlate, formatPlateInput, detectQueryMode, formatDateTime, formatStatus,
 } from './ui.js';
-import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
+import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops, calculateBearing } from './map.js';
 
 const TRAIL_MAX = 60;
 const TRIP_REFRESH_MS = 30000;
@@ -37,6 +37,7 @@ let fixes = [];               // {lat,lng,at} — drives movement, speed and the
 let myPos = null;
 let controller = null;
 let wakeLock = null;
+let lastHeading = null;
 
 // Derived-route state, only populated when we know which trip this is.
 let stops = [];
@@ -71,8 +72,10 @@ let nudgeCounted = false;    // the suggestion is counted once, not once per 20s
 export function init() {
   map = createMap('map', { zoom: 7 });
   showBusStands(map);
-  // Once the rider pans the map themselves, stop yanking it back on every poll.
+  // Once the rider pans or zooms the map themselves, stop yanking it back on every poll.
   map.on('dragstart', () => { map._stUserMoved = true; });
+  map.on('zoomstart', () => { map._stUserMoved = true; });
+
 
   const acHandle = autocomplete($('#plate'), $('#plate-ac'), {
     fetcher: async (q) => {
@@ -189,7 +192,17 @@ export function init() {
     if (document.hidden) { stopPolling(); releaseWakeLock(); }
     else if (plate) { poll(); requestWakeLock(); }
   });
-  window.addEventListener('online', () => { if (plate) poll(); });
+  window.addEventListener('online', () => {
+    if (plate && !document.hidden) {
+      $('#track-status')?.querySelector('.offline-snapshot-pill')?.remove();
+      poll();
+    }
+  });
+  window.addEventListener('offline', () => {
+    if (plate && !document.hidden && lastRow && fixes.length > 0) {
+      renderOfflineOrError({ kind: 'network' });
+    }
+  });
 
   // Watchdog: a mobile browser can silently drop a setTimeout chain (screen lock, memory
   // pressure, a stalled promise) with no error to catch — the polling loop just goes quiet.
@@ -466,6 +479,7 @@ function resetBusTracking() {
   renderFabs();   // a new bus has no position yet, so nothing to recentre on
   trailLine?.remove(); trailLine = null;
   stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+  lastHeading = null;
   repStops = {};
   conductorData = null; conductorFetchedFor = ''; conductorOpen = false;
   watchingSince = 0;
@@ -774,6 +788,9 @@ function hasLiveRouteInfo(row) {
 function handleRow(row) {
   if (!row) return render(null, null);
 
+  const pill = $('#track-status')?.querySelector('.offline-snapshot-pill');
+  if (pill) pill.remove();
+
   if (trip && !hasLiveRouteInfo(row)) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
     conductorData = null; conductorFetchedFor = '';
@@ -993,8 +1010,24 @@ function busLabel(row) {
 // and render is what assigns lastRow — so reading it here would always label the bus with the
 // previous poll's next stop, and leave the very first draw with no name at all.
 function drawBus(pos, row) {
+  const speedKmh = typeof row?.Speed === 'number' ? row.Speed : (parseFloat(row?.Speed) || 0);
+  const isMoving = speedKmh >= 5;
+  let heading = null;
+  if (fixes.length >= 2 && isMoving) {
+    const prev = fixes[fixes.length - 2];
+    heading = calculateBearing(prev, pos);
+    if (heading != null) lastHeading = heading;
+  } else if (isFinite(row?.Heading) && Number(row.Heading) > 0) {
+    heading = Number(row.Heading);
+    lastHeading = heading;
+  } else if (lastHeading != null) {
+    heading = lastHeading;
+  }
+
+  const iconOpts = { heading, moving: isMoving };
+
   if (!marker) {
-    marker = L.marker([pos.lat, pos.lng], { icon: busIcon(), zIndexOffset: 500 }).addTo(map);
+    marker = L.marker([pos.lat, pos.lng], { icon: busIcon('', iconOpts), zIndexOffset: 500 }).addTo(map);
     tooltip(marker, busLabel(row));
     // flyTo, not setView: setView with no animate option leaves Leaflet to decide per-call
     // whether the jump is "close enough" to animate, so switching buses looked smooth sometimes
@@ -1003,6 +1036,7 @@ function drawBus(pos, row) {
     // 14, so a rider zoomed in on the last bus isn't zoomed back out just for switching plates.
     map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 14), { duration: .6 });
   } else {
+    marker.setIcon(busIcon('', iconOpts));
     marker.setTooltipContent(esc(busLabel(row)));
     glideTo(marker, L.latLng(pos.lat, pos.lng));
   }
@@ -1020,7 +1054,13 @@ function drawBus(pos, row) {
       else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
     }
   }
-  if (!map._stUserMoved) map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
+  if (!map._stUserMoved) {
+    const cur = map.getCenter();
+    // Only pan if camera drifted by at least 6m from the bus, preventing jarring micro-vibrations
+    if (map.distance(cur, [pos.lat, pos.lng]) >= 6) {
+      map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
+    }
+  }
   // So the stand the bus is drawing level with names itself, which is the question a rider
   // standing at that stop is actually asking.
   markStandsNearBus(map, L.latLng(pos.lat, pos.lng));
@@ -1331,7 +1371,46 @@ function render(row, pos) {
   //    A different plate still animates: that genuinely is new content arriving.
   if (html !== lastRenderHtml) {
     el.classList.toggle('live-update', renderedPlate === plate);
-    el.innerHTML = html;
+    if (renderedPlate === plate && el.children.length > 0) {
+      // Smart in-place update for the SAME bus:
+      // Preserves action buttons and active touch targets so taps/clicks are never dropped mid-touch.
+      const tpl = document.createElement('div');
+      tpl.innerHTML = html;
+
+      const oldHead = el.querySelector('.status-head');
+      const newHead = tpl.querySelector('.status-head');
+      if (oldHead && newHead) oldHead.replaceWith(newHead);
+
+      const oldMetrics = el.querySelector('.metrics');
+      const newMetrics = tpl.querySelector('.metrics');
+      if (oldMetrics && newMetrics) oldMetrics.replaceWith(newMetrics);
+
+      const oldActions = el.querySelector('.actions');
+      const newActions = tpl.querySelector('.actions');
+      if (oldActions && newActions) {
+        if (oldActions.innerHTML !== newActions.innerHTML) oldActions.replaceWith(newActions);
+      }
+
+      const oldCrowd = el.querySelector('.crowd');
+      const newCrowd = tpl.querySelector('.crowd');
+      if (oldCrowd && newCrowd) {
+        if (oldCrowd.innerHTML !== newCrowd.innerHTML) oldCrowd.replaceWith(newCrowd);
+      } else if (!oldCrowd && newCrowd) {
+        el.appendChild(newCrowd);
+      } else if (oldCrowd && !newCrowd) {
+        oldCrowd.remove();
+      }
+
+      // Check remaining notes and key-value rows
+      const oldKvs = el.querySelectorAll('.kv');
+      const newKvs = tpl.querySelectorAll('.kv');
+      const kvsMatch = oldKvs.length === newKvs.length && Array.from(oldKvs).every((kv, i) => kv.innerHTML === newKvs[i]?.innerHTML);
+      if (!kvsMatch) {
+        el.innerHTML = html;
+      }
+    } else {
+      el.innerHTML = html;
+    }
     lastRenderHtml = html;
     renderedPlate = plate;
   }
@@ -1815,6 +1894,25 @@ function plateFormatHint() {
 }
 
 function renderOfflineOrError(err) {
+  // If we already have an active track record in memory, don't discard the dashboard on network glitches/timeouts!
+  const isNetworkGlitch = !navigator.onLine || err?.kind === 'timeout' || err?.kind === 'network' || err?.name === 'TypeError' || err?.message === 'offline';
+  if (isNetworkGlitch && lastRow && fixes.length > 0) {
+    const lastFix = fixes[fixes.length - 1];
+    const fixTime = lastFix?.at ? since(lastFix.at) : '';
+    const statusEl = $('#track-status');
+    if (statusEl) {
+      const existingPill = statusEl.querySelector('.offline-snapshot-pill');
+      if (!existingPill) {
+        const pill = document.createElement('div');
+        pill.className = 'offline-snapshot-pill';
+        pill.innerHTML = `${icon('wifiOff', 'i i-sm')}<span>${esc(t('offlineSnapshot', { time: fixTime || t('recent') }))} · ${esc(t('reconnecting'))}</span>`;
+        statusEl.prepend(pill);
+        toast(t('offline'), 'wifiOff');
+      }
+    }
+    return;
+  }
+
   if (!navigator.onLine) {
     const cached = store.lastSeen.get(plate);
     if (cached?.row) {

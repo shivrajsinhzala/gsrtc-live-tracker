@@ -221,7 +221,6 @@ async function refresh(force) {
       const cached = statuses.get(bus.plate);
       if (force || !cached || Date.now() - cached.at > FRESH_MS) jobs.push(loadStatus(bus.plate));
     }
-    if (jobs.length) render();
     await Promise.allSettled(jobs);
     render();   // the countdowns move even when the data does not
   } finally {

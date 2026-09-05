@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { t, setLang, detectLang } from './i18n.js';
 import * as store from './store.js';
 import { on, emit } from './events.js';
-import { $, $$, esc, closeSheet, isSheetOpen, toast, initSegIndicators, initChipFades } from './ui.js';
+import { $, $$, esc, closeSheet, isSheetOpen, toast, initSegIndicators, initChipFades, parseUniversalQuery } from './ui.js';
 import { refreshTiles } from './map.js';
 
 import * as home from './home.js';
@@ -296,11 +296,44 @@ function handleDeepLink() {
   const plate = params.get('plate');
   const from = params.get('from');
   const to = params.get('to');
+  const sharedText = [params.get('title'), params.get('text'), params.get('q')].filter(Boolean).join(' ').trim();
   const hash = location.hash.slice(1);
   // Read before marking: a first-time visitor who lands on a deep link still counts as first
   // launch for stats purposes, but their opening screen is decided by the link, not by this.
   const isFirstLaunch = store.onboarding.isFirstLaunch();
   store.onboarding.markLaunched();
+
+  if (sharedText) {
+    const parsed = parseUniversalQuery(sharedText);
+    if (parsed?.type === 'plate' && parsed.plate) {
+      stats.init('entry:share-target');
+      history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
+      go('track', { push: false });
+      track.start(parsed.plate);
+      return;
+    }
+    if (parsed?.type === 'pnr' && parsed.pnr) {
+      stats.init('entry:share-target');
+      history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
+      go('track', { push: false });
+      track.lookupPnr(parsed.pnr);
+      return;
+    }
+    if (parsed?.type === 'route' && parsed.from && parsed.to) {
+      stats.init('entry:share-target');
+      history.replaceState({ screen: 'routes' }, '', `${location.pathname}#routes`);
+      go('routes', { push: false });
+      routes.setStations({ fromName: parsed.from, toName: parsed.to }, true);
+      return;
+    }
+    if (parsed?.type === 'station' && parsed.station) {
+      stats.init('entry:share-target');
+      history.replaceState({ screen: 'routes' }, '', `${location.pathname}#routes`);
+      go('routes', { push: false });
+      routes.setStations({ fromName: parsed.station }, false);
+      return;
+    }
+  }
 
   stats.init(hash === 'settings' && document.referrer === '' ? 'entry:notification'
     : plate ? 'entry:deep-link-plate'

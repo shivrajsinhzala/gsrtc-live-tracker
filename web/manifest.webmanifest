@@ -34,5 +34,14 @@
       "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96" }] },
     { "name": "Stations near me", "short_name": "Nearby", "url": "./#nearby",
       "icons": [{ "src": "icons/icon-96.png", "sizes": "96x96" }] }
-  ]
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }
