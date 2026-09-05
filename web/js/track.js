@@ -68,14 +68,19 @@ let lastPollAt = 0;          // watchdog: how long since a poll was last attempt
 let screenActive = false;    // on the Track screen right now — distinct from `timer`, which a broken schedule() chain can leave null while still "active"
 const nudgeDismissed = new Set();   // plates the rider has waved the alert nudge away for
 let nudgeCounted = false;    // the suggestion is counted once, not once per 20s poll
+let isProgrammaticMove = false; // suppresses userMoved flags during programmatic flyTo / panTo
 
 /* ------------------------------------------------------------------ setup */
 export function init() {
   map = createMap('map', { zoom: 7 });
   showBusStands(map);
-  // Once the rider pans or zooms the map themselves, stop yanking it back on every poll.
-  map.on('dragstart', () => { map._stUserMoved = true; });
-  map.on('zoomstart', () => { map._stUserMoved = true; });
+  // Once the rider pans the map themselves, stop auto-following until they tap recentre.
+  map.on('dragstart', () => {
+    if (!isProgrammaticMove) {
+      map._stUserMoved = true;
+      updateRecenterFab(true);
+    }
+  });
 
 
   const acHandle = autocomplete($('#plate'), $('#plate-ac'), {
@@ -1085,7 +1090,18 @@ function drawBus(pos, row, trackData = lastTrack) {
   if (!marker) {
     marker = L.marker([pos.lat, pos.lng], { icon: busIcon('', iconOpts), zIndexOffset: 500 }).addTo(map);
     tooltip(marker, busLabel(row));
+    isProgrammaticMove = true;
+    map._stUserMoved = false;
+    updateRecenterFab(false);
     map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 14), { duration: .6 });
+    map.once('moveend', () => {
+      map._stUserMoved = false;
+      updateRecenterFab(false);
+      setTimeout(() => {
+        isProgrammaticMove = false;
+        map._stUserMoved = false;
+      }, 150);
+    });
   } else {
     marker.setIcon(busIcon('', iconOpts));
     marker.setTooltipContent(esc(busLabel(row)));
@@ -1109,7 +1125,11 @@ function drawBus(pos, row, trackData = lastTrack) {
     const cur = map.getCenter();
     // Only pan if camera drifted by at least 6m from the bus, preventing jarring micro-vibrations
     if (map.distance(cur, [pos.lat, pos.lng]) >= 6) {
+      isProgrammaticMove = true;
       map.panTo([pos.lat, pos.lng], { animate: true, duration: .6 });
+      map.once('moveend', () => {
+        setTimeout(() => { isProgrammaticMove = false; }, 100);
+      });
     }
   }
   // So the stand the bus is drawing level with names itself, which is the question a rider
@@ -1138,8 +1158,9 @@ function renderFabs() {
   const el = $('#map-fabs');
   if (el) {
     const hasFix = fixes.length > 0;
+    const isFollowing = Boolean(map && !map._stUserMoved);
     el.innerHTML = `
-      ${hasFix ? `<button class="iconbtn bordered" data-act="recentre" title="${esc(t('recenter'))}"
+      ${hasFix ? `<button class="iconbtn bordered${isFollowing ? ' on' : ''}" data-act="recentre" title="${esc(t('recenter'))}"
         aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>` : ''}
       <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
         aria-label="${esc(t('fromYou'))}">${icon('navigation')}</button>`;
@@ -1155,21 +1176,33 @@ function renderFabs() {
   }
 }
 
+function updateRecenterFab(userMoved) {
+  const btn = $('#map-fabs [data-act="recentre"]');
+  if (btn) btn.classList.toggle('on', !userMoved);
+}
+
 let isRecentring = false;
 function recentre() {
   if (isRecentring) return;
   const last = fixes[fixes.length - 1];
   if (!last || !map) return;
-  map._stUserMoved = false;
-  const cur = map.getCenter();
   const targetZoom = Math.max(map.getZoom(), 15);
-  // If already centered within 12m and at target zoom, do not trigger a jarring redundant flyTo
-  if (map.distance(cur, [last.lat, last.lng]) < 12 && map.getZoom() === targetZoom) {
-    return;
-  }
+
   isRecentring = true;
+  isProgrammaticMove = true;
+  map._stUserMoved = false;
+  updateRecenterFab(false);
+
   map.flyTo([last.lat, last.lng], targetZoom, { duration: .5 });
-  setTimeout(() => { isRecentring = false; }, 550);
+  map.once('moveend', () => {
+    map._stUserMoved = false;
+    updateRecenterFab(false);
+    setTimeout(() => {
+      isRecentring = false;
+      isProgrammaticMove = false;
+      map._stUserMoved = false;
+    }, 150);
+  });
 }
 
 let isLocatingMe = false;
@@ -1184,9 +1217,12 @@ async function showMe() {
     drawMe();
     const last = fixes[fixes.length - 1];
     if (last) {
+      map._stUserMoved = true;
+      updateRecenterFab(true);
       fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
     } else if (map) {
       map._stUserMoved = true;
+      updateRecenterFab(true);
       const cur = map.getCenter();
       const targetZoom = Math.max(map.getZoom(), 14);
       // Skip animation if already at location to avoid map vibration/jerk
