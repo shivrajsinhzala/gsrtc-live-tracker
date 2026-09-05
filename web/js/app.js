@@ -143,7 +143,7 @@ function go(name, { push = true } = {}) {
     // `go('home')` lands in *this* branch (current already starts as 'home'), so leaving the
     // call out meant a rider who opened the app and stayed on Home never had an ad requested
     // at all — `data-adsenseRequested` was still null on a fresh load.
-    if (name === 'home' || name === 'track') ads.initAds(name);
+    if (name !== 'settings') ads.initAds(name);
     stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
     return;
   }
@@ -159,7 +159,10 @@ function go(name, { push = true } = {}) {
   document.querySelector('.wrap').scrollTop = 0;
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   SCREENS[name].onShow?.();
-  if (name === 'home' || name === 'track') ads.initAds(name);
+  // Every screen carries a slot except Settings, which deliberately does not: it is where
+  // someone goes to change a preference or open the privacy policy, and an ad in among those
+  // rows reads as a dark pattern.
+  if (name !== 'settings') ads.initAds(name);
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);
