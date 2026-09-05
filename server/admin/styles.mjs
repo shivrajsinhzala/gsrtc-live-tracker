@@ -571,6 +571,21 @@ export const SHELL_CSS = `
   .leaflet-bar { border: 1px solid var(--border-strong) !important; box-shadow: var(--shadow) !important; border-radius: 8px !important; overflow: hidden; }
   .leaflet-bar a { background-color: var(--surface) !important; border-bottom: 1px solid var(--border) !important; color: var(--ink) !important; }
   .leaflet-bar a:hover { background-color: var(--surface-3) !important; color: var(--accent) !important; }
+
+  /* Feedback view. The spread bars are scaled against the busiest rating rather than the
+     total, so a set of ratings that are all 5s reads as one full bar instead of five stubs. */
+  .fbr-list { display: flex; flex-direction: column; gap: 6px; }
+  .fbr-row { display: grid; grid-template-columns: 34px 1fr 42px; align-items: center; gap: 10px; }
+  .fbr-star { font-size: 12px; color: var(--ink-3); font-weight: 700; white-space: nowrap; }
+  .fbr-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .fbr-fill { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+  .fbr-n { font-size: 12px; color: var(--ink-3); text-align: right; font-variant-numeric: tabular-nums; }
+  .fbr-stars { color: #f59e0b; letter-spacing: 1px; white-space: nowrap; }
+  .fbr-dim { color: var(--border-strong); opacity: 0.45; }
+  /* The message column is the only free text here, and it is what the view exists to read —
+     it gets the room, wraps, and keeps the author's own line breaks. */
+  .fbr-msg { white-space: pre-wrap; word-break: break-word; display: block; max-width: 60ch; }
+  .tr .fbr-msg { font-size: 12.5px; line-height: 1.45; }
 `;
 
 export const LOGIN_CSS = `
@@ -594,19 +609,4 @@ export const LOGIN_CSS = `
   }
   button:hover { background: var(--accent-dark); }
   .err { color: var(--bad); font-size: 12.5px; min-height: 18px; margin-bottom: 10px; }
-
-  /* Feedback view. The spread bars are scaled against the busiest rating rather than the
-     total, so a set of ratings that are all 5s reads as one full bar instead of five stubs. */
-  .fbr-list { display: flex; flex-direction: column; gap: 6px; }
-  .fbr-row { display: grid; grid-template-columns: 34px 1fr 42px; align-items: center; gap: 10px; }
-  .fbr-star { font-size: 12px; color: var(--ink-3); font-weight: 700; white-space: nowrap; }
-  .fbr-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-  .fbr-fill { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-  .fbr-n { font-size: 12px; color: var(--ink-3); text-align: right; font-variant-numeric: tabular-nums; }
-  .fbr-stars { color: #e8912f; letter-spacing: 1px; white-space: nowrap; }
-  .fbr-dim { color: var(--border); }
-  /* The message column is the only free text here, and it is what the view exists to read —
-     it gets the room, wraps, and keeps the author's own line breaks. */
-  .fbr-msg { white-space: pre-wrap; word-break: break-word; display: block; max-width: 60ch; }
-  .tr .fbr-msg { font-size: 12.5px; line-height: 1.45; }
 `;

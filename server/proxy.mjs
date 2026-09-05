@@ -2133,6 +2133,14 @@ async function handleAdmin(req, res, url) {
     return send(req, res, ok ? 200 : 400, { ok }, { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/feedback-status' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    if (!body?.id) return send(req, res, 400, { error: 'missing id' });
+    db.feedback.setHandled(body.id, body.handled);
+    return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname === '/admin/maintain' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     // The same windows the scheduled sweep uses, and for the same reason: 90 days is what the

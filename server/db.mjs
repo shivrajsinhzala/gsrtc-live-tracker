@@ -2496,6 +2496,7 @@ const ALLOWED_TABLES = [
   'subscriptions',
   'state',
   'station_aliases',
+  'feedback',
 ];
 
 export function databaseInfo() {

@@ -56,8 +56,17 @@ export function init() {
     },
     onPick: (r) => {
       if (r._station) {
-        return emit('set-stations', { fromName: r.name }, false);
+        setHomeMode('route');
+        const fromInput = $('#home-route-from');
+        const toInput = $('#home-route-to');
+        if (fromInput) {
+          applyStationPick(fromInput, { StationId: r.id, StationName: r.name, StationNameGuj: r.nameGu });
+        }
+        plate.value = '';
+        toInput?.focus();
+        return;
       }
+      plate.value = '';
       return trackFromHome(r.plate);
     },
   });
@@ -87,7 +96,7 @@ export function init() {
         if (homeMode !== 'route') setHomeMode('route');
         const fromInput = $('#home-route-from'), toInput = $('#home-route-to');
         if (fromInput) fromInput.value = split.from;
-        if (toInput) toInput.value = split.to;
+        if (toInput) toInput.value = split.to.trimStart();
         toInput?.focus();
         e.target.value = '';
       }
@@ -513,20 +522,19 @@ async function trackFromHome(value) {
     stats.recordFirstSearch(wanted, 'station');
     stats.recordFirstAction('station-from-home');
     stats.track('act:search-route', parsed.station);
-    return emit('set-stations', { fromName: parsed.station }, false);
+    setHomeMode('route');
+    const fromInput = $('#home-route-from');
+    const toInput = $('#home-route-to');
+    if (fromInput) {
+      fromInput.value = parsed.station;
+      resolveStationField(fromInput);
+    }
+    toInput?.focus();
+    toast(t('toPlaceholder'), 'pin');
+    return;
   }
 
   let plateToTrack = normalisePlate(parsed?.plate || wanted);
-  try {
-    const matches = await api.plates(wanted);
-    if (matches?.length) {
-      if (matches[0].plate !== plateToTrack) {
-        plateToTrack = matches[0].plate;
-        toast(t('autoMatchedPlate', { plate: plateToTrack }), 'info');
-      }
-    }
-  } catch { /* proceed */ }
-
   stats.recordFirstSearch(plateToTrack, 'plate');
   stats.recordFirstAction('track-from-home');
   stats.track('act:track-from-home', plateToTrack);

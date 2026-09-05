@@ -512,6 +512,7 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
     pop.innerHTML = list.map((r, i) =>
       `<button type="button" class="ac-item" role="option" id="${pop.id}-o${i}" aria-selected="false">${render(r)}</button>`).join('');
     [...pop.children].forEach((node, i) => {
+      node.addEventListener('pointerdown', (e) => e.preventDefault());
       node.addEventListener('mousedown', (e) => e.preventDefault());
       node.addEventListener('click', () => pick(i));
     });
@@ -558,7 +559,7 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
     else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); pick(sel); }
   });
 
-  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.addEventListener('blur', () => setTimeout(close, 200));
 
   return { close };
 }

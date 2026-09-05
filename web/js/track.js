@@ -82,12 +82,19 @@ export function init() {
       }
       // Text mode: station suggestions — format them so onPick knows it's a station
       const stations = await api.stations(q);
-      return stations.map(s => ({ _station: true, name: s.name, id: s.id }));
+      return stations.map((s) => ({
+        _station: true,
+        name: s.StationName,
+        nameGu: s.StationNameGuj,
+        id: s.StationId,
+        city: s.CityName,
+      }));
     },
     render: (r) => {
       if (r._station) {
         return `<span class="glyph">${icon('pin', 'i i-sm')}</span>
-          <span class="grow"><span class="t1">${esc(r.name)}</span></span>`;
+          <span class="grow"><span class="t1 marquee-if-long"><span>${esc(localName(r.name, r.nameGu))}</span></span>
+          ${r.city ? `<span class="t2">${esc(r.city)}</span>` : ''}</span>`;
       }
       return `<span class="glyph">${icon('bus', 'i i-sm')}</span>
         <span class="grow"><span class="t1">${esc(r.plate)}</span>
@@ -96,7 +103,7 @@ export function init() {
     onPick: (r) => {
       if (r._station) {
         // User picked a station from autocomplete — treat it as a route search
-        return emit('set-stations', { fromName: r.name }, false);
+        return emit('set-stations', { fromId: r.id, fromName: r.name, fromGu: r.nameGu }, false);
       }
       return start(r.plate);
     },
@@ -476,11 +483,19 @@ export async function start(nextPlate, context = null) {
   if (statusEl) statusEl.innerHTML = `<div class="pad-3">${skeletons(3)}</div>`;
 
   let next = normalisePlate(parsed?.plate || nextPlate);
+  if (next) {
+    plate = next;
+    $('#plate').value = next;
+    $('#plate').dataset.val = next;
+  }
   try {
     const matches = await api.plates(raw);
     if (matches?.length) {
       if (matches[0].plate !== next) {
         next = matches[0].plate;
+        plate = next;
+        $('#plate').value = next;
+        $('#plate').dataset.val = next;
         toast(t('autoMatchedPlate', { plate: next }), 'info');
       }
     }

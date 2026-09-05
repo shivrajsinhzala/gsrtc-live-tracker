@@ -198,14 +198,14 @@ function emptyPayload() {
   };
 }
 
-test('all 18 SQLite tables can be queried with pagination, search, and sorting', async () => {
+test('all 19 SQLite tables can be queried with pagination, search, and sorting', async () => {
   const db = await import('../server/db.mjs');
   db.open();
 
   const tables = [
     'bus_positions', 'timetable_searches', 'pnr_lookups', 'user_locations', 'pickup_points',
     'missed_searches', 'client_errors', 'api_logs', 'sessions', 'events', 'stations', 'arrivals',
-    'reports', 'metrics', 'alerts', 'subscriptions', 'state', 'station_aliases',
+    'reports', 'metrics', 'alerts', 'subscriptions', 'state', 'station_aliases', 'feedback',
   ];
 
   for (const t of tables) {
@@ -230,7 +230,7 @@ test('all 18 SQLite tables can be queried with pagination, search, and sorting',
 
   const info = db.databaseInfo();
   assert.ok(Array.isArray(info.tables));
-  assert.equal(info.tables.length, 18);
+  assert.equal(info.tables.length, tables.length);
 });
 
 test('higher page size limits up to 2000 are supported across admin queries', async () => {

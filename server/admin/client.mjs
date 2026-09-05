@@ -652,7 +652,67 @@ async function inspectStation(query) {
   } catch (e) { $('#drawer-body').innerHTML = '<div class="empty">Search failed</div>'; }
 }
 async function inspectRawRow(table, row) {
+  if (table === 'feedback') { inspectFeedback(row); return; }
   openDrawer(table, 'Row', '<div class="code-box">' + esc(JSON.stringify(row, null, 2)) + '</div>');
+}
+/**
+ * Full detail for one feedback submission: the rating, category, app version, screen, and
+ * the complete un-truncated message from the rider with an action to mark handled/open.
+ */
+function inspectFeedback(row) {
+  const field = function (label, value) {
+    return '<div class="kv"><span>' + esc(label) + '</span><b>' + (value ? value : '<span style="color:var(--ink-3)">\u2014</span>') + '</b></div>';
+  };
+  let html = '<div class="feedback-detail">';
+  html += field('Submitted', fmtDate(row.created_at) + ' (' + timeAgo(row.created_at) + ')');
+  html += field('Category', row.kind ? '<span class="pill">' + esc(row.kind) + '</span>' : '');
+  html += field('Rating', row.rating ? '<span class="fbr-stars">' + '\u2605'.repeat(row.rating) + '<span class="fbr-dim">' + '\u2605'.repeat(5 - row.rating) + '</span></span> (' + row.rating + ' / 5)' : 'No rating given');
+  html += field('App build', esc(row.app_version || ''));
+  html += field('Screen', esc(row.screen || ''));
+  html += field('Status', row.handled ? '<span style="color:var(--good);font-weight:600">Handled</span>' : '<span style="color:var(--warn);font-weight:600">Open / Pending</span>');
+  if (row.device) html += field('Device ID', esc(row.device));
+
+  html += '<div style="margin-top:16px">';
+  html += '<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:var(--ink-3);text-transform:uppercase;margin-bottom:8px">Full Message</div>';
+  html += '<div style="background:var(--card);border:1px solid var(--border);border-radius:var(--rad);padding:14px;font-size:13.5px;line-height:1.6;color:var(--ink);white-space:pre-wrap;word-break:break-word">';
+  html += row.message ? esc(row.message) : '<span style="color:var(--ink-3);font-style:italic">No written message included</span>';
+  html += '</div></div>';
+
+  html += '<div style="margin-top:16px;display:flex;gap:10px">';
+  html += '<button type="button" class="btn-sm" id="btn-toggle-feedback" style="padding:6px 14px">'
+    + (row.handled ? 'Mark as Open' : 'Mark as Handled')
+    + '</button>';
+  html += '</div></div>';
+
+  openDrawer('Feedback #' + row.id, (row.kind || 'Feedback').toUpperCase(), html);
+
+  const btn = $('#btn-toggle-feedback');
+  if (btn) {
+    btn.addEventListener('click', async function () {
+      btn.disabled = true;
+      const nextHandled = !row.handled;
+      try {
+        const res = await fetch('/admin/feedback-status', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: row.id, handled: nextHandled })
+        });
+        if (res.ok) {
+          row.handled = nextHandled ? 1 : 0;
+          toast(nextHandled ? 'Marked handled' : 'Marked open', 'good');
+          closeDrawer();
+          load({ background: true });
+        } else {
+          toast('Failed to update status', 'bad');
+          btn.disabled = false;
+        }
+      } catch (e) {
+        toast('Network error: ' + e.message, 'bad');
+        btn.disabled = false;
+      }
+    });
+  }
 }
 /**
  * Full detail for one PNR lookup: the mobile number the rider typed alongside everything the
@@ -815,6 +875,10 @@ const VIEWS = {
       var f = d.feedback || { recent: [] };
       tableComp($('#feedback-table'), {
         rows: f.recent || [], idKey: 'id', pageSize: 25, defaultSort: 'created_at',
+        onRowClick: function (id) {
+          var row = (f.recent || []).filter(function (r) { return String(r.id) === String(id); })[0];
+          if (row) inspectFeedback(row);
+        },
         columns: [
           { key: 'created_at', label: 'When', render: function (r) { return timeAgo(r.created_at); } },
           { key: 'rating', label: 'Rating', render: function (r) {
@@ -830,6 +894,11 @@ const VIEWS = {
           } },
           { key: 'app_version', label: 'Build', render: function (r) { return esc(r.app_version || '\u2014'); } },
           { key: 'screen', label: 'Screen', render: function (r) { return esc(r.screen || '\u2014'); } },
+          { key: 'handled', label: 'Status', render: function (r) {
+            return r.handled
+              ? '<span style="color:var(--good);font-weight:600">Handled</span>'
+              : '<span style="color:var(--warn);font-weight:600">Open</span>';
+          } },
         ],
       });
     },
