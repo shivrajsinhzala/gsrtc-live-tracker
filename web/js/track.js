@@ -1467,11 +1467,31 @@ function render(row, pos) {
         oldCrowd.remove();
       }
 
+      // Reconcile alert nudge element
+      const oldNudge = el.querySelector('.nudge');
+      const newNudge = tpl.querySelector('.nudge');
+      if (oldNudge && !newNudge) {
+        oldNudge.closest('.pad-tight')?.remove() || oldNudge.remove();
+      } else if (!oldNudge && newNudge) {
+        const newWrap = newNudge.closest('.pad-tight') || newNudge;
+        const actEl = el.querySelector('.actions');
+        if (actEl) actEl.before(newWrap);
+        else el.appendChild(newWrap);
+      } else if (oldNudge && newNudge) {
+        const oldWrap = oldNudge.closest('.pad-tight') || oldNudge;
+        const newWrap = newNudge.closest('.pad-tight') || newNudge;
+        if (oldWrap.innerHTML !== newWrap.innerHTML) oldWrap.replaceWith(newWrap);
+      }
+
       // Check remaining notes and key-value rows
+      const oldNotes = el.querySelectorAll('.note:not(.nudge)');
+      const newNotes = tpl.querySelectorAll('.note:not(.nudge)');
+      const notesMatch = oldNotes.length === newNotes.length && Array.from(oldNotes).every((n, i) => n.innerHTML === newNotes[i]?.innerHTML);
+
       const oldKvs = el.querySelectorAll('.kv');
       const newKvs = tpl.querySelectorAll('.kv');
       const kvsMatch = oldKvs.length === newKvs.length && Array.from(oldKvs).every((kv, i) => kv.innerHTML === newKvs[i]?.innerHTML);
-      if (!kvsMatch) {
+      if (!kvsMatch || !notesMatch) {
         el.innerHTML = html;
       }
     } else {
@@ -2074,7 +2094,10 @@ function onStatusClick(e) {
     case 'whatsapp': shareWhatsApp(); break;
     case 'share': share(); break;
     case 'nudge-off':
+      e.stopPropagation();
+      e.preventDefault();
       nudgeDismissed.add(plate);
+      btn.closest('.pad-tight')?.remove() || btn.closest('.nudge')?.remove();
       stats.track('act:alert-nudge-off');
       render(lastRow, fixes[fixes.length - 1] || null);
       break;

@@ -1921,10 +1921,16 @@ body.tour-open { overflow: hidden; }
   background: var(--brand-soft); color: var(--ink);
   border-color: color-mix(in srgb, var(--brand) 26%, transparent);
 }
-.note.nudge > div { flex: 1; min-width: 0; }
 .note.nudge .nudge-x {
-  flex: none; width: 30px; height: 30px; color: var(--ink-3);
-  margin: -4px -6px -4px 0; align-self: flex-start;
+  flex: none; min-width: 36px; min-height: 36px; width: 36px; height: 36px; color: var(--ink-3);
+  margin: -6px -6px -6px 0; align-self: center;
+  display: grid; place-items: center; cursor: pointer; z-index: 2;
+}
+.note.nudge .nudge-x:hover,
+.note.nudge .nudge-x:active {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  border-radius: var(--r-sm);
 }
 .note.nudge:active { transform: scale(.99); }
 
