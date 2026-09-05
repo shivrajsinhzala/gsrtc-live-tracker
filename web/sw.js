@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.2.0';
+const VERSION = 'v2.2.1';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 const MAX_TILE_BYTES = 100 * 1024 * 1024;   // 100 MB max map tile storage cap

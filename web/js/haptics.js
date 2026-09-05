@@ -18,8 +18,8 @@ function canVibrate() {
 function getScale() {
   try {
     const strength = store.settings.get().hapticStrength || 'medium';
-    if (strength === 'light') return 0.6;
-    if (strength === 'strong') return 1.6;
+    if (strength === 'light') return 0.5;
+    if (strength === 'strong') return 1.8;
     return 1.0;
   } catch {
     return 1.0;
@@ -29,10 +29,10 @@ function getScale() {
 function scalePattern(pattern) {
   const scale = getScale();
   if (typeof pattern === 'number') {
-    return Math.max(4, Math.round(pattern * scale));
+    return Math.max(2, Math.round(pattern * scale));
   }
   if (Array.isArray(pattern)) {
-    return pattern.map((ms, idx) => idx % 2 === 0 ? Math.max(4, Math.round(ms * scale)) : ms);
+    return pattern.map((ms, idx) => idx % 2 === 0 ? Math.max(2, Math.round(ms * scale)) : ms);
   }
   return pattern;
 }
@@ -47,12 +47,12 @@ function buzz(pattern) {
   } catch {}
 }
 
-export function light() { buzz(8); }
-export function tap() { buzz(12); }
-export function medium() { buzz(24); }
-export function selection() { buzz(15); }
-export function success() { buzz([15, 45, 20]); }
-export function warning() { buzz([30, 60, 30]); }
+export function light() { buzz(3); }
+export function tap() { buzz(5); }
+export function selection() { buzz(4); }
+export function medium() { buzz(10); }
+export function success() { buzz([4, 30, 6]); }
+export function warning() { buzz([8, 40, 8]); }
 
 /**
  * Initializes global interactive haptic feedback.

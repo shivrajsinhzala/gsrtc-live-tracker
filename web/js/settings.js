@@ -253,10 +253,10 @@ function onClick(e) {
     } else if (set === 'vibrations' || set === 'haptics') {
       const on = value === 'on';
       store.settings.set({ vibrations: on, haptics: on });
-      if (on) haptics.medium();
+      if (on) haptics.tap();
     } else if (set === 'hapticStrength') {
       store.settings.set({ hapticStrength: value });
-      haptics.medium();
+      haptics.tap();
     } else if (set === 'mapStyle') {
       store.settings.set({ mapStyle: value });
       emit('appearance-changed');
