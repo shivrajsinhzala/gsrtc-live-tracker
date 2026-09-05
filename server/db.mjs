@@ -2153,10 +2153,12 @@ export const timetableSearches = {
       const args = search ? [q, q] : [];
       const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
       const pg = Math.max(1, Number(page) || 1);
-      const total = stmt(`SELECT COUNT(*) AS n FROM timetable_searches ts
-        LEFT JOIN stations s1 ON s1.id = ts.from_id
-        LEFT JOIN stations s2 ON s2.id = ts.to_id ${clause}`).get(...args)?.n || 0;
-      const rows = stmt(`SELECT ts.*, s1.name AS from_name, s2.name AS to_name
+      const total = search
+        ? (stmt(`SELECT COUNT(*) AS n FROM timetable_searches ts
+            LEFT JOIN stations s1 ON s1.id = ts.from_id
+            LEFT JOIN stations s2 ON s2.id = ts.to_id ${clause}`).get(...args)?.n || 0)
+        : (stmt('SELECT COUNT(*) AS n FROM timetable_searches').get()?.n || 0);
+      const rows = stmt(`SELECT ts.id, ts.from_id, ts.to_id, ts.date, ts.total_buses, ts.device, ts.ip, ts.at, ts.day, s1.name AS from_name, s2.name AS to_name
         FROM timetable_searches ts
         LEFT JOIN stations s1 ON s1.id = ts.from_id
         LEFT JOIN stations s2 ON s2.id = ts.to_id
@@ -2170,7 +2172,7 @@ export const timetableSearches = {
   recentWithNames(limit = 50) {
     try {
       return stmt(`
-        SELECT ts.*, s1.name AS from_name, s2.name AS to_name
+        SELECT ts.id, ts.from_id, ts.to_id, ts.date, ts.total_buses, ts.device, ts.ip, ts.at, ts.day, s1.name AS from_name, s2.name AS to_name
         FROM timetable_searches ts
         LEFT JOIN stations s1 ON s1.id = ts.from_id
         LEFT JOIN stations s2 ON s2.id = ts.to_id

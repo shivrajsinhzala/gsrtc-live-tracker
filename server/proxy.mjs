@@ -52,7 +52,13 @@ import * as conductors from './conductors.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
-const brotli = promisify(zlib.brotliCompress);
+const brotli = (buf) => new Promise((resolve, reject) => {
+  zlib.brotliCompress(buf, {
+    params: {
+      [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+    },
+  }, (err, res) => (err ? reject(err) : resolve(res)));
+});
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_DIR = path.join(ROOT, 'web');
@@ -1671,6 +1677,8 @@ function withRating(html, { count, average }) {
   return html.replace(anchor, block);
 }
 
+const staticCache = new Map();
+
 async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   const rel = pathname === '/' ? '/index.html' : (STATIC_ALIASES.get(pathname) || pathname);
   const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
@@ -1709,13 +1717,63 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   }
 
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const isVendor = rel.startsWith('/vendor/');
+  const isVersioned = req.url && /[?&]v=/.test(req.url);
   const cacheControl = status !== 200
     ? 'no-store'
-    : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800');
+    : (isVendor
+      ? 'public, max-age=31536000, immutable'
+      : (isVersioned
+        ? 'public, max-age=86400, stale-while-revalidate=604800'
+        : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800')));
 
-  let body = await fsp.readFile(file);
-  if (rating) body = Buffer.from(withRating(body.toString('utf8'), rating), 'utf8');
-  return sendBuffer(req, res, status, body, { 'content-type': type, etag, 'cache-control': cacheControl });
+  // In-memory static cache for fast sub-millisecond responses without disk I/O or on-the-fly recompression
+  const cacheKey = `${file}:${stat.mtimeMs}`;
+  let entry = staticCache.get(cacheKey);
+
+  if (!entry || rating) {
+    let body = await fsp.readFile(file);
+    if (rating) body = Buffer.from(withRating(body.toString('utf8'), rating), 'utf8');
+
+    const compressible = body.length > 1024 && COMPRESSIBLE.test(type);
+    const [brBuf, gzBuf] = compressible
+      ? await Promise.all([brotli(body).catch(() => null), gzip(body).catch(() => null)])
+      : [null, null];
+
+    const item = { body, brBuf, gzBuf, etag, type, cacheControl };
+    if (!rating) {
+      staticCache.set(cacheKey, item);
+      if (staticCache.size > 200) {
+        const oldest = staticCache.keys().next().value;
+        if (oldest) staticCache.delete(oldest);
+      }
+    }
+    entry = item;
+  }
+
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (entry.brBuf && /\bbr\b/.test(accept)) {
+    return sendBuffer(req, res, status, entry.brBuf, {
+      'content-type': entry.type,
+      'content-encoding': 'br',
+      etag: entry.etag,
+      'cache-control': entry.cacheControl,
+    });
+  }
+  if (entry.gzBuf && /\bgzip\b/.test(accept)) {
+    return sendBuffer(req, res, status, entry.gzBuf, {
+      'content-type': entry.type,
+      'content-encoding': 'gzip',
+      etag: entry.etag,
+      'cache-control': entry.cacheControl,
+    });
+  }
+
+  return sendBuffer(req, res, status, entry.body, {
+    'content-type': entry.type,
+    etag: entry.etag,
+    'cache-control': entry.cacheControl,
+  });
 }
 
 /**
@@ -1800,7 +1858,7 @@ async function sendBuffer(req, res, status, buffer, headers) {
   const type = merged['content-type'] || '';
   const accept = String(req.headers['accept-encoding'] || '');
 
-  if (buffer.length > 1024 && COMPRESSIBLE.test(type)) {
+  if (buffer.length > 1024 && COMPRESSIBLE.test(type) && !merged['content-encoding']) {
     try {
       if (/\bbr\b/.test(accept)) {
         buffer = await brotli(buffer); merged['content-encoding'] = 'br';

@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.2.1';
+const VERSION = 'v2.2.2';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 const MAX_TILE_BYTES = 100 * 1024 * 1024;   // 100 MB max map tile storage cap
@@ -109,10 +109,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin === self.location.origin) {
-    // App code is not content-hashed, so a cached script could outlive the markup that
-    // matches it. Go to the network first and keep the cache purely as the offline copy.
+    // Vendor libraries (/vendor/*) are immutable and should always be cache-first
+    if (url.pathname.startsWith('/vendor/')) {
+      event.respondWith(cacheFirst(request));
+      return;
+    }
+    // App code (JS/CSS/manifest): Stale-While-Revalidate so app opens instantly without cellular network stall
     const isCode = /\.(js|mjs|css|webmanifest)$/.test(url.pathname);
-    event.respondWith(isCode ? networkFirst(request) : cacheFirst(request));
+    event.respondWith(isCode ? staleWhileRevalidate(request) : cacheFirst(request));
     return;
   }
 
@@ -127,21 +131,18 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-async function networkFirst(request) {
-  try {
-    // `cache: 'no-cache'` forces a conditional request, so a long-lived HTTP cache entry
-    // from an earlier deploy cannot keep serving code that no longer matches the markup.
-    const res = await fetch(request, { cache: 'no-cache' });
-    if (res.ok) {
-      const copy = res.clone();
-      caches.open(SHELL).then((c) => c.put(request, copy)).catch(() => {});
-    }
-    return res;
-  } catch {
-    const hit = await caches.match(request, { ignoreSearch: true });
-    if (hit) return hit;
-    throw new Error('offline and not cached');
-  }
+/** App code: serve from cache instantly, revalidate and refresh cache in background. */
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(SHELL);
+  const cached = await cache.match(request);
+  const fetchPromise = fetch(request, { cache: 'no-cache' })
+    .then((res) => {
+      if (res.ok) cache.put(request, res.clone());
+      return res;
+    })
+    .catch(() => null);
+
+  return cached || (await fetchPromise) || Response.error();
 }
 
 /** Images and vendor bundles: serve instantly, refresh quietly in the background. */

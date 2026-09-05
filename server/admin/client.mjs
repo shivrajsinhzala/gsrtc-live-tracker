@@ -505,7 +505,8 @@ function loadTelemetryTable(container, opts) {
     busy = true;
     draw();
     try {
-      const qs = new URLSearchParams({ table: opts.table, page: String(n), limit: '500' }).toString();
+      const lim = String(opts.limit || 100);
+      const qs = new URLSearchParams({ table: opts.table, page: String(n), limit: lim }).toString();
       const res = await fetch('/admin/telemetry?' + qs, { credentials: 'same-origin' });
       if (res.status === 401) { location.replace('/admin'); return; }
       const data = await readJson(res);
