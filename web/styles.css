@@ -663,7 +663,16 @@ select.input {
 [data-theme="dark"] .leaflet-container[data-map-style="detailed"],
 [data-theme="dark"] .leaflet-container[data-map-style="standard"] { background: #1f2228; }
 .leaflet-container[data-map-style="standard"] { background: #e6e6e6; }
-.leaflet-container[data-map-style="satellite"] { background: #12161d; }
+.leaflet-container[data-map-style^="google"] { background: #e5e3df; }
+[data-theme="dark"] .leaflet-container[data-map-style^="google"] { background: #141e2e; }
+.leaflet-container[data-map-style*="satellite"] { background: #12161d; }
+
+/* Google Maps Night Mode: Transforms daytime Google tiles into
+   Google's signature midnight navy night mode (matches official Google Maps mobile app).
+   Activated when mapMode=dark or when mapMode=auto and the app is in dark theme. */
+.leaflet-container[data-map-theme="dark"][data-map-style^="google"]:not([data-map-style*="satellite"]) .st-tile-layer {
+  filter: invert(100%) hue-rotate(195deg) brightness(90%) contrast(95%) saturate(1.15);
+}
 .leaflet-control-attribution { font-size: 10px; padding: 0 4px; border-radius: var(--r-sm); }
 .leaflet-control-attribution a { color: var(--ink-2); }
 

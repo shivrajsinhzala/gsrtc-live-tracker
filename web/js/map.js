@@ -104,13 +104,26 @@ const GUJARAT_CENTRE = [22.75, 71.7];
 
 const maps = new Set();
 
-function currentScheme() {
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+/**
+ * Resolves the effective map colour scheme given the user's mapMode preference.
+ * - 'auto': follows the app theme (dark/light).
+ * - 'light': always daylight tiles, even when the app is in dark theme.
+ * - 'dark': always night tiles, even when the app is in light theme.
+ */
+function effectiveMapTheme() {
+  try {
+    const mode = store.settings.get().mapMode || 'auto';
+    if (mode === 'light') return 'light';
+    if (mode === 'dark') return 'dark';
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  } catch {
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  }
 }
 
-/** The tile URL for a style under the current theme, falling back when it has no dark variant. */
+/** The tile URL for a style under the effective map theme, falling back when it has no dark variant. */
 function urlFor(style) {
-  return style[currentScheme()] || style.light;
+  return style[effectiveMapTheme()] || style.light;
 }
 
 /**
@@ -228,7 +241,10 @@ function paint(map) {
   const style = MAP_STYLES[current];
 
   const container = map.getContainer ? map.getContainer() : null;
-  if (container) container.dataset.mapStyle = current;
+  if (container) {
+    container.dataset.mapStyle = current;
+    container.dataset.mapTheme = effectiveMapTheme();
+  }
 
   const oldTiles = map._stTiles;
   const oldLabels = map._stLabels || [];
@@ -656,7 +672,7 @@ export async function getTileCacheStats() {
       totalBytes += cl && !isNaN(cl) ? cl : 20480;
     }
     const mb = (totalBytes / (1024 * 1024)).toFixed(1);
-    return { count, bytes: totalBytes, estMb: mb, text: `${count} ${t('tiles')} · ${mb} MB / 100 MB` };
+    return { count, bytes: totalBytes, estMb: mb, text: `${count} ${t('tiles')} · ${mb} MB` };
   } catch {
     return { count: 0, text: t('mapCacheEmpty') };
   }

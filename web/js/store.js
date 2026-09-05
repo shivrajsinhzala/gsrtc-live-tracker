@@ -12,6 +12,7 @@ const DEFAULTS = {
     theme: 'system',         // system | light | dark
     refresh: 20,             // seconds between live polls
     mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
+    mapMode: 'auto',         // auto (follow app theme) | light (day) | dark (night)
     googleMaps: true,        // override basemap with Google Maps raster tiles (default for all)
     vibrations: true,        // subtle vibrations on taps and interactions
     haptics: true,           // alias for vibrations
@@ -30,13 +31,31 @@ const DEFAULTS = {
   ratePrompt: null,          // { askedAt, done } — the rating nudge's memory
 };
 
+function migrate(res) {
+  // settingsMv tracks which migrations have already run on this install.
+  // Bump and add a new block here whenever defaults need to be pushed to all users.
+  const mv = res.settingsMv || 0;
+
+  if (mv < 2) {
+    // v2.2.3: standardise all users onto Google Maps (detailed) with Auto map theme.
+    // Existing users may have picked an old style or turned Google Maps off before the
+    // night-mode feature existed, so reset them to the new recommended baseline.
+    res.settings.mapStyle  = DEFAULTS.settings.mapStyle;   // 'detailed'
+    res.settings.googleMaps = DEFAULTS.settings.googleMaps; // true
+    res.settings.mapMode   = DEFAULTS.settings.mapMode;    // 'auto'
+  }
+
+  res.settingsMv = 2;
+  return res;
+}
+
 function read() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return structuredClone(DEFAULTS);
     const parsed = JSON.parse(raw);
     const res = { ...structuredClone(DEFAULTS), ...parsed, settings: { ...DEFAULTS.settings, ...(parsed.settings || {}) } };
-    return res;
+    return migrate(res);
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -53,6 +72,10 @@ function commit() {
   }
   listeners.forEach((fn) => fn(state));
 }
+
+// Persist any migrations applied during read() immediately so they are not
+// re-applied on the next load.  Must come after commit() is defined.
+try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignored */ }
 
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 

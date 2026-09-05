@@ -332,6 +332,11 @@ const en = {
   builtBy: 'Built by',
   mapStyle: 'Map style',
   mapStandard: 'Standard', mapDetailed: 'Detailed', mapSatellite: 'Satellite',
+  mapMode: 'Map theme',
+  mapModeHint: 'Auto matches app theme, or lock to day or night',
+  mapModeAuto: 'Auto',
+  mapModeLight: 'Light',
+  mapModeDark: 'Dark',
   mapGoogle: 'Google Maps',
   googleMapsHint: 'Use Google Maps as the basemap layer',
   mapGoogleUnavailable: 'Google Maps needs an API key on the server. Until one is set, the free '
@@ -739,6 +744,11 @@ const gu = {
   builtBy: 'બનાવનાર',
   mapStyle: 'નકશાની શૈલી',
   mapStandard: 'સામાન્ય', mapDetailed: 'વિગતવાર', mapSatellite: 'સેટેલાઇટ',
+  mapMode: 'નકશા થીમ',
+  mapModeHint: 'એપ થીમ મુજબ બદલાય, અથવા દિવસ કે રાત મોડ લોક કરો',
+  mapModeAuto: 'ઓટો',
+  mapModeLight: 'લાઇટ',
+  mapModeDark: 'ડાર્ક',
   mapGoogle: 'ગૂગલ મેપ્સ',
   googleMapsHint: 'મુખ્ય નકશા તરીકે ગૂગલ મેપ્સ વાપરો',
   mapGoogleUnavailable: 'ગૂગલ મેપ્સ માટે સર્વર પર API કી જરૂરી છે. તે સેટ ન થાય ત્યાં સુધી ઉપરની '

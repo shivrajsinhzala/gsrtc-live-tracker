@@ -114,6 +114,13 @@ function render() {
         </div>
       </div>
       <div class="list-row">
+        <span class="row-glyph">${icon('moon')}</span>
+        <span class="lbl">${esc(t('mapMode'))}
+          <span class="hint">${esc(t('mapModeHint'))}</span>
+        </span>
+        ${seg('mapMode', [['auto', t('mapModeAuto')], ['light', t('mapModeLight')], ['dark', t('mapModeDark')]], s.mapMode || 'auto')}
+      </div>
+      <div class="list-row">
         <span class="row-glyph">${icon('map-pin')}</span>
         <span class="lbl">${esc(t('mapGoogle'))}
           <span class="hint">${esc(t('googleMapsHint'))}</span>
@@ -259,6 +266,9 @@ function onClick(e) {
       haptics.tap();
     } else if (set === 'mapStyle') {
       store.settings.set({ mapStyle: value });
+      emit('appearance-changed');
+    } else if (set === 'mapMode') {
+      store.settings.set({ mapMode: value });
       emit('appearance-changed');
     } else if (set === 'googleMaps') {
       store.settings.set({ googleMaps: value === 'on' });
