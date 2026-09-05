@@ -11,6 +11,7 @@ import * as install from './install.js';
 import * as permissions from './permissions.js';
 import * as tour from './tour.js';
 import * as helpline from './helpline.js';
+import * as feedback from './feedback.js';
 import * as push from './push.js';
 import * as stats from './stats.js';
 import * as chime from './chime.js';
@@ -111,8 +112,15 @@ function render() {
     <button class="btn block" data-act="install">${
       icon('download', 'i i-sm')}${esc(t('install'))}</button>`}
 
-    <h2 class="sec-title">${esc(t('secHelp'))}</h2>
+    <h2 class="sec-title">${esc(t('secHelp'))}
+      <span class="fb-rating" id="settings-rating" hidden></span></h2>
     <div class="list">
+      <button class="list-row" data-act="feedback">
+        <span class="row-glyph">${icon('star')}</span>
+        <span class="lbl">${esc(t('fbRow'))}
+          <span class="hint">${esc(t('fbRowHint'))}</span></span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>
       <button class="list-row" data-act="tour">
         <span class="row-glyph">${icon('info')}</span>
         <span class="lbl">${esc(t('tourReplay'))}
@@ -187,6 +195,10 @@ function render() {
     </div>`;
 
   updateMapCacheStat();
+
+  // After the markup, and after every re-render — the badge lives inside the HTML this
+  // function replaces, so painting it only on first show loses it to the next render.
+  feedback.paintRating();
 }
 
 async function updateMapCacheStat() {
@@ -224,6 +236,7 @@ function onClick(e) {
   }
 
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'feedback') feedback.open();
   if (act === 'helpline') helpline.open();
   if (act === 'permissions') permissions.openPrimer();
   if (act === 'tour') tour.start();

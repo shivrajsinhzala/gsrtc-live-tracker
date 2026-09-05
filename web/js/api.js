@@ -227,5 +227,11 @@ export const api = {
       { timeout: 10000, ...opts });
     return body?.conductorMobile ? body : null;
   },
+
+  /** Rider feedback: a rating, a message, or both. Anonymous by construction. */
+  feedback: (payload) => post('/api/feedback', payload),
+
+  /** The published rating, or {count: 0, average: null} while below the sample threshold. */
+  ratings: () => get('/api/ratings'),
 };
 

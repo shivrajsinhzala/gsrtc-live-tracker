@@ -726,6 +726,15 @@ const routes = {
     return { body: { buses, running: services.length, tracker: tracker.stats() }, ttl: 5 };
   },
 
+  /**
+   * The published rating, or nothing.
+   *
+   * Answers null below the sample threshold rather than a default, because this figure is
+   * marked up as schema.org AggregateRating — publishing a 5.0 off one rating is what earns a
+   * manual action, not better placement.
+   */
+  'GET /api/ratings': async () => ({ body: db.feedback.summary() || { count: 0, average: null }, ttl: 300 }),
+
   'GET /api/stations': async (segments) => {
     const raw = segments[0] ? decodeURIComponent(segments[0]).trim() : '';
     if (!raw) return { body: [], ttl: 60 };
@@ -1440,6 +1449,49 @@ const postRoutes = {
     return { body: result };
   },
 
+  /**
+   * Rider feedback: a rating, a message, or both.
+   *
+   * The only endpoint in this app that accepts free text a person typed. Everything about it
+   * is therefore narrower than the rest: a fixed set of kinds, a hard length cap, one
+   * submission per reporter a minute, and no name or contact field at all — asking for one
+   * would turn an anonymous box into a personal record. The text is stored raw and escaped
+   * wherever it is displayed; it is never interpolated into anything that executes.
+   */
+  'POST /api/feedback': async (_segments, _query, body, req) => {
+    const kind = String(body?.kind || 'suggestion');
+    if (!db.FEEDBACK_KINDS.includes(kind)) throw new BadRequest('unknown feedback kind');
+
+    let rating = null;
+    if (body?.rating !== undefined && body?.rating !== null && body?.rating !== '') {
+      const n = Number(body.rating);
+      if (!Number.isInteger(n) || n < 1 || n > 5) throw new BadRequest('rating must be 1-5');
+      rating = n;
+    }
+
+    const message = String(body?.message || '').trim().slice(0, 1000);
+    // One or the other has to be present, or there is nothing to act on and nothing to count.
+    if (!rating && !message) throw new BadRequest('say something or leave a rating');
+
+    const reporter = reporterFor(req, body);
+    if (db.feedback.recently(reporter)) {
+      // Not an error: the submission simply does not count twice.
+      return { body: { ok: true, counted: false } };
+    }
+
+    db.feedback.add({
+      kind,
+      rating,
+      message,
+      // Validated inside db.feedback.add, alongside the same check crash reports use.
+      appVersion: body?.appVersion,
+      screen: String(body?.screen || '').slice(0, 24),
+      device: String(body?.device || '').slice(0, 64),
+      reporter,
+    });
+    return { body: { ok: true, counted: true, ...(db.feedback.summary() || {}) } };
+  },
+
   'POST /api/report': async (_segments, _query, body, req) => {
     const plate = plateParam(body?.plate);
     const kind = String(body?.kind || '');
@@ -1582,6 +1634,43 @@ const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearb
  */
 const STATIC_ALIASES = new Map([['/favicon.ico', '/icons/favicon.png']]);
 
+
+/**
+ * The published rating, cached briefly so the shell does not hit SQLite on every request.
+ *
+ * Returns null below the sample threshold, and that is the important part: this figure becomes
+ * schema.org AggregateRating in the served HTML, and marking up a rating the app has not
+ * actually earned is what search engines issue manual actions for. No ratings means no markup.
+ */
+let ratingCache = { at: 0, value: null };
+function ratingSummary() {
+  if (Date.now() - ratingCache.at < 60_000) return ratingCache.value;
+  let value = null;
+  try { value = db.feedback.summary(); } catch { value = null; }
+  ratingCache = { at: Date.now(), value };
+  return value;
+}
+
+/**
+ * Adds aggregateRating to the shell's JSON-LD.
+ *
+ * Anchored on a line rather than parsing and re-serialising the block: the markup is authored
+ * by hand in index.html and should stay that way, and a rewrite that reformats it would make
+ * every future diff of that file unreadable. If the anchor ever stops matching, the result is
+ * simply no rating in the markup, which is the safe direction to fail in.
+ */
+function withRating(html, { count, average }) {
+  const anchor = '  "operatingSystem": "Any"';
+  if (!html.includes(anchor)) return html;
+  const block = `${anchor},\n  "aggregateRating": {\n`
+    + `    "@type": "AggregateRating",\n`
+    + `    "ratingValue": "${average}",\n`
+    + `    "ratingCount": "${count}",\n`
+    + `    "bestRating": "5",\n`
+    + `    "worstRating": "1"\n  }`;
+  return html.replace(anchor, block);
+}
+
 async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   const rel = pathname === '/' ? '/index.html' : (STATIC_ALIASES.get(pathname) || pathname);
   const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
@@ -1607,7 +1696,11 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
     return send(req, res, 404, { error: 'not found' });
   }
 
-  const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
+  // The shell carries the published rating, so its ETag has to move when the rating does or a
+  // 304 would keep serving yesterday's figure to the crawler that came for today's.
+  const rating = rel === '/index.html' ? ratingSummary() : null;
+  const ratingSig = rating ? `-r${rating.count}x${String(rating.average).replace('.', '')}` : '';
+  const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}${ratingSig}"`;
   // Only a 200 may collapse to a 304. An error page revalidating into "not modified" would
   // answer a missing URL with a success status and an empty body.
   if (status === 200 && req.headers['if-none-match'] === etag) {
@@ -1620,7 +1713,8 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
     ? 'no-store'
     : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800');
 
-  const body = await fsp.readFile(file);
+  let body = await fsp.readFile(file);
+  if (rating) body = Buffer.from(withRating(body.toString('utf8'), rating), 'utf8');
   return sendBuffer(req, res, status, body, { 'content-type': type, etag, 'cache-control': cacheControl });
 }
 
@@ -1794,6 +1888,7 @@ const STAT_EVENTS = new Set([
   // onboarding, which is where people are lost or kept
   'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',
   'onboard:primer-shown', 'onboard:install-shown', 'onboard:install-accepted', 'act:install-from-header',
+  'act:feedback-open', 'act:feedback-sent',
   // how it is being run and configured
   'app:standalone', 'app:browser', 'app:offline',
   'set:lang-en', 'set:lang-gu', 'set:theme-dark', 'set:theme-light', 'set:theme-system',
@@ -2309,6 +2404,12 @@ function adminStats({ from, to, isAll }) {
       occupancy: db.occupancyToday(day),
       replacements: db.replacementsToday(day),
       ...db.stats(),
+    },
+    // Not scoped to the selected range on purpose: feedback arrives in ones and twos, and a
+    // suggestion box you only see this week's entries in is one that loses things.
+    feedback: {
+      ...db.feedback.stats(),
+      recent: db.feedback.list({ limit: 200 }),
     },
     push: push.stats(),
     tracker: tracker.stats(),

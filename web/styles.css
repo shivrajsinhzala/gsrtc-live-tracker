@@ -142,7 +142,7 @@ body {
   overscroll-behavior-y: none;
 }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 :focus-visible {
@@ -2717,3 +2717,37 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 /* The page has to give back the height the anchor takes, or it covers the last row of
    whatever screen is open — the bottom of a timetable is exactly where someone is reading. */
 body.has-anchor .wrap { padding-bottom: 178px; }
+
+/* ------------------------------------------------------------------ feedback */
+.fb-block { display: flex; flex-direction: column; gap: 8px; }
+.fb-legend {
+  font-size: calc(12px * var(--step)); font-weight: 700; letter-spacing: .5px;
+  text-transform: uppercase; color: var(--ink-3);
+}
+.fb-stars { display: flex; gap: 4px; }
+.fb-star {
+  width: 44px; height: 44px; padding: 0; border: 0; background: none;
+  display: grid; place-items: center; cursor: pointer; color: var(--surface-3);
+  -webkit-tap-highlight-color: transparent;
+  transition: color .16s ease, transform .16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* 44px targets, because this is a row of five small things side by side and a mis-tap here
+   silently changes the answer rather than doing nothing. */
+.fb-star .i { width: 28px; height: 28px; }
+.fb-star.on { color: var(--warn, #e8912f); fill: currentColor; }
+.fb-star:active { transform: scale(.88); }
+/* textarea was missing from the `font: inherit` reset near the top of this file, so it fell
+   back to the browser's monospace default — fixed there rather than here, since the next
+   textarea anyone adds would have hit the same thing. */
+.fb-textarea {
+  min-height: 108px; padding: 10px 12px; line-height: 1.5; resize: vertical;
+  font-size: calc(14px * var(--step));
+}
+.fb-count { align-self: flex-end; font-size: calc(11.5px * var(--step)); color: var(--ink-3); }
+/* The published figure, shown beside the Help heading because it is marked up for search and
+   Google requires marked-up content to be visible on the page. */
+.fb-rating {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  text-transform: none; letter-spacing: 0; color: var(--warn, #e8912f); font-weight: 700;
+}
+.fb-rating .fb-rating-count { color: var(--ink-3); font-weight: 600; }

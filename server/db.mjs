@@ -98,6 +98,30 @@ function migrate() {
     -- The uniqueness rule lives with the migrations below, not here: it spans sched_min, and an
     -- index naming that column cannot be created on a database old enough to predate it.
 
+    /* Rider feedback: ratings, suggestions, bug reports.
+       This is the first and only place the app stores free text a person typed. Everywhere
+       else — the stat allowlist above all — deliberately cannot, so that neither a bug nor a
+       hostile caller can turn an endpoint into somewhere to keep sentences about someone. The
+       exception is made knowingly here, because a suggestion box that cannot hold a sentence
+       is not a suggestion box. It is capped, rate limited, escaped everywhere it is shown, and
+       web/privacy.html says it exists. The device column holds the resettable analytics id,
+       not an identity; there is no name or contact field, because asking for one would
+       make an anonymous box into a personal record. */
+    CREATE TABLE IF NOT EXISTS feedback (
+      id            INTEGER PRIMARY KEY,
+      kind          TEXT NOT NULL,
+      rating        INTEGER,
+      message       TEXT NOT NULL DEFAULT '',
+      app_version   TEXT NOT NULL DEFAULT '',
+      screen        TEXT NOT NULL DEFAULT '',
+      device        TEXT NOT NULL DEFAULT '',
+      reporter      TEXT NOT NULL DEFAULT '',
+      created_at    INTEGER NOT NULL,
+      handled       INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS feedback_recent ON feedback (created_at);
+    CREATE INDEX IF NOT EXISTS feedback_rating ON feedback (rating);
+
     CREATE TABLE IF NOT EXISTS reports (
       id            INTEGER PRIMARY KEY,
       plate         TEXT NOT NULL,
@@ -1187,6 +1211,74 @@ export function replacementsToday(day = today()) {
  * difference, and the reason the privacy policy says so in those words rather than calling it
  * anonymous and hoping nobody checks.
  */
+
+/* ------------------------------------------------------------------ feedback */
+
+export const FEEDBACK_KINDS = ['suggestion', 'bug', 'feature', 'praise', 'other'];
+/** Below this, an average is noise and must not be published as a rating. */
+export const RATING_MIN_SAMPLE = 5;
+
+export const feedback = {
+  add({ kind, rating, message, appVersion, screen, device, reporter }) {
+    return stmt(`INSERT INTO feedback
+      (kind, rating, message, app_version, screen, device, reporter, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(kind, rating ?? null, message || '', versionish(appVersion), screen || '',
+        device || '', reporter || '', Date.now()).lastInsertRowid;
+  },
+
+  /** One submission per reporter per window, so a stuck button cannot fill the table. */
+  recently(reporter, withinMs = 60_000) {
+    if (!reporter) return false;
+    return stmt('SELECT 1 FROM feedback WHERE reporter = ? AND created_at > ? LIMIT 1')
+      .get(reporter, Date.now() - withinMs) !== undefined;
+  },
+
+  /**
+   * The public aggregate.
+   *
+   * Returns null below RATING_MIN_SAMPLE. That threshold is not politeness: this figure is
+   * published as schema.org AggregateRating, and marking up a 5.0 from one rating is the kind
+   * of thing Google issues manual actions for. No ratings means no markup, not a default.
+   */
+  summary() {
+    const r = stmt(`SELECT COUNT(*) AS n, AVG(rating) AS avg
+                    FROM feedback WHERE rating IS NOT NULL`).get();
+    if (!r || !r.n || r.n < RATING_MIN_SAMPLE) return null;
+    return { count: r.n, average: Math.round(r.avg * 10) / 10 };
+  },
+
+  list({ limit = 200, offset = 0 } = {}) {
+    return stmt(`SELECT id, kind, rating, message, app_version, screen, device,
+                        created_at, handled
+                 FROM feedback ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .all(Math.min(1000, limit), offset);
+  },
+
+  stats() {
+    const row = stmt(`SELECT COUNT(*) AS total,
+                             SUM(CASE WHEN rating IS NOT NULL THEN 1 ELSE 0 END) AS rated,
+                             AVG(rating) AS avg,
+                             SUM(CASE WHEN handled = 0 THEN 1 ELSE 0 END) AS open
+                      FROM feedback`).get() || {};
+    const byKind = stmt('SELECT kind, COUNT(*) AS n FROM feedback GROUP BY kind').all();
+    const byRating = stmt(`SELECT rating, COUNT(*) AS n FROM feedback
+                           WHERE rating IS NOT NULL GROUP BY rating ORDER BY rating DESC`).all();
+    return {
+      total: row.total || 0,
+      rated: row.rated || 0,
+      open: row.open || 0,
+      average: row.avg ? Math.round(row.avg * 10) / 10 : null,
+      byKind,
+      byRating,
+    };
+  },
+
+  setHandled(id, handled) {
+    stmt('UPDATE feedback SET handled = ? WHERE id = ?').run(handled ? 1 : 0, Number(id));
+  },
+};
+
 /**
  * Station names, learned rather than fetched.
  *
@@ -2563,6 +2655,9 @@ export function maintain({
   // over. 90 keeps it inside the retention the privacy page promises for everything but location.
   errorKeepDays = 90,
   pnrKeepDays = 60,
+  // Feedback is the only free text here and the only record a person chose to write, so it
+  // outlives the telemetry around it — it is read and acted on over months, not days.
+  feedbackKeepDays = 365,
 } = {}) {
   open();
   const deleted = {};
