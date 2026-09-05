@@ -62,6 +62,24 @@ export const MAP_STYLES = {
     // Imagery alone has no names at all, which makes a bus dot meaningless.
     overlays: [PLACE_LABELS],
   },
+  google_standard: {
+    light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    attribution: '&copy; Google Maps',
+    maxZoom: 20,
+    subdomains: ['0', '1', '2', '3'],
+  },
+  google_detailed: {
+    light: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
+    attribution: '&copy; Google Maps (Terrain)',
+    maxZoom: 20,
+    subdomains: ['0', '1', '2', '3'],
+  },
+  google_satellite: {
+    light: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    attribution: '&copy; Google Maps (Satellite)',
+    maxZoom: 20,
+    subdomains: ['0', '1', '2', '3'],
+  },
   google: {
     light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     attribution: '&copy; Google Maps',
@@ -72,10 +90,13 @@ export const MAP_STYLES = {
 
 /** Chosen by the rider, falling back to the default if an old value no longer exists. */
 export function styleId() {
-  if (store.settings.get().googleMaps !== false) return 'google';
-  const id = store.settings.get().mapStyle;
-  // Falls back to the app default, not to Standard: anyone still holding the removed "Roads"
-  // value chose it for the extra detail, and Detailed is the closest thing left.
+  const s = store.settings.get();
+  const id = s.mapStyle || 'detailed';
+  if (s.googleMaps !== false) {
+    if (id === 'standard') return 'google_standard';
+    if (id === 'satellite') return 'google_satellite';
+    return 'google_detailed';
+  }
   return MAP_STYLES[id] ? id : 'detailed';
 }
 
@@ -139,7 +160,7 @@ export function preloadArea(lat, lng, zoom, radius = 1) {
   const current = styleId();
   const style = MAP_STYLES[current];
   if (!style) return;
-  const subdomains = ['a', 'b', 'c', 'd'];
+  const subdomains = style.subdomains || ['a', 'b', 'c', 'd'];
   const r = (typeof window !== 'undefined' && window.devicePixelRatio > 1) ? '@2x' : '';
   const templates = [urlFor(style), ...(style.overlays || [])];
 

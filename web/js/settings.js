@@ -104,7 +104,7 @@ function render() {
             { id: 'detailed', title: t('mapDetailed'), img: 'icons/map-detailed.png' },
             { id: 'satellite', title: t('mapSatellite'), img: 'icons/map-satellite.png' },
           ].map((m) => `
-            <button class="map-style-card${(s.googleMaps === false && styleId() === m.id) || (s.googleMaps !== false && (s.mapStyle || 'detailed') === m.id) ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
+            <button class="map-style-card${(s.mapStyle || 'detailed') === m.id ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
               <div class="map-style-thumb" style="background-image: url('${m.img}')">
                 <span class="map-style-check">${icon('check', 'i i-xs')}</span>
               </div>
@@ -258,7 +258,7 @@ function onClick(e) {
       store.settings.set({ hapticStrength: value });
       haptics.medium();
     } else if (set === 'mapStyle') {
-      store.settings.set({ mapStyle: value, googleMaps: false });
+      store.settings.set({ mapStyle: value });
       emit('appearance-changed');
     } else if (set === 'googleMaps') {
       store.settings.set({ googleMaps: value === 'on' });
