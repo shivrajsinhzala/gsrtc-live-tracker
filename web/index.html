@@ -113,7 +113,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.0.1" />
+<link rel="stylesheet" href="styles.css?v=2.0.2" />
 </head>
 <body>
 
@@ -132,6 +132,11 @@
   <div class="s-load" aria-hidden="true"></div>
 </div>
 
+<!-- The header and the offline bar are one sticky group. The bar used to be fixed at top:0
+     with a z-index above the header, so going offline painted it straight over the app title,
+     the install button and the settings gear — the notice covered the controls someone would
+     use to react to it. In the group it sits under the header and pushes the page down. -->
+<div class="topbar">
 <div class="offline-bar" id="offline-bar" role="status">You are offline</div>
 
 <header class="app-header">
@@ -173,6 +178,7 @@
   </button>
   </div>
 </header>
+</div>
 
 <!-- The owner's broadcast. In normal flow rather than overlaid: an outage notice that covers
      the thing it is explaining is worse than none. Hidden until /api/status carries one. -->
@@ -277,6 +283,15 @@
     </div>
 
 
+    <section class="ad-slot-wrap ad-top home-ad-top" aria-label="Advertisement">
+      <p class="ad-label">Advertisement</p>
+      <ins class="adsbygoogle ad-slot"
+           style="display:block"
+           data-ad-client="ca-pub-7164999486301748"
+           data-ad-slot="8460038937"
+           data-ad-format="horizontal"
+           data-full-width-responsive="true"></ins>
+    </section>
     <div id="home-body" class="flow"></div>
     <section class="ad-slot-wrap home-ad-wrap" aria-label="Advertisement">
       <p class="ad-label" id="home-ad-label">Advertisement</p>
@@ -397,6 +412,15 @@
         <button class="btn" id="find">Find buses</button>
       </div>
     </div>
+    <section class="ad-slot-wrap ad-top routes-ad-top" aria-label="Advertisement">
+      <p class="ad-label">Advertisement</p>
+      <ins class="adsbygoogle ad-slot"
+           style="display:block"
+           data-ad-client="ca-pub-7164999486301748"
+           data-ad-slot="8460038937"
+           data-ad-format="horizontal"
+           data-full-width-responsive="true"></ins>
+    </section>
     <div class="chips" id="routes-filters"></div>
     <div id="routes-results" class="flow"></div>
     <section class="ad-slot-wrap routes-ad-wrap" aria-label="Advertisement">
@@ -432,6 +456,15 @@
       <div class="ac" id="nearby-ac"></div>
     </div>
     <button class="btn block" id="locate">Use my location</button>
+    <section class="ad-slot-wrap ad-top nearby-ad-top" aria-label="Advertisement">
+      <p class="ad-label">Advertisement</p>
+      <ins class="adsbygoogle ad-slot"
+           style="display:block"
+           data-ad-client="ca-pub-7164999486301748"
+           data-ad-slot="8460038937"
+           data-ad-format="horizontal"
+           data-full-width-responsive="true"></ins>
+    </section>
     <div id="nearby-body" class="flow"></div>
     <section class="ad-slot-wrap nearby-ad-wrap" aria-label="Advertisement">
       <p class="ad-label" id="nearby-ad-label">Advertisement</p>
@@ -470,6 +503,15 @@
       <div id="services-sub">Depot phone numbers, and the official GSRTC counters for tickets,
         passes and refunds.</div>
     </div>
+    <section class="ad-slot-wrap ad-top services-ad-top" aria-label="Advertisement">
+      <p class="ad-label">Advertisement</p>
+      <ins class="adsbygoogle ad-slot"
+           style="display:block"
+           data-ad-client="ca-pub-7164999486301748"
+           data-ad-slot="8460038937"
+           data-ad-format="horizontal"
+           data-full-width-responsive="true"></ins>
+    </section>
     <div id="services-body" class="flow"></div>
     <section class="ad-slot-wrap services-ad-wrap" aria-label="Advertisement">
       <p class="ad-label" id="services-ad-label">Advertisement</p>
@@ -577,6 +619,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=2.0.1"></script>
+<script type="module" src="js/app.js?v=2.0.2"></script>
 </body>
 </html>
