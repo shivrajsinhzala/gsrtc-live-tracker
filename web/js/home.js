@@ -706,7 +706,8 @@ async function goRoute() {
  * (route, departure, boarding point) still has that on the Track screen's own PNR lookup.
  */
 async function lookupPnrFromHome(rawPnr) {
-  const pnr = (rawPnr || '').trim().toUpperCase();
+  let pnr = (rawPnr || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
   if (!pnr) return;
   const btn = $('#home-pnr-go');
   if (btn) { btn.disabled = true; btn.textContent = t('loading'); }

@@ -234,7 +234,8 @@ function setTrackMode(mode) {
 }
 
 async function lookupPnr(rawPnr) {
-  const pnr = (rawPnr || '').trim().toUpperCase();
+  let pnr = (rawPnr || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
   if (!pnr) return;
   if ($('#pnr')) $('#pnr').value = pnr;
   const btn = $('#pnr-go');
