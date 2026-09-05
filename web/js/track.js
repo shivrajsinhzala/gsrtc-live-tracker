@@ -1094,7 +1094,12 @@ function drawBus(pos, row, trackData = lastTrack) {
     isProgrammaticMove = true;
     map._stUserMoved = false;
     updateRecenterFab(false);
-    map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 14), { duration: .6 });
+    const targetZoom = Math.max(map.getZoom(), 15);
+    // Cinematic drone flight (Google Earth style) zooming out, soaring across, and swooping down to the bus
+    map.flyTo([pos.lat, pos.lng], targetZoom, {
+      duration: 1.6,
+      easeLinearity: 0.25,
+    });
     map.once('moveend', () => {
       map._stUserMoved = false;
       updateRecenterFab(false);
@@ -1122,7 +1127,7 @@ function drawBus(pos, row, trackData = lastTrack) {
       else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
     }
   }
-  if (!map._stUserMoved) {
+  if (!map._stUserMoved && !isProgrammaticMove) {
     const cur = map.getCenter();
     // Only pan if camera drifted by at least 6m from the bus, preventing jarring micro-vibrations
     if (map.distance(cur, [pos.lat, pos.lng]) >= 6) {
