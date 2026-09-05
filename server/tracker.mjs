@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { gsrtc } from './upstream.mjs';
-import { speedFrom, movementFrom, freshness, calculateBearing, haversineKm } from '../web/js/insight.js';
+import { speedFrom, movementFrom, freshness, calculateBearing, haversineKm, isBackwardGlitch } from '../web/js/insight.js';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
 
@@ -328,6 +328,11 @@ async function poll(entry) {
       previous.at = Date.now();
       return;
     }
+    // Guard against backward glitches: out-of-order stale packets from upstream read replicas
+    if (entry.fixes.length >= 2 && isBackwardGlitch(entry.fixes, { lat, lng }, { nextLocationName: row.NextLocation || '' })) {
+      return;
+    }
+
     entry.fixes.push({ lat, lng, at: Date.now() });
     if (entry.fixes.length > config.historySize) entry.fixes.shift();
     dirty = true;

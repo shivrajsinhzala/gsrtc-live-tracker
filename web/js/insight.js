@@ -419,3 +419,73 @@ export function calculateBearing(from, to) {
   return (brng + 360) % 360;
 }
 
+/**
+ * Detects stale, out-of-order, or backward telemetry packets from upstream API replicas.
+ * A scheduled bus travels monotonically forward along its trip; it does not jump backwards
+ * hundreds of metres to points it already traversed minutes ago.
+ */
+export function isBackwardGlitch(fixes, candidatePos, { stops = null, nextLocationName = '', roadIndex = null } = {}) {
+  if (!Array.isArray(fixes) || fixes.length < 2 || !candidatePos) return false;
+
+  const current = fixes[fixes.length - 1];
+  if (!current || !isFinite(current.lat) || !isFinite(current.lng)) return false;
+
+  const distToCurrentKm = haversineKm(current, candidatePos);
+  // Stationary jitter (< 10m) is normal when stopped at a depot or traffic light
+  if (distToCurrentKm < 0.01) return false;
+
+  // Massive teleports (> 40km) indicate trip switch / repositioning, handled separately
+  if (distToCurrentKm > 40) return false;
+
+  // 1. Route-based check if route stops are available
+  if (Array.isArray(stops) && stops.length >= 2) {
+    const locCurrent = locateOnRoute(stops, current, nextLocationName, roadIndex);
+    const locCandidate = locateOnRoute(stops, candidatePos, nextLocationName, roadIndex);
+    if (locCurrent?.km != null && locCandidate?.km != null) {
+      // If candidate position drops backwards by more than 200m along the route
+      if (locCandidate.km < locCurrent.km - 0.2) {
+        return true;
+      }
+    }
+  }
+
+  // 2. Spatial trail check against recent history
+  // If the candidate position is within 100m of an older fix that the bus already passed,
+  // while the current position has moved at least 250m further ahead:
+  const checkCount = Math.min(fixes.length - 1, 8);
+  for (let i = fixes.length - 2; i >= fixes.length - 1 - checkCount; i--) {
+    const older = fixes[i];
+    const distToOlder = haversineKm(older, candidatePos);
+    const distOlderToCurrent = haversineKm(older, current);
+
+    // Candidate matches an already visited point, and current has moved ahead
+    if (distToOlder < 0.1 && distOlderToCurrent >= 0.25 && distToCurrentKm >= 0.2) {
+      return true;
+    }
+  }
+
+  // 3. Directional bearing reversal check
+  if (fixes.length >= 3 && distToCurrentKm >= 0.15) {
+    const prev = fixes[fixes.length - 2];
+    const travelBearing = calculateBearing(prev, current);
+    const candidateBearing = calculateBearing(current, candidatePos);
+    if (travelBearing != null && candidateBearing != null) {
+      let diff = Math.abs(travelBearing - candidateBearing);
+      if (diff > 180) diff = 360 - diff;
+
+      // Moving almost directly in reverse (> 135 degrees reversal)
+      if (diff > 135) {
+        // Verify if it is moving back towards fixes we already recorded
+        for (let i = fixes.length - 2; i >= Math.max(0, fixes.length - 5); i--) {
+          if (haversineKm(fixes[i], candidatePos) < distToCurrentKm) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+

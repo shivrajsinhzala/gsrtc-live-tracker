@@ -116,6 +116,7 @@ function migrate() {
       screen        TEXT NOT NULL DEFAULT '',
       device        TEXT NOT NULL DEFAULT '',
       reporter      TEXT NOT NULL DEFAULT '',
+      screenshot    TEXT NOT NULL DEFAULT '',
       created_at    INTEGER NOT NULL,
       handled       INTEGER NOT NULL DEFAULT 0
     );
@@ -346,6 +347,7 @@ function migrate() {
   addColumn('sessions', 'first_search', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'first_action', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'city', "TEXT NOT NULL DEFAULT ''");
+  addColumn('feedback', 'screenshot', "TEXT NOT NULL DEFAULT ''");
   addColumn('alerts', 'alert_type', "TEXT NOT NULL DEFAULT 'approaching'");
   addColumn('alerts', 'was_near', "INTEGER NOT NULL DEFAULT 0");
   // See pnrLookups.record(): this table's original columns described a response GetPnrDetails
@@ -1219,12 +1221,12 @@ export const FEEDBACK_KINDS = ['suggestion', 'bug', 'feature', 'praise', 'other'
 export const RATING_MIN_SAMPLE = 5;
 
 export const feedback = {
-  add({ kind, rating, message, appVersion, screen, device, reporter }) {
+  add({ kind, rating, message, appVersion, screen, device, reporter, screenshot }) {
     return stmt(`INSERT INTO feedback
-      (kind, rating, message, app_version, screen, device, reporter, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      (kind, rating, message, app_version, screen, device, reporter, screenshot, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(kind, rating ?? null, message || '', versionish(appVersion), screen || '',
-        device || '', reporter || '', Date.now()).lastInsertRowid;
+        device || '', reporter || '', screenshot || '', Date.now()).lastInsertRowid;
   },
 
   /** One submission per reporter per window, so a stuck button cannot fill the table. */
@@ -1250,7 +1252,7 @@ export const feedback = {
 
   list({ limit = 200, offset = 0 } = {}) {
     return stmt(`SELECT id, kind, rating, message, app_version, screen, device,
-                        created_at, handled
+                        screenshot, created_at, handled
                  FROM feedback ORDER BY created_at DESC LIMIT ? OFFSET ?`)
       .all(Math.min(1000, limit), offset);
   },

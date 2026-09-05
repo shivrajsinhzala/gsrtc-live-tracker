@@ -824,11 +824,17 @@ function handleRow(row, trackData = lastTrack) {
   let pos = null;
   if (hasFix) {
     pos = { lat, lng };
-    const prev = fixes[fixes.length - 1];
-    if (!prev || haversineKm(prev, pos) > 0.002) { fixes.push({ ...pos, at: Date.now() }); renderFabs(); }
-    if (fixes.length > TRAIL_MAX) fixes.shift();
-    store.lastSeen.put(plate, { lat, lng, row });
-    alerts.check(plate, pos, typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0));
+    // Guard against backward glitches: out-of-order stale packets from upstream read replicas
+    if (fixes.length >= 2 && insight.isBackwardGlitch(fixes, pos, { stops, nextLocationName: clean(row?.NextLocation), roadIndex })) {
+      // Discard backward fix; retain the latest verified forward position and trail
+      pos = fixes[fixes.length - 1];
+    } else {
+      const prev = fixes[fixes.length - 1];
+      if (!prev || haversineKm(prev, pos) > 0.002) { fixes.push({ ...pos, at: Date.now() }); renderFabs(); }
+      if (fixes.length > TRAIL_MAX) fixes.shift();
+      store.lastSeen.put(plate, { lat, lng, row });
+      alerts.check(plate, pos, typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0));
+    }
     // The map is the one part of this screen that can fail on its own — it depends on layout
     // and on a third-party library, neither of which the arriving data has any say over.
     // Letting it throw here sent a *drawing* error into poll()'s catch, which cannot tell it

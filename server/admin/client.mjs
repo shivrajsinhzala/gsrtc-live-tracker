@@ -693,6 +693,14 @@ function inspectFeedback(row) {
   html += row.message ? esc(row.message) : '<span style="color:var(--ink-3);font-style:italic">No written message included</span>';
   html += '</div></div>';
 
+  if (row.screenshot) {
+    html += '<div style="margin-top:16px">';
+    html += '<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:var(--ink-3);text-transform:uppercase;margin-bottom:8px">Attached Screenshot</div>';
+    html += '<a href="/api/feedback/screenshot/' + encodeURIComponent(row.screenshot) + '" target="_blank" rel="noopener" style="display:inline-block">';
+    html += '<img src="/api/feedback/screenshot/' + encodeURIComponent(row.screenshot) + '" style="max-width:100%;max-height:360px;border-radius:var(--rad);border:1px solid var(--border);object-fit:contain;background:#000;display:block">';
+    html += '</a></div>';
+  }
+
   html += '<div style="margin-top:16px;display:flex;gap:10px">';
   html += '<button type="button" class="btn-sm" id="btn-toggle-feedback" style="padding:6px 14px">'
     + (row.handled ? 'Mark as Open' : 'Mark as Handled')
@@ -920,6 +928,11 @@ const VIEWS = {
           // stranger typed, and it is rendered as HTML like every other cell.
           { key: 'message', label: 'Message', render: function (r) {
             return r.message ? '<span class="fbr-msg">' + esc(r.message) + '</span>' : '<span class="muted">\u2014</span>';
+          } },
+          { key: 'screenshot', label: 'Photo', render: function (r) {
+            return r.screenshot
+              ? '<span class="pill" style="background:var(--accent);color:#fff;font-size:11px">Attached</span>'
+              : '<span class="muted">\u2014</span>';
           } },
           { key: 'app_version', label: 'Build', render: function (r) { return esc(r.app_version || '\u2014'); } },
           { key: 'screen', label: 'Screen', render: function (r) { return esc(r.screen || '\u2014'); } },

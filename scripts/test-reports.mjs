@@ -597,6 +597,24 @@ test('telemetry and data repositories store and retrieve all records', () => {
   const errs = db.clientErrors.top(5);
   assert.equal(errs.length >= 1, true);
   assert.equal(errs[0].message, 'TypeError: test error');
+
+  // Feedback with screenshot
+  const fbId = db.feedback.add({
+    kind: 'bug',
+    rating: 4,
+    message: 'Map glitch attached in screenshot',
+    appVersion: '2.5.9',
+    screen: 'track',
+    device: 'device-test-screenshot',
+    reporter: 'reporter-ss-test',
+    screenshot: 'fb_12345_abcdef.jpg',
+  });
+  assert.ok(fbId > 0);
+  const fbList = db.feedback.list({ limit: 10 });
+  const entry = fbList.find((f) => f.id === fbId);
+  assert.ok(entry);
+  assert.equal(entry.screenshot, 'fb_12345_abcdef.jpg');
+  assert.equal(entry.message, 'Map glitch attached in screenshot');
 });
 
 

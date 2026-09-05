@@ -383,6 +383,7 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
           a.removeAttribute('href');
           a.setAttribute('role', 'button');
           a.setAttribute('tabindex', '0');
+          a.style.cursor = 'pointer';
         }
       });
     };

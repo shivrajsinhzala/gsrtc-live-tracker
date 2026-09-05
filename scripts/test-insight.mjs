@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import {
   speedFrom, movementFrom, parseStopTime, normaliseStops,
   locateOnRoute, delayMinutes, etaToStop, nextStopIndex, freshness, pollInterval,
-  calculateBearing,
+  calculateBearing, isBackwardGlitch,
 } from '../web/js/insight.js';
 
 /* A straight west-bound line, roughly Ahmedabad -> Rajkot, one degree of longitude apart. */
@@ -351,5 +351,45 @@ test('encodePolyline and decodePolyline preserve road geometry losslessly to < 1
     assert.ok(Math.abs(decoded[i][0] - samplePoints[i][0]) < 0.00001);
     assert.ok(Math.abs(decoded[i][1] - samplePoints[i][1]) < 0.00001);
   }
+});
+
+test('isBackwardGlitch correctly flags out-of-order and backward packets while passing valid motion', () => {
+  const stops = normaliseStops(rows);
+
+  // 1. Valid forward motion along route (Ahmedabad -> Limbdi -> Rajkot)
+  const forwardFixes = [
+    { lat: 22.70, lng: 72.05, at: 1000 },
+    { lat: 22.62, lng: 71.90, at: 2000 },
+    { lat: 22.57, lng: 71.81, at: 3000 }, // at Limbdi
+  ];
+  const nextForwardPos = { lat: 22.45, lng: 71.30 }; // advancing towards Rajkot
+  assert.equal(isBackwardGlitch(forwardFixes, nextForwardPos, { stops }), false);
+
+  // 2. Small jitter (< 10m) while stationary
+  const jitterPos = { lat: 22.57002, lng: 71.81002 };
+  assert.equal(isBackwardGlitch(forwardFixes, jitterPos, { stops }), false);
+
+  // 3. Stale packet jumping backwards along route (~15km backwards along the corridor)
+  const backwardRoutePos = { lat: 22.65, lng: 71.95 };
+  assert.equal(isBackwardGlitch(forwardFixes, backwardRoutePos, { stops }), true);
+
+  // 4. Spatial history match: candidate matches an older fix visited minutes ago
+  const trailFixes = [
+    { lat: 22.3000, lng: 70.8000, at: 1000 },
+    { lat: 22.3020, lng: 70.8030, at: 2000 },
+    { lat: 22.3050, lng: 70.8070, at: 3000 },
+    { lat: 22.3080, lng: 70.8110, at: 4000 },
+  ];
+  // An older replica serves the coordinate from step 1 (22.3000, 70.8000)
+  const staleReplicaPos = { lat: 22.3001, lng: 70.8001 };
+  assert.equal(isBackwardGlitch(trailFixes, staleReplicaPos), true);
+
+  // 5. Bearing reversal: moving sharply backwards towards previous trail points
+  const reverseCandidate = { lat: 22.3048, lng: 70.8068 };
+  assert.equal(isBackwardGlitch(trailFixes, reverseCandidate), true);
+
+  // 6. Complete trip switch or repositioning (> 40km away) is not treated as a 200m glitch
+  const tripSwitch = { lat: 21.00, lng: 70.00 };
+  assert.equal(isBackwardGlitch(trailFixes, tripSwitch), false);
 });
 

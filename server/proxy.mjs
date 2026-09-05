@@ -207,7 +207,7 @@ const reporterFor = (req, body) => db.reporterHash(
 const MAX_BODY_BYTES = 8 * 1024;   // a push subscription is ~500 bytes; nothing here is big
 
 /** Reads and parses a JSON body, refusing anything oversized rather than buffering it. */
-function readJson(req) {
+function readJson(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const type = String(req.headers['content-type'] || '');
     if (!type.includes('application/json')) return reject(new BadRequest('expected application/json'));
@@ -218,7 +218,7 @@ function readJson(req) {
     req.on('data', (chunk) => {
       if (rejected) return;
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > limit) {
         rejected = true;
         req.pause();
         req.resume();
@@ -1498,8 +1498,27 @@ const postRoutes = {
     }
 
     const message = String(body?.message || '').trim().slice(0, 1000);
-    // One or the other has to be present, or there is nothing to act on and nothing to count.
-    if (!rating && !message) throw new BadRequest('say something or leave a rating');
+
+    let screenshotFilename = '';
+    if (typeof body?.screenshot === 'string' && body.screenshot.startsWith('data:image/')) {
+      if (body.screenshot.length > 4 * 1024 * 1024) throw new BadRequest('screenshot too large');
+      try {
+        const matches = body.screenshot.match(/^data:image\/[a-zA-Z0-9+]+;base64,(.+)$/);
+        if (matches && matches[1]) {
+          const buf = Buffer.from(matches[1], 'base64');
+          if (buf.length > 0 && buf.length <= 3 * 1024 * 1024) {
+            const dir = path.join(ROOT, '.data', 'feedback-screenshots');
+            await fsp.mkdir(dir, { recursive: true });
+            const fname = `fb_${Date.now()}_${crypto.randomBytes(8).toString('hex')}.jpg`;
+            await fsp.writeFile(path.join(dir, fname), buf);
+            screenshotFilename = fname;
+          }
+        }
+      } catch { /* screenshot persistence failure should not block feedback submission */ }
+    }
+
+    // One of rating, message, or screenshot has to be present.
+    if (!rating && !message && !screenshotFilename) throw new BadRequest('say something, leave a rating, or attach a screenshot');
 
     const reporter = reporterFor(req, body);
     if (db.feedback.recently(reporter)) {
@@ -1516,6 +1535,7 @@ const postRoutes = {
       screen: String(body?.screen || '').slice(0, 24),
       device: String(body?.device || '').slice(0, 64),
       reporter,
+      screenshot: screenshotFilename,
     });
     return { body: { ok: true, counted: true, ...(db.feedback.summary() || {}) } };
   },
@@ -2695,10 +2715,29 @@ const server = http.createServer(async (req, res) => {
       const handler = postRoutes[twoPart] || postRoutes[onePart];
       if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
-      const payload = await readJson(req);
+      const isFeedback = segments[1] === 'feedback';
+      const payload = await readJson(req, isFeedback ? 4 * 1024 * 1024 : MAX_BODY_BYTES);
       const rest = postRoutes[twoPart] ? segments.slice(3) : segments.slice(2);
       const { body } = await handler(rest, url.searchParams, payload, req);
       return send(req, res, 200, body, { 'cache-control': 'no-store' });
+    }
+
+    if (segments[1] === 'feedback' && segments[2] === 'screenshot') {
+      const filename = segments[3];
+      if (!filename || !/^fb_\d+_[a-f0-9]+\.jpg$/.test(filename)) {
+        return send(req, res, 404, { error: 'not found' });
+      }
+      const filePath = path.join(ROOT, '.data', 'feedback-screenshots', filename);
+      try {
+        const data = await fsp.readFile(filePath);
+        return sendBuffer(req, res, 200, data, {
+          'content-type': 'image/jpeg',
+          'cache-control': 'private, max-age=86400',
+          'x-content-type-options': 'nosniff',
+        });
+      } catch {
+        return send(req, res, 404, { error: 'not found' });
+      }
     }
 
     const twoPart = `GET /api/${segments[1] || ''}/${segments[2] || ''}`;

@@ -731,6 +731,7 @@ select.input {
   transition: background .15s ease, color .15s ease;
   display: grid;
   place-items: center;
+  cursor: pointer !important;
 }
 .leaflet-control-zoom a:last-child,
 .leaflet-touch .leaflet-control-zoom a:last-child {
@@ -2966,6 +2967,39 @@ body.has-anchor .wrap { padding-bottom: 178px; }
   font-size: calc(14px * var(--step));
 }
 .fb-count { align-self: flex-end; font-size: calc(11.5px * var(--step)); color: var(--ink-3); }
+.fb-screenshot-block { margin-top: 2px; }
+.fb-attach-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px dashed var(--border); border-radius: var(--rad);
+  padding: 10px 14px; font-size: calc(13px * var(--step)); font-weight: 500;
+  color: var(--ink-2); background: var(--surface-1); width: 100%;
+  cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.fb-attach-btn:hover { background: var(--surface-2); border-color: var(--ink-3); color: var(--ink); }
+.fb-attach-btn .i { width: 18px; height: 18px; }
+.fb-screenshot-preview {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--rad); padding: 8px 12px;
+}
+.fb-thumb {
+  width: 52px; height: 52px; object-fit: cover;
+  border-radius: calc(var(--rad) - 2px); border: 1px solid var(--border);
+  background: var(--surface-2); flex-shrink: 0;
+}
+.fb-preview-info {
+  display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0;
+}
+.fb-preview-label {
+  font-size: calc(12.5px * var(--step)); font-weight: 600; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fb-remove-screenshot {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  padding: 2px 0; font-size: calc(11.5px * var(--step)); font-weight: 500;
+  color: var(--err, #d9383a); cursor: pointer; border: none; background: transparent;
+}
+.fb-remove-screenshot .i { width: 14px; height: 14px; }
 /*
  * The rating card, first thing in Settings.
  *

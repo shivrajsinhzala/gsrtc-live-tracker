@@ -23,6 +23,39 @@ const MAX = 1000;
 
 let rating = 0;
 let kind = 'suggestion';
+let screenshot = null;
+
+/** Compresses user screenshot via canvas to a lightweight JPEG to preserve user bandwidth. */
+function compressImage(file, maxDimension = 1200, quality = 0.75) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Failed to parse image'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 /** The version stamp app.js was loaded with, so a report can be tied to a build. */
 function appVersion() {
@@ -59,6 +92,21 @@ function render() {
         placeholder="${esc(t('fbPlaceholder'))}"></textarea>
       <div class="fb-count"><span id="fb-count">0</span>/${MAX}</div>
     </div>
+    <div class="fb-block fb-screenshot-block">
+      <input type="file" id="fb-file-input" accept="image/*" style="display:none">
+      <div id="fb-screenshot-preview" class="fb-screenshot-preview" style="${screenshot ? '' : 'display:none'}">
+        <img id="fb-preview-img" src="${screenshot ? esc(screenshot) : ''}" alt="Screenshot preview" class="fb-thumb">
+        <div class="fb-preview-info">
+          <span class="fb-preview-label">${esc(t('fbScreenshotAttached'))}</span>
+          <button type="button" class="fb-remove-screenshot" id="fb-remove-screenshot">
+            ${icon('x', 'i')} <span>${esc(t('fbRemoveScreenshot'))}</span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="fb-attach-btn" id="fb-attach-btn" style="${screenshot ? 'display:none' : ''}">
+        ${icon('camera', 'i')} <span>${esc(t('fbAttachScreenshot'))}</span>
+      </button>
+    </div>
     <p class="hint">${esc(t('fbAnonNote'))}</p>
     <button class="btn block" id="fb-send">${esc(t('fbSend'))}</button>`;
 
@@ -82,6 +130,38 @@ function render() {
     if (e.target.closest('#fb-send')) submit(body);
   });
 
+  const fileInput = body.querySelector('#fb-file-input');
+  const attachBtn = body.querySelector('#fb-attach-btn');
+  const previewDiv = body.querySelector('#fb-screenshot-preview');
+  const previewImg = body.querySelector('#fb-preview-img');
+  const removeBtn = body.querySelector('#fb-remove-screenshot');
+
+  attachBtn.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      attachBtn.textContent = t('loading');
+      screenshot = await compressImage(file);
+      previewImg.src = screenshot;
+      previewDiv.style.display = 'flex';
+      attachBtn.style.display = 'none';
+    } catch {
+      toast(t('errGeneric'), 'alert');
+    } finally {
+      attachBtn.innerHTML = `${icon('camera', 'i')} <span>${esc(t('fbAttachScreenshot'))}</span>`;
+    }
+  });
+
+  removeBtn.addEventListener('click', () => {
+    screenshot = null;
+    fileInput.value = '';
+    previewImg.src = '';
+    previewDiv.style.display = 'none';
+    attachBtn.style.display = 'inline-flex';
+  });
+
   body.querySelector('#fb-message').addEventListener('input', (e) => {
     body.querySelector('#fb-count').textContent = String(e.target.value.length);
   });
@@ -92,7 +172,7 @@ function render() {
 async function submit(body) {
   const btn = body.querySelector('#fb-send');
   const message = body.querySelector('#fb-message').value.trim();
-  if (!rating && !message) return toast(t('fbEmpty'), 'info');
+  if (!rating && !message && !screenshot) return toast(t('fbEmpty'), 'info');
 
   btn.disabled = true;
   btn.textContent = t('fbSending');
@@ -101,6 +181,7 @@ async function submit(body) {
       kind,
       rating: rating || null,
       message,
+      screenshot: screenshot || null,
       appVersion: appVersion(),
       screen: location.hash.slice(1) || 'home',
       device: stats.deviceId(),
@@ -115,6 +196,7 @@ async function submit(body) {
     toast(res?.counted === false ? t('fbAlready') : t('fbThanks'), 'check');
     rating = 0;
     kind = 'suggestion';
+    screenshot = null;
   } catch {
     btn.disabled = false;
     btn.textContent = t('fbSend');
@@ -123,6 +205,7 @@ async function submit(body) {
 }
 
 export function open() {
+  screenshot = null;
   stats.track('act:feedback-open');
   openSheet({ title: t('fbTitle'), subtitle: t('fbSubtitle'), body: render() });
 }
