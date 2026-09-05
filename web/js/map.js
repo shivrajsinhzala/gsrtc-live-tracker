@@ -414,13 +414,13 @@ export function refreshTiles() {
   maps.forEach(paint);
 }
 
-import { calculateBearing } from './insight.js';
-export { calculateBearing };
+import { calculateBearing, haversineKm } from './insight.js';
+export { calculateBearing, haversineKm };
 
 
 export const busIcon = (label = '', { heading = null, moving = false } = {}) => {
-  const showBearing = heading != null && moving;
-  const rot = showBearing ? Math.round(heading) : 0;
+  const showBearing = Boolean(moving);
+  const rot = (heading != null && isFinite(heading)) ? Math.round(heading) : 0;
   if (showBearing) {
     return L.divIcon({
       className: '',

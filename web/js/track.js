@@ -38,6 +38,7 @@ let myPos = null;
 let controller = null;
 let wakeLock = null;
 let lastHeading = null;
+let lastTrack = null;
 
 // Derived-route state, only populated when we know which trip this is.
 let stops = [];
@@ -480,6 +481,7 @@ function resetBusTracking() {
   trailLine?.remove(); trailLine = null;
   stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
   lastHeading = null;
+  lastTrack = null;
   repStops = {};
   conductorData = null; conductorFetchedFor = ''; conductorOpen = false;
   watchingSince = 0;
@@ -659,8 +661,9 @@ async function poll() {
     refreshCrowd(mine);
     const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
     if (mine !== plate) return;
+    lastTrack = track || null;
     if (track?.fixes?.length) adoptServerFixes(track.fixes);
-    handleRow(vehicle);
+    handleRow(vehicle, track);
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
   } catch (e) {
     if (e?.kind === 'abort' || e?.name === 'AbortError' || (e instanceof ApiError && e.kind === 'abort') || controller?.signal?.aborted) return;
@@ -785,11 +788,13 @@ function hasLiveRouteInfo(row) {
     || clean(row.ETA) || clean(row.LastBusStation) || clean(row.DepartureDateTime));
 }
 
-function handleRow(row) {
+function handleRow(row, trackData = lastTrack) {
   if (!row) return render(null, null);
 
   const pill = $('#track-status')?.querySelector('.offline-snapshot-pill');
   if (pill) pill.remove();
+
+  if (trackData) lastTrack = trackData;
 
   if (trip && !hasLiveRouteInfo(row)) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
@@ -818,7 +823,7 @@ function handleRow(row) {
     // handler's reach, and a fault we have stopped showing anyone is exactly the kind that
     // goes unnoticed for weeks.
     try {
-      drawBus(pos, row);
+      drawBus(pos, row, trackData);
     } catch (e) {
       stats.reportError(e, 'track:drawBus');
     }
@@ -1009,31 +1014,77 @@ function busLabel(row) {
 // `row` is passed in rather than read from `lastRow`: handleRow draws before it calls render,
 // and render is what assigns lastRow — so reading it here would always label the bus with the
 // previous poll's next stop, and leave the very first draw with no name at all.
-function drawBus(pos, row) {
-  const speedKmh = typeof row?.Speed === 'number' ? row.Speed : (parseFloat(row?.Speed) || 0);
-  const isMoving = speedKmh >= 5;
+function drawBus(pos, row, trackData = lastTrack) {
+  const calcSpeedObj = insight.speedFrom(fixes);
+  const calcSpeed = calcSpeedObj?.kmh;
+  const serverSpeed = typeof trackData?.speedKmh === 'number' ? trackData.speedKmh : null;
+  const rowSpeed = typeof row?.Speed === 'number' ? row.Speed : (parseFloat(row?.Speed) || null);
+  const speedKmh = serverSpeed ?? calcSpeed ?? rowSpeed ?? 0;
+
+  const serverMovement = trackData?.movement;
+  const calcMovement = insight.movementFrom(fixes)?.state;
+  const isMoving = speedKmh >= 5 || serverMovement === 'moving' || calcMovement === 'moving';
+
   let heading = null;
-  if (fixes.length >= 2 && isMoving) {
-    const prev = fixes[fixes.length - 2];
-    heading = calculateBearing(prev, pos);
-    if (heading != null) lastHeading = heading;
-  } else if (isFinite(row?.Heading) && Number(row.Heading) > 0) {
-    heading = Number(row.Heading);
-    lastHeading = heading;
-  } else if (lastHeading != null) {
-    heading = lastHeading;
+  if (isMoving) {
+    // 1. Check fixes trail for a previous fix at least 10m away
+    if (fixes.length >= 2) {
+      for (let i = fixes.length - 2; i >= 0; i--) {
+        const prev = fixes[i];
+        if (haversineKm(prev, pos) >= 0.01) {
+          heading = calculateBearing(prev, pos);
+          break;
+        }
+      }
+      if (heading == null) {
+        for (let i = fixes.length - 2; i >= 0; i--) {
+          const prev = fixes[i];
+          if (prev.lat !== pos.lat || prev.lng !== pos.lng) {
+            heading = calculateBearing(prev, pos);
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Server-calculated heading if provided
+    if (heading == null && isFinite(trackData?.heading) && Number(trackData.heading) >= 0) {
+      heading = Number(trackData.heading);
+    }
+
+    // 3. API-provided Heading if valid
+    if (heading == null && isFinite(row?.Heading) && Number(row.Heading) > 0) {
+      heading = Number(row.Heading);
+    }
+
+    // 4. Direction towards next stop along route
+    if (heading == null && stops.length) {
+      const nextLocationName = clean(row?.NextLocation).toLowerCase();
+      const nextStop = stops.find((s) => clean(s.name).toLowerCase() === nextLocationName)
+        || (targetIndex >= 0 ? stops[targetIndex] : null)
+        || (stops.length > 1 ? stops[1] : null);
+      if (nextStop && (nextStop.lat !== pos.lat || nextStop.lng !== pos.lng)) {
+        heading = calculateBearing(pos, nextStop);
+      }
+    }
+
+    // 5. Preserved last known heading
+    if (heading == null && lastHeading != null) {
+      heading = lastHeading;
+    }
+
+    if (heading != null) {
+      lastHeading = heading;
+    }
   }
 
+  // Only moving buses have the arrow icon!
+  // Stopped/stationary buses get the calm circular pin.
   const iconOpts = { heading, moving: isMoving };
 
   if (!marker) {
     marker = L.marker([pos.lat, pos.lng], { icon: busIcon('', iconOpts), zIndexOffset: 500 }).addTo(map);
     tooltip(marker, busLabel(row));
-    // flyTo, not setView: setView with no animate option leaves Leaflet to decide per-call
-    // whether the jump is "close enough" to animate, so switching buses looked smooth sometimes
-    // and cut instantly other times — same inconsistency recentre()/showMe() already avoid this
-    // way. Math.max keeps whatever zoom the rider was already at instead of always snapping to
-    // 14, so a rider zoomed in on the last bus isn't zoomed back out just for switching plates.
     map.flyTo([pos.lat, pos.lng], Math.max(map.getZoom(), 14), { duration: .6 });
   } else {
     marker.setIcon(busIcon('', iconOpts));

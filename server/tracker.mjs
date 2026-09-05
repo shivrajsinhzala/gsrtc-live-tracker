@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { gsrtc } from './upstream.mjs';
-import { speedFrom, movementFrom, freshness } from '../web/js/insight.js';
+import { speedFrom, movementFrom, freshness, calculateBearing, haversineKm } from '../web/js/insight.js';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
 
@@ -107,6 +107,18 @@ export function get(plate) {
   return snapshot(entry);
 }
 
+function headingFrom(fixes) {
+  if (!fixes || fixes.length < 2) return null;
+  const curr = fixes[fixes.length - 1];
+  for (let i = fixes.length - 2; i >= 0; i--) {
+    const prev = fixes[i];
+    if (haversineKm(prev, curr) >= 0.01) {
+      return calculateBearing(prev, curr);
+    }
+  }
+  return null;
+}
+
 function snapshot(entry) {
   const move = movementFrom(entry.fixes);
   const speed = speedFrom(entry.fixes);
@@ -126,6 +138,7 @@ function snapshot(entry) {
     stillForMs: move.stillForMs ?? null,
     freshness: freshness(last.at),
     samples: entry.fixes.length,
+    heading: headingFrom(entry.fixes),
   };
 }
 

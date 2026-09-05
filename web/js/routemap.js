@@ -10,12 +10,13 @@ import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { emit } from './events.js';
 import { $, esc, clean, num, since, emptyState, errorState, skeletons } from './ui.js';
-import { createMap, destroyMap, busIcon, glideTo, busPopup, fit, showBusStands} from './map.js';
+import { createMap, destroyMap, busIcon, glideTo, busPopup, fit, showBusStands, calculateBearing, haversineKm } from './map.js';
 
 const REFRESH_MS = 15000;
 
 let map = null;
 let markers = new Map();     // plate -> L.Marker
+let prevPositions = new Map(); // plate -> { lat, lng }
 let timer = null;
 let query = null;
 let buses = [];
@@ -94,14 +95,26 @@ function draw(fit_) {
       if (typeof bus.lat !== 'number' || typeof bus.lng !== 'number') continue;
       seen.add(bus.plate);
       const position = L.latLng(bus.lat, bus.lng);
+      const isMoving = (typeof bus.speedKmh === 'number' && bus.speedKmh >= 5) || bus.movement === 'moving';
+      let prevPos = prevPositions.get(bus.plate);
+      let heading = bus.heading ?? null;
+      if (heading == null && prevPos && isMoving) {
+        if (haversineKm(prevPos, bus) >= 0.01) {
+          heading = calculateBearing(prevPos, bus);
+        }
+      }
+      prevPositions.set(bus.plate, { lat: bus.lat, lng: bus.lng });
+      const iconOpts = { heading, moving: isMoving };
+
       let marker = markers.get(bus.plate);
       if (marker) {
+        marker.setIcon(busIcon(bus.plate, iconOpts));
         glideTo(marker, position);
         marker.setPopupContent(popupHtml(bus));
       } else {
         // Permanent labels would pile on top of each other the moment two buses are close,
         // so the plate lives in a popup the rider opens by tapping the bus they care about.
-        marker = L.marker(position, { icon: busIcon(), zIndexOffset: 400 }).addTo(map);
+        marker = L.marker(position, { icon: busIcon(bus.plate, iconOpts), zIndexOffset: 400 }).addTo(map);
         busPopup(marker, popupHtml(bus));
         markers.set(bus.plate, marker);
       }

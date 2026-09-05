@@ -743,10 +743,11 @@ select.input {
   justify-content: center;
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
   transition: transform 0.4s cubic-bezier(0.2, 0, 0.2, 1);
+  transform-origin: center center;
 }
 .nav-arrow-bus .arrow-body {
   fill: var(--brand);
-  stroke: var(--surface);
+  stroke: #ffffff;
   stroke-width: 2.5;
 }
 .nav-arrow-bus .arrow-bus-glyph {

@@ -736,6 +736,7 @@ const routes = {
         lng,
         speedKmh: tracked?.speedKmh ?? null,
         movement: tracked?.movement ?? 'unknown',
+        heading: tracked?.heading ?? null,
         updatedAt: tracked?.updatedAt ?? Date.now(),
       };
     }).filter(Boolean);
@@ -1611,6 +1612,7 @@ function trackPayload(snap) {
     speedConfidence: snap.speedConfidence,
     movement: snap.movement,
     stillForMs: snap.stillForMs,
+    heading: snap.heading ?? null,
     updatedAt: snap.updatedAt,
     samples: snap.samples,
   };
