@@ -65,7 +65,8 @@ function stateOf(s) {
   // started failing is down now, whatever its hourly figure says.
   const latest = s.samples[s.samples.length - 1];
   if (latest === 0 && failures >= 3) return 'down';
-  if (failures > 0) return 'degraded';
+  const uptimePct = ((s.samples.length - failures) / s.samples.length) * 100;
+  if (failures >= 3 || uptimePct < 95) return 'degraded';
   // Every method is probed on a fixed cadence now, so a long gap since the last success means
   // the probe itself is failing to complete — which is a fault, not idleness.
   if (Date.now() - s.lastOkAt > STALE_MS) return 'degraded';

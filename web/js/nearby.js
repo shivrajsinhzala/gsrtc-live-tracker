@@ -573,7 +573,7 @@ function drawRadarMap() {
 function selectBus(plate) {
   selectedPlate = plate;
   const marker = busMarkers.get(plate);
-  if (marker && map) {
+  if (marker && isLive(map)) {
     map.panTo(marker.getLatLng(), { animate: true });
     marker.openPopup();
   }
@@ -717,7 +717,7 @@ function onClick(e) {
   }
 
   if (act === 'recenter') {
-    if (me && map) {
+    if (me && isLive(map)) {
       map.setView([me.lat, me.lng], 13, { animate: true });
     }
     return;

@@ -22,7 +22,7 @@ import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, skeletons, openSheet, closeSheet, parseUniversalQuery,
-  normalisePlate, formatPlateInput, detectQueryMode,
+  normalisePlate, formatPlateInput, detectQueryMode, formatDateTime, formatStatus,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops} from './map.js';
 
@@ -1204,12 +1204,12 @@ function render(row, pos) {
   const eta = currentEta();
 
   const rows = [
-    [t('status'), clean(row.Status)],
+    [t('status'), formatStatus(clean(row.Status))],
     [t('route'), clean(row.RouteName)],
     [t('nextStop'), clean(row.NextLocation)],
-    [t('eta'), clean(row.ETA)],
+    ...(eta ? [] : [[t('eta'), formatDateTime(clean(row.ETA))]]),
     [t('lastStation'), clean(row.LastBusStation)],
-    [t('departed'), clean(row.DepartureDateTime)],
+    [t('departed'), formatDateTime(clean(row.DepartureDateTime))],
   ].filter(([, v]) => v);
 
   const html = head(fresh)

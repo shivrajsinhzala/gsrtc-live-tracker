@@ -207,30 +207,41 @@ function readJson(req) {
     if (!type.includes('application/json')) return reject(new BadRequest('expected application/json'));
 
     let size = 0;
+    let rejected = false;
     const chunks = [];
     req.on('data', (chunk) => {
+      if (rejected) return;
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        reject(new BadRequest('body too large'));
-        req.destroy();
+        rejected = true;
+        req.pause();
+        req.resume();
+        reject(new PayloadTooLarge('body too large'));
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (rejected) return;
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
       } catch {
         reject(new BadRequest('invalid JSON'));
       }
     });
-    req.on('error', () => reject(new BadRequest('read failed')));
+    req.on('error', () => {
+      if (!rejected) reject(new BadRequest('read failed'));
+    });
   });
 }
 
 /* ------------------------------------------------------------------ validation */
 class BadRequest extends Error {
-  constructor(message) { super(message); this.status = 400; }
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+
+class PayloadTooLarge extends BadRequest {
+  constructor(message = 'body too large') { super(message, 413); }
 }
 
 const PLATE_RE = /^[A-Z0-9][A-Z0-9-]{3,19}$/;
@@ -258,6 +269,9 @@ function idParam(value, name) {
   return v;
 }
 function coordParam(value, name, limit) {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    throw new BadRequest(`invalid ${name}`);
+  }
   const n = Number(value);
   if (!Number.isFinite(n) || Math.abs(n) > limit) throw new BadRequest(`invalid ${name}`);
   return n;
@@ -719,7 +733,7 @@ const routes = {
     const q = name.toLowerCase();
 
     // 1. Search our local DB immediately — covers all 18,912 seeded stations, instant.
-    const dbRows = db.stations.search(q, 25);
+    const dbRows = db.stations.search(q, 50);
 
     // 2. Also try the GSRTC upstream API (fire-and-forget; ignore failures gracefully).
     let upstreamRows = [];
@@ -732,52 +746,113 @@ const routes = {
         [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
     } catch { /* upstream unavailable — DB results are still returned */ }
 
-    // 3. Merge: upstream rows first, then DB primary rows and aliases.
-    //    Deduplicate by station name (case-insensitive).
-    const seenNames = new Set();
-    const merged = [];
+    // 3. Deduplicate by StationId.
+    // Pick canonical/shortest name for each StationId; keep DB coordinates if upstream lacks them.
+    const byId = new Map();
 
-    // Shape upstream rows to the unified format
+    const parseCoord = (v) => {
+      const n = parseFloat(v);
+      return Number.isFinite(n) && n !== 0 ? n : null;
+    };
+
+    const mergeStation = (id, stName, nameGu, cityName, lat, lng, isAlias = false) => {
+      if (!id || !stName) return;
+      const key = String(id).trim();
+      const cleanLat = parseCoord(lat);
+      const cleanLng = parseCoord(lng);
+
+      if (!byId.has(key)) {
+        byId.set(key, {
+          StationId: key,
+          StationName: stName,
+          StationNameGuj: nameGu || '',
+          CityName: cityName || '',
+          lat: cleanLat,
+          lng: cleanLng,
+          Latitude: cleanLat ? String(cleanLat) : null,
+          Longitude: cleanLng ? String(cleanLng) : null,
+          isAlias,
+        });
+        return;
+      }
+
+      const existing = byId.get(key);
+
+      // Backfill missing coordinates
+      if ((!existing.lat || !existing.lng) && cleanLat && cleanLng) {
+        existing.lat = cleanLat;
+        existing.lng = cleanLng;
+        existing.Latitude = String(cleanLat);
+        existing.Longitude = String(cleanLng);
+      }
+
+      // If existing is an alias and incoming is primary, or incoming name is shorter and matches query, prefer it
+      const existingLower = existing.StationName.toLowerCase();
+      const newLower = stName.toLowerCase();
+      const existingPrefix = existingLower.startsWith(q);
+      const newPrefix = newLower.startsWith(q);
+
+      const shouldPreferNewName =
+        (!isAlias && existing.isAlias) ||
+        (newPrefix && !existingPrefix) ||
+        (newPrefix === existingPrefix && stName.length < existing.StationName.length);
+
+      if (shouldPreferNewName) {
+        existing.StationName = stName;
+        if (nameGu) existing.StationNameGuj = nameGu;
+        if (cityName) existing.CityName = cityName;
+        existing.isAlias = isAlias;
+      }
+    };
+
+    // Merge upstream rows first
     for (const r of upstreamRows) {
-      const id = String(r.StationId || '');
-      const name = String(r.StationName || '').trim();
-      const normName = name.toLowerCase();
-      if (!id || !name || seenNames.has(normName)) continue;
-      seenNames.add(normName);
-      const lat = r.Center_Lat ? parseFloat(r.Center_Lat) : (r.Latitude ? parseFloat(r.Latitude) : null);
-      const lng = r.Center_Lon ? parseFloat(r.Center_Lon) : (r.Longitude ? parseFloat(r.Longitude) : null);
-      merged.push({
-        StationId: id,
-        StationName: name,
-        StationNameGuj: r.StationNameGuj || '',
-        CityName: r.CityName || '',
-        lat: lat && lng ? lat : null,
-        lng: lat && lng ? lng : null,
-        Latitude: lat ? String(lat) : null,
-        Longitude: lng ? String(lng) : null,
-      });
+      const id = r.StationId;
+      const stName = String(r.StationName || '').trim();
+      const lat = r.Center_Lat || r.Latitude;
+      const lng = r.Center_Lon || r.Longitude;
+      mergeStation(id, stName, r.StationNameGuj, r.CityName, lat, lng, false);
     }
 
-    // Add DB primary stations and aliases that upstream didn't include
+    // Merge DB rows (which have canonical names and reliable coordinates)
     for (const r of dbRows) {
-      const id = String(r.id || '');
-      const name = String(r.name || '').trim();
-      const normName = name.toLowerCase();
-      if (!id || !name || seenNames.has(normName)) continue;
-      seenNames.add(normName);
-      merged.push({
-        StationId: id,
-        StationName: name,
-        StationNameGuj: r.nameGu || '',
-        CityName: r.cityName || '',
-        lat: r.lat ?? null,
-        lng: r.lng ?? null,
-        Latitude: r.lat ? String(r.lat) : null,
-        Longitude: r.lng ? String(r.lng) : null,
-      });
+      const id = r.id;
+      const stName = String(r.name || '').trim();
+      mergeStation(id, stName, r.nameGu, r.cityName, r.lat, r.lng, Boolean(r.isAlias));
     }
 
-    return { body: merged.slice(0, 25), ttl: 3600 };
+    // Backfill any remaining null coords from db.stations.positions
+    const missingCoordIds = [];
+    for (const [id, s] of byId) {
+      if (!s.lat || !s.lng) missingCoordIds.push(id);
+    }
+    if (missingCoordIds.length > 0) {
+      try {
+        const positions = db.stations.positions(missingCoordIds);
+        for (const pos of positions) {
+          const s = byId.get(String(pos.id));
+          if (s && pos.lat && pos.lng) {
+            s.lat = pos.lat;
+            s.lng = pos.lng;
+            s.Latitude = String(pos.lat);
+            s.Longitude = String(pos.lng);
+          }
+        }
+      } catch {}
+    }
+
+    const results = Array.from(byId.values()).slice(0, 25).map((s) => ({
+      StationId: s.StationId,
+      StationName: s.StationName,
+      StationNameGuj: s.StationNameGuj,
+      CityName: s.CityName,
+      lat: s.lat,
+      lng: s.lng,
+      Latitude: s.Latitude,
+      Longitude: s.Longitude,
+    }));
+
+    return { body: results, ttl: 3600 };
   },
 
 
@@ -817,6 +892,7 @@ const routes = {
   'GET /api/nearby': async (_segments, query, _body, req) => {
     const lat = coordParam(query.get('lat'), 'lat', 90);
     const lng = coordParam(query.get('lng'), 'lng', 180);
+    if (lat === 0 && lng === 0) throw new BadRequest('invalid lat');
     // Rounded to ~1.1km (2 decimal places), not ~111m (3): the result set for "what's nearby"
     // barely changes between two riders a street apart, but at 3 decimals nearly every request
     // landed a fresh cache key and hit a flaky upstream method with no stale fallback to lean
@@ -847,6 +923,7 @@ const routes = {
   'GET /api/nearby/buses': async (_segments, query) => {
     const lat = coordParam(query.get('lat'), 'lat', 90);
     const lng = coordParam(query.get('lng'), 'lng', 180);
+    if (lat === 0 && lng === 0) throw new BadRequest('invalid lat');
     const radiusKm = Math.min(50, Math.max(1, Number(query.get('radius')) || 25));
 
     const candidatePlates = new Set();
@@ -1198,12 +1275,15 @@ const postRoutes = {
     if (body?.alert) {
       const plate = plateParam(body.alert.plate);
       const alertType = body.alert.alertType === 'departed' ? 'departed' : 'approaching';
+      const lat = coordParam(body.alert.lat, 'lat', 90);
+      const lng = coordParam(body.alert.lng, 'lng', 180);
+      if (lat === 0 && lng === 0) throw new BadRequest('invalid lat');
       db.alerts.add({
         subId,
         plate,
         label: String(body.alert.label || '').slice(0, 80),
-        lat: coordParam(body.alert.lat, 'lat', 90),
-        lng: coordParam(body.alert.lng, 'lng', 180),
+        lat,
+        lng,
         radiusKm: Math.min(20, Math.max(0.2, Number(body.alert.radiusKm) || 1)),
         alertType,
         wasNear: body.alert.wasNear ? 1 : 0,
@@ -1552,7 +1632,7 @@ function baseHeaders(req) {
       // Tile hosts, and nothing else. Named explicitly rather than widened to https: so that a
       // future style cannot quietly start fetching images from anywhere.
       "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com",
-      "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
+      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
       "font-src 'self'",
       "manifest-src 'self'",
     ].join('; '),
@@ -2378,10 +2458,11 @@ const server = http.createServer(async (req, res) => {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
     });
   } catch (e) {
-    if (e instanceof BadRequest) return send(req, res, 400, { error: e.message });
+    if (e instanceof BadRequest) return send(req, res, e.status || 400, { error: e.message });
     if (e instanceof UpstreamError || e instanceof SoapError) {
       log('warn', 'upstream failure', { id: requestId, path: url.pathname, detail: e.detail, message: e.message });
-      return send(req, res, e.status, { error: e.message, detail: e.detail || undefined });
+      const clientMessage = (e.message || '').replace(/^[A-Za-z0-9_]+:\s*/, '');
+      return send(req, res, e.status, { error: clientMessage || 'service unavailable' });
     }
     log('error', 'unhandled', { id: requestId, path: url.pathname, message: e?.message, stack: e?.stack });
     return send(req, res, 500, { error: 'internal error' });

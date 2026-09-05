@@ -91,6 +91,57 @@ export function untilDeparture(clockValue) {
 export const ymd = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+export function formatDateTime(raw) {
+  const s = clean(raw);
+  if (!s) return '';
+  if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(s)) return s;
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (isoMatch) {
+    const [, yr, mo, da, hr, mn] = isoMatch;
+    const d = new Date(+yr, +mo - 1, +da, +hr, +mn);
+    if (!Number.isNaN(d.getTime())) {
+      const now = new Date();
+      const isToday = now.getFullYear() === d.getFullYear() &&
+                      now.getMonth() === d.getMonth() &&
+                      now.getDate() === d.getDate();
+      const timeStr = d.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      if (isToday) return timeStr;
+      const dateStr = d.toLocaleDateString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+        month: 'short',
+        day: 'numeric',
+      });
+      return `${dateStr}, ${timeStr}`;
+    }
+  }
+
+  const timeMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s);
+  if (timeMatch) {
+    let h = +timeMatch[1];
+    const m = timeMatch[2];
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${m} ${suffix}`;
+  }
+
+  return s;
+}
+
+export function formatStatus(raw) {
+  const s = clean(raw);
+  if (!s) return '';
+  const key = s.toLowerCase().replace(/[\s_-]+/g, '');
+  if (key === 'ontrip' || key === 'trip') return t('statusOnTrip');
+  if (key === 'running') return t('statusRunning');
+  if (key === 'idle') return t('statusIdle');
+  if (key === 'halted') return t('statusHalted');
+  if (key === 'breakdown') return t('statusBreakdown');
+  return s;
+}
+
 /* ------------------------------------------------------------------ geo */
 // Defined in insight.js so that module has no DOM dependency and the server can reuse it.
 export { haversineKm } from './insight.js';
@@ -129,6 +180,29 @@ export function toast(message, iconName = null) {
 
 /* ------------------------------------------------------------------ sheet */
 let sheetCloser = null;
+let previousActiveElement = null;
+
+function onSheetKeyDown(e) {
+  if (e.key !== 'Tab') return;
+  const sheet = $('#sheet');
+  if (!sheet) return;
+  const focusables = Array.from(sheet.querySelectorAll(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter((el) => el.offsetParent !== null || el === $('#sheet-close'));
+  if (!focusables.length) {
+    e.preventDefault();
+    return;
+  }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
 
 /**
  * `compact` sizes the sheet to its content instead of the standing 640px.
@@ -140,11 +214,26 @@ let sheetCloser = null;
 export function openSheet({ title, subtitle, body, onClose, compact = false, tall = false }) {
   const backdrop = $('#sheet-backdrop');
   const sheet = $('#sheet');
+  previousActiveElement = document.activeElement;
+
+  const main = $('#main');
+  const nav = $('nav.nav');
+  if (main) main.inert = true;
+  if (nav) nav.inert = true;
+
   sheet.classList.toggle('compact', compact);
   // For a sheet whose own content is the control — the alert sheet's zone map — where the
   // default 640px cap pushes the thing being adjusted below the fold.
   sheet.classList.toggle('tall', tall);
-  $('#sheet-title').innerHTML = `${esc(title)}${subtitle ? `<span class="s">${esc(subtitle)}</span>` : ''}`;
+
+  const titleEl = $('#sheet-title');
+  const subEl = $('#sheet-subtitle');
+  if (titleEl) titleEl.textContent = title || '';
+  if (subEl) {
+    subEl.textContent = subtitle || '';
+    subEl.style.display = subtitle ? 'block' : 'none';
+  }
+
   const bodyEl = $('#sheet-body');
   bodyEl.innerHTML = '';
   if (typeof body === 'string') bodyEl.innerHTML = body;
@@ -155,6 +244,10 @@ export function openSheet({ title, subtitle, body, onClose, compact = false, tal
   sheet.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
   sheetCloser = onClose || null;
+
+  document.removeEventListener('keydown', onSheetKeyDown);
+  document.addEventListener('keydown', onSheetKeyDown);
+
   $('#sheet-close').focus({ preventScroll: true });
   return bodyEl;
 }
@@ -166,6 +259,19 @@ export function closeSheet() {
   $('#sheet').classList.remove('on');
   $('#sheet').setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
+
+  const main = $('#main');
+  const nav = $('nav.nav');
+  if (main) main.inert = false;
+  if (nav) nav.inert = false;
+
+  document.removeEventListener('keydown', onSheetKeyDown);
+
+  if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+    try { previousActiveElement.focus({ preventScroll: true }); } catch {}
+    previousActiveElement = null;
+  }
+
   const fn = sheetCloser; sheetCloser = null;
   fn?.();
 }

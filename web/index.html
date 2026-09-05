@@ -8,6 +8,29 @@
 <meta name="theme-color" content="#1b3c77" />
 <meta name="color-scheme" content="light dark" />
 
+<link rel="canonical" href="https://tracker.shivrajsinh.in" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="ST Tracker — Gujarat ST buses, live" />
+<meta property="og:description" content="Track Gujarat ST (GSRTC) buses live on a map, search timetables between two stations, and find the stops around you." />
+<meta property="og:url" content="https://tracker.shivrajsinh.in" />
+<meta property="og:image" content="https://tracker.shivrajsinh.in/icons/icon-512.png" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="ST Tracker — Gujarat ST buses, live" />
+<meta name="twitter:description" content="Track Gujarat ST (GSRTC) buses live on a map, search timetables between two stations, and find the stops around you." />
+<meta name="twitter:image" content="https://tracker.shivrajsinh.in/icons/icon-512.png" />
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "ST Tracker",
+  "url": "https://tracker.shivrajsinh.in",
+  "description": "Track Gujarat ST (GSRTC) buses live on a map, search timetables between two stations, and find the stops around you.",
+  "applicationCategory": "TravelApplication",
+  "operatingSystem": "Any"
+}
+</script>
+
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="icons/favicon.png" sizes="32x32" />
@@ -88,7 +111,7 @@
 }
 </style>
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=1.64.5" />
+<link rel="stylesheet" href="styles.css?v=1.64.6" />
 </head>
 <body>
 
@@ -400,7 +423,10 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
   <div class="grabber"></div>
   <div class="sheet-head">
-    <div class="h grow" id="sheet-title"></div>
+    <div class="h grow">
+      <span id="sheet-title"></span>
+      <span class="s" id="sheet-subtitle"></span>
+    </div>
     <button class="iconbtn" id="sheet-close" aria-label="Close">
       <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
         stroke-linecap="round" aria-hidden="true"><path d="M18.5 5.5 5.5 18.5"/><path d="m5.5 5.5 13 13"/></svg>
@@ -417,6 +443,6 @@
 
 <script src="vendor/leaflet.js?v=1.9.4"></script>
 <script src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=1.64.5"></script>
+<script type="module" src="js/app.js?v=1.64.6"></script>
 </body>
 </html>

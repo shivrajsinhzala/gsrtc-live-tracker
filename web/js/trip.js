@@ -218,7 +218,7 @@ function onClick(e) {
     return toast(t('stopAlreadyPassed'), 'info');
   }
   const lat = parseFloat(stop.dataset.lat), lng = parseFloat(stop.dataset.lng);
-  if (!isFinite(lat) || !isFinite(lng)) return;
+  if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
   const index = Number(stop.dataset.index);
   ctx.myStopIndex = index;
   ctx.onSetAlert?.({ lat, lng, label: stop.dataset.name, radiusKm: 2, alertType: 'approaching', index });

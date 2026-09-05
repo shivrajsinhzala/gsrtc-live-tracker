@@ -1037,8 +1037,8 @@ export async function open() {
   };
 
   const updateSubtitle = () => {
-    const el = $('#sheet-title');
-    if (el) el.innerHTML = `${esc(t('helplineDir'))}${userCoords ? `<span class="s">${esc(t('nearestDepots'))}</span>` : `<span class="s">${esc(t('helplineDirHint'))}</span>`}`;
+    const el = $('#sheet-subtitle');
+    if (el) el.textContent = userCoords ? t('nearestDepots') : t('helplineDirHint');
   };
 
   openSheet({

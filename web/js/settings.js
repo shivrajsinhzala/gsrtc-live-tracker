@@ -202,7 +202,7 @@ function render() {
         <span class="lbl">${esc(t('walletPassbook'))}</span>
         <span class="row-tail">${icon('external')}</span>
       </a>
-      <a class="list-row" href="http://mail1.gsrtc.in/helpdesk/open.php" target="_blank" rel="noopener">
+      <a class="list-row" href="https://gsrtc.in/" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('info')}</span>
         <span class="lbl">${esc(t('pravasiHelpdesk'))}</span>
         <span class="row-tail">${icon('external')}</span>
