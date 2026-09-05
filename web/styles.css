@@ -660,11 +660,12 @@ select.input {
 
 .leaflet-container { font-family: inherit; font-size: 12px; background: var(--surface-2); }
 .leaflet-container[data-map-style="detailed"] { background: #edeae4; }
-[data-theme="dark"] .leaflet-container[data-map-style="detailed"],
-[data-theme="dark"] .leaflet-container[data-map-style="standard"] { background: #1f2228; }
+.leaflet-container[data-map-theme="dark"][data-map-style="detailed"],
+.leaflet-container[data-map-theme="dark"][data-map-style="standard"] { background: #141e2e; }
 .leaflet-container[data-map-style="standard"] { background: #e6e6e6; }
 .leaflet-container[data-map-style^="google"] { background: #e5e3df; }
-[data-theme="dark"] .leaflet-container[data-map-style^="google"] { background: #141e2e; }
+.leaflet-container[data-map-theme="dark"][data-map-style^="google"] { background: #141e2e; }
+.leaflet-container[data-map-theme="light"][data-map-style^="google"] { background: #e5e3df; }
 .leaflet-container[data-map-style*="satellite"] { background: #12161d; }
 
 /* Google Maps Night Mode: Transforms daytime Google tiles into
@@ -752,23 +753,23 @@ select.input {
 }
 
 /* Basemap-adaptive pin styling for Satellite */
-.leaflet-container[data-map-style="satellite"] .stop-pin {
+.leaflet-container[data-map-style*="satellite"] .stop-pin {
   border-color: #38bdf8;
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 2px 4px rgba(0, 0, 0, 0.6);
 }
-.leaflet-container[data-map-style="satellite"] .stop-pin.done {
+.leaflet-container[data-map-style*="satellite"] .stop-pin.done {
   background: #334155;
   border-color: #94a3b8;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
 }
-.leaflet-container[data-map-style="satellite"] .map-tip {
+.leaflet-container[data-map-style*="satellite"] .map-tip {
   background: rgba(15, 23, 42, 0.9);
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.25);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
-.leaflet-container[data-map-style="satellite"] .map-tip.stop-tip,
-.leaflet-container[data-map-style="satellite"] .map-tip.stand-tip {
+.leaflet-container[data-map-style*="satellite"] .map-tip.stop-tip,
+.leaflet-container[data-map-style*="satellite"] .map-tip.stand-tip {
   background: rgba(15, 23, 42, 0.85);
   color: #f1f5f9;
   border-color: rgba(255, 255, 255, 0.2);
@@ -1455,12 +1456,12 @@ body.tour-open { overflow: hidden; }
 }
 
 /* Basemap-adaptive pin styling for Satellite */
-.leaflet-container[data-map-style="satellite"] .stand-pin {
+.leaflet-container[data-map-style*="satellite"] .stand-pin {
   background: #ffffff;
   border-color: #0f172a;
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95), 0 2px 4px rgba(0, 0, 0, 0.6);
 }
-.leaflet-container[data-map-style="satellite"] .stand-pin.near {
+.leaflet-container[data-map-style*="satellite"] .stand-pin.near {
   background: #38bdf8;
   border-color: #ffffff;
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.4), 0 2px 6px rgba(0, 0, 0, 0.6);

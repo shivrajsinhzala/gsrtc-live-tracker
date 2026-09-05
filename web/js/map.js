@@ -112,12 +112,12 @@ const maps = new Set();
  */
 function effectiveMapTheme() {
   try {
-    const mode = store.settings.get().mapMode || 'auto';
+    const mode = store.settings.get().mapMode || 'light';
     if (mode === 'light') return 'light';
     if (mode === 'dark') return 'dark';
     return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   } catch {
-    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    return 'light';
   }
 }
 
@@ -248,6 +248,15 @@ function paint(map) {
 
   const oldTiles = map._stTiles;
   const oldLabels = map._stLabels || [];
+  const targetUrl = urlFor(style);
+
+  // If the tile layer already points to targetUrl, updating dataset.mapTheme above was sufficient
+  // (e.g. Google Maps dark mode via CSS filter) — avoid tearing down & rebuilding to eliminate flicker.
+  if (oldTiles && map._stTileUrl === targetUrl && map._stStyleId === current) {
+    return map;
+  }
+  map._stTileUrl = targetUrl;
+  map._stStyleId = current;
 
   const tileOptions = {
     maxZoom: style.maxZoom,
@@ -261,7 +270,7 @@ function paint(map) {
     keepBuffer: 8,              // Keep 8-tile margin so adjacent areas and parent levels remain cached
   };
 
-  const newTiles = L.tileLayer(urlFor(style), tileOptions).addTo(map);
+  const newTiles = L.tileLayer(targetUrl, tileOptions).addTo(map);
 
   map._stTiles = newTiles;
   map._stLabels = [];

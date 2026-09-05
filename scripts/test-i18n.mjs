@@ -79,3 +79,23 @@ test('no key is defined twice in the same dictionary', () => {
       + 'later one silently wins');
   }
 });
+
+test('every t() call in web/js references a defined key in i18n', () => {
+  const jsDir = path.join(ROOT, 'web', 'js');
+  const jsFiles = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js') && f !== 'i18n.js');
+  const enSet = new Set(en);
+  const missing = [];
+
+  for (const file of jsFiles) {
+    const content = fs.readFileSync(path.join(jsDir, file), 'utf8');
+    const matches = [...content.matchAll(/(?<![a-zA-Z0-9_$])t\(\s*['"]([^'"]+)['"]/g)];
+    for (const m of matches) {
+      if (!enSet.has(m[1])) {
+        missing.push(`${m[1]} in ${file}`);
+      }
+    }
+  }
+
+  assert.deepEqual(missing, [], `undefined translation keys called: ${missing.join(', ')}`);
+});
+

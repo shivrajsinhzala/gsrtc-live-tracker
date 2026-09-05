@@ -1244,6 +1244,7 @@ const routes = {
 
   'GET /api/tripcode': async (segments) => {
     const code = textParam(segments[0], 'tripCode', 30);
+    if (!code || code === '0') return { body: [], ttl: 300 };
     const { data } = await cached(`tripcode:${code}`, TTL.trip, () => tripVehicles(code));
     return { body: data, ttl: 30 };
   },

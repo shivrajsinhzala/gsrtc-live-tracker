@@ -129,7 +129,7 @@ const en = {
   departsIn: 'Departs in',
 
   // trip sheet
-  tripRoute: 'Route & stops', stopsLabel: 'Stops',
+  tripRoute: 'Route & stops', stopsLabel: 'Stops', fare: 'Fare',
   stopsCovered: '{a} of {b} stops',
   kmTravelled: 'Travelled', lastCovered: 'Last covered', currentArea: 'Near',
   tripNotLive: 'Live stops are not available',
@@ -243,6 +243,7 @@ const en = {
   radarBusesCount: '{n} active buses within {r} km',
   radarNoBuses: 'No moving buses nearby right now',
   radarNoBusesB: 'No active GSRTC buses are currently transmitting GPS within this radius. Try widening your search or check again in a few minutes.',
+  depotDepartures: 'Live departures',
   depotDeparturesTitle: 'Live Departures from {name}',
   depotDeparturesLoading: 'Loading live platform departures...',
   depotDeparturesEmpty: 'No active departures reported for this depot right now.',
@@ -550,7 +551,7 @@ const gu = {
   inMinutes: '{n} મિનિટમાં', inHours: '{h} કલાક {m} મિનિટમાં', dueNow: 'હમણાં આવે છે',
   alreadyLeft: '{n} મિનિટ પહેલાં ગઈ', departsIn: 'ઉપડવામાં',
 
-  tripRoute: 'રૂટ અને સ્ટોપ', stopsLabel: 'સ્ટોપ',
+  tripRoute: 'રૂટ અને સ્ટોપ', stopsLabel: 'સ્ટોપ', fare: 'ભાડું',
   stopsCovered: '{b} માંથી {a} સ્ટોપ',
   kmTravelled: 'કાપેલું અંતર', lastCovered: 'છેલ્લે પસાર', currentArea: 'નજીક',
   tripNotLive: 'લાઇવ સ્ટોપ ઉપલબ્ધ નથી',
@@ -658,6 +659,7 @@ const gu = {
   radarBusesCount: '{r} કિમીમાં {n} સક્રિય બસો દોડી રહી છે',
   radarNoBuses: 'હાલમાં નજીકમાં કોઈ સક્રિય બસ નથી',
   radarNoBusesB: 'આ ત્રિજ્યામાં હાલમાં કોઈ GSRTC બસ GPS મોકલી રહી નથી. થોડીવાર પછી ફરી તપાસ કરો.',
+  depotDepartures: 'લાઇવ ઉપડતી બસો',
   depotDeparturesTitle: '{name} પરથી લાઈવ ઉપડતી બસો',
   depotDeparturesLoading: 'લાઈવ પ્લેટફોર્મ બસો લોડ થઈ રહી છે...',
   depotDeparturesEmpty: 'આ ડેપો માટે હાલમાં કોઈ લાઈવ બસ ઉપલબ્ધ નથી.',

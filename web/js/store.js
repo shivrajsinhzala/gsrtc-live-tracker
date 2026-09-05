@@ -29,6 +29,7 @@ const DEFAULTS = {
   hasLaunched: false,        // set on the very first boot; flips the opening screen after that
   usedDays: [],              // distinct YYYY-MM-DD the app was opened; how 'a regular' is decided
   ratePrompt: null,          // { askedAt, done } — the rating nudge's memory
+  settingsMv: 3,             // tracks applied settings migrations
 };
 
 function migrate(res) {
