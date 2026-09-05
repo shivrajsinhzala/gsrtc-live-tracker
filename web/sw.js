@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.1.4';
+const VERSION = 'v2.1.5';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v1';
 const MAX_TILE_BYTES = 100 * 1024 * 1024;   // 100 MB max map tile storage cap
@@ -116,10 +116,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cross-origin map tiles (CARTO & Esri): cache-first with bounded LRU size.
-  // Both providers return Access-Control-Allow-Origin: * so responses are NOT opaque when requested with CORS.
+  // Cross-origin map tiles (CARTO, Esri & Google): cache-first with bounded LRU size.
+  // All providers return Access-Control-Allow-Origin: * so responses are NOT opaque when requested with CORS.
   const isMapTile = url.hostname.includes('basemaps.cartocdn.com')
-    || url.hostname.includes('arcgisonline.com');
+    || url.hostname.includes('arcgisonline.com')
+    || /^mt[0-3]?\.google\.com$/.test(url.hostname);
 
   if (isMapTile) {
     event.respondWith(tileCacheFirst(request));

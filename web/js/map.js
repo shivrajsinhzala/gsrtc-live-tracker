@@ -62,10 +62,17 @@ export const MAP_STYLES = {
     // Imagery alone has no names at all, which makes a bus dot meaningless.
     overlays: [PLACE_LABELS],
   },
+  google: {
+    light: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    attribution: '&copy; Google Maps',
+    maxZoom: 20,
+    subdomains: ['0', '1', '2', '3'],
+  },
 };
 
 /** Chosen by the rider, falling back to the default if an old value no longer exists. */
 export function styleId() {
+  if (store.settings.get().googleMaps) return 'google';
   const id = store.settings.get().mapStyle;
   // Falls back to the app default, not to Standard: anyone still holding the removed "Roads"
   // value chose it for the extra detail, and Detailed is the closest thing left.
@@ -208,6 +215,7 @@ function paint(map) {
   const tileOptions = {
     maxZoom: style.maxZoom,
     attribution: style.attribution,
+    subdomains: style.subdomains || 'abc',
     className: 'st-tile-layer',
     crossOrigin: true,
     updateWhenIdle: false,      // Load tiles during panning & moves, overriding mobile default

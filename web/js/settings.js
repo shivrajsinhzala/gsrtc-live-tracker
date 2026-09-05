@@ -89,7 +89,7 @@ function render() {
             { id: 'detailed', title: t('mapDetailed'), img: 'icons/map-detailed.png' },
             { id: 'satellite', title: t('mapSatellite'), img: 'icons/map-satellite.png' },
           ].map((m) => `
-            <button class="map-style-card${styleId() === m.id ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
+            <button class="map-style-card${(!s.googleMaps && styleId() === m.id) || (s.googleMaps && (s.mapStyle || 'detailed') === m.id) ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
               <div class="map-style-thumb" style="background-image: url('${m.img}')">
                 <span class="map-style-check">${icon('check', 'i i-xs')}</span>
               </div>
@@ -97,6 +97,13 @@ function render() {
             </button>
           `).join('')}
         </div>
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('map-pin')}</span>
+        <span class="lbl">${esc(t('mapGoogle'))}
+          <span class="hint">${esc(t('googleMapsHint'))}</span>
+        </span>
+        ${seg('googleMaps', [['off', t('off')], ['on', t('on')]], s.googleMaps ? 'on' : 'off')}
       </div>
       <div class="list-row map-cache-row">
         <span class="row-glyph">${icon('compass')}</span>
@@ -228,6 +235,12 @@ function onClick(e) {
       // the tone here doubles as the only way to find out what it sounds like before a bus is
       // actually coming.
       if (on) { chime.unlock(); chime.play('approaching'); }
+    } else if (set === 'mapStyle') {
+      store.settings.set({ mapStyle: value, googleMaps: false });
+      emit('appearance-changed');
+    } else if (set === 'googleMaps') {
+      store.settings.set({ googleMaps: value === 'on' });
+      emit('appearance-changed');
     } else {
       store.settings.set({ [set]: value });
       emit('appearance-changed');
