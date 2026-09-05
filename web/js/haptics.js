@@ -62,12 +62,14 @@ export function warning() { buzz([30, 60, 30]); }
 export function init() {
   if (typeof document === 'undefined') return;
 
-  document.addEventListener('pointerdown', (e) => {
+  // Use capture 'click' rather than 'pointerdown' so swipe gestures, list scrolls,
+  // and map pans never vibrate — only actual completed taps and button clicks trigger haptics.
+  document.addEventListener('click', (e) => {
     if (e.button !== 0 && e.button !== undefined) return;
     const target = e.target;
     if (!target) return;
 
-    // NEVER vibrate on map touches (tiles, panes, markers, lines, zoom, or map canvas)
+    // NEVER vibrate on map interactions (tiles, panes, markers, lines, zoom, or map canvas)
     if (target.closest('.leaflet-container, .map, .leaflet-pane, .leaflet-control-container, [class*="leaflet-"]')) {
       return;
     }
@@ -89,5 +91,5 @@ export function init() {
     } else {
       tap();
     }
-  }, { passive: true });
+  }, { capture: true, passive: true });
 }
