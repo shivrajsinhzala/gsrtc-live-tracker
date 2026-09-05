@@ -89,7 +89,7 @@ function render() {
             { id: 'detailed', title: t('mapDetailed'), img: 'icons/map-detailed.png' },
             { id: 'satellite', title: t('mapSatellite'), img: 'icons/map-satellite.png' },
           ].map((m) => `
-            <button class="map-style-card${(!s.googleMaps && styleId() === m.id) || (s.googleMaps && (s.mapStyle || 'detailed') === m.id) ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
+            <button class="map-style-card${(s.googleMaps === false && styleId() === m.id) || (s.googleMaps !== false && (s.mapStyle || 'detailed') === m.id) ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
               <div class="map-style-thumb" style="background-image: url('${m.img}')">
                 <span class="map-style-check">${icon('check', 'i i-xs')}</span>
               </div>
@@ -103,7 +103,7 @@ function render() {
         <span class="lbl">${esc(t('mapGoogle'))}
           <span class="hint">${esc(t('googleMapsHint'))}</span>
         </span>
-        ${seg('googleMaps', [['off', t('off')], ['on', t('on')]], s.googleMaps ? 'on' : 'off')}
+        ${seg('googleMaps', [['off', t('off')], ['on', t('on')]], s.googleMaps !== false ? 'on' : 'off')}
       </div>
       <div class="list-row map-cache-row">
         <span class="row-glyph">${icon('compass')}</span>

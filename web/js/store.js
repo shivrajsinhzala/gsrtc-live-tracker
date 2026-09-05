@@ -12,7 +12,7 @@ const DEFAULTS = {
     theme: 'system',         // system | light | dark
     refresh: 20,             // seconds between live polls
     mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
-    googleMaps: false,       // override basemap with Google Maps raster tiles
+    googleMaps: true,        // override basemap with Google Maps raster tiles (default for all)
     stats: true,             // anonymous feature counters; see stats.js and Settings
     alertSound: true,        // the chime an arrival alert makes while the app is open
   },

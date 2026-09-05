@@ -72,7 +72,7 @@ export const MAP_STYLES = {
 
 /** Chosen by the rider, falling back to the default if an old value no longer exists. */
 export function styleId() {
-  if (store.settings.get().googleMaps) return 'google';
+  if (store.settings.get().googleMaps !== false) return 'google';
   const id = store.settings.get().mapStyle;
   // Falls back to the app default, not to Standard: anyone still holding the removed "Roads"
   // value chose it for the extra detail, and Detailed is the closest thing left.
