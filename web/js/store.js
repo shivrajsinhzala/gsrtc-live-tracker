@@ -13,7 +13,9 @@ const DEFAULTS = {
     refresh: 20,             // seconds between live polls
     mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
     googleMaps: true,        // override basemap with Google Maps raster tiles (default for all)
-    haptics: true,           // subtle vibrations on taps and interactions
+    vibrations: true,        // subtle vibrations on taps and interactions
+    haptics: true,           // alias for vibrations
+    hapticStrength: 'medium',// light | medium | strong
     stats: true,             // anonymous feature counters; see stats.js and Settings
     alertSound: true,        // the chime an arrival alert makes while the app is open
   },

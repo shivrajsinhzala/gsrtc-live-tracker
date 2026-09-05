@@ -72,11 +72,18 @@ function render() {
       </div>
       <div class="list-row">
         <span class="row-glyph">${icon('radar')}</span>
-        <span class="lbl">${esc(t('haptics'))}
-          <span class="hint">${esc(t('hapticsHint'))}</span>
+        <span class="lbl">${esc(t('vibrations'))}
+          <span class="hint">${esc(t('vibrationsHint'))}</span>
         </span>
-        ${seg('haptics', [['on', t('on')], ['off', t('off')]], s.haptics === false ? 'off' : 'on')}
+        ${seg('vibrations', [['on', t('on')], ['off', t('off')]], (s.vibrations === false || s.haptics === false) ? 'off' : 'on')}
       </div>
+      ${(s.vibrations !== false && s.haptics !== false) ? `
+      <div class="list-row">
+        <span class="row-glyph">${icon('gauge')}</span>
+        <span class="lbl">${esc(t('hapticStrength'))}</span>
+        ${seg('hapticStrength', [['light', t('strengthLight')], ['medium', t('strengthMedium')], ['strong', t('strengthStrong')]], s.hapticStrength || 'medium')}
+      </div>
+      ` : ''}
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>
         <span class="lbl">${esc(t('refreshRate'))}</span>
@@ -243,10 +250,13 @@ function onClick(e) {
       // the tone here doubles as the only way to find out what it sounds like before a bus is
       // actually coming.
       if (on) { chime.unlock(); chime.play('approaching'); }
-    } else if (set === 'haptics') {
+    } else if (set === 'vibrations' || set === 'haptics') {
       const on = value === 'on';
-      store.settings.set({ haptics: on });
+      store.settings.set({ vibrations: on, haptics: on });
       if (on) haptics.medium();
+    } else if (set === 'hapticStrength') {
+      store.settings.set({ hapticStrength: value });
+      haptics.medium();
     } else if (set === 'mapStyle') {
       store.settings.set({ mapStyle: value, googleMaps: false });
       emit('appearance-changed');
