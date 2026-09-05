@@ -5,8 +5,10 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.64.3';
+const VERSION = 'v1.64.4';
 const SHELL = `st-shell-${VERSION}`;
+const TILES_CACHE = 'st-tiles-v1';
+const MAX_TILES = 500;
 
 const SHELL_FILES = [
   './',
@@ -67,7 +69,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== SHELL && k !== TILES_CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -82,30 +84,6 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin'))) return;
 
   // Navigations: cached shell first, revalidated in the background.
-  //
-  // This used to be network-first — block on a fresh fetch of index.html before painting
-  // anything — on the reasoning that a deploy should never be one load behind its own scripts.
-  // Measured on a real cold app-icon launch: that network wait, not our own boot code, was the
-  // whole visible delay — the OS splash sat on screen for 4+ seconds waiting on this single
-  // request while boot() itself (below) runs in under a second once the document exists. The
-  // precached shell already sitting in `caches` was correct and unused the entire time.
-  // Trade-off accepted: a deploy can now be one extra launch behind on the very shell markup
-  // (app code/CSS below are still network-first, so a stale index.html still loads current
-  // scripts) — the background revalidation below means the *next* open is already caught up.
-  //
-  // This applies to the app's own document only. The app routes on the hash (#track, #routes),
-  // so every navigation it makes is to '/' or '/index.html'; anything else on this origin is a
-  // real separate page and must be left alone. This branch used to answer *every* same-origin
-  // navigation with the app shell, which broke both other pages that exist here: the privacy
-  // policy linked from Settings rendered as the app, and so did /admin.
-  //
-  // The revalidation below is the reason this matters rather than merely being wrong. It
-  // refetched `request` — the URL actually asked for — and wrote the result over the shell's
-  // index.html. Visiting /admin therefore stored the admin login page *as the app*, and since
-  // navigations are cache-first, the next cold launch painted a login form instead of the
-  // tracker. Verified on the live site before this fix. So the refetch is now pinned to
-  // 'index.html' explicitly: even if the test above is ever wrong again, the only thing that
-  // can be written into the shell slot is the shell.
   const isAppDocument = url.origin === self.location.origin
     && (url.pathname === '/' || url.pathname === '/index.html');
 
@@ -129,11 +107,17 @@ self.addEventListener('fetch', (event) => {
     // matches it. Go to the network first and keep the cache purely as the offline copy.
     const isCode = /\.(js|mjs|css|webmanifest)$/.test(url.pathname);
     event.respondWith(isCode ? networkFirst(request) : cacheFirst(request));
+    return;
   }
 
-  // Cross-origin map tiles are deliberately left alone: they come back as opaque responses,
-  // which browsers charge against the storage quota at a padded size (megabytes each), so
-  // caching a pan across Gujarat would blow the origin's quota for the data we actually need.
+  // Cross-origin map tiles (CARTO & Esri): cache-first with bounded LRU size.
+  // Both providers return Access-Control-Allow-Origin: * so responses are NOT opaque when requested with CORS.
+  const isMapTile = url.hostname.includes('basemaps.cartocdn.com')
+    || url.hostname.includes('arcgisonline.com');
+
+  if (isMapTile) {
+    event.respondWith(tileCacheFirst(request));
+  }
 });
 
 async function networkFirst(request) {
@@ -167,6 +151,34 @@ async function cacheFirst(request) {
   } catch {
     return hit || Response.error();
   }
+}
+
+/** Map tiles: serve from cache instantly, fetch and store on miss, bounded to MAX_TILES. */
+async function tileCacheFirst(request) {
+  const cache = await caches.open(TILES_CACHE);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  try {
+    const res = await fetch(request);
+    if (res.ok) {
+      const copy = res.clone();
+      cache.put(request, copy).then(() => trimTileCache(cache, MAX_TILES)).catch(() => {});
+    }
+    return res;
+  } catch {
+    return hit || Response.error();
+  }
+}
+
+/** Keep map tile cache bounded to prevent storage bloat. */
+async function trimTileCache(cache, max) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length > max) {
+      const toDelete = keys.slice(0, keys.length - max);
+      await Promise.all(toDelete.map((k) => cache.delete(k)));
+    }
+  } catch { /* ignored */ }
 }
 
 /* ------------------------------------------------------------------ push */

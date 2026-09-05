@@ -14,7 +14,7 @@ import * as helpline from './helpline.js';
 import * as push from './push.js';
 import * as stats from './stats.js';
 import * as chime from './chime.js';
-import { MAP_STYLES, styleId } from './map.js';
+import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
 let version = '';
 
@@ -86,6 +86,15 @@ function render() {
             </button>
           `).join('')}
         </div>
+      </div>
+      <div class="list-row map-cache-row">
+        <span class="row-glyph">${icon('compass')}</span>
+        <span class="lbl">${esc(t('mapCache'))}
+          <span class="hint" id="map-cache-stat">${esc(t('mapCacheHint'))}</span>
+        </span>
+        <button class="btn ghost sm" data-act="clear-map-cache" type="button" aria-label="${esc(t('mapCacheClear'))}">
+          ${icon('trash', 'i i-xs')} ${esc(t('mapCacheClear'))}
+        </button>
       </div>
     </div>
 
@@ -244,6 +253,16 @@ function render() {
         <a href="https://shivrajsinh.in" target="_blank" rel="noopener noreferrer"
           >shivrajsinh.in${icon('external', 'i i-xs')}</a></span>
     </div>`;
+
+  updateMapCacheStat();
+}
+
+async function updateMapCacheStat() {
+  const el = $('#map-cache-stat');
+  if (!el) return;
+  const stats = await getTileCacheStats();
+  const currentEl = $('#map-cache-stat');
+  if (currentEl) currentEl.textContent = stats.text || t('mapCacheEmpty');
 }
 
 function onClick(e) {
@@ -278,6 +297,16 @@ function onClick(e) {
   if (act === 'tour') tour.start();
   if (act === 'install') install.promptNow().finally(render);
   if (act === 'push-test') sendTestNotification(e.target.closest('.list-row'));
+  if (act === 'clear-map-cache') {
+    const btn = e.target.closest('button');
+    if (btn) btn.disabled = true;
+    clearTileCache().then(() => {
+      toast(t('mapCacheCleared'), 'check');
+      updateMapCacheStat();
+    }).finally(() => {
+      if (btn) btn.disabled = false;
+    });
+  }
   if (act === 'clear') {
     store.clearAll();
     localStorage.removeItem('st.alerts.v1');

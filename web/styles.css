@@ -1872,6 +1872,7 @@ body.tour-open { overflow: hidden; }
 .list-row .lbl { flex: 1; min-width: 0; font-size: calc(14.5px * var(--step)); font-weight: 550; }
 .list-row .lbl .hint { display: block; font-size: calc(12px * var(--step)); color: var(--ink-3); font-weight: 400; }
 .list-row .val { color: var(--ink-3); font-size: calc(13.5px * var(--step)); }
+.map-cache-row button { flex-shrink: 0; }
 /* A border of its own, not just a background tint: sitting directly on the page (not inside a
    bordered list-row, e.g. Track's plate/PNR switch) a tinted-only box reads as a flat panel —
    or, once its buttons fill nearly the whole thing, as a text field — rather than a control. */

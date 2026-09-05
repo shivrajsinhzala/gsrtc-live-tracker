@@ -98,6 +98,7 @@ function paint(map) {
   const newTiles = L.tileLayer(urlFor(style), {
     maxZoom: style.maxZoom, attribution: style.attribution,
     className: 'st-tile-layer',
+    crossOrigin: true,
   }).addTo(map);
 
   map._stTiles = newTiles;
@@ -105,7 +106,7 @@ function paint(map) {
 
   for (const url of style.overlays || []) {
     map._stLabels.push(
-      L.tileLayer(url, { maxZoom: style.maxZoom, pane: 'shadowPane', className: 'st-tile-layer' }).addTo(map),
+      L.tileLayer(url, { maxZoom: style.maxZoom, pane: 'shadowPane', className: 'st-tile-layer', crossOrigin: true }).addTo(map),
     );
   }
 
@@ -481,3 +482,34 @@ export function brandColour() {
 export function mutedColour() {
   return getComputedStyle(document.documentElement).getPropertyValue('--ink-3').trim() || '#78839a';
 }
+
+/**
+ * Queries CacheStorage for cached map tile statistics.
+ */
+export async function getTileCacheStats() {
+  if (typeof caches === 'undefined') return { count: 0, text: t('mapCacheEmpty') };
+  try {
+    const cache = await caches.open('st-tiles-v1');
+    const keys = await cache.keys();
+    const count = keys.length;
+    if (count === 0) return { count: 0, text: t('mapCacheEmpty') };
+    const estMb = (count * 22 / 1024).toFixed(1);
+    return { count, estMb, text: `${count} ${t('tiles')} · ~${estMb} MB` };
+  } catch {
+    return { count: 0, text: t('mapCacheEmpty') };
+  }
+}
+
+/**
+ * Clears cached map tiles to reclaim device storage.
+ */
+export async function clearTileCache() {
+  if (typeof caches === 'undefined') return false;
+  try {
+    await caches.delete('st-tiles-v1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
