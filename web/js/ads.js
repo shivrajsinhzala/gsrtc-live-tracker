@@ -1,15 +1,23 @@
-/* Google AdSense integration with zero-void unfilled collapse and ad-blocker resilience.
+/* Google AdSense.
  *
- * Three rules here are load-bearing, and getting any of them wrong silently earns nothing:
+ * The one thing that governs the whole design of this file:
  *
- * 1. **Only the visible screen's slot is initialised.** The slots live on Home and Track, and
- *    the hidden screen is `display: none`, so its `<ins>` measures 0 wide. AdSense refuses a
- *    zero-width slot, so initialising both at once burned the hidden one.
- * 2. **A slot is only marked requested once `push()` has actually happened.** Marking it up
- *    front meant a slot that was 0-wide at that moment could never be retried — the rider
- *    navigated to it later, `initAds` ran again, and the early return skipped it for good.
- * 3. **The blocker/no-fill timer starts after the push, not beside it.** Started earlier it
- *    fired against a slot that had never asked for an ad and hid the wrapper permanently.
+ *   `adsbygoogle.push({})` is ANONYMOUS. It does not fill the slot you are standing next to.
+ *   It fills the next `<ins class="adsbygoogle">` in DOCUMENT ORDER that has no
+ *   `data-adsbygoogle-status` yet.
+ *
+ * That is why the previous version served nothing. Slots for all five screens sat in the
+ * markup and only the visible screen's were pushed — so a push meant for Home was answered by
+ * binding Track's hidden, zero-width `<ins>`, which AdSense marked done and left unfilled.
+ * Measured on production: Track's banner carried `data-adsbygoogle-status="done"` without ever
+ * having been pushed, while the anchor had been pushed and never processed. Every request
+ * after the first was landing on the wrong element.
+ *
+ * So there are no `<ins>` elements in the HTML. Each position is an empty wrapper carrying its
+ * configuration as data attributes, and the `<ins>` is built the moment that position is on
+ * screen and measurable — at which point it is the only unprocessed one in the document and
+ * DOM order resolves to it by construction. `pushInOrder` asserts that before every push
+ * rather than trusting it.
  */
 
 import { t } from './i18n.js';
@@ -17,17 +25,21 @@ import { $ } from './ui.js';
 
 /** How long to wait for an iframe before assuming a blocker or a no-fill and collapsing. */
 const FILL_TIMEOUT_MS = 3500;
-/** rAFs to wait for a slot to be laid out before giving up *without* marking it requested. */
-const SIZE_ATTEMPTS = 5;
+/** rAFs to wait for a position to be laid out before giving up without marking it used. */
+const SIZE_ATTEMPTS = 8;
 /** Narrower than this and AdSense has no creative to fit; pushing anyway just burns the slot. */
 const MIN_SLOT_WIDTH = 120;
+/** How long a slot ahead of us may sit unprocessed before we treat it as stuck and drop it. */
+const STUCK_MS = 4000;
 /** Remembered for the session only: a dismissal should not outlive the visit it was made in. */
 const ANCHOR_DISMISSED = 'st.anchor.dismissed';
 
-/** Every slot's "Advertisement" label, in the rider's language. */
+const CLIENT = 'ca-pub-7164999486301748';
+
+/** Every position's "Advertisement" label, in the rider's language. */
 export function updateAdLabels() {
   const label = t('adLabel');
-  document.querySelectorAll('.ad-slot-wrap .ad-label').forEach((el) => { el.textContent = label; });
+  document.querySelectorAll('.ad-label').forEach((el) => { el.textContent = label; });
 }
 
 function collapse(wrap) {
@@ -37,77 +49,104 @@ function collapse(wrap) {
   wrap.style.display = 'none';
 }
 
-/** Watches one slot for AdSense's verdict, and collapses the wrapper if nothing arrives. */
-function watchOutcome(slot, wrap) {
-  if (!window.MutationObserver) return;
+/**
+ * Pushes `ins`, but only once it is genuinely the next one AdSense will bind.
+ *
+ * Anything else means a slot built earlier has not been processed yet, and pushing now would
+ * hand this request to that one instead — the exact fault this file exists to prevent. Waiting
+ * is always correct: the earlier slot resolves within a frame or two, or it is removed, and
+ * either way this retries.
+ */
+function pushInOrder(ins, wrap, attemptsLeft) {
+  const ours = [...document.querySelectorAll('ins.adsbygoogle[data-st-slot]')];
+  const next = ours.find((n) => !n.getAttribute('data-adsbygoogle-status'));
 
-  let settled = false;
-  const observer = new window.MutationObserver(() => {
-    const status = slot.getAttribute('data-ad-status');
-    if (status === 'unfilled') {
-      settled = true;
-      collapse(wrap);
-      observer.disconnect();
-    } else if (status === 'filled') {
-      settled = true;
-      if (wrap) wrap.classList.add('ad-filled');
-      observer.disconnect();
+  const retry = () => {
+    if (attemptsLeft > 0) requestAnimationFrame(() => pushInOrder(ins, wrap, attemptsLeft - 1));
+    else { ins.remove(); collapse(wrap); }
+  };
+
+  if (next !== ins) {
+    // Something ahead of us in document order is stuck — the loader is blocked, or that slot
+    // was pushed while its screen was being navigated away from. It will never be processed,
+    // and because binding is by document order it would block this slot and every later one
+    // for the rest of the visit. Evict the blocker rather than sacrificing ourselves to it.
+    if (next && Date.now() - Number(next.dataset.stBuiltAt || 0) > STUCK_MS) {
+      const stuckWrap = next.closest('.ad-slot-wrap') || next.closest('#anchor-ad');
+      next.remove();
+      collapse(stuckWrap);
+      return pushInOrder(ins, wrap, attemptsLeft);
     }
+    return retry();
+  }
+  // AdSense answers a zero-width push with "No slot size for availableWidth=0" and marks the
+  // slot done, which burns it for the rest of the visit.
+  if (ins.getBoundingClientRect().width < MIN_SLOT_WIDTH) return retry();
+
+  try {
+    (window.adsbygoogle = window.adsbygoogle || []).push({});
+  } catch {
+    // Loader blocked. Remove it, or it stays unprocessed and blocks every later push behind it.
+    ins.remove();
+    collapse(wrap);
+    return;
+  }
+  watchOutcome(ins, wrap);
+}
+
+/** Collapses the wrapper when AdSense says unfilled, or when nothing arrives at all. */
+function watchOutcome(ins, wrap) {
+  if (!window.MutationObserver) return;
+  let settled = false;
+
+  const observer = new window.MutationObserver(() => {
+    const status = ins.getAttribute('data-ad-status');
+    if (status === 'unfilled') { settled = true; collapse(wrap); observer.disconnect(); }
+    else if (status === 'filled') { settled = true; wrap?.classList.add('ad-filled'); observer.disconnect(); }
   });
-  observer.observe(slot, { attributes: true, attributeFilter: ['data-ad-status'] });
+  observer.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
 
   setTimeout(() => {
-    if (settled) return;
-    if (!slot.querySelector('iframe') && slot.getAttribute('data-ad-status') !== 'filled') {
-      collapse(wrap);
-    }
+    if (!settled && !ins.querySelector('iframe')) collapse(wrap);
     observer.disconnect();
   }, FILL_TIMEOUT_MS);
 }
 
+/** Builds the `<ins>` for a position from the configuration on its wrapper. */
+function fillPosition(wrap) {
+  if (wrap.dataset.adBuilt === '1' || wrap.classList.contains('ad-unfilled')) return;
+  const slot = wrap.dataset.adSlot;
+  if (!slot) return;
+  wrap.dataset.adBuilt = '1';
+
+  const ins = document.createElement('ins');
+  ins.className = 'adsbygoogle ad-slot';
+  ins.dataset.stSlot = '1';                    // marks it ours, not one Google injected itself
+  ins.dataset.stBuiltAt = String(Date.now());
+  const height = wrap.dataset.adHeight;
+  ins.style.cssText = height
+    ? `display:block;width:100%;height:${parseInt(height, 10)}px`
+    : 'display:block';
+  ins.setAttribute('data-ad-client', CLIENT);
+  ins.setAttribute('data-ad-slot', slot);
+  ins.setAttribute('data-ad-format', wrap.dataset.adFormat || 'auto');
+  if (wrap.dataset.adFullWidth === '1') ins.setAttribute('data-full-width-responsive', 'true');
+  wrap.appendChild(ins);
+
+  requestAnimationFrame(() => requestAnimationFrame(() => pushInOrder(ins, wrap, SIZE_ATTEMPTS)));
+}
+
 /**
- * Requests ads for the slots on the screen being shown.
+ * Requests the ads for the screen being shown.
  *
- * @param {string} [screen] The screen id, e.g. 'home'. Omitted means "whichever slots are
- *   laid out", which is what a caller outside the router wants.
+ * @param {string} [screen] The screen id, e.g. 'home'. Omitted means every position currently
+ *   laid out.
  */
 export function initAds(screen) {
   const root = screen ? document.getElementById(`s-${screen}`) : document;
-  // A screen with no slot (Settings) or a shell too old to have one: nothing to do.
   if (!root) return;
-
-  root.querySelectorAll('ins.adsbygoogle[data-ad-slot]').forEach((slot) => {
-    if (slot.dataset.adsenseRequested === '1') return;
-    const wrap = slot.closest('.ad-slot-wrap');
-
-    // AdSense needs a real width. Wait for layout, and if it never arrives leave the slot
-    // untouched so a later visit to this screen can try again.
-    const pushWhenSized = (attemptsLeft) => {
-      if (slot.dataset.adsenseRequested === '1') return;
-      // Not just "has width" — the wrapper must not have been collapsed by an earlier
-      // no-fill, and the slot needs a width AdSense will actually accept. Pushing a slot it
-      // measures at zero is answered with "No slot size for availableWidth=0", which burns
-      // the slot: it is marked done and never retried.
-      const usable = wrap && !wrap.hidden && wrap.style.display !== 'none'
-        && slot.getBoundingClientRect().width >= MIN_SLOT_WIDTH;
-      if (usable) {
-        slot.dataset.adsenseRequested = '1';
-        try {
-          (window.adsbygoogle = window.adsbygoogle || []).push({});
-        } catch {
-          // The loader is missing (blocked) — nothing will ever fill this slot.
-          collapse(wrap);
-          return;
-        }
-        watchOutcome(slot, wrap);
-      } else if (attemptsLeft > 0) {
-        requestAnimationFrame(() => pushWhenSized(attemptsLeft - 1));
-      }
-    };
-    requestAnimationFrame(() => requestAnimationFrame(() => pushWhenSized(SIZE_ATTEMPTS)));
-  });
+  root.querySelectorAll('.ad-slot-wrap[data-ad-slot]').forEach(fillPosition);
 }
-
 
 /* ------------------------------------------------------------------ anchor */
 
@@ -115,13 +154,14 @@ const anchorDismissed = () => {
   try { return sessionStorage.getItem(ANCHOR_DISMISSED) === '1'; } catch { return false; }
 };
 
+const currentScreen = () =>
+  (document.querySelector('.screen.on')?.id || '').replace(/^s-/, '');
+
 /**
  * The pinned unit above the tab bar.
  *
- * Separate from initAds() because it belongs to the app rather than to a screen: it is
- * requested once, stays put while the rider moves around, and is only hidden where an ad has
- * no business being — Settings — rather than being torn down and re-requested per screen,
- * which would burn a fresh impression on every tab tap.
+ * Requested once and kept, rather than torn down per screen — re-requesting on every tab tap
+ * would burn a fresh impression each time and drag the fill rate down.
  */
 export function initAnchor() {
   const el = $('#anchor-ad');
@@ -134,70 +174,27 @@ export function initAnchor() {
     try { sessionStorage.setItem(ANCHOR_DISMISSED, '1'); } catch { /* private mode */ }
     el.hidden = true;
     document.body.classList.remove('has-anchor');
-  });
+  }, { once: true });
 
-  const slot = el.querySelector('ins.adsbygoogle');
-  if (!slot || slot.dataset.adsenseRequested === '1') return;
-
-  // Shown before the push, because AdSense cannot measure a slot inside a `hidden` element —
-  // that is the "availableWidth=0" failure. `has-anchor` reserves the page's bottom padding
-  // at the same moment, so the fill does not shove the last row of content under the bar.
+  if (el.dataset.adBuilt === '1') return;
+  // Shown before the <ins> is built, because AdSense cannot measure a slot inside a `hidden`
+  // element — that is the "availableWidth=0" failure. `has-anchor` reserves the page's bottom
+  // padding at the same moment, so a fill does not shove content under the bar.
   el.hidden = false;
   document.body.classList.add('has-anchor');
-
-  const push = (left) => {
-    if (slot.getBoundingClientRect().width >= MIN_SLOT_WIDTH) {
-      slot.dataset.adsenseRequested = '1';
-      try {
-        (window.adsbygoogle = window.adsbygoogle || []).push({});
-      } catch {
-        collapseAnchor(el);
-        return;
-      }
-      watchAnchor(slot, el);
-    } else if (left > 0) {
-      requestAnimationFrame(() => push(left - 1));
-    } else {
-      collapseAnchor(el);
-    }
-  };
-  requestAnimationFrame(() => requestAnimationFrame(() => push(SIZE_ATTEMPTS)));
+  fillPosition(el);
 }
-
-function collapseAnchor(el) {
-  el.hidden = true;
-  document.body.classList.remove('has-anchor');
-}
-
-function watchAnchor(slot, el) {
-  if (!window.MutationObserver) return;
-  let settled = false;
-  const obs = new window.MutationObserver(() => {
-    const status = slot.getAttribute('data-ad-status');
-    if (status === 'unfilled') { settled = true; collapseAnchor(el); obs.disconnect(); }
-    else if (status === 'filled') { settled = true; obs.disconnect(); }
-  });
-  obs.observe(slot, { attributes: true, attributeFilter: ['data-ad-status'] });
-  setTimeout(() => {
-    if (!settled && !slot.querySelector('iframe')) collapseAnchor(el);
-    obs.disconnect();
-  }, FILL_TIMEOUT_MS);
-}
-
-const currentScreen = () =>
-  (document.querySelector('.screen.on')?.id || '').replace(/^s-/, '');
 
 /** Settings is the one screen it must not appear on. */
 export function setAnchorScreen(screen) {
   const el = $('#anchor-ad');
   if (!el || anchorDismissed()) return;
-  // Not requested yet because boot happened on Settings: this is the first chance to ask.
+
+  if (screen !== 'settings' && el.dataset.adBuilt !== '1') return initAnchor();
+
   const ins = el.querySelector('ins.adsbygoogle');
-  if (screen !== 'settings' && ins && !ins.dataset.adsenseRequested) return initAnchor();
-  const slot = el.querySelector('ins.adsbygoogle');
-  // Never un-hide a slot that came back unfilled or was never requested.
-  const live = slot?.dataset.adsenseRequested === '1'
-    && slot.getAttribute('data-ad-status') !== 'unfilled';
+  const live = !!ins && ins.getAttribute('data-ad-status') !== 'unfilled'
+    && !el.classList.contains('ad-unfilled');
   const show = live && screen !== 'settings';
   el.hidden = !show;
   document.body.classList.toggle('has-anchor', show);
