@@ -163,26 +163,15 @@ export const api = {
     // 2. Direct client-side fetch: OSM router allows CORS (*) and serves residential visitor IPs
     const coords = points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
     try {
-      const res = await fetch(`https://routing.openstreetmap.de/routed-car/match/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`, {
+      const res = await fetch(`https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false&continue_straight=true`, {
         signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) return null;
       const data = await res.json();
-      if (data?.code !== 'Ok' || !Array.isArray(data?.matchings) || !data.matchings.length) return null;
+      const coordinates = data?.routes?.[0]?.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
 
-      const line = [];
-      for (const m of data.matchings) {
-        const pts = m?.geometry?.coordinates;
-        if (Array.isArray(pts)) {
-          for (const [lng, lat] of pts) {
-            const last = line[line.length - 1];
-            if (!last || Math.abs(last[0] - lat) > 1e-6 || Math.abs(last[1] - lng) > 1e-6) {
-              line.push([lat, lng]);
-            }
-          }
-        }
-      }
-      return line.length >= 2 ? line : null;
+      return coordinates.map(([lng, lat]) => [lat, lng]);
     } catch {
       return null;
     }

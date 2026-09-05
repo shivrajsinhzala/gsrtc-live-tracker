@@ -270,7 +270,7 @@ async function fetchTrailMatch(points, key) {
   const hosts = getHosts();
 
   for (const host of hosts) {
-    const url = `${host}/match/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`;
+    const url = `${host}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false&continue_straight=true`;
 
     try {
       const res = await fetch(url, {
@@ -279,25 +279,12 @@ async function fetchTrailMatch(points, key) {
       });
       if (!res.ok) continue;
       const body = await res.json();
-      if (body?.code !== 'Ok' || !Array.isArray(body?.matchings) || !body.matchings.length) continue;
+      const coordinates = body?.routes?.[0]?.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) continue;
 
-      const line = [];
-      for (const match of body.matchings) {
-        const cList = match?.geometry?.coordinates;
-        if (Array.isArray(cList)) {
-          for (const [lng, lat] of cList) {
-            const last = line[line.length - 1];
-            if (!last || Math.abs(last[0] - lat) > 1e-6 || Math.abs(last[1] - lng) > 1e-6) {
-              line.push([lat, lng]);
-            }
-          }
-        }
-      }
-
-      if (line.length < 2) continue;
-
+      const line = coordinates.map(([lng, lat]) => [lat, lng]);
       memory.set(key, line);
-      writeDisk(key, line);
+      writeDisk(key, line, body.routes[0].distance);
       counters.fetched += 1;
       return line;
     } catch {
