@@ -11,8 +11,8 @@ const DEFAULTS = {
     lang: null,              // null => detect from the browser
     theme: 'system',         // system | light | dark
     refresh: 20,             // seconds between live polls
-    mapStyle: 'detailed',    // Voyager: most place names of the keyless raster options
-    mapMode: 'auto',         // auto (follow app theme) | light (day) | dark (night)
+    mapStyle: 'standard',    // CARTO Light (clean road map, no visual clutter)
+    mapMode: 'light',        // auto (follow app theme) | light (day) | dark (night)
     googleMaps: true,        // override basemap with Google Maps raster tiles (default for all)
     vibrations: true,        // subtle vibrations on taps and interactions
     haptics: true,           // alias for vibrations
@@ -37,17 +37,21 @@ function migrate(res) {
   const mv = res.settingsMv || 0;
 
   if (mv < 2) {
-    // v2.2.3: standardise all users onto Google Maps (detailed) with Auto map theme.
-    // Existing users may have picked an old style or turned Google Maps off before the
-    // night-mode feature existed, so reset them to the new recommended baseline.
-    res.settings.mapStyle  = DEFAULTS.settings.mapStyle;   // 'detailed'
-    res.settings.googleMaps = DEFAULTS.settings.googleMaps; // true
-    res.settings.mapMode   = DEFAULTS.settings.mapMode;    // 'auto'
+    // v2.2.3: standardise all users onto Google Maps with Auto map theme.
+    res.settings.googleMaps = true;
   }
 
-  res.settingsMv = 2;
+  if (mv < 3) {
+    // v2.2.4: switch everyone to standard map style and white (light) map mode by default.
+    res.settings.mapStyle = 'standard'; // clean road map, no visual clutter
+    res.settings.mapMode  = 'light';    // always white / day tiles
+    res.settings.googleMaps = true;
+  }
+
+  res.settingsMv = 3;
   return res;
 }
+
 
 function read() {
   try {

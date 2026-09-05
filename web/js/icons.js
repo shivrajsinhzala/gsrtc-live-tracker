@@ -66,9 +66,13 @@ const P = {
   ticket: ['M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z', 'M13 5v2', 'M13 11v2', 'M13 17v2'],
   coffee: ['M3 8.5h13v6.5a4.5 4.5 0 0 1-4.5 4.5h-4A4.5 4.5 0 0 1 3 15z',
            'M16 10h1.8a2.6 2.6 0 0 1 0 5.2H16', 'M6.5 2.5v3', 'M10 2.5v3', 'M13.5 2.5v3'],
+  gmap: [
+    'M12 2a7 7 0 0 0-7 7c0 5.1 7 13 7 13s7-7.9 7-13a7 7 0 0 0-7-7z',
+    'M12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  ],
 };
 
-const FILLED = new Set(['navigation', 'play', 'filter', 'flag', 'whatsapp']);
+const FILLED = new Set(['navigation', 'play', 'filter', 'flag', 'whatsapp', 'gmap']);
 
 /** Returns an <svg> string. `name` must exist in the set above. */
 export function icon(name, cls = 'i') {

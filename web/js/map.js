@@ -91,13 +91,13 @@ export const MAP_STYLES = {
 /** Chosen by the rider, falling back to the default if an old value no longer exists. */
 export function styleId() {
   const s = store.settings.get();
-  const id = s.mapStyle || 'detailed';
+  const id = s.mapStyle || 'standard';
   if (s.googleMaps !== false) {
     if (id === 'standard') return 'google_standard';
     if (id === 'satellite') return 'google_satellite';
     return 'google_detailed';
   }
-  return MAP_STYLES[id] ? id : 'detailed';
+  return MAP_STYLES[id] ? id : 'standard';
 }
 
 const GUJARAT_CENTRE = [22.75, 71.7];

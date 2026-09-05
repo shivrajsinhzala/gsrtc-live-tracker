@@ -104,7 +104,7 @@ function render() {
             { id: 'detailed', title: t('mapDetailed'), img: 'icons/map-detailed.png' },
             { id: 'satellite', title: t('mapSatellite'), img: 'icons/map-satellite.png' },
           ].map((m) => `
-            <button class="map-style-card${(s.mapStyle || 'detailed') === m.id ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
+            <button class="map-style-card${(s.mapStyle || 'standard') === m.id ? ' active' : ''}" data-set="mapStyle" data-value="${m.id}" type="button" aria-label="${esc(m.title)}">
               <div class="map-style-thumb" style="background-image: url('${m.img}')">
                 <span class="map-style-check">${icon('check', 'i i-xs')}</span>
               </div>
@@ -118,10 +118,10 @@ function render() {
         <span class="lbl">${esc(t('mapMode'))}
           <span class="hint">${esc(t('mapModeHint'))}</span>
         </span>
-        ${seg('mapMode', [['auto', t('mapModeAuto')], ['light', t('mapModeLight')], ['dark', t('mapModeDark')]], s.mapMode || 'auto')}
+        ${seg('mapMode', [['auto', t('mapModeAuto')], ['light', t('mapModeLight')], ['dark', t('mapModeDark')]], s.mapMode || 'light')}
       </div>
       <div class="list-row">
-        <span class="row-glyph">${icon('map-pin')}</span>
+        <span class="row-glyph">${icon('gmap')}</span>
         <span class="lbl">${esc(t('mapGoogle'))}
           <span class="hint">${esc(t('googleMapsHint'))}</span>
         </span>
