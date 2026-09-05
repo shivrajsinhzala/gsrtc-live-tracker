@@ -7,7 +7,7 @@ const en = {
 
   navHome: 'Home', navTrack: 'Track', navRoutes: 'Routes', navNearby: 'Nearby',
   settings: 'Settings', back: 'Back', close: 'Close', cancel: 'Cancel', save: 'Save',
-  retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search',
+  retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search', adLabel: 'Advertisement',
 
   // home
   firstRunTitle: 'Track any GSRTC bus, live',
@@ -285,7 +285,7 @@ const en = {
   permWatchForPrompt: 'Tap Allow in the box that just appeared',
   permManage: 'App permissions', permManageHint: 'Location and notifications',
   supportTitle: 'Support ST Tracker',
-  supportBody: 'ST Tracker is free, has no ads, and no accounts. It is built and paid for by one person, '
+  supportBody: 'ST Tracker is free and has no accounts. It is built and paid for by one person, '
     + 'and the server it runs on costs money every month. If it has saved you a wait, you can chip in.',
   supportCta: 'Buy me a coffee',
   supportNote: 'Entirely optional. Nothing in the app is locked behind it.',
@@ -390,7 +390,7 @@ const gu = {
 
   navHome: 'હોમ', navTrack: 'ટ્રેક', navRoutes: 'રૂટ', navNearby: 'નજીકમાં',
   settings: 'સેટિંગ્સ', back: 'પાછળ', close: 'બંધ કરો', cancel: 'રદ કરો', save: 'સાચવો',
-  retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો',
+  retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો', adLabel: 'જાહેરાત',
 
   firstRunTitle: 'કોઈપણ GSRTC બસ, લાઈવ ટ્રેક કરો',
   firstRunBody: 'નકશા પર જોવા માટે ઉપર બસ નંબર પ્લેટ લખો — અથવા Routes ટેબમાં બે સ્ટેશન વચ્ચેનું ટાઈમટેબલ શોધો.',
@@ -655,7 +655,7 @@ const gu = {
   permWatchForPrompt: 'હમણાં દેખાયેલા બોક્સમાં Allow દબાવો',
   permManage: 'એપ પરવાનગીઓ', permManageHint: 'લોકેશન અને નોટિફિકેશન',
   supportTitle: 'ST Tracker ને સપોર્ટ કરો',
-  supportBody: 'ST Tracker મફત છે, તેમાં જાહેરાત નથી અને એકાઉન્ટ પણ નથી. તે એક વ્યક્તિ બનાવે છે અને '
+  supportBody: 'ST Tracker મફત છે અને એકાઉન્ટ પણ નથી. તે એક વ્યક્તિ બનાવે છે અને '
     + 'ચલાવે છે, અને તેનું સર્વર દર મહિને ખર્ચ માગે છે. જો તેનાથી તમારી રાહ જોવાનું ઓછું થયું હોય, તો તમે મદદ કરી શકો છો.',
   supportCta: 'મને કોફી પીવડાવો',
   supportNote: 'સંપૂર્ણપણે વૈકલ્પિક. એપમાં કશું જ આના પાછળ બંધ નથી.',

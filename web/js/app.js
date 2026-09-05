@@ -16,6 +16,7 @@ import * as stats from './stats.js';
 import * as trip from './trip.js';
 import * as install from './install.js';
 import * as ga from './ga.js';
+import * as ads from './ads.js';
 
 const SCREENS = { home, track, routes, nearby, settings };
 const TABS = ['home', 'track', 'routes', 'nearby'];
@@ -108,6 +109,7 @@ function paintStaticText() {
     const cap = $(`.tabbar button[data-screen="${name}"] .cap`);
     if (cap) cap.textContent = t(`nav${name[0].toUpperCase()}${name.slice(1)}`);
   });
+  ads.updateAdLabels();
   } catch (e) {
     // Not silent: a stale shell is expected exactly once after a deploy, anything else is a bug.
     console.warn('paintStaticText: element missing (stale shell?) — labels left unpainted', e);
@@ -137,6 +139,7 @@ function go(name, { push = true } = {}) {
   document.querySelector('.wrap').scrollTop = 0;
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   SCREENS[name].onShow?.();
+  if (name === 'home' || name === 'track') ads.initAds();
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);

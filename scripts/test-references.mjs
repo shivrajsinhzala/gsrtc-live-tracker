@@ -16,7 +16,7 @@ const AMBIENT = new Set([
   'Event', 'CustomEvent', 'crypto', 'atob', 'btoa', 'encodeURIComponent', 'decodeURIComponent',
   'encodeURI', 'decodeURI', 'parseInt', 'parseFloat', 'isFinite', 'isNaN', 'caches', 'fetch',
   'getComputedStyle', 'alert', 'confirm', 'prompt', 'structuredClone', 'queueMicrotask',
-  'reportError', 'screen', 'indexedDB', 'Notification',
+  'reportError', 'screen', 'indexedDB', 'Notification', 'MutationObserver',
 ]);
 
 const files = fs.readdirSync(JS_DIR).filter((f) => f.endsWith('.js'));

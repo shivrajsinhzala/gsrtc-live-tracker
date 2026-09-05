@@ -1803,7 +1803,7 @@ body.tour-open { overflow: hidden; }
 /* Support card.
    Featured, but it must not shout: it sits below everything the app actually does, uses the
    brand tint rather than a solid brand fill, and states plainly that nothing is locked behind
-   it. A donation ask that looks like an advert would undermine the ad-free claim above it. */
+   it. A donation ask that looks too much like a paid ad would erode trust. */
 .support-card {
   display: flex; gap: var(--space-2); align-items: flex-start;
   padding: var(--space-3);
@@ -2477,5 +2477,76 @@ body.tour-open { overflow: hidden; }
   color: var(--ink);
   font-weight: 800;
 }
+
+/* ------------------------------------------------------------------ AdSense Resilience */
+.ad-slot-wrap {
+  margin: var(--space-3) auto;
+  max-width: var(--maxw);
+  overflow: hidden;
+  text-align: center;
+  transition: opacity .2s ease;
+}
+
+/* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing */
+.ad-slot-wrap[hidden],
+.ad-slot-wrap.ad-unfilled,
+.ad-slot-wrap:has(ins.adsbygoogle[data-ad-status="unfilled"]),
+ins.adsbygoogle[data-ad-status="unfilled"],
+.google-auto-placed[style*="display: none"],
+.ad-slot-wrap:empty {
+  display: none !important;
+  min-height: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.ad-label {
+  color: var(--ink-3);
+  font-size: calc(10.5px * var(--step));
+  letter-spacing: .08em;
+  margin: 0 0 4px;
+  text-align: center;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.google-auto-placed,
+ins.adsbygoogle {
+  display: block !important;
+  width: 100% !important;
+  max-width: var(--maxw) !important;
+  margin: 0 auto !important;
+  overflow: hidden !important;
+  text-align: center !important;
+  border-radius: var(--r-card, 12px) !important;
+}
+
+/* UX Protection: prevent Auto-Ads from breaking interactive controls, map canvas, and navigation */
+.map-wrap .google-auto-placed,
+.map .google-auto-placed,
+#map .google-auto-placed,
+.leaflet-container .google-auto-placed,
+.leaflet-control-container .google-auto-placed,
+.map-fabs .google-auto-placed,
+.ac .google-auto-placed,
+.field .google-auto-placed,
+.row .google-auto-placed,
+.seg .google-auto-placed,
+.chips .google-auto-placed,
+.tabbar .google-auto-placed,
+.app-header .google-auto-placed,
+.sheet .google-auto-placed,
+.sheet-body .google-auto-placed,
+.sheet-head .google-auto-placed,
+.sheet-backdrop .google-auto-placed,
+.toast .google-auto-placed,
+.offline-bar .google-auto-placed,
+.broadcast .google-auto-placed,
+pwa-install .google-auto-placed,
+#splash .google-auto-placed {
+  display: none !important;
+}
+
 
 

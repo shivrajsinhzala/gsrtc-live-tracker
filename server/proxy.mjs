@@ -1625,14 +1625,13 @@ function baseHeaders(req) {
       "frame-ancestors 'none'",
       "form-action 'self'",
       "object-src 'none'",
-      // GA4's own loader (gtag.js) is exempt from being vendored — it's a live,
-      // server-rendered script, not a static asset — so it's named here instead.
-      "script-src 'self' https://www.googletagmanager.com",
+      // GA4 and Google AdSense loaders and network scripts
+      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://ep2.adtrafficquality.google",
+      "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net",
       "style-src 'self' 'unsafe-inline'",
-      // Tile hosts, and nothing else. Named explicitly rather than widened to https: so that a
-      // future style cannot quietly start fetching images from anywhere.
-      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com",
-      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
+      // Tile hosts, app assets, and Google AdSense creative images
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com",
+      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://ep2.adtrafficquality.google",
       "font-src 'self'",
       "manifest-src 'self'",
     ].join('; '),

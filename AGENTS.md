@@ -1,7 +1,7 @@
 # AGENTS.md — ST Tracker Project Context & Guidelines
 
 ST Tracker is a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
-Track a bus by plate on a live map, see the route stop-by-stop, search timetables between stations, and find nearby stops. English + Gujarati, light/dark themes, installable PWA, ad-free, no accounts required.
+Track a bus by plate on a live map, see the route stop-by-stop, search timetables between stations, and find nearby stops. English + Gujarati, light/dark themes, installable PWA, no accounts required.
 
 - **Current version**: **1.64.9**
 - **Live URL**: https://tracker.shivrajsinh.in

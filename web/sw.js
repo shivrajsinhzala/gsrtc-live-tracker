@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.64.9';
+const VERSION = 'v1.64.10';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v1';
 const MAX_TILE_BYTES = 100 * 1024 * 1024;   // 100 MB max map tile storage cap
@@ -23,6 +23,7 @@ const SHELL_FILES = [
   'vendor/morphicons/spring.js',
   'vendor/morphicons/normalize.js',
   'js/app.js',
+  'js/ads.js',
   'js/api.js',
   'js/alerts.js',
   'js/chime.js',
