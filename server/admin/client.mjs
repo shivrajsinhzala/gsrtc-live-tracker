@@ -194,6 +194,39 @@ function contentEngaged() {
   if (!el || !content || !content.contains(el)) return false;
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
 }
+/**
+ * Read a response that is supposed to be JSON, and say something useful when it is not.
+ *
+ * Every one of these endpoints was calling res.json() straight out, so anything that answered
+ * with a page instead of data — Cloudflare's 502/504, nginx's, or this dashboard's own login
+ * screen after a session lapsed — surfaced as an "Unexpected token" JSON parse failure naming
+ * a DOCTYPE. That reports the parser's problem, not the owner's: it reads like corrupt data
+ * when it actually means the request never arrived, or arrived and timed out.
+ *
+ * Note for anyone editing this file: no backticks in here. The whole script sits inside a
+ * template literal, so one in a comment ends it and takes the page down — which is what
+ * scripts/test-admin-page.mjs caught when this comment first quoted the error verbatim.
+ *
+ * /admin/stats is the one that provokes it — three quarters of a megabyte off about fifty
+ * synchronous SQLite calls against a database well past half a gigabyte, which is exactly the
+ * shape of request an edge proxy gives up on.
+ */
+async function readJson(res) {
+  if (res.status === 401) { location.replace('/admin'); throw new Error('Signed out'); }
+  const body = await res.text();
+  const head = body.slice(0, 400).trim();
+  if (!head.startsWith('{') && !head.startsWith('[')) {
+    throw new Error(res.ok
+      ? 'the server sent a page instead of data (HTTP ' + res.status + ') \u2014 the request most likely timed out'
+      : 'HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : ''));
+  }
+  try {
+    return JSON.parse(body);
+  } catch (e) {
+    throw new Error('HTTP ' + res.status + ' \u2014 the response was not valid JSON');
+  }
+}
+
 async function load(opts) {
   const background = !!(opts && opts.background);
   const btn = $('.refresh-btn');
@@ -203,7 +236,7 @@ async function load(opts) {
     const qs = new URLSearchParams(p).toString();
     const res = await fetch('/admin/stats?' + qs, { credentials: 'same-origin' });
     if (res.status === 401) { location.replace('/admin'); return; }
-    lastData = await res.json();
+    lastData = await readJson(res);
     renderShell();
     if (!background || !contentEngaged()) renderCurrentView({ background: background });
   } catch (e) {
@@ -398,7 +431,7 @@ function loadTelemetryTable(container, opts) {
       const qs = new URLSearchParams({ table: opts.table, page: String(n), limit: '500' }).toString();
       const res = await fetch('/admin/telemetry?' + qs, { credentials: 'same-origin' });
       if (res.status === 401) { location.replace('/admin'); return; }
-      const data = await res.json();
+      const data = await readJson(res);
       const got = data.rows || [];
       // Never let an empty answer blank a table that is already showing the seed. A first page
       // that legitimately has nothing also has total 0, so the two cases stay distinguishable.
@@ -485,7 +518,7 @@ async function inspectSession(id) {
   try {
     const res = await fetch('/admin/session-detail?id=' + encodeURIComponent(id), { credentials: 'same-origin' });
     if (!res.ok) { $('#drawer-body').innerHTML = '<div class="empty">Session not found</div>'; return; }
-    const s = await res.json();
+    const s = await readJson(res);
     let html = '<div class="grid one" style="margin-bottom:14px">';
     html += '<div class="kv"><span>Device</span><b>' + esc(s.device.slice(0, 10)) + String.fromCharCode(8230) + '</b></div>';
     html += '<div class="kv"><span>Platform</span><b>' + esc(s.platform) + (s.standalone ? ' (installed)' : '') + '</b></div>';
@@ -503,7 +536,7 @@ async function inspectPlate(plate) {
   openDrawer(plate, 'Bus', '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>');
   try {
     const res = await fetch('/admin/gps-trail?plate=' + encodeURIComponent(plate) + '&limit=60', { credentials: 'same-origin' });
-    const data = await res.json();
+    const data = await readJson(res);
     const pts = data.points || [];
     let html = '';
     if (pts.length) {
@@ -529,7 +562,7 @@ async function inspectStation(query) {
   openDrawer(query, 'Station', '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>');
   try {
     const res = await fetch('/admin/raw/stations?search=' + encodeURIComponent(query) + '&limit=15', { credentials: 'same-origin' });
-    const data = await res.json();
+    const data = await readJson(res);
     const rows = data.rows || [];
     if (!rows.length) { $('#drawer-body').innerHTML = '<div class="empty">No matching station</div>'; return; }
     $('#drawer-body').innerHTML = rows.map(function (r) {
@@ -661,7 +694,7 @@ async function runTrigger(btnId, url, okMsg) {
   btn.disabled = true; btn.innerHTML = 'Running' + String.fromCharCode(8230);
   try {
     const res = await fetch(url, { method: 'POST', credentials: 'same-origin' });
-    const data = await res.json();
+    const data = await readJson(res);
     toast(data.ok === false ? ('Failed: ' + (data.error || 'unknown error')) : okMsg, data.ok === false ? 'bad' : 'good');
     if (data.ok !== false) load();
   } catch (e) {
@@ -808,7 +841,7 @@ const VIEWS = {
         $('#probe-result').innerHTML = '<div class="empty">Sending' + String.fromCharCode(8230) + '</div>';
         try {
           const res = await fetch('/admin/probe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target: target, plate: plate }) });
-          const data = await res.json();
+          const data = await readJson(res);
           $('#probe-result').innerHTML = '<div class="code-box">' + esc(JSON.stringify(data, null, 2)) + '</div>';
         } catch (e) { $('#probe-result').innerHTML = '<div class="empty">Probe failed</div>'; }
       });
@@ -1034,7 +1067,7 @@ Object.assign(VIEWS, {
         if (!body.name || !body.stationId) { toast('Name and station id are required', 'warn'); return; }
         try {
           const res = await fetch('/admin/aliases', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-          const data = await res.json();
+          const data = await readJson(res);
           if (!res.ok || data.ok === false) { toast('Failed: ' + (data.error || res.status), 'bad'); return; }
           toast('Alias saved', 'good');
           $('#al-name').value = ''; $('#al-name-gu').value = ''; $('#al-station-id').value = ''; $('#al-city').value = '';
@@ -1057,7 +1090,7 @@ async function loadAliasesTable() {
   try {
     const qs = new URLSearchParams({ page: aliasesPage, limit: 30, search: aliasesSearch }).toString();
     const res = await fetch('/admin/aliases?' + qs, { credentials: 'same-origin' });
-    const data = await res.json();
+    const data = await readJson(res);
     const pages = Math.max(1, Math.ceil(data.total / data.limit));
     let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="aliases-search" placeholder="Search aliases' + String.fromCharCode(8230) + '" value="' + esc(aliasesSearch) + '"></div></div>';
     html += '<div class="tbl-container"><div class="tbl"><div class="tr th" style="grid-template-columns:1.4fr 1fr 0.7fr 1fr 60px"><span>Alias</span><span>Gujarati</span><span>Station id</span><span>Resolves to</span><span></span></div>';
@@ -1086,7 +1119,7 @@ async function loadGpsTrail(plate) {
   gpsSelectedPlate = plate;
   try {
     const res = await fetch('/admin/gps-trail?plate=' + encodeURIComponent(plate) + '&limit=300', { credentials: 'same-origin' });
-    const data = await res.json();
+    const data = await readJson(res);
     const pts = data.points || [];
     if (pts.length) {
       mountGpsTrailMap('gps-trail-map', pts);
@@ -1310,7 +1343,7 @@ Object.assign(VIEWS, {
         $('#rawdata-table').innerHTML = '<div class="empty">Loading' + String.fromCharCode(8230) + '</div>';
         const qs = new URLSearchParams({ page: page, limit: 50, search: search, sort: sort, order: order }).toString();
         const res = await fetch('/admin/raw/' + table + '?' + qs, { credentials: 'same-origin' });
-        const data = await res.json();
+        const data = await readJson(res);
         const cols = data.columns.map(function (c) { return c.name || c; });
         const pages = Math.max(1, Math.ceil(data.total / data.limit));
         let html = '<div class="table-toolbar"><div class="table-search-wrap">' + ICONS.search + '<input class="table-search" id="raw-search" placeholder="Search all columns' + String.fromCharCode(8230) + '" value="' + esc(search) + '"></div>' +

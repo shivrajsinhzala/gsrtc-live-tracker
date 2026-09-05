@@ -279,6 +279,41 @@ test('the harvester can tell which services it has already read today', () => {
   assert.equal(db.arrivals.harvested([], day).size, 0, 'no plates asked, none answered');
 });
 
+test('the alias integrity check decides on distance, not spelling', () => {
+  db.open();
+  const raw = db.open();
+  raw.prepare("DELETE FROM station_aliases WHERE name LIKE 'ztest-%'").run();
+  const station = (id, name, lat, lng) =>
+    raw.prepare('INSERT OR REPLACE INTO stations (id, name, lat, lng, seen_at) VALUES (?,?,?,?,?)')
+      .run(id, name, lat, lng, Date.now());
+  // Real coordinates. Shapar-Veraval is an industrial town 15 km from Rajkot; Nashik is the
+  // other side of a state line, which is what the original bug looked like.
+  station('ztest-rajkot', 'ZtestRajkot', 22.29098, 70.80225);
+  station('ztest-shapar', 'ZtestShaparVeraval', 22.15767, 70.79163);
+  station('ztest-nashik', 'ZtestNashik', 19.99727, 73.78980);
+  const alias = (name, stationId, cityName) =>
+    db.stationAliases.learn([{ name, stationId, cityName, nameGu: '' }]);
+
+  // Shares no word with its city label or its target, and is nonetheless correct — a town does
+  // not have to be named after its district. This is the one the checker used to flag.
+  alias('ztest-shapar-alias', 'ztest-shapar', 'ZtestRajkot');
+  // Shares no word either, and is 600 km wrong. This is the one that matters.
+  alias('ztest-godhara-alias', 'ztest-nashik', 'ZtestRajkot');
+
+  const flagged = db.stationAliases.flaggedMismatches(200);
+  const names = flagged.map((r) => r.alias_name);
+  assert.ok(!names.includes('ztest-shapar-alias'),
+    'a nearby station is corroborated by distance however unalike the names are');
+  const far = flagged.find((r) => r.alias_name === 'ztest-godhara-alias');
+  assert.ok(far, 'a station in the wrong region is flagged');
+  // ~400 km Rajkot to Nashik. Asserted as a floor rather than a figure so the test pins "far
+  // enough to be obviously wrong" and not the precision of the haversine.
+  assert.ok(far.distance_km > 300, `and says how far wrong it is (got ${far.distance_km})`);
+
+  raw.prepare("DELETE FROM station_aliases WHERE name LIKE 'ztest-%'").run();
+  raw.prepare("DELETE FROM stations WHERE id LIKE 'ztest-%'").run();
+});
+
 test('a crash report carries its build, and cannot carry a sentence', () => {
   db.open();
   const seen = (msg) => db.clientErrors.recent(40).find((r) => r.message === msg);

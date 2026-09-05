@@ -1435,30 +1435,76 @@ export const stationAliases = {
   flaggedMismatches(limit = 100) {
     const words = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')
       .split(' ').filter((w) => w.length >= 4));
-    const rows = stmt(`SELECT sa.name AS alias_name, sa.city_name, sa.station_id, s.name AS target_name
+    const rows = stmt(`SELECT sa.name AS alias_name, sa.city_name, sa.station_id,
+                              s.name AS target_name, s.lat AS target_lat, s.lng AS target_lng
                        FROM station_aliases sa LEFT JOIN stations s ON s.id = sa.station_id
                        WHERE sa.city_name != ''`).all();
+
+    /*
+     * Where the city itself is, when the gazetteer knows.
+     *
+     * Words were never really the question — distance was. "Shapar" resolving to "Shapar
+     * Veraval" under the city label "Rajkot" shares no word with either and was flagged as a
+     * likely mistake, but Shapar-Veraval is an industrial town 15 km from Rajkot and squarely
+     * inside its district: the alias was right and the check was wrong. A town does not have to
+     * be named after its district. What a genuine mistake does have is distance — "Godhara"
+     * resolving to Nashik put a rider 600 km away — and distance is something this database can
+     * measure rather than infer from spelling.
+     */
+    const cityPos = new Map();
+    for (const c of stmt(`SELECT name, lat, lng FROM stations
+                          WHERE lat IS NOT NULL AND lng IS NOT NULL`).all()) {
+      const key = String(c.name || '').trim().toLowerCase();
+      if (key && !cityPos.has(key)) cityPos.set(key, c);
+    }
+    const km = (a, b) => {
+      const R = 6371, rad = (d) => (d * Math.PI) / 180;
+      const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+      const h = Math.sin(dLat / 2) ** 2
+        + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    };
+    // Generous on purpose: Gujarat's larger districts run well over 100 km end to end, and a
+    // stop legitimately labelled with its district town can sit a long way from it. Wide enough
+    // to clear every real pairing, nowhere near a wrong-state mistake.
+    const NEAR_KM = 80;
+
     // A city_name/station_id pairing that several different aliases agree on (e.g. six separate
     // Vadodara-area aliases all naming station 502, whose own record is titled "Baroda") is very
     // unlikely to be a data-entry mistake — real mistakes were isolated, inconsistent one-offs
     // (the SEED_COLLOQUIAL_ALIASES bug never had two aliases agreeing on the same wrong target).
     // Repeated historical/local names (Baroda for Vadodara) legitimately don't share a word with
     // the station's own name, so word-overlap alone over-flags them; group agreement is the
-    // signal that tells those apart from an actual mismatch without hand-maintaining a synonym list.
+    // signal that tells those apart without hand-maintaining a synonym list.
     const groupCounts = new Map();
     for (const r of rows) {
-      const key = r.city_name.toLowerCase() + ' ' + r.station_id;
+      const key = r.city_name.toLowerCase() + '\u0000' + r.station_id;
       groupCounts.set(key, (groupCounts.get(key) || 0) + 1);
     }
+
     const flagged = [];
     for (const r of rows) {
       const cityW = words(r.city_name);
       if (!cityW.size) continue;
+
+      // Geography outranks spelling, and it is checked first because it is the better evidence:
+      // close by corroborates the pairing whatever the names look like, and far apart condemns it
+      // even where a coincidental shared word would have satisfied the word check below.
+      const city = cityPos.get(String(r.city_name).trim().toLowerCase());
+      if (city && Number.isFinite(r.target_lat) && Number.isFinite(r.target_lng)) {
+        const distance = km(city, { lat: r.target_lat, lng: r.target_lng });
+        if (distance > NEAR_KM) {
+          flagged.push({ ...r, distance_km: Math.round(distance) });
+          if (flagged.length >= limit) break;
+        }
+        continue;
+      }
+
+      // No coordinates for one side or the other: fall back to the name heuristics.
       const targetW = words(r.target_name);
       const aliasW = words(r.alias_name);
-      const overlaps = [...cityW].some((w) => targetW.has(w) || aliasW.has(w));
-      if (overlaps) continue;
-      const key = r.city_name.toLowerCase() + ' ' + r.station_id;
+      if ([...cityW].some((w) => targetW.has(w) || aliasW.has(w))) continue;
+      const key = r.city_name.toLowerCase() + '\u0000' + r.station_id;
       if (groupCounts.get(key) >= 3) continue;
       flagged.push(r);
       if (flagged.length >= limit) break;

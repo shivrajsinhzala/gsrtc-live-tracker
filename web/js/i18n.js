@@ -31,6 +31,7 @@ const en = {
   // track
   plateLabel: 'Bus number plate or station',
   platePlaceholder: 'Bus number or station name',
+  platePlaceholderEg: 'e.g. GJ-18-ZT-1028',
   track: 'Track',
   trackEmptyT: 'Track any ST bus',
   trackEmptyB: 'Type a number plate, or pick a bus from a timetable, and watch it move on the map.',
@@ -402,6 +403,7 @@ const gu = {
 
   plateLabel: 'બસ નંબર પ્લેટ અથવા સ્ટેશન',
   platePlaceholder: 'બસ નંબર અથવા સ્ટેશનનું નામ',
+  platePlaceholderEg: 'દા.ત. GJ-18-ZT-1028',
   track: 'ટ્રેક કરો',
   trackEmptyT: 'કોઈપણ એસટી બસ ટ્રેક કરો',
   trackEmptyB: 'નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેને નકશા પર ચાલતી જુઓ.',

@@ -343,7 +343,7 @@
   },
   {
     "name": "Air Force Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Air Force ભુજ"
   },
@@ -403,7 +403,7 @@
   },
   {
     "name": "Althanbag Surat",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "Althanbag સુરત"
   },
@@ -607,7 +607,7 @@
   },
   {
     "name": "Ankleshwar  Hansot X",
-    "stationId": "544",
+    "stationId": "519",
     "cityName": "Ankleshwar",
     "nameGu": "અંકલેશ્વર  Hansot X"
   },
@@ -1345,7 +1345,7 @@
   },
   {
     "name": "Bhakti Park Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Bhakti Park ભુજ"
   },
@@ -1495,7 +1495,7 @@
   },
   {
     "name": "Bhativada Dahod",
-    "stationId": "539",
+    "stationId": "428",
     "cityName": "Dahod",
     "nameGu": "Bhativada દાહોદ"
   },
@@ -1675,37 +1675,37 @@
   },
   {
     "name": "Bhuj Civil Hospital",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "ભુજ Civil Hospital"
   },
   {
     "name": "Bhuj Commerce College",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "ભુજ Commerce College"
   },
   {
     "name": "Bhuj Jaynagar",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "ભુજ Jaynagar"
   },
   {
     "name": "Bhuj Jubili Circle",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "ભુજ Jubili સર્કલ"
   },
   {
     "name": "Bhuj Rannutsav",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "ભુજ Rannutsav"
   },
   {
     "name": "Bhuj Rto Circle",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "ભુજ Rto સર્કલ"
   },
@@ -2167,7 +2167,7 @@
   },
   {
     "name": "Civil Godhra",
-    "stationId": "538",
+    "stationId": "529",
     "cityName": "Godhra",
     "nameGu": "Civil ગોધરા"
   },
@@ -2233,19 +2233,19 @@
   },
   {
     "name": "Dahod Genaral Hospital",
-    "stationId": "539",
+    "stationId": "428",
     "cityName": "Dahod",
     "nameGu": "દાહોદ Genaral Hospital"
   },
   {
     "name": "Dahod Parel",
-    "stationId": "539",
+    "stationId": "428",
     "cityName": "Dahod",
     "nameGu": "દાહોદ Parel"
   },
   {
     "name": "Dahod Talav Desaivada",
-    "stationId": "539",
+    "stationId": "428",
     "cityName": "Dahod",
     "nameGu": "દાહોદ Talav Desaivada"
   },
@@ -3199,7 +3199,7 @@
   },
   {
     "name": "Gandhi Petrol Pump Godhra",
-    "stationId": "538",
+    "stationId": "529",
     "cityName": "Godhra",
     "nameGu": "Gandhi Petrol Pump ગોધરા"
   },
@@ -3313,7 +3313,7 @@
   },
   {
     "name": "Gangardi (dahod)",
-    "stationId": "539",
+    "stationId": "428",
     "cityName": "Dahod",
     "nameGu": "Gangardi (dahod)"
   },
@@ -3505,13 +3505,13 @@
   },
   {
     "name": "Godhra Bhuravav",
-    "stationId": "538",
+    "stationId": "529",
     "cityName": "Godhra",
     "nameGu": "ગોધરા Bhuravav"
   },
   {
     "name": "Godhra J.naka",
-    "stationId": "538",
+    "stationId": "529",
     "cityName": "Godhra",
     "nameGu": "ગોધરા J.naka"
   },
@@ -4261,31 +4261,31 @@
   },
   {
     "name": "Jamnagar Darbargadh",
-    "stationId": "478",
+    "stationId": "497",
     "cityName": "Jamnagar",
     "nameGu": "જામનગર Darbargadh"
   },
   {
     "name": "Jamnagar Green City",
-    "stationId": "478",
+    "stationId": "497",
     "cityName": "Jamnagar",
     "nameGu": "જામનગર Green City"
   },
   {
     "name": "Jamnagar Khodiyar Colony",
-    "stationId": "478",
+    "stationId": "497",
     "cityName": "Jamnagar",
     "nameGu": "જામનગર Khodiyar Colony"
   },
   {
     "name": "Jamnagar Samarpan Hospital",
-    "stationId": "478",
+    "stationId": "497",
     "cityName": "Jamnagar",
     "nameGu": "જામનગર Samarpan Hospital"
   },
   {
     "name": "Jamnagar Victoria Point",
-    "stationId": "478",
+    "stationId": "497",
     "cityName": "Jamnagar",
     "nameGu": "જામનગર Victoria Point"
   },
@@ -5089,7 +5089,7 @@
   },
   {
     "name": "Khadi Fadiya Godhra",
-    "stationId": "538",
+    "stationId": "529",
     "cityName": "Godhra",
     "nameGu": "Khadi Fadiya ગોધરા"
   },
@@ -5497,7 +5497,7 @@
   },
   {
     "name": "Kovai Nagar Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Kovai Nagar ભુજ"
   },
@@ -5881,7 +5881,7 @@
   },
   {
     "name": "Loriya Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Loriya ભુજ"
   },
@@ -6175,13 +6175,13 @@
   },
   {
     "name": "Mandvi (bhuj)",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Mandvi (bhuj)"
   },
   {
     "name": "Mandvi (surat)",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "Mandvi (surat)"
   },
@@ -6787,19 +6787,19 @@
   },
   {
     "name": "Nadiad Mahu Gujarat Hospital",
-    "stationId": "541",
+    "stationId": "525",
     "cityName": "Nadiad",
     "nameGu": "નડિયાદ Mahu Gujarat Hospital"
   },
   {
     "name": "Nadiad Mill Road",
-    "stationId": "541",
+    "stationId": "525",
     "cityName": "Nadiad",
     "nameGu": "નડિયાદ Mill રોડ"
   },
   {
     "name": "Nadiad X",
-    "stationId": "541",
+    "stationId": "525",
     "cityName": "Nadiad",
     "nameGu": "નડિયાદ X"
   },
@@ -7435,13 +7435,13 @@
   },
   {
     "name": "Navsari Railway Station",
-    "stationId": "542",
+    "stationId": "510",
     "cityName": "Navsari",
     "nameGu": "નવસારી રેલ્વે સ્ટેશન"
   },
   {
     "name": "Navsari Tata School",
-    "stationId": "542",
+    "stationId": "510",
     "cityName": "Navsari",
     "nameGu": "નવસારી Tata School"
   },
@@ -7669,25 +7669,25 @@
   },
   {
     "name": "Palanpur Busport",
-    "stationId": "468",
+    "stationId": "576",
     "cityName": "Palanpur",
     "nameGu": "પાલનપુર Busport"
   },
   {
     "name": "Palanpur Gathaman Patiya",
-    "stationId": "468",
+    "stationId": "576",
     "cityName": "Palanpur",
     "nameGu": "પાલનપુર Gathaman પાટિયા"
   },
   {
     "name": "Palanpur Highway Aroma X",
-    "stationId": "468",
+    "stationId": "576",
     "cityName": "Palanpur",
     "nameGu": "પાલનપુર હાઈવે Aroma X"
   },
   {
     "name": "Palara Road Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Palara રોડ ભુજ"
   },
@@ -8041,7 +8041,7 @@
   },
   {
     "name": "Pithorapir Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Pithorapir ભુજ"
   },
@@ -9625,7 +9625,7 @@
   },
   {
     "name": "Shivparas Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Shivparas ભુજ"
   },
@@ -9709,7 +9709,7 @@
   },
   {
     "name": "Silagota Dahod",
-    "stationId": "539",
+    "stationId": "428",
     "cityName": "Dahod",
     "nameGu": "Silagota દાહોદ"
   },
@@ -9931,7 +9931,7 @@
   },
   {
     "name": "Sukhpar Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Sukhpar ભુજ"
   },
@@ -9961,115 +9961,115 @@
   },
   {
     "name": "Surat Adajan Bus Stand",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત અડાજણ બસ સ્ટેન્ડ"
   },
   {
     "name": "Surat Bhatar",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Bhatar"
   },
   {
     "name": "Surat Bhathena",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Bhathena"
   },
   {
     "name": "Surat Central Bus Stand",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Central બસ સ્ટેન્ડ"
   },
   {
     "name": "Surat Choksimill",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Choksimill"
   },
   {
     "name": "Surat Dabholi",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Dabholi"
   },
   {
     "name": "Surat Kadodra Chokdi",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Kadodra ચોકડી"
   },
   {
     "name": "Surat Kamrej Bus Stand",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત કામરેજ બસ સ્ટેન્ડ"
   },
   {
     "name": "Surat Katargam",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત કતારગામ"
   },
   {
     "name": "Surat Kumbhariya",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Kumbhariya"
   },
   {
     "name": "Surat Laskana",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Laskana"
   },
   {
     "name": "Surat Palanpur Jakatnaka",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત પાલનપુર Jakatnaka"
   },
   {
     "name": "Surat Pandesara",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Pandesara"
   },
   {
     "name": "Surat Parvat Patiya",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Parvat પાટિયા"
   },
   {
     "name": "Surat Puna Patiya",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Puna પાટિયા"
   },
   {
     "name": "Surat Sahara Darwaja",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Sahara Darwaja"
   },
   {
     "name": "Surat Sardar Market",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Sardar Market"
   },
   {
     "name": "Surat Udhna",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Udhna"
   },
   {
     "name": "Surat Udhna Darwaja",
-    "stationId": "524",
+    "stationId": "505",
     "cityName": "Surat",
     "nameGu": "સુરત Udhna Darwaja"
   },
@@ -11401,7 +11401,7 @@
   },
   {
     "name": "Zura Bhuj",
-    "stationId": "467",
+    "stationId": "594",
     "cityName": "Bhuj",
     "nameGu": "Zura ભુજ"
   }

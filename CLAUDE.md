@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.64.2**.
+Owner: the user. Started 2026-08-23. Current version: **1.64.3**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -620,6 +620,32 @@ React Native  ─► src/api/gsrtc.ts  ─────────────�
   the operator's own `NextLocation` outranks our geometry, and a delay over two hours is our misreading,
   not a late bus.
 - Leaflet is vendored in `web/vendor/` — no CDN. Map tiles are the only external request.
+
+## The alias integrity check asks distance, not spelling
+`db.stationAliases.flaggedMismatches()` flags an alias whose city label looks unrelated to the
+station it resolves to. It used to compare *words*, and it was wrong in both directions at once.
+
+It flagged **"Shapar" -> "Shapar Veraval" [city Rajkot]** as a likely mistake. That alias is
+correct: Shapar-Veraval is an industrial town 15 km from Rajkot, inside its district. A town does
+not have to be named after its district.
+
+Far worse, it **hid 62 aliases that really were wrong** — every Bhuj-labelled alias pointed at
+station 467, "Sivranjani Cross Road - Ahmedabad", 293 km away, so anyone typing "Bhuj Civil
+Hospital" was sent to a cross-road in Ahmedabad. Also Surat (21 aliases, 129 km), Dahod (6, 262
+km), Godhra (5, 192 km), Jamnagar (5, 265 km), Nadiad, Palanpur, Navsari (348 km), Ankleshwar.
+The word check missed them because of its own escape hatch: "three or more aliases agreeing on a
+target are unlikely to be a mistake" — but a *systematic* error is exactly what produces
+agreement, and twelve aliases agreeing on one wrong station read as twelve votes for it.
+
+Now: if both the city and the target have coordinates, distance decides (<= 80 km corroborates,
+beyond that flags, and the row carries `distance_km`). Names are only consulted when a coordinate
+is missing. Pinned in `scripts/test-reports.mjs` — a near station with no shared word must pass, a
+far one must be flagged.
+
+**The bad ids were in `scripts/seed-aliases.json`, not learned at runtime**, and
+`stationAliases.learn()` is `INSERT OR REPLACE` while `redeploy.sh` re-seeds on every deploy — so
+correcting the seed file corrects the live database on the next ship, and fixing only the database
+would have been silently undone.
 
 ## Conventions that matter
 - **No emoji anywhere in the UI.** Icons come from `web/js/icons.js` (inline SVG, stroke-based).

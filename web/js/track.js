@@ -1566,7 +1566,7 @@ function askReplacement() {
     <div class="field">
       <div class="row tight">
         <input id="repl-plate" class="input plate" type="text" autocomplete="off"
-          inputmode="latin" placeholder="E.G. GJ-18-ZT-1028" aria-label="${esc(t('replacedTitle'))}">
+          inputmode="latin" placeholder="${esc(t('platePlaceholderEg'))}" aria-label="${esc(t('replacedTitle'))}">
       </div>
       <div id="repl-ac" class="ac" role="listbox" aria-expanded="false"></div>
     </div>
