@@ -16,6 +16,7 @@ import * as stats from './stats.js';
 import * as trip from './trip.js';
 import * as install from './install.js';
 import * as ga from './ga.js';
+import * as clarity from './clarity.js';
 import * as ads from './ads.js';
 import * as status from './status.js';
 import * as services from './services.js';
@@ -214,6 +215,7 @@ function boot() {
   applyLanguage();
   applyAppearance();
   ga.init();
+  clarity.init();
 
   Object.values(SCREENS).forEach((s) => s.init?.());
   initSegIndicators();

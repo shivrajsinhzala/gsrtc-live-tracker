@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#ffffff" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="styles.css?v=2.0.3" />
+<link rel="stylesheet" href="styles.css?v=2.0.4" />
 <style>
   .doc { max-width: 720px; margin: 0 auto; padding: var(--space-4) var(--gut) 80px; }
   .doc h1 { font-size: calc(24px * var(--step)); margin: 0 0 6px; letter-spacing: -.4px; }
@@ -49,7 +49,7 @@
     ST Tracker has no accounts, no adverts, and never sells anything to anyone. It does record
     how the app is used, and it links those records to a random ID stored on your device — so it
     can tell that the same install came back, without ever knowing who you are. It also uses
-    Google Analytics, a third-party service — see below for what that means. This page says
+    Google Analytics and Microsoft Clarity, third-party services — see below for what that means. Clarity records a replayable session, not just a count of screen views. This page says
     exactly what is kept, what is not, and who to contact about it.
   </p>
 
@@ -181,6 +181,28 @@
     There is no in-app switch to opt out of this, for the same reason as the app's own analytics
     above. If you want to block it yourself, a browser extension that blocks Google Analytics (an
     ad blocker or tracker blocker) will stop it without affecting the rest of the app.
+  </p>
+
+  <h3>Session recording (Microsoft Clarity)</h3>
+  <p>
+    ST Tracker uses <strong>Microsoft Clarity</strong>, a third-party service operated by
+    Microsoft. This one goes further than the counting described above, so it is worth being
+    precise about: Clarity records a <strong>replayable session</strong> &mdash; where you tap,
+    how you move and scroll, and how the screen changed as you did &mdash; which can be played
+    back afterwards as a recording of your visit. It also builds heatmaps of where people tap
+    on each screen.
+  </p>
+  <p>
+    It is used to find out where the app is confusing or broken: which screens people abandon,
+    which buttons get tapped twice because nothing appeared to happen, where a layout fails on
+    a particular phone. Microsoft receives your IP address, device and browser type, and the
+    interaction data described above, under
+    <a href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft's own privacy statement</a>.
+  </p>
+  <p>
+    Clarity masks text content by default, so what you type into a search box is not meant to
+    appear in a recording. As with the analytics above, there is no in-app switch; a browser
+    extension that blocks trackers will stop it without affecting the rest of the app.
   </p>
 
   <h3>Advertising (Google AdSense)</h3>
