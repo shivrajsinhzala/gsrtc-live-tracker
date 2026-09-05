@@ -151,10 +151,38 @@ export const api = {
   },
 
   /** Snaps GPS fixes to the real road network using OSRM map matching. */
-  matchTrail: async (points, opts) => {
+  matchTrail: async (points, opts = {}) => {
+    if (!Array.isArray(points) || points.length < 2) return null;
+
+    // 1. Try server proxy endpoint first
     try {
-      const body = await post('/api/geometry/match', { points }, { timeout: 15000, ...opts });
-      return body?.line || null;
+      const body = await post('/api/geometry/match', { points }, { timeout: 3500, ...opts });
+      if (Array.isArray(body?.line) && body.line.length > 1) return body.line;
+    } catch { /* proceed to direct client-side OSM fallback */ }
+
+    // 2. Direct client-side fetch: OSM router allows CORS (*) and serves residential visitor IPs
+    const coords = points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
+    try {
+      const res = await fetch(`https://routing.openstreetmap.de/routed-car/match/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`, {
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.code !== 'Ok' || !Array.isArray(data?.matchings) || !data.matchings.length) return null;
+
+      const line = [];
+      for (const m of data.matchings) {
+        const pts = m?.geometry?.coordinates;
+        if (Array.isArray(pts)) {
+          for (const [lng, lat] of pts) {
+            const last = line[line.length - 1];
+            if (!last || Math.abs(last[0] - lat) > 1e-6 || Math.abs(last[1] - lng) > 1e-6) {
+              line.push([lat, lng]);
+            }
+          }
+        }
+      }
+      return line.length >= 2 ? line : null;
     } catch {
       return null;
     }

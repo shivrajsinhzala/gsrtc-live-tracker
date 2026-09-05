@@ -32,6 +32,7 @@ const TRIP_REFRESH_MS = 30000;
 let map, marker, meMarker, trailLine;
 let roadTrail = null;         // road-matched coordinates [[lat, lng], ...] from OSRM
 let matchingInFlight = false;
+let lastMatchedFixCount = 0;
 let plate = '';
 let trip = null;              // { tripId, status, start, route } when we came from a timetable
 let timer = null;
@@ -489,6 +490,7 @@ function resetBusTracking() {
   trailLine?.remove(); trailLine = null;
   roadTrail = null;
   matchingInFlight = false;
+  lastMatchedFixCount = 0;
   stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
   lastHeading = null;
   lastTrack = null;
@@ -744,6 +746,7 @@ function adoptServerFixes(serverFixes, trail = null) {
   fixes = [...serverFixes, ...ours].slice(-TRAIL_MAX);
   if (Array.isArray(trail) && trail.length > 1) {
     roadTrail = trail;
+    lastMatchedFixCount = fixes.length;
   }
   renderFabs();
 }
@@ -1125,20 +1128,24 @@ function drawBus(pos, row, trackData = lastTrack) {
     if (prev && haversineKm(prev, pos) > 30) {
       fixes = [{ ...pos, at: Date.now() }];
       roadTrail = null;
+      lastMatchedFixCount = 0;
       trailLine?.remove();
       trailLine = null;
     } else {
       if (Array.isArray(trackData?.trail) && trackData.trail.length > 1) {
         roadTrail = trackData.trail;
+        lastMatchedFixCount = fixes.length;
       }
 
-      // If roadTrail is not yet available and we have 3+ fixes, request map matching in background
-      if (!roadTrail && fixes.length >= 3 && !matchingInFlight) {
+      // Request road matching if fixes have grown or roadTrail is not yet available
+      if (fixes.length >= 2 && fixes.length !== lastMatchedFixCount && !matchingInFlight) {
         matchingInFlight = true;
+        const currentCount = fixes.length;
         api.matchTrail(fixes.map((f) => [f.lat, f.lng]))
           .then((matched) => {
             if (matched && matched.length > 1) {
               roadTrail = matched;
+              lastMatchedFixCount = currentCount;
               if (trailLine) trailLine.setLatLngs(roadTrail);
             }
           })
