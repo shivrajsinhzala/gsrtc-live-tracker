@@ -41,7 +41,7 @@ function render() {
   const installable = install.installState();
 
   $('#settings-body').innerHTML = `
-    <div class="sec-title">${esc(t('settings'))}</div>
+    <h2 class="sec-title">${esc(t('secAppearance'))}</h2>
     <div class="list">
       <div class="list-row">
         <span class="row-glyph">${icon('globe')}</span>
@@ -53,6 +53,10 @@ function render() {
         <span class="lbl">${esc(t('theme'))}</span>
         ${seg('theme', [['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]], s.theme)}
       </div>
+    </div>
+
+    <h2 class="sec-title">${esc(t('secLive'))}</h2>
+    <div class="list">
       <!-- A sound that fires unasked on a quiet bus is worse than no sound, so this is a real
            switch rather than something buried. It only governs the chime the app plays itself:
            a notification arriving with the app closed uses the system sound, which no site can
@@ -67,6 +71,10 @@ function render() {
         <span class="lbl">${esc(t('refreshRate'))}</span>
         ${seg('refresh', [['10', t('seconds', { n: 10 })], ['20', t('seconds', { n: 20 })], ['60', t('seconds', { n: 60 })]], String(s.refresh))}
       </div>
+    </div>
+
+    <h2 class="sec-title">${esc(t('secMap'))}</h2>
+    <div class="list">
       <div class="map-style-row">
         <div class="map-style-head">
           <span class="row-glyph">${icon('layers')}</span>
@@ -98,17 +106,12 @@ function render() {
       </div>
     </div>
 
-    <!--
-      The helpline is ours and opens in the app; everything under "GSRTC Services" below is an
-      external link that leaves for gsrtc.in. Listing them together made a chevron and a
-      leave-the-app arrow look like the same kind of row, and implied GSRTC provides this
-      directory when it does not.
-    -->
     ${installable === 'installed' ? '' : `
-    <div class="sec-title">${esc(t('install'))}</div>
+    <h2 class="sec-title">${esc(t('install'))}</h2>
     <button class="btn block" data-act="install">${
       icon('download', 'i i-sm')}${esc(t('install'))}</button>`}
 
+    <h2 class="sec-title">${esc(t('secHelp'))}</h2>
     <div class="list">
       <button class="list-row" data-act="tour">
         <span class="row-glyph">${icon('info')}</span>
@@ -116,6 +119,10 @@ function render() {
           <span class="hint">${esc(t('tourReplayHint'))}</span></span>
         <span class="row-tail">${icon('right')}</span>
       </button>
+    </div>
+
+    <h2 class="sec-title">${esc(t('secAlerts'))}</h2>
+    <div class="list">
       <button class="list-row" data-act="permissions">
         <span class="row-glyph">${icon('shield')}</span>
         <span class="lbl">${esc(t('permManage'))}
@@ -134,88 +141,7 @@ function render() {
       </button>` : ''}
     </div>
 
-    <div class="sec-title">${esc(t('depotDirectory'))}</div>
-    <div class="list">
-      <button class="list-row" data-act="helpline">
-        <span class="row-glyph">${icon('phone')}</span>
-        <span class="lbl">${esc(t('helplineDir'))}
-          <span class="hint">${esc(t('helplineDirHint'))}</span></span>
-        <span class="row-tail">${icon('right')}</span>
-      </button>
-    </div>
-
-    <div class="sec-title">${esc(t('gsrtcServices'))}</div>
-    <div class="note">${icon('external', 'i i-sm')}<div>${esc(t('gsrtcServicesHint'))}</div></div>
-    <div class="list">
-      <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/prePrintTicket.do" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('ticket')}</span>
-        <span class="lbl">${esc(t('printTicket'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://gsrtc.in/OPRSOnline/prePonePostPoneTicket.do" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('calendar')}</span>
-        <span class="lbl">${esc(t('rescheduleJourney'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/preTicketCancellation.do?hiddenAction=TicketCancel&flag=C" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('x')}</span>
-        <span class="lbl">${esc(t('cancelTicket'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/preWaitingListTicketStatus.do" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('users')}</span>
-        <span class="lbl">${esc(t('waitingListStatus'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerNewBussPass" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('ticket')}</span>
-        <span class="lbl">${esc(t('newBusPass'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerRenewalBussPass" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('refresh')}</span>
-        <span class="lbl">${esc(t('renewBusPass'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://www.gsrtc.in/OPRSPass/preOnlinePassengerNewBusPassSystem.do?hiddenAction=PassengerApplicationStatus" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('search')}</span>
-        <span class="lbl">${esc(t('passStatus'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://gsrtc.in/GSRTCPhonepe/preGatewayTransactionStatus.do" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('clock')}</span>
-        <span class="lbl">${esc(t('refundStatus'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://yatradham.gujarat.gov.in/Booking" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('signpost')}</span>
-        <span class="lbl">${esc(t('shravanTirth'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://gsrtc.in/OPRSOnline/preGsrtcWalletAccount.do" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('shield')}</span>
-        <span class="lbl">${esc(t('walletAccount'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://gsrtc.in/OPRSOnline/preGsrtcWalletAccountSummary.do" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('copy')}</span>
-        <span class="lbl">${esc(t('walletPassbook'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://gsrtc.in/" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('info')}</span>
-        <span class="lbl">${esc(t('pravasiHelpdesk'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-      <a class="list-row" href="https://feedback.gsrtc.org/" target="_blank" rel="noopener">
-        <span class="row-glyph">${icon('star')}</span>
-        <span class="lbl">${esc(t('feedback'))}</span>
-        <span class="row-tail">${icon('external')}</span>
-      </a>
-    </div>
-
-
-    <div class="sec-title">${esc(t('dataAndPrivacy'))}</div>
+    <h2 class="sec-title">${esc(t('dataAndPrivacy'))}</h2>
     <div class="list">
       <a class="list-row" href="privacy.html" target="_blank" rel="noopener">
         <span class="row-glyph">${icon('shield')}</span>

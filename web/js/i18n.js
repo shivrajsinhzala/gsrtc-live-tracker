@@ -3,9 +3,18 @@
 
 const en = {
   appName: 'ST Tracker',
-  tagline: 'Gujarat ST buses, live',
+  tagline: 'Track any GSRTC bus, live',
+  // Kept separate from `tagline` on purpose: this one goes in <title> and the share
+  // cards, where it is read by search engines and by someone deciding whether to tap a
+  // link in WhatsApp. It carries the words people actually search for; `tagline` is the
+  // in-app voice and does not have to.
+  seoTagline: 'Live GSRTC bus tracking',
 
   navHome: 'Home', navTrack: 'Track', navRoutes: 'Routes', navNearby: 'Nearby',
+  navServices: 'Services',
+  servicesT: 'Services', servicesB: 'Depot phone numbers, and the official GSRTC counters for\ntickets, passes and refunds.',
+  secAppearance: 'Appearance', secLive: 'Live tracking', secMap: 'Map',
+  secAlerts: 'Alerts & permissions', secHelp: 'Help',
   settings: 'Settings', back: 'Back', close: 'Close', cancel: 'Cancel', save: 'Save',
   retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search', adLabel: 'Advertisement',
 
@@ -386,9 +395,14 @@ const en = {
 
 const gu = {
   appName: 'એસટી ટ્રેકર',
-  tagline: 'ગુજરાત એસટી બસ, લાઇવ',
+  tagline: 'કોઈપણ GSRTC બસ લાઇવ ટ્રેક કરો',
+  seoTagline: 'GSRTC બસ લાઇવ ટ્રેકિંગ',
 
   navHome: 'હોમ', navTrack: 'ટ્રેક', navRoutes: 'રૂટ', navNearby: 'નજીકમાં',
+  navServices: 'સેવાઓ',
+  servicesT: 'સેવાઓ', servicesB: 'ડેપો ફોન નંબર, અને ટિકિટ, પાસ તથા રિફંડ માટે GSRTC ની\nસત્તાવાર સેવાઓ.',
+  secAppearance: 'દેખાવ', secLive: 'લાઇવ ટ્રેકિંગ', secMap: 'નકશો',
+  secAlerts: 'અલર્ટ અને પરવાનગી', secHelp: 'મદદ',
   settings: 'સેટિંગ્સ', back: 'પાછળ', close: 'બંધ કરો', cancel: 'રદ કરો', save: 'સાચવો',
   retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો', adLabel: 'જાહેરાત',
 

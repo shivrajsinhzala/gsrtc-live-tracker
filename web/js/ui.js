@@ -96,19 +96,34 @@ export function formatDateTime(raw) {
   if (!s) return '';
   if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(s)) return s;
 
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
-  if (isoMatch) {
-    const [, yr, mo, da, hr, mn] = isoMatch;
+  // The operator sends `DD/MM/YYYY HH:MM:SS`, which is the only datetime shape this app ever
+  // actually receives — ETA, DepartureDateTime and LastArrivalDateTime all use it. It was
+  // missing here, so every one of them fell through to the raw return at the bottom and a
+  // rider read "05/09/2026 13:30:00" on a screen where everything else says "1:30 PM".
+  const dmyMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  const isoMatch = dmyMatch
+    ? null
+    : /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  const parts = dmyMatch
+    ? { yr: dmyMatch[3], mo: dmyMatch[2], da: dmyMatch[1], hr: dmyMatch[4], mn: dmyMatch[5] }
+    : isoMatch
+      ? { yr: isoMatch[1], mo: isoMatch[2], da: isoMatch[3], hr: isoMatch[4], mn: isoMatch[5] }
+      : null;
+  if (parts) {
+    const { yr, mo, da, hr, mn } = parts;
     const d = new Date(+yr, +mo - 1, +da, +hr, +mn);
     if (!Number.isNaN(d.getTime())) {
       const now = new Date();
       const isToday = now.getFullYear() === d.getFullYear() &&
                       now.getMonth() === d.getMonth() &&
                       now.getDate() === d.getDate();
+      // en-IN renders the meridiem lowercase ("1:30 pm"), but every other clock in the app —
+      // the timetable rows, the trip sheet, Nearby — writes "1:30 PM". Uppercase it so the
+      // same time does not read two ways on two screens. Gujarati has its own marker; leave it.
       const timeStr = d.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
         hour: 'numeric',
         minute: '2-digit',
-      });
+      }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
       if (isToday) return timeStr;
       const dateStr = d.toLocaleDateString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
         month: 'short',
@@ -706,6 +721,16 @@ export function parseUniversalQuery(raw) {
     || /^\d{3,4}$/.test(q);
 
   if (isPlate) {
+    return { type: 'plate', plate: normalisePlate(q), raw: q };
+  }
+
+  // 3b. Digits that matched neither the PNR nor the plate shape above are still a bus number
+  // being typed, never a station — no GSRTC station is named with digits alone. Without this,
+  // "12" fell through to the station default below and threw the rider onto the Routes screen
+  // with "No station found matching 12", which is the opposite of helpful when the number they
+  // were halfway through typing was a plate. Covers both gaps the shapes above leave: 1-2
+  // digits, and 5-9 digits.
+  if (/^\d+$/.test(q)) {
     return { type: 'plate', plate: normalisePlate(q), raw: q };
   }
 

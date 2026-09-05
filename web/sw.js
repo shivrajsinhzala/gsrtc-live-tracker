@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.64.10';
+const VERSION = 'v2.0.0';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v1';
 const MAX_TILE_BYTES = 100 * 1024 * 1024;   // 100 MB max map tile storage cap
@@ -44,12 +44,14 @@ const SHELL_FILES = [
   'js/settings.js',
   'js/stats.js',
   'js/status.js',
+  'js/services.js',
   'js/store.js',
   'js/tour.js',
   'js/track.js',
   'js/trip.js',
   'js/ui.js',
   'icons/icon.svg',
+  'icons/gsrtc-logo.png',
   'icons/icon-192.png',
   'icons/badge-96.png',
   'icons/apple-touch-icon.png',

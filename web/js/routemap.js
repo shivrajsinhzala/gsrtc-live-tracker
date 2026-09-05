@@ -28,7 +28,7 @@ export function open(nextQuery) {
   query = nextQuery;
   live = true;
   $('#routes-results').innerHTML = `
-    <div class="sec-title" id="routes-map-title">${esc(t('viewMap'))}</div>
+    <h2 class="sec-title" id="routes-map-title">${esc(t('viewMap'))}</h2>
     <div id="routes-map" class="map tall"></div>
     <div class="note">${icon('info', 'i i-sm')}<div>${esc(t('tapBusToTrack'))}</div></div>
     <div id="routes-map-list" class="flow">${skeletons(3)}</div>`;

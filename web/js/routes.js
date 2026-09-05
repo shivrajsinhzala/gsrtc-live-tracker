@@ -217,7 +217,7 @@ function renderIdle(keep = false) {
   if (results.length) return;
   const recent = store.recents.routes().slice(0, 4);
   $('#routes-results').innerHTML = recent.length
-    ? `<div class="sec-title">${esc(t('recent'))}</div>` + recent.map((r) =>
+    ? `<h2 class="sec-title">${esc(t('recent'))}</h2>` + recent.map((r) =>
       `<button class="tile" data-recent='${esc(JSON.stringify(r))}'>
         <span class="glyph">${icon('route', 'i i-sm')}</span>
         <span class="body"><span class="t1">${esc(localName(r.fromName, r.fromGu))} → ${esc(localName(r.toName, r.toGu))}</span>
@@ -342,11 +342,11 @@ function renderResults() {
   const saved = store.commutes.has($('#from').dataset.val, $('#to').dataset.val);
 
   container.innerHTML = `
-    <div class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
+    <h2 class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
       ${saved
         ? `<span class="state">${icon('check', 'i i-sm')}${esc(t('commuteSaved'))}</span>`
         : `<button class="act" data-act="save-commute">${icon('plus', 'i i-sm')}${esc(t('saveThisCommute'))}</button>`}
-    </div>
+    </h2>
     ${rows.map(rowHtml).join('')}
     ${page < totalPages ? `<button class="btn ghost block" data-act="more">
       ${icon('down', 'i i-sm')}${esc(t('nextDepartures'))}</button>` : ''}`;

@@ -17,9 +17,11 @@ import * as trip from './trip.js';
 import * as install from './install.js';
 import * as ga from './ga.js';
 import * as ads from './ads.js';
+import * as status from './status.js';
+import * as services from './services.js';
 
-const SCREENS = { home, track, routes, nearby, settings };
-const TABS = ['home', 'track', 'routes', 'nearby'];
+const SCREENS = { home, track, routes, nearby, settings, services };
+const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
 let current = 'home';
 
 /* ------------------------------------------------------------------ appearance */
@@ -58,7 +60,9 @@ function paintStaticText() {
    * Labels are best-effort and the next load repaints them all. Booting is not optional.
    */
   try {
-  document.title = `${t('appName')} — ${t('tagline')}`;
+  // The search wording, not the header's — this string is what Google and a shared
+  // WhatsApp link show, and it has to carry the words people type to find the app.
+  document.title = `${t('appName')} — ${t('seoTagline')}`;
   $('#app-title').textContent = t('appName');
   $('#app-sub').textContent = t('tagline');
   $('#plate').placeholder = t('platePlaceholder');
@@ -109,6 +113,16 @@ function paintStaticText() {
     const cap = $(`.tabbar button[data-screen="${name}"] .cap`);
     if (cap) cap.textContent = t(`nav${name[0].toUpperCase()}${name.slice(1)}`);
   });
+  // Optional-chained like the broadcast control above: these are the newest elements in the
+  // shell, so they are exactly the ones a returning rider's one stale load will not have yet.
+  $('#services-title')?.replaceChildren(t('servicesT'));
+  $('#services-sub')?.replaceChildren(t('servicesB'));
+  $('#brandmark-line')?.replaceChildren(t('tagline'));
+  $('#brandmark-name')?.replaceChildren(t('appName'));
+  // The button carries its own visible word now, so the label is the word — no aria-label
+  // override, which would only duplicate it. The two status pills are labelled by status.js,
+  // which is the only thing that knows what state they are in.
+  $('#header-install-label')?.replaceChildren(t('install'));
   ads.updateAdLabels();
   } catch (e) {
     // Not silent: a stale shell is expected exactly once after a deploy, anything else is a bug.
@@ -124,7 +138,13 @@ function go(name, { push = true } = {}) {
   // the opening screen was never recorded at all, so "where people start" showed Track for
   // everyone and Home for nobody.
   if (name === current) {
-    SCREENS[name].onShow?.(); stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
+    SCREENS[name].onShow?.();
+    // The ad slots need initialising here too, not only on the branch below. Boot's first
+    // `go('home')` lands in *this* branch (current already starts as 'home'), so leaving the
+    // call out meant a rider who opened the app and stayed on Home never had an ad requested
+    // at all — `data-adsenseRequested` was still null on a fresh load.
+    if (name === 'home' || name === 'track') ads.initAds(name);
+    stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
     return;
   }
   SCREENS[current]?.onHide?.();
@@ -139,7 +159,7 @@ function go(name, { push = true } = {}) {
   document.querySelector('.wrap').scrollTop = 0;
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   SCREENS[name].onShow?.();
-  if (name === 'home' || name === 'track') ads.initAds();
+  if (name === 'home' || name === 'track') ads.initAds(name);
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);
@@ -154,7 +174,27 @@ function screenUrl(name) {
 
 window.addEventListener('popstate', (e) => {
   if (isSheetOpen()) { closeSheet(); history.pushState({ screen: current }, '', screenUrl(current)); return; }
-  const name = e.state?.screen || (location.hash.slice(1) || 'home');
+
+  const stateScreen = e.state?.screen;
+  const hash = location.hash.slice(1);
+
+  // A history entry this app did not create, carrying a hash that is not one of our screens.
+  //
+  // Google's vignette and anchor ads push `#google_vignette` before they open, so dismissing
+  // one pops that entry — with a null state, because we never wrote it — and the fallback
+  // below used to read the ad's own hash, fail to match a screen, and send the rider to Home.
+  // Closing an ad threw away whatever they were doing: the bus they were tracking, the
+  // timetable they had just searched, the filters they had set.
+  //
+  // Staying put is the whole fix. The hash is rewritten back to the current screen so the
+  // address bar does not keep the ad's marker, and `replaceState` rather than `pushState` so
+  // this does not add an entry of its own and make Back need two presses.
+  if (!stateScreen && hash && !SCREENS[hash]) {
+    history.replaceState({ screen: current }, '', screenUrl(current));
+    return;
+  }
+
+  const name = stateScreen || hash || 'home';
   go(SCREENS[name] ? name : 'home', { push: false });
 });
 
@@ -196,6 +236,7 @@ function boot() {
     paintStaticText();
     home.invalidate();
     Object.values(SCREENS).forEach((s) => s.relabel?.());
+    status.relabel();
     SCREENS[current].onShow?.();
   });
   on('appearance-changed', applyAppearance);
@@ -205,8 +246,25 @@ function boot() {
   window.addEventListener('offline', () => $('#offline-bar').classList.add('on'));
   if (!navigator.onLine) $('#offline-bar').classList.add('on');
 
+  // The header's install button. Distinct from the timed banner install.js schedules on its
+  // own: this one is always there for someone who goes looking, and `force` skips the
+  // "asked recently" memory precisely because a deliberate tap is not a nag.
+  // Optional-chained deliberately. This element is new in this release, and a returning rider's
+  // first load runs this code against the PREVIOUS shell — navigations are cache-first, app
+  // code is network-first — so on that one load the button does not exist yet. Binding it
+  // unguarded threw before registerServiceWorker() could replace the stale shell, which is the
+  // one thing that would have healed it. That exact mistake cost this app 13.5 hours once.
+  $('#header-install')?.addEventListener('click', () => {
+    stats.track('act:install-from-header');
+    install.show(true);
+  });
+  // The header slot swaps from Install to the status dot the moment the app is installed, and
+  // that can happen with the app still open.
+  window.addEventListener('appinstalled', () => status.applyPlacement());
+
   handleDeepLink();
   install.init();
+  status.applyPlacement();
   dismissSplash();
   maybeOnboard();
 }

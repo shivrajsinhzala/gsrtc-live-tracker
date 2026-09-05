@@ -112,7 +112,7 @@ function render(stops) {
     <div class="metrics">${metrics.map((m) =>
       `<div class="metric"><div class="m-v" style="font-size:1em">${esc(m.v)}</div>
        <div class="m-k">${esc(m.k)}</div></div>`).join('')}</div>
-    <div class="sec-title trip-title">${esc(t('alertPickStop'))}</div>
+    <h2 class="sec-title trip-title">${esc(t('alertPickStop'))}</h2>
     <div class="note trip-note">${icon('bell', 'i i-sm')}<div>${esc(t('alertPickStopB'))}</div></div>
     <div class="timeline">${stops.map((s, i) => stopHtml(s, i, coveredIndex)).join('')}</div>
     <div class="trip-tail"></div>`;

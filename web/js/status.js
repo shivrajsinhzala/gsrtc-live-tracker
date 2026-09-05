@@ -14,6 +14,7 @@ import { api } from './api.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc, openSheet, since } from './ui.js';
+import * as install from './install.js';
 
 const REFRESH_MS = 60000;
 
@@ -35,6 +36,7 @@ const DISMISS_KEY = 'st.broadcast.dismissed';
 
 export function init() {
   $('#status-dot')?.addEventListener('click', open);
+  $('#header-status-dot')?.addEventListener('click', open);
   $('#broadcast-x')?.addEventListener('click', () => {
     const el = $('#broadcast');
     try { localStorage.setItem(DISMISS_KEY, el?.dataset.sig || ''); } catch { /* private mode */ }
@@ -62,16 +64,61 @@ async function refresh() {
   }
 }
 
+/** Repaints the dots after a language change; their text is written by paint(), not markup. */
+export function relabel() { paint(); }
+
+/**
+ * Decides which of the two dots is the live one, and whether the header offers Install.
+ *
+ * The header has room for exactly one of these. Somebody who has not installed yet is better
+ * served by the install button there, so the dot stays in the page — where it now shows on
+ * every screen rather than only Home. Once installed, that button has nothing left to offer
+ * and the slot goes to the dot, which frees the page of it entirely.
+ *
+ * Exported because the answer changes without a status refresh: `appinstalled` fires while the
+ * app is open, and iOS only becomes "installed" on a later launch in standalone mode.
+ */
+export function applyPlacement() {
+  const installed = install.isInstalled();
+  const headerDot = $('#header-status-dot');
+  const pageDot = $('#status-dot');
+  const installBtn = $('#header-install');
+
+  if (installBtn) installBtn.hidden = installed;
+  // Neither dot appears before the first answer arrives — a status indicator with nothing to
+  // say yet is worse than no indicator, because an empty chip reads as a fault.
+  if (headerDot) headerDot.hidden = !installed || !snapshot;
+  if (pageDot) pageDot.hidden = installed || !snapshot;
+}
+
 function paint() {
   paintBanner();
-
-  const el = $('#status-dot');
-  if (!el || !snapshot) return;
+  applyPlacement();
+  if (!snapshot) return;
 
   const state = snapshot.overall;
-  el.hidden = false;
-  el.className = `status-dot ${state}`;
-  el.querySelector('.sd-text').textContent = t(LABEL[state] || LABEL.unknown);
+  const label = t(LABEL[state] || LABEL.unknown);
+
+  // In the page there is a whole line to spend, so the pill says what is actually happening.
+  const pageDot = $('#status-dot');
+  if (pageDot) {
+    pageDot.className = `status-dot page-status ${state}`;
+    pageDot.querySelector('.sd-text').textContent = label;
+    pageDot.setAttribute('aria-label', label);
+  }
+
+  // In the header it sits beside the title and the settings gear, so the text has to be a
+  // fixed width — "All systems normal" already crowds it, and the states it would grow into
+  // ("Some services are slow", "GSRTC is not responding") are longer still, so the one moment
+  // it matters most is the moment it would break the header. The colour carries the state and
+  // the sheet carries the sentence. The full wording stays in `aria-label`, because a coloured
+  // dot on its own says nothing to a screen reader.
+  const headerDot = $('#header-status-dot');
+  if (headerDot) {
+    headerDot.className = `status-dot compact ${state}`;
+    headerDot.querySelector('.sd-text').textContent = t('status');
+    headerDot.setAttribute('aria-label', `${t('statusTitle')}: ${label}`);
+  }
 }
 
 function paintBanner() {

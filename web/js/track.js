@@ -396,7 +396,7 @@ async function openTicketSheet(pnrNo) {
             `).join('');
             resEl.innerHTML += `
               <div class="card pad flow" style="margin-top:var(--space-2);">
-                <div class="sec-title" style="margin:0 0 6px 0;">${esc(t('pickupPoints'))}</div>
+                <h2 class="sec-title" style="margin:0 0 6px 0;">${esc(t('pickupPoints'))}</h2>
                 ${stopsHtml}
               </div>
             `;
@@ -2193,13 +2193,13 @@ async function openAlertSheet() {
     ${perm === 'denied' ? `<div class="note warn">${
       icon('bellOff', 'i i-sm')}<div>${esc(t('alertNeedsPermission'))}</div></div>` : ''}
 
-    <div class="sec-title">${esc(t('alertWhen'))}</div>
+    <h2 class="sec-title">${esc(t('alertWhen'))}</h2>
     <div class="chips no-bleed" role="group" id="alert-type-group">
       <button class="chip on" data-type="approaching">${icon('bell', 'i i-sm')}${esc(t('alertWhenApproaching'))}</button>
       <button class="chip" data-type="departed">${icon('play', 'i i-sm')}${esc(t('alertWhenDeparted'))}</button>
     </div>
 
-    <div class="sec-title">${esc(t('alertAround'))}</div>
+    <h2 class="sec-title">${esc(t('alertAround'))}</h2>
     <div class="chips no-bleed" role="group" id="alert-mode-group">
       <button class="chip on" data-mode="stop">${icon('signpost', 'i i-sm')}${esc(t('alertModeStop'))}</button>
       <button class="chip" data-mode="me">${icon('navigation', 'i i-sm')}${esc(t('alertModeMe'))}</button>

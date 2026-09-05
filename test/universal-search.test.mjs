@@ -139,3 +139,23 @@ test('parseUniversalQuery identifies single stations', () => {
   assert.equal(s2?.type, 'station');
   assert.equal(s2?.station, 'Rajkot');
 });
+
+/*
+ * A bare number is a bus number being typed, never a station.
+ *
+ * Reported from the live app: typing "12" and pressing Enter threw the rider off Home onto the
+ * Routes screen with "No station found matching 12". The plate shapes only matched 3-4 digits
+ * and the PNR shape only 10-14, so everything either side fell through to the station default
+ * — two silent gaps, 1-2 digits and 5-9, both reachable by anyone typing a plate slowly.
+ */
+test('parseUniversalQuery treats bare digits as a plate, never a station', () => {
+  for (const q of ['1', '9', '12', '123', '1234', '12345', '123456', '12345678']) {
+    assert.equal(parseUniversalQuery(q)?.type, 'plate', `${q} should be a plate`);
+  }
+  // The PNR band is longer and must keep winning over the plate fallback.
+  assert.equal(parseUniversalQuery('1234567890')?.type, 'pnr');
+  assert.equal(parseUniversalQuery('G12006883')?.type, 'pnr');
+  // Names are still stations, and two names are still a route.
+  assert.equal(parseUniversalQuery('Morbi')?.type, 'station');
+  assert.equal(parseUniversalQuery('Morbi to Rajkot')?.type, 'route');
+});

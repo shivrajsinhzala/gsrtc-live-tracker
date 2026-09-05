@@ -1570,7 +1570,7 @@ const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json|javascript)|ima
 // otherwise a deploy can leave a browser running last hour's script against this hour's markup.
 // The ETag makes that revalidation a cheap 304. Images and fonts are immutable enough to cache.
 const REVALIDATE = /\.(html|js|mjs|css|webmanifest|json|map)$/;
-const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearby', '/settings']);
+const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearby', '/settings', '/services']);
 
 /**
  * Paths a browser asks for on its own, wherever they happen to point.
@@ -1582,7 +1582,7 @@ const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearb
  */
 const STATIC_ALIASES = new Map([['/favicon.ico', '/icons/favicon.png']]);
 
-async function serveStatic(req, res, pathname) {
+async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   const rel = pathname === '/' ? '/index.html' : (STATIC_ALIASES.get(pathname) || pathname);
   const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
   if (!file.startsWith(WEB_DIR + path.sep) && file !== path.join(WEB_DIR, 'index.html')) {
@@ -1596,23 +1596,59 @@ async function serveStatic(req, res, pathname) {
   } catch {
     // Known client SPA routes get the shell so bookmarking/deep-linking works
     if (KNOWN_SPA_ROUTES.has(pathname)) return serveStatic(req, res, '/index.html');
+    // A person who mistyped a link, or followed a stale one, was being handed
+    // `{"error":"not found"}` — a raw JSON object is not an answer to someone holding a phone.
+    // Anything that asked for HTML gets a real page with a way back into the app; scripts and
+    // API clients still get the JSON they can parse. The pathname guard matters: without it a
+    // missing 404.html would recurse into itself for ever.
+    if (rel !== '/404.html' && wantsHtml(req)) {
+      return serveStatic(req, res, '/404.html', { status: 404 });
+    }
     return send(req, res, 404, { error: 'not found' });
   }
 
   const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
-  if (req.headers['if-none-match'] === etag) {
+  // Only a 200 may collapse to a 304. An error page revalidating into "not modified" would
+  // answer a missing URL with a success status and an empty body.
+  if (status === 200 && req.headers['if-none-match'] === etag) {
     res.writeHead(304, { etag });
     return res.end();
   }
 
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  const cacheControl = REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800';
+  const cacheControl = status !== 200
+    ? 'no-store'
+    : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800');
 
   const body = await fsp.readFile(file);
-  return sendBuffer(req, res, 200, body, { 'content-type': type, etag, 'cache-control': cacheControl });
+  return sendBuffer(req, res, status, body, { 'content-type': type, etag, 'cache-control': cacheControl });
+}
+
+/**
+ * Does this look like a browser asking for a page, rather than a script asking for data?
+ *
+ * Only used to choose the *shape* of an error, never to gate access — so the crude read of
+ * `Accept` is enough, and anything unrecognised falls back to JSON.
+ */
+function wantsHtml(req) {
+  return String(req.headers.accept || '').includes('text/html');
 }
 
 /* ------------------------------------------------------------------ responses */
+/**
+ * True unless we are plainly on a local dev host.
+ *
+ * Same reasoning as the admin cookie's `secure` flag: nginx here does not set
+ * `x-forwarded-proto`, so deriving this from that header alone would answer "not secure" in
+ * production. Failing closed means the worst case is a dev box being told to use https, which
+ * is loud and local, rather than production quietly shipping without transport security.
+ */
+function likelyHttps(req) {
+  const host = String(req.headers.host || '').split(':')[0];
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  return !local || (req.headers['x-forwarded-proto'] || '').includes('https');
+}
+
 function baseHeaders(req) {
   const headers = {
     'x-content-type-options': 'nosniff',
@@ -1625,17 +1661,36 @@ function baseHeaders(req) {
       "frame-ancestors 'none'",
       "form-action 'self'",
       "object-src 'none'",
-      // GA4 and Google AdSense loaders and network scripts
-      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://ep2.adtrafficquality.google",
-      "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net",
+      // GA4 and Google AdSense loaders and network scripts.
+      //
+      // No 'unsafe-inline' here on purpose. This app writes upstream strings into innerHTML in
+      // a lot of places, and `esc()` is the first line of defence — this directive is the
+      // second, and 'unsafe-inline' removes it entirely. Nothing in the app needs it: the only
+      // inline <script> in index.html is the JSON-LD block, which is a data block browsers
+      // never execute and CSP therefore never blocks. A nonce is not an option here because
+      // the service worker caches index.html, so a per-response nonce would go stale in the
+      // cached shell and block the app's own scripts on the next launch.
+      "script-src 'self' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://*.adtrafficquality.google",
+      "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google",
       "style-src 'self' 'unsafe-inline'",
       // Tile hosts, app assets, and Google AdSense creative images
-      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com",
-      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://ep2.adtrafficquality.google",
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com https://*.adtrafficquality.google",
+      // Wildcard rather than the ep2 host alone: AdSense's traffic-quality beacon rotates
+      // across ep1/ep2, and pinning one of them meant the other was blocked on every single
+      // page load — two console errors a visit, and Google's invalid-traffic signal never
+      // arriving.
+      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google",
       "font-src 'self'",
       "manifest-src 'self'",
     ].join('; '),
   };
+  // Without this a rider's very first request of the day — the one they make by typing the
+  // host, before any redirect — travels in plaintext and is there to be intercepted. The
+  // marketing site next door has carried this header all along; the app that handles the
+  // location fixes and the push subscriptions did not.
+  if (likelyHttps(req)) {
+    headers['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
+  }
   const origin = req.headers.origin;
   if (origin && (ALLOWED_ORIGINS.includes('*') || ALLOWED_ORIGINS.includes(origin))) {
     headers['access-control-allow-origin'] = origin;
@@ -1738,7 +1793,7 @@ const STAT_EVENTS = new Set([
   'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add',
   // onboarding, which is where people are lost or kept
   'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',
-  'onboard:primer-shown', 'onboard:install-shown', 'onboard:install-accepted',
+  'onboard:primer-shown', 'onboard:install-shown', 'onboard:install-accepted', 'act:install-from-header',
   // how it is being run and configured
   'app:standalone', 'app:browser', 'app:offline',
   'set:lang-en', 'set:lang-gu', 'set:theme-dark', 'set:theme-light', 'set:theme-system',

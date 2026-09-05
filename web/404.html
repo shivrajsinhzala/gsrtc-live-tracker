@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Page not found — ST Tracker</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#ffffff" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="styles.css?v=2.0.0" />
+<style>
+  /* Deliberately self-sufficient apart from the shared tokens: this page is what a rider gets
+     when a link is wrong, so it must not depend on anything the app boots. No script at all. */
+  .nf {
+    max-width: 460px; margin: 0 auto;
+    padding: calc(var(--space-4) * 2) var(--gut) 80px;
+    text-align: center;
+  }
+  .nf .code {
+    font-size: calc(13px * var(--step)); font-weight: 700;
+    letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-3);
+  }
+  .nf h1 {
+    font-size: calc(23px * var(--step)); margin: 10px 0 8px; letter-spacing: -.4px;
+  }
+  .nf p { color: var(--ink-2); line-height: 1.65; margin: 0 0 var(--space-4); }
+  .nf .actions { display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="nf">
+  <div class="code">Error 404</div>
+  <h1>That page does not exist</h1>
+  <p>The link may be out of date, or the address mistyped. Everything in ST Tracker lives on the
+     one app screen &mdash; open it and track a bus, search a timetable, or find a stop near you.</p>
+  <div class="actions">
+    <a class="btn" href="/">Open ST Tracker</a>
+    <a class="btn ghost" href="/privacy.html">Privacy policy</a>
+  </div>
+</div>
+</body>
+</html>

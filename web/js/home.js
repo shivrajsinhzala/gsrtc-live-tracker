@@ -292,7 +292,7 @@ function miniEmpty(glyph, title, body, act, label, actIcon) {
  */
 function frequentSection(frequent) {
   if (!frequent.length) return '';
-  return `<div class="sec-title">${esc(t('yourBuses'))}</div>
+  return `<h2 class="sec-title">${esc(t('yourBuses'))}</h2>
     <div class="chips">${frequent.map((r) =>
     `<button class="chip strong" data-act="track" data-plate="${esc(r.plate)}">
        ${icon('bus', 'i i-sm')}<span class="num">${esc(r.plate)}</span>
@@ -304,10 +304,10 @@ function commuteSection(commutes) {
   // The header action only appears once there is a list to add to. While the section is empty
   // the card below already carries an Add commute button, and showing both put two identical
   // calls to action a centimetre apart.
-  const header = `<div class="sec-title">${esc(t('yourCommutes'))}
+  const header = `<h2 class="sec-title">${esc(t('yourCommutes'))}
     ${commutes.length
     ? `<button class="act" data-act="add-commute">${icon('plus', 'i i-sm')}${esc(t('addCommute'))}</button>`
-    : ''}</div>`;
+    : ''}</h2>`;
 
   if (!commutes.length) {
     // The English name stays the lookup key — it is what api.stations() is asked for — while the
@@ -321,7 +321,7 @@ function commuteSection(commutes) {
     ];
     return header + miniEmpty('route', t('noCommutesT'), t('noCommutesB'),
       'add-commute', t('addCommute'), 'plus')
-      + `<div class="sec-title" style="margin-top: 14px;">${esc(t('popularCorridors'))}</div>
+      + `<h2 class="sec-title" style="margin-top: 14px;">${esc(t('popularCorridors'))}</h2>
          <div class="chips">${popular.map((c) => `
            <button class="chip strong" data-act="quick-route" data-from="${esc(c.from)}" data-to="${esc(c.to)}">
              ${icon('route', 'i i-sm')}${esc(localName(c.from, c.fromGu))} ${icon('arrowRight', 'i i-xs')} ${esc(localName(c.to, c.toGu))}
@@ -394,7 +394,7 @@ function depRow(row) {
 }
 
 function busSection(buses) {
-  const header = `<div class="sec-title">${esc(t('savedBuses'))}</div>`;
+  const header = `<h2 class="sec-title">${esc(t('savedBuses'))}</h2>`;
   if (!buses.length) {
     return header + miniEmpty('star', t('noSavedT'), t('noSavedB'));
   }
@@ -433,7 +433,7 @@ function recentSection(recent, buses) {
   // Removable one at a time rather than hidden as a block. The list fills itself in without
   // being asked, so the useful control is "not that one" — hiding the lot also loses the
   // entries the rider did want.
-  return `<div class="sec-title">${esc(t('recent'))}</div>
+  return `<h2 class="sec-title">${esc(t('recent'))}</h2>
     <div class="chips">${list.map((r) =>
     `<span class="chip removable">
        <button class="chip-main" data-act="track" data-plate="${esc(r.plate)}">${

@@ -2,9 +2,9 @@
 
 A live tracker for **Gujarat ST (GSRTC) buses**, built for the people who take them every day.
 Track any bus by its number plate, see the whole route stop by stop, search timetables between two
-stations, and find the stops around you — in English or Gujarati, with no ads and no account.
+stations, and find the stops around you — in English or Gujarati, with no account.
 
-> **Live at [tracker.shivrajsinh.in](https://tracker.shivrajsinh.in)** — v1.59.10.
+> **Live at [tracker.shivrajsinh.in](https://tracker.shivrajsinh.in)** — v2.0.0.
 
 ```bash
 npm install
