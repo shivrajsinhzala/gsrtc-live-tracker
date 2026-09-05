@@ -476,21 +476,26 @@
 </main>
 
 <nav class="tabbar" aria-label="Main">
-  <!-- The seal drawn in the icon set's own language: stroked line art in currentColor at the
-       same 1.7 weight as the other four, so it takes the active colour and the capsule behind
-       it like they do. A raster of the real emblem could do neither, and its two rings of
-       Gujarati lettering do not resolve at 22px anyway — the double ring and the lion are what
-       carry the recognition at this size. The real emblem is shown on the screen itself, where
-       it is large enough to read. -->
+  <!--
+    The GSRTC seal reduced to the two things that survive 22px: the stamp's ring, and the
+    silhouette of Gujarat at its centre. The rings of Gujarati lettering between them cannot
+    resolve at this size and are left out rather than drawn as noise.
+
+    The state outline is plotted from real coordinates — the Rann, the two gulfs, the
+    Saurashtra peninsula, Dwarka in the west and the southern strip down to Umbergaon — not
+    sketched by eye, because a map read at a glance is only recognisable if the coastline is
+    the right coastline. Filled rather than stroked: at this size the Gulf of Kutch and the
+    Gulf of Khambhat close up into mush as outlines.
+
+    Ring stroked in currentColor like the four icons beside it, so it takes the active colour
+    and the capsule behind it the same way.
+  -->
   <button data-screen="services">
     <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9.4"/>
-      <circle cx="12" cy="12" r="6.9"/>
-      <path d="M9.9 9.4c-.5-.6-.4-1.5.2-1.7.5-.2 1 .2 1.2.7"/>
-      <path d="M14.1 9.4c.5-.6.4-1.5-.2-1.7-.5-.2-1 .2-1.2.7"/>
-      <path d="M12 9.1c1.7 0 2.8 1.2 2.8 2.7 0 1.8-1.4 2.6-2.8 3.9-1.4-1.3-2.8-2.1-2.8-3.9 0-1.5 1.1-2.7 2.8-2.7z"/>
-      <path d="M11 11.7h.01M13 11.7h.01"/>
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M10.45 7.2 L14.71 7.62 L16.46 9.5 L16.94 11.58 L16.46 15.03 L15.14 16.76 L14.91 14.5 L14.56 13.04 L14.33 11.96 L13.71 13.29 L12.39 15.09 L11.23 15.44 L10.26 15.09 L8.71 13.57 L7.39 12.21 L7.74 11.67 L9.67 11.79 L11.26 10.64 L8.32 11.12 L7.06 8.97Z" fill="currentColor" stroke="none"
+            transform="translate(12,12) scale(.82) translate(-12,-12)"/>
     </svg><span class="cap">Services</span>
   </button>
   <button data-screen="track">
