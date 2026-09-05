@@ -491,8 +491,15 @@ export async function getTileCacheStats() {
     const keys = await cache.keys();
     const count = keys.length;
     if (count === 0) return { count: 0, text: t('mapCacheEmpty') };
-    const estMb = (count * 22 / 1024).toFixed(1);
-    return { count, estMb, text: `${count} ${t('tiles')} · ~${estMb} MB` };
+    let totalBytes = 0;
+    for (const req of keys) {
+      const res = await cache.match(req);
+      if (!res) continue;
+      const cl = Number(res.headers.get('content-length'));
+      totalBytes += cl && !isNaN(cl) ? cl : 20480;
+    }
+    const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+    return { count, bytes: totalBytes, estMb: mb, text: `${count} ${t('tiles')} · ${mb} MB / 100 MB` };
   } catch {
     return { count: 0, text: t('mapCacheEmpty') };
   }

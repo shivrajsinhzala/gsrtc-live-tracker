@@ -5,10 +5,10 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v1.64.6';
+const VERSION = 'v1.64.7';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v1';
-const MAX_TILES = 500;
+const MAX_TILE_BYTES = 100 * 1024 * 1024;   // 100 MB max map tile storage cap
 
 const SHELL_FILES = [
   './',
@@ -153,7 +153,7 @@ async function cacheFirst(request) {
   }
 }
 
-/** Map tiles: serve from cache instantly, fetch and store on miss, bounded to MAX_TILES. */
+/** Map tiles: serve from cache instantly, fetch and store on miss, bounded to 100MB. */
 async function tileCacheFirst(request) {
   const cache = await caches.open(TILES_CACHE);
   const hit = await cache.match(request);
@@ -162,7 +162,7 @@ async function tileCacheFirst(request) {
     const res = await fetch(request);
     if (res.ok) {
       const copy = res.clone();
-      cache.put(request, copy).then(() => trimTileCache(cache, MAX_TILES)).catch(() => {});
+      cache.put(request, copy).then(() => scheduleTileCacheTrim(cache, MAX_TILE_BYTES)).catch(() => {});
     }
     return res;
   } catch {
@@ -170,13 +170,44 @@ async function tileCacheFirst(request) {
   }
 }
 
-/** Keep map tile cache bounded to prevent storage bloat. */
-async function trimTileCache(cache, max) {
+let trimScheduled = false;
+function scheduleTileCacheTrim(cache, maxBytes) {
+  if (trimScheduled) return;
+  trimScheduled = true;
+  setTimeout(async () => {
+    trimScheduled = false;
+    try {
+      await trimTileCache(cache, maxBytes);
+    } catch {}
+  }, 4000);
+}
+
+/** Keep map tile cache bounded to 100MB to prevent storage bloat. */
+async function trimTileCache(cache, maxBytes) {
   try {
     const keys = await cache.keys();
-    if (keys.length > max) {
-      const toDelete = keys.slice(0, keys.length - max);
-      await Promise.all(toDelete.map((k) => cache.delete(k)));
+    // Quick escape: under 1,000 tiles is well below 100MB
+    if (keys.length < 1000) return;
+
+    let totalBytes = 0;
+    const items = [];
+    for (const req of keys) {
+      const res = await cache.match(req);
+      if (!res) continue;
+      const cl = Number(res.headers.get('content-length'));
+      const size = cl && !isNaN(cl) ? cl : 20480;
+      totalBytes += size;
+      items.push({ req, size });
+    }
+
+    if (totalBytes > maxBytes) {
+      // Trim oldest tiles down to 85MB to avoid continuous trimming on subsequent requests
+      let target = totalBytes - (maxBytes * 0.85);
+      for (const item of items) {
+        if (target <= 0) break;
+        await cache.delete(item.req);
+        target -= item.size;
+      }
     }
   } catch { /* ignored */ }
 }
