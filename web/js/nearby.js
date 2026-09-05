@@ -9,7 +9,7 @@ import { location } from './store.js';
 import {
   $, esc, clean, distance, locate, toast, emptyState, errorState, skeletons, autocomplete, openSheet, closeSheet,
 } from './ui.js';
-import { createMap, destroyMap, isLive, meIcon, stopIcon, fit } from './map.js';
+import { createMap, destroyMap, isLive, meIcon, stopIcon, fit, preloadArea } from './map.js';
 import * as stats from './stats.js';
 
 let map = null;
@@ -29,6 +29,8 @@ export function init() {
   $('#nearby-mode')?.addEventListener('click', onModeClick);
   $('#nearby-body').addEventListener('click', onClick);
   $('#nearby-body').addEventListener('input', onBodyInput);
+  $('#nearby-body').addEventListener('pointerdown', onPointerWarm, { passive: true });
+  $('#nearby-body').addEventListener('pointerover', onPointerWarm, { passive: true });
   $('#nearby-body').addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tile[role="button"], .radar-card[role="button"]')) {
       e.preventDefault();
@@ -574,7 +576,9 @@ function selectBus(plate) {
   selectedPlate = plate;
   const marker = busMarkers.get(plate);
   if (marker && isLive(map)) {
-    map.panTo(marker.getLatLng(), { animate: true });
+    const ll = marker.getLatLng();
+    preloadArea(ll.lat, ll.lng, map.getZoom(), 1);
+    map.panTo(ll, { animate: true });
     marker.openPopup();
   }
 
@@ -589,6 +593,18 @@ function selectBus(plate) {
     document.querySelectorAll('.radar-card.active').forEach((c) => c.classList.remove('active'));
     card.classList.add('active');
     card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function onPointerWarm(e) {
+  const card = e.target.closest('.radar-tile, .radar-card, .depot-bus-card');
+  const plate = card?.dataset.plate;
+  if (plate && busMarkers.has(plate)) {
+    const m = busMarkers.get(plate);
+    if (m) {
+      const ll = m.getLatLng();
+      preloadArea(ll.lat, ll.lng, map?.getZoom?.() ?? 14, 1);
+    }
   }
 }
 

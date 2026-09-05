@@ -85,6 +85,116 @@ function urlFor(style) {
   return style[currentScheme()] || style.light;
 }
 
+/**
+ * Set of preloaded tile URLs to prevent redundant network fetches.
+ * Bounded to 1,500 entries to maintain minimal memory footprint.
+ */
+const preloadedUrls = new Set();
+
+export function preloadTileUrl(url) {
+  if (!url || preloadedUrls.has(url)) return;
+  preloadedUrls.add(url);
+  if (preloadedUrls.size > 1500) {
+    const it = preloadedUrls.values();
+    for (let i = 0; i < 400; i++) preloadedUrls.delete(it.next().value);
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.src = url;
+}
+
+/**
+ * Preloads map tiles for a geographic coordinate and zoom level.
+ * Calculates the bounding tile grid (sorted center-outwards so the destination
+ * point renders first) and sends requests through the Service Worker cache.
+ */
+export function preloadArea(lat, lng, zoom, radius = 1) {
+  if (!isFinite(lat) || !isFinite(lng) || !isFinite(zoom)) return;
+  const z = Math.max(1, Math.min(19, Math.round(zoom)));
+  const n = 2 ** z;
+  const cx = ((lng + 180) / 360) * n;
+  const latRad = (Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180;
+  const cy = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+
+  const minX = Math.max(0, Math.floor(cx - radius));
+  const maxX = Math.min(n - 1, Math.floor(cx + radius));
+  const minY = Math.max(0, Math.floor(cy - radius));
+  const maxY = Math.min(n - 1, Math.floor(cy + radius));
+
+  const tiles = [];
+  for (let x = minX; x <= maxX; x++) {
+    for (let y = minY; y <= maxY; y++) {
+      tiles.push({ x, y, dist: (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 });
+    }
+  }
+  tiles.sort((a, b) => a.dist - b.dist);
+
+  const current = styleId();
+  const style = MAP_STYLES[current];
+  if (!style) return;
+  const subdomains = ['a', 'b', 'c', 'd'];
+  const r = (typeof window !== 'undefined' && window.devicePixelRatio > 1) ? '@2x' : '';
+  const templates = [urlFor(style), ...(style.overlays || [])];
+
+  for (const tpl of templates) {
+    for (const t of tiles) {
+      const s = subdomains[Math.abs(t.x + t.y) % subdomains.length];
+      const url = L.Util.template(tpl, { s, z, x: t.x, y: t.y, r });
+      preloadTileUrl(url);
+    }
+  }
+}
+
+/**
+ * Preloads tiles for a camera movement destination before or during animation.
+ */
+export function preloadDestination(map, target, zoom) {
+  try {
+    if (!target) return;
+    let lat;
+    let lng;
+    let z = typeof zoom === 'number' && isFinite(zoom) ? zoom : (map?.getZoom?.() ?? 14);
+
+    if (Array.isArray(target) && target.length >= 2 && isFinite(target[0]) && isFinite(target[1])) {
+      lat = target[0];
+      lng = target[1];
+    } else if (typeof target.lat === 'number' && typeof target.lng === 'number') {
+      lat = target.lat;
+      lng = target.lng;
+    } else if (target.getCenter && typeof target.getCenter === 'function') {
+      const c = target.getCenter();
+      lat = c.lat;
+      lng = c.lng;
+      if (map && typeof map.getBoundsZoom === 'function') {
+        try { z = map.getBoundsZoom(target); } catch {}
+      }
+    }
+
+    if (isFinite(lat) && isFinite(lng)) {
+      preloadArea(lat, lng, z, 1);
+    }
+  } catch {
+    /* preloading is opportunistic and must never throw */
+  }
+}
+
+/**
+ * When map settles after panning/zooming, pre-warm adjacent zoom levels
+ * around the current center (zoom-out 1 tile, zoom-in 4 tiles).
+ */
+export function prewarmZoomLevels(map) {
+  try {
+    if (!isLive(map)) return;
+    const center = map.getCenter?.();
+    const z = map.getZoom?.();
+    if (!center || !isFinite(center.lat) || !isFinite(center.lng) || !isFinite(z)) return;
+    // 1 tile at zoom-1 covers the whole current viewport on zoom out
+    if (z > 4) preloadArea(center.lat, center.lng, z - 1, 0);
+    // 4 central tiles at zoom+1 covers the central region on zoom in
+    if (z < 18) preloadArea(center.lat, center.lng, z + 1, 1);
+  } catch {}
+}
+
 function paint(map) {
   const current = styleId();
   const style = MAP_STYLES[current];
@@ -95,18 +205,25 @@ function paint(map) {
   const oldTiles = map._stTiles;
   const oldLabels = map._stLabels || [];
 
-  const newTiles = L.tileLayer(urlFor(style), {
-    maxZoom: style.maxZoom, attribution: style.attribution,
+  const tileOptions = {
+    maxZoom: style.maxZoom,
+    attribution: style.attribution,
     className: 'st-tile-layer',
     crossOrigin: true,
-  }).addTo(map);
+    updateWhenIdle: false,      // Load tiles during panning & moves, overriding mobile default
+    updateWhenZooming: true,    // Keep loading during zoom animations
+    updateInterval: 50,         // Fast 50ms interval for streaming tiles in motion
+    keepBuffer: 8,              // Keep 8-tile margin so adjacent areas and parent levels remain cached
+  };
+
+  const newTiles = L.tileLayer(urlFor(style), tileOptions).addTo(map);
 
   map._stTiles = newTiles;
   map._stLabels = [];
 
   for (const url of style.overlays || []) {
     map._stLabels.push(
-      L.tileLayer(url, { maxZoom: style.maxZoom, pane: 'shadowPane', className: 'st-tile-layer', crossOrigin: true }).addTo(map),
+      L.tileLayer(url, { ...tileOptions, pane: 'shadowPane' }).addTo(map),
     );
   }
 
@@ -160,6 +277,8 @@ function guardMoves(map) {
     const original = map[name];
     if (typeof original !== 'function') continue;
     map[name] = function guarded(target, ...rest) {
+      const targetZoom = typeof rest[0] === 'number' ? rest[0] : (name === 'fitBounds' || name === 'flyToBounds' ? null : this.getZoom());
+      preloadDestination(this, target, targetZoom);
       if (laidOut(this)) return original.call(this, target, ...rest);
       try { this.invalidateSize({ animate: false, pan: false }); } catch { /* not attached yet */ }
       if (laidOut(this)) return original.call(this, target, ...rest);
@@ -198,6 +317,15 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
     .setView(centre, zoom);
   map.attributionControl.setPrefix('');
   maps.add(map);
+
+  let prewarmTimer = null;
+  map.on('moveend', () => {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = setTimeout(() => {
+      if (isLive(map)) prewarmZoomLevels(map);
+    }, 250);
+  });
+
   return paint(guardMoves(map));
 }
 

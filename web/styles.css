@@ -631,6 +631,11 @@ select.input {
 .map-maps-btn:active { background: var(--surface-3); transform: scale(.97); }
 
 .leaflet-container { font-family: inherit; font-size: 12px; background: var(--surface-2); }
+.leaflet-container[data-map-style="detailed"] { background: #edeae4; }
+[data-theme="dark"] .leaflet-container[data-map-style="detailed"],
+[data-theme="dark"] .leaflet-container[data-map-style="standard"] { background: #1f2228; }
+.leaflet-container[data-map-style="standard"] { background: #e6e6e6; }
+.leaflet-container[data-map-style="satellite"] { background: #12161d; }
 .leaflet-control-attribution { font-size: 10px; padding: 0 4px; border-radius: var(--r-sm); }
 .leaflet-control-attribution a { color: var(--ink-2); }
 
