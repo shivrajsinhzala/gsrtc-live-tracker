@@ -160,13 +160,16 @@ export async function paintRating() {
   if (Date.now() - ratingFetchedAt > 300_000) {
     try {
       ratingCache = await api.ratings();
-      ratingFetchedAt = Date.now();
     } catch {
       ratingCache = null;
+    } finally {
+      ratingFetchedAt = Date.now();
     }
-    // The element may have been replaced by a re-render while that request was in flight.
-    return paintRating();
   }
+
+  // The element may have been replaced by a re-render while that request was in flight.
+  const target = $('#settings-rating');
+  if (!target) return;
 
   const r = ratingCache;
   const rated = Boolean(r?.average);

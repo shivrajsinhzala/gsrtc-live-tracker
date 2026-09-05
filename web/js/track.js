@@ -1223,12 +1223,15 @@ async function showMe() {
     } else if (map) {
       map._stUserMoved = true;
       updateRecenterFab(true);
-      const cur = map.getCenter();
-      const targetZoom = Math.max(map.getZoom(), 14);
-      // Skip animation if already at location to avoid map vibration/jerk
-      if (map.distance(cur, [myPos.lat, myPos.lng]) >= 15 || map.getZoom() !== targetZoom) {
-        map.setView([myPos.lat, myPos.lng], targetZoom, { animate: true });
-      }
+      isProgrammaticMove = true;
+      // Cinematic drone zoom-in (Google Earth style) smoothly swooping down to street level
+      map.flyTo([myPos.lat, myPos.lng], 16, {
+        duration: 1.6,
+        easeLinearity: 0.25,
+      });
+      map.once('moveend', () => {
+        setTimeout(() => { isProgrammaticMove = false; }, 150);
+      });
     }
     // Only refresh the bus card if there is a bus. Finding your own location says nothing
     // about a bus, and repainting from a null row is what produced the false error.
