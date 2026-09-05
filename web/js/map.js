@@ -426,16 +426,15 @@ export const busIcon = (label = '', { heading = null, moving = false } = {}) => 
       className: '',
       html: `<div class="nav-arrow-bus" style="transform: rotate(${rot}deg);" aria-label="${esc(label || t('bus'))}">
         <svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
-          <path d="M22 2 L39 36 C39 39 36 41 33 39.5 L22 34 L11 39.5 C8 41 5 39 5 36 Z" 
-                class="arrow-body" stroke-linejoin="round"/>
+          <!-- Design A: Fluid Squircle Arrow — G2 continuous bezier, scooped tail -->
+          <path d="M22 3 C24.5 3 37 27.5 37 32 C37 36.5 33 39.5 28.5 37.5 C25 36 23.5 34 22 34 C20.5 34 19 36 15.5 37.5 C11 39.5 7 36.5 7 32 C7 27.5 19.5 3 22 3 Z"
+                class="arrow-body"/>
+          <!-- Rounded bus glyph with rx corners -->
           <g class="arrow-bus-glyph" transform="translate(14, 15) scale(0.66)">
-            <path d="M4 17V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9"/>
-            <path d="M2.5 12h19"/>
-            <path d="M8 6.5v5.5"/>
-            <path d="M16 6.5v5.5"/>
-            <path d="M4 17h16"/>
-            <circle cx="6.5" cy="18.5" r="1.8"/>
-            <circle cx="17.5" cy="18.5" r="1.8"/>
+            <rect x="4" y="6" width="16" height="14" rx="3.5"/>
+            <path d="M4 12h16"/>
+            <circle cx="7.5" cy="16.5" r="1.5" class="arrow-bus-wheel"/>
+            <circle cx="16.5" cy="16.5" r="1.5" class="arrow-bus-wheel"/>
           </g>
         </svg>
       </div>`,

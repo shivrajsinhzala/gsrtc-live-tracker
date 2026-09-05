@@ -757,6 +757,13 @@ select.input {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.nav-arrow-bus .arrow-bus-glyph rect {
+  fill: none;
+}
+.nav-arrow-bus .arrow-bus-wheel {
+  fill: var(--brand-ink, #ffffff);
+  stroke: none;
+}
 .nav-arrow-bus .arrow-bus-glyph circle {
   fill: var(--brand-ink, #ffffff);
   stroke: none;
