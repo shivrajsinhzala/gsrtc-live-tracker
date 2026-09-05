@@ -26,9 +26,12 @@ const PROJECT_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..
 
 export const config = {
   enabled: process.env.ROUTE_GEOMETRY !== '0',
-  // FOSSGIS run this for the OSM community. Their policy asks for a real User-Agent, modest
-  // volume and caching — all of which this does.
-  host: process.env.OSRM_HOST || 'https://routing.openstreetmap.de/routed-car',
+  // FOSSGIS and project-osrm public servers with automatic failover
+  host: process.env.OSRM_HOST || 'https://router.project-osrm.org',
+  fallbackHosts: [
+    'https://router.project-osrm.org',
+    'https://routing.openstreetmap.de/routed-car',
+  ],
   userAgent: process.env.GEOMETRY_UA
     || 'ST-Tracker/1.7 (+https://tracker.shivrajsinh.in; community bus tracker)',
   cacheDir: process.env.GEOMETRY_CACHE || path.join(PROJECT_ROOT, '.data', 'geometry'),
@@ -36,6 +39,11 @@ export const config = {
   maxStops: 65,             // OSRM handles up to 65 waypoints without URL overflow; preserves all depot stops
   minGapMs: 1500,           // never more than one request every 1.5s, app-wide
 };
+
+function getHosts() {
+  const list = [config.host, ...(config.fallbackHosts || [])];
+  return [...new Set(list.filter(Boolean))];
+}
 
 const memory = new Map();
 let lastRequestAt = 0;
@@ -175,34 +183,34 @@ async function fetchGeometry(points, key) {
 
   // OSRM wants lng,lat — the reverse of every other coordinate in this codebase.
   const coords = points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
-  const url = `${config.host}/route/v1/driving/${coords}`
-    + '?overview=full&geometries=geojson&steps=false&alternatives=false';
+  const hosts = getHosts();
 
-  try {
-    const res = await fetch(url, {
-      headers: { 'user-agent': config.userAgent, accept: 'application/json' },
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-    if (!res.ok) {
-      counters.failed += 1;
-      return null;
-    }
-    const body = await res.json();
-    const coordinates = body?.routes?.[0]?.geometry?.coordinates;
-    if (!Array.isArray(coordinates) || coordinates.length < 2) {
-      counters.failed += 1;
-      return null;
-    }
+  for (const host of hosts) {
+    const url = `${host}/route/v1/driving/${coords}`
+      + '?overview=full&geometries=geojson&steps=false&alternatives=false';
 
-    const line = coordinates.map(([lng, lat]) => [lat, lng]);
-    memory.set(key, line);
-    writeDisk(key, line, body.routes[0].distance);
-    counters.fetched += 1;
-    return line;
-  } catch {
-    counters.failed += 1;
-    return null;   // never let a routing outage break the map
+    try {
+      const res = await fetch(url, {
+        headers: { 'user-agent': config.userAgent, accept: 'application/json' },
+        signal: AbortSignal.timeout(config.timeoutMs),
+      });
+      if (!res.ok) continue;
+      const body = await res.json();
+      const coordinates = body?.routes?.[0]?.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) continue;
+
+      const line = coordinates.map(([lng, lat]) => [lat, lng]);
+      memory.set(key, line);
+      writeDisk(key, line, body.routes[0].distance);
+      counters.fetched += 1;
+      return line;
+    } catch {
+      continue;
+    }
   }
+
+  counters.failed += 1;
+  return null;   // never let a routing outage break the map
 }
 
 export async function matchTrail(points) {
@@ -259,49 +267,46 @@ async function fetchTrailMatch(points, key) {
   lastRequestAt = Date.now();
 
   const coords = points.map(([lat, lng]) => `${lng.toFixed(5)},${lat.toFixed(5)}`).join(';');
-  const url = `${config.host}/match/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`;
+  const hosts = getHosts();
 
-  try {
-    const res = await fetch(url, {
-      headers: { 'user-agent': config.userAgent, accept: 'application/json' },
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-    if (!res.ok) {
-      counters.failed += 1;
-      return null;
-    }
-    const body = await res.json();
-    if (body?.code !== 'Ok' || !Array.isArray(body?.matchings) || !body.matchings.length) {
-      counters.failed += 1;
-      return null;
-    }
+  for (const host of hosts) {
+    const url = `${host}/match/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`;
 
-    const line = [];
-    for (const match of body.matchings) {
-      const coords = match?.geometry?.coordinates;
-      if (Array.isArray(coords)) {
-        for (const [lng, lat] of coords) {
-          const last = line[line.length - 1];
-          if (!last || Math.abs(last[0] - lat) > 1e-6 || Math.abs(last[1] - lng) > 1e-6) {
-            line.push([lat, lng]);
+    try {
+      const res = await fetch(url, {
+        headers: { 'user-agent': config.userAgent, accept: 'application/json' },
+        signal: AbortSignal.timeout(config.timeoutMs),
+      });
+      if (!res.ok) continue;
+      const body = await res.json();
+      if (body?.code !== 'Ok' || !Array.isArray(body?.matchings) || !body.matchings.length) continue;
+
+      const line = [];
+      for (const match of body.matchings) {
+        const cList = match?.geometry?.coordinates;
+        if (Array.isArray(cList)) {
+          for (const [lng, lat] of cList) {
+            const last = line[line.length - 1];
+            if (!last || Math.abs(last[0] - lat) > 1e-6 || Math.abs(last[1] - lng) > 1e-6) {
+              line.push([lat, lng]);
+            }
           }
         }
       }
-    }
 
-    if (line.length < 2) {
-      counters.failed += 1;
-      return null;
-    }
+      if (line.length < 2) continue;
 
-    memory.set(key, line);
-    writeDisk(key, line);
-    counters.fetched += 1;
-    return line;
-  } catch {
-    counters.failed += 1;
-    return null;
+      memory.set(key, line);
+      writeDisk(key, line);
+      counters.fetched += 1;
+      return line;
+    } catch {
+      continue;
+    }
   }
+
+  counters.failed += 1;
+  return null;
 }
 
 export function stats() {
