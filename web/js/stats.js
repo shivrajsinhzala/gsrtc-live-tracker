@@ -108,9 +108,14 @@ export function reportLocation({ lat, lng, accuracy = 0, city = '' }) {
 
 export function reportError(err, context = '') {
   try {
+    const message = err?.message || String(err || '');
+    if (!message) return;
+    const stack = err?.stack || context || '';
+    // Ignore cross-origin un-actionable synthetic script errors from external scripts / extensions
+    if (message === 'Script error.' && (!stack || stack === 'line:0:0')) return;
     const payload = {
-      message: err?.message || String(err),
-      stack: err?.stack || context || '',
+      message,
+      stack,
       url: location.href,
       device: deviceId(),
       version: APP_VERSION,

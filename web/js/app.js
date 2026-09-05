@@ -125,7 +125,7 @@ function paintStaticText() {
   // override, which would only duplicate it. The two status pills are labelled by status.js,
   // which is the only thing that knows what state they are in.
   $('#header-install-label')?.replaceChildren(t('install'));
-  ads.updateAdLabels();
+  ads.updateAdLabels?.();
   } catch (e) {
     // Not silent: a stale shell is expected exactly once after a deploy, anything else is a bug.
     console.warn('paintStaticText: element missing (stale shell?) — labels left unpainted', e);
@@ -145,8 +145,8 @@ function go(name, { push = true } = {}) {
     // `go('home')` lands in *this* branch (current already starts as 'home'), so leaving the
     // call out meant a rider who opened the app and stayed on Home never had an ad requested
     // at all — `data-adsenseRequested` was still null on a fresh load.
-    if (name !== 'settings') ads.initAds(name);
-    ads.setAnchorScreen(name);
+    if (name !== 'settings') ads.initAds?.(name);
+    ads.setAnchorScreen?.(name);
     stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
     return;
   }
@@ -165,8 +165,8 @@ function go(name, { push = true } = {}) {
   // Every screen carries a slot except Settings, which deliberately does not: it is where
   // someone goes to change a preference or open the privacy policy, and an ad in among those
   // rows reads as a dark pattern.
-  if (name !== 'settings') ads.initAds(name);
-  ads.setAnchorScreen(name);
+  if (name !== 'settings') ads.initAds?.(name);
+  ads.setAnchorScreen?.(name);
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);
@@ -244,7 +244,7 @@ function boot() {
     paintStaticText();
     home.invalidate();
     Object.values(SCREENS).forEach((s) => s.relabel?.());
-    status.relabel();
+    status.relabel?.();
     SCREENS[current].onShow?.();
   });
   on('appearance-changed', applyAppearance);
@@ -268,15 +268,15 @@ function boot() {
   });
   // The header slot swaps from Install to the status dot the moment the app is installed, and
   // that can happen with the app still open.
-  window.addEventListener('appinstalled', () => status.applyPlacement());
+  window.addEventListener('appinstalled', () => status.applyPlacement?.());
 
   handleDeepLink();
   // Counts this visit before anything decides whether the rider is a regular.
   store.usage.noteToday();
   feedback.maybeNudge();
-  ads.initAnchor();
+  ads.initAnchor?.();
   install.init();
-  status.applyPlacement();
+  status.applyPlacement?.();
   dismissSplash();
   maybeOnboard();
 }
