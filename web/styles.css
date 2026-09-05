@@ -750,8 +750,11 @@ select.input {
   stroke: #ffffff;
   stroke-width: 2.5;
 }
+/* Glyph strokes and fills are always white — not brand-ink — because in dark mode
+   brand-ink flips to #10131a (near-black), making the icon unreadable on the
+   light-blue squircle. The squircle always uses var(--brand) as its fill. */
 .nav-arrow-bus .arrow-bus-glyph {
-  stroke: var(--brand-ink, #ffffff);
+  stroke: #ffffff;
   stroke-width: 2.2;
   fill: none;
   stroke-linecap: round;
@@ -761,36 +764,12 @@ select.input {
   fill: none;
 }
 .nav-arrow-bus .arrow-bus-wheel {
-  fill: var(--brand-ink, #ffffff);
+  fill: #ffffff;
   stroke: none;
 }
 .nav-arrow-bus .arrow-bus-glyph circle {
-  fill: var(--brand-ink, #ffffff);
+  fill: #ffffff;
   stroke: none;
-}
-.bus-bearing-arrow {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  margin-left: -5px;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-  transform-origin: 5px 23px;
-  transition: transform 0.4s cubic-bezier(0.2, 0, 0.2, 1);
-  z-index: 2;
-}
-.bus-bearing-arrow::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-bottom: 7px solid var(--brand, #1b3c77);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 .offline-snapshot-pill {
   display: flex;

@@ -429,8 +429,9 @@ export const busIcon = (label = '', { heading = null, moving = false } = {}) => 
           <!-- Design A: Fluid Squircle Arrow — G2 continuous bezier, scooped tail -->
           <path d="M22 3 C24.5 3 37 27.5 37 32 C37 36.5 33 39.5 28.5 37.5 C25 36 23.5 34 22 34 C20.5 34 19 36 15.5 37.5 C11 39.5 7 36.5 7 32 C7 27.5 19.5 3 22 3 Z"
                 class="arrow-body"/>
-          <!-- Rounded bus glyph with rx corners -->
-          <g class="arrow-bus-glyph" transform="translate(14, 15) scale(0.66)">
+          <!-- Rounded bus glyph with rx corners — shifted +2px down to sit in the
+               optical center of the squircle (tail pulls visual mass below y=22) -->
+          <g class="arrow-bus-glyph" transform="translate(14, 17) scale(0.66)">
             <rect x="4" y="6" width="16" height="14" rx="3.5"/>
             <path d="M4 12h16"/>
             <circle cx="7.5" cy="16.5" r="1.5" class="arrow-bus-wheel"/>
