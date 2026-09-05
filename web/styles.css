@@ -2678,9 +2678,42 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 
 
 /*
- * The above-the-fold banner. Capped in height so it stays a banner: an unconstrained
- * responsive unit here would serve a 250-300px rectangle and push the screen's actual
- * content off the first screenful, which is the trade this placement exists to avoid.
+ * The above-the-fold banner. Its height is declared on the <ins> itself, not capped here: a
+ * CSS max-height does not constrain AdSense, which sizes its own iframe, so the first attempt
+ * at this served a 640px rectangle that swallowed the whole first screenful. A fixed height
+ * on the element is what Google actually reads.
  */
-.ad-slot-wrap.ad-top { margin-top: 0; }
-.ad-slot-wrap.ad-top ins.adsbygoogle { max-height: 110px; }
+.ad-slot-wrap.ad-top { margin-top: var(--space-2); }
+
+/* ------------------------------------------------------------------ anchor ad */
+/*
+ * Pinned above the tab bar, not against it. The 10px gap and the surface change are the
+ * whole point: the bar underneath is tapped dozens of times a session, and an ad flush with
+ * it collects misclicks that AdSense counts as invalid traffic and claws back.
+ *
+ * Below the tab bar in the stack so the bar always wins, and below the sheet and toast so a
+ * dialog or a message is never competing with an advert.
+ */
+.anchor-ad {
+  position: fixed; left: 0; right: 0;
+  bottom: calc(55px + env(safe-area-inset-bottom) + 10px);
+  z-index: calc(var(--z-tabbar) - 1);
+  margin: 0 auto; max-width: var(--maxw);
+  padding: 4px var(--gut);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.anchor-ad .anchor-slot { max-height: 60px; overflow: hidden; }
+.anchor-x {
+  position: absolute; top: -11px; right: var(--gut);
+  width: 22px; height: 22px; padding: 0;
+  display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-3);
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.anchor-x svg { width: 12px; height: 12px; }
+/* The page has to give back the height the anchor takes, or it covers the last row of
+   whatever screen is open — the bottom of a timetable is exactly where someone is reading. */
+body.has-anchor .wrap { padding-bottom: 178px; }

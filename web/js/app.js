@@ -144,6 +144,7 @@ function go(name, { push = true } = {}) {
     // call out meant a rider who opened the app and stayed on Home never had an ad requested
     // at all — `data-adsenseRequested` was still null on a fresh load.
     if (name !== 'settings') ads.initAds(name);
+    ads.setAnchorScreen(name);
     stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
     return;
   }
@@ -163,6 +164,7 @@ function go(name, { push = true } = {}) {
   // someone goes to change a preference or open the privacy policy, and an ad in among those
   // rows reads as a dark pattern.
   if (name !== 'settings') ads.initAds(name);
+  ads.setAnchorScreen(name);
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);
@@ -266,6 +268,7 @@ function boot() {
   window.addEventListener('appinstalled', () => status.applyPlacement());
 
   handleDeepLink();
+  ads.initAnchor();
   install.init();
   status.applyPlacement();
   dismissSplash();

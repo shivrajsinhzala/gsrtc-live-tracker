@@ -13,6 +13,7 @@
  */
 
 import { t } from './i18n.js';
+import { $ } from './ui.js';
 
 /** How long to wait for an iframe before assuming a blocker or a no-fill and collapsing. */
 const FILL_TIMEOUT_MS = 3500;
@@ -20,6 +21,8 @@ const FILL_TIMEOUT_MS = 3500;
 const SIZE_ATTEMPTS = 5;
 /** Narrower than this and AdSense has no creative to fit; pushing anyway just burns the slot. */
 const MIN_SLOT_WIDTH = 120;
+/** Remembered for the session only: a dismissal should not outlive the visit it was made in. */
+const ANCHOR_DISMISSED = 'st.anchor.dismissed';
 
 /** Every slot's "Advertisement" label, in the rider's language. */
 export function updateAdLabels() {
@@ -103,4 +106,99 @@ export function initAds(screen) {
     };
     requestAnimationFrame(() => requestAnimationFrame(() => pushWhenSized(SIZE_ATTEMPTS)));
   });
+}
+
+
+/* ------------------------------------------------------------------ anchor */
+
+const anchorDismissed = () => {
+  try { return sessionStorage.getItem(ANCHOR_DISMISSED) === '1'; } catch { return false; }
+};
+
+/**
+ * The pinned unit above the tab bar.
+ *
+ * Separate from initAds() because it belongs to the app rather than to a screen: it is
+ * requested once, stays put while the rider moves around, and is only hidden where an ad has
+ * no business being — Settings — rather than being torn down and re-requested per screen,
+ * which would burn a fresh impression on every tab tap.
+ */
+export function initAnchor() {
+  const el = $('#anchor-ad');
+  if (!el || anchorDismissed()) return;
+  // Someone can land straight on Settings from a deep link or a notification, in which case
+  // boot must not put an ad there — setAnchorScreen picks it up when they navigate away.
+  if (currentScreen() === 'settings') return;
+
+  $('#anchor-x')?.addEventListener('click', () => {
+    try { sessionStorage.setItem(ANCHOR_DISMISSED, '1'); } catch { /* private mode */ }
+    el.hidden = true;
+    document.body.classList.remove('has-anchor');
+  });
+
+  const slot = el.querySelector('ins.adsbygoogle');
+  if (!slot || slot.dataset.adsenseRequested === '1') return;
+
+  // Shown before the push, because AdSense cannot measure a slot inside a `hidden` element —
+  // that is the "availableWidth=0" failure. `has-anchor` reserves the page's bottom padding
+  // at the same moment, so the fill does not shove the last row of content under the bar.
+  el.hidden = false;
+  document.body.classList.add('has-anchor');
+
+  const push = (left) => {
+    if (slot.getBoundingClientRect().width >= MIN_SLOT_WIDTH) {
+      slot.dataset.adsenseRequested = '1';
+      try {
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      } catch {
+        collapseAnchor(el);
+        return;
+      }
+      watchAnchor(slot, el);
+    } else if (left > 0) {
+      requestAnimationFrame(() => push(left - 1));
+    } else {
+      collapseAnchor(el);
+    }
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => push(SIZE_ATTEMPTS)));
+}
+
+function collapseAnchor(el) {
+  el.hidden = true;
+  document.body.classList.remove('has-anchor');
+}
+
+function watchAnchor(slot, el) {
+  if (!window.MutationObserver) return;
+  let settled = false;
+  const obs = new window.MutationObserver(() => {
+    const status = slot.getAttribute('data-ad-status');
+    if (status === 'unfilled') { settled = true; collapseAnchor(el); obs.disconnect(); }
+    else if (status === 'filled') { settled = true; obs.disconnect(); }
+  });
+  obs.observe(slot, { attributes: true, attributeFilter: ['data-ad-status'] });
+  setTimeout(() => {
+    if (!settled && !slot.querySelector('iframe')) collapseAnchor(el);
+    obs.disconnect();
+  }, FILL_TIMEOUT_MS);
+}
+
+const currentScreen = () =>
+  (document.querySelector('.screen.on')?.id || '').replace(/^s-/, '');
+
+/** Settings is the one screen it must not appear on. */
+export function setAnchorScreen(screen) {
+  const el = $('#anchor-ad');
+  if (!el || anchorDismissed()) return;
+  // Not requested yet because boot happened on Settings: this is the first chance to ask.
+  const ins = el.querySelector('ins.adsbygoogle');
+  if (screen !== 'settings' && ins && !ins.dataset.adsenseRequested) return initAnchor();
+  const slot = el.querySelector('ins.adsbygoogle');
+  // Never un-hide a slot that came back unfilled or was never requested.
+  const live = slot?.dataset.adsenseRequested === '1'
+    && slot.getAttribute('data-ad-status') !== 'unfilled';
+  const show = live && screen !== 'settings';
+  el.hidden = !show;
+  document.body.classList.toggle('has-anchor', show);
 }
