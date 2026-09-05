@@ -758,6 +758,44 @@ select.input {
   background: #2563eb; color: #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .35), 0 0 0 3px rgba(37, 99, 235, 0.35);
 }
+/* Design A: Stationary & Idle Bus Squircle Pin */
+.bus-pin-squircle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 42px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+  transition: transform 0.2s ease;
+}
+.bus-pin-squircle::after {
+  display: none !important;
+}
+.bus-pin-squircle .pin-body {
+  fill: #1b3c77;
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.bus-pin-squircle .bus-silhouette {
+  fill: #ffffff;
+}
+.bus-pin-squircle .pin-cutout {
+  fill: #1b3c77;
+}
+.leaflet-container[data-map-theme="dark"] .bus-pin-squircle .pin-body,
+.leaflet-container[data-map-style*="satellite"] .bus-pin-squircle .pin-body {
+  fill: #2563eb;
+}
+.leaflet-container[data-map-theme="dark"] .bus-pin-squircle .pin-cutout,
+.leaflet-container[data-map-style*="satellite"] .bus-pin-squircle .pin-cutout {
+  fill: #2563eb;
+}
 .nav-arrow-bus {
   position: relative;
   width: 40px;

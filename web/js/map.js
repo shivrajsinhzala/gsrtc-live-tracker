@@ -444,10 +444,21 @@ export const busIcon = (label = '', { heading = null, moving = false } = {}) => 
   }
   return L.divIcon({
     className: '',
-    html: `<div class="bus-pin">
-      ${icon('bus', 'i i-sm')}
+    html: `<div class="bus-pin bus-pin-squircle" aria-label="${esc(label || t('bus'))}">
+      <svg width="40" height="42" viewBox="0 0 44 46" aria-hidden="true">
+        <!-- Design A Squircle Pin: contoured squircle crown tapering into rounded anchor beak -->
+        <path d="M22 43.5 C20.5 41 18 36 13 32.5 C7.5 28.5 5.5 23 5.5 15 C5.5 7.5 11 4 22 4 C33 4 38.5 7.5 38.5 15 C38.5 23 36.5 28.5 31 32.5 C26 36 23.5 41 22 43.5 Z"
+              class="pin-body"/>
+        <!-- High-contrast solid white front-facing bus glyph with cutouts -->
+        <g transform="translate(12.5, 8.5)">
+          <path d="M2 5 C2 2 4.5 0.5 9.5 0.5 C14.5 0.5 17 2 17 5 L17 14.5 C17 16 15.8 16.5 15 16.5 L15 18 C15 18.7 14.3 19.3 13.5 19.3 C12.7 19.3 12 18.7 12 18 L12 16.5 L7 16.5 L7 18 C7 18.7 6.3 19.3 5.5 19.3 C4.7 19.3 4 18.7 4 18 L4 16.5 C3.2 16.5 2 16 2 14.5 Z" class="bus-silhouette"/>
+          <rect x="4.2" y="3.4" width="10.6" height="5.8" rx="1.6" class="pin-cutout"/>
+          <circle cx="5.6" cy="12.6" r="1.3" class="pin-cutout"/>
+          <circle cx="13.4" cy="12.6" r="1.3" class="pin-cutout"/>
+        </g>
+      </svg>
     </div>`,
-    iconSize: [34, 34], iconAnchor: [17, 17], tooltipAnchor: [0, -20],
+    iconSize: [40, 42], iconAnchor: [20, 40], tooltipAnchor: [0, -42],
   });
 };
 
