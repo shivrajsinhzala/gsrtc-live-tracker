@@ -1049,29 +1049,34 @@ function drawBus(pos, row, trackData = lastTrack) {
 
   let heading = null;
   if (isMoving) {
-    // 1. Check fixes trail for a previous fix at least 10m away
+    // 1. Server-calculated heading — the server has a longer fix history than the client
+    //    on first render, and uses the same bearing algorithm. Using it first eliminates
+    //    the "north arrow" glitch that appears before the client has built its own trail.
+    if (isFinite(trackData?.heading) && Number(trackData.heading) >= 0) {
+      heading = Number(trackData.heading);
+    }
+
+    // 2. Refine/override with the client's live trail when it has a meaningful recent fix
+    //    at least 10m away — more up-to-date than the server's last snapshot.
     if (fixes.length >= 2) {
+      let trailHeading = null;
       for (let i = fixes.length - 2; i >= 0; i--) {
         const prev = fixes[i];
         if (haversineKm(prev, pos) >= 0.01) {
-          heading = calculateBearing(prev, pos);
+          trailHeading = calculateBearing(prev, pos);
           break;
         }
       }
-      if (heading == null) {
+      if (trailHeading == null) {
         for (let i = fixes.length - 2; i >= 0; i--) {
           const prev = fixes[i];
           if (prev.lat !== pos.lat || prev.lng !== pos.lng) {
-            heading = calculateBearing(prev, pos);
+            trailHeading = calculateBearing(prev, pos);
             break;
           }
         }
       }
-    }
-
-    // 2. Server-calculated heading if provided
-    if (heading == null && isFinite(trackData?.heading) && Number(trackData.heading) >= 0) {
-      heading = Number(trackData.heading);
+      if (trailHeading != null) heading = trailHeading;
     }
 
     // 3. API-provided Heading if valid
