@@ -1764,11 +1764,11 @@ function baseHeaders(req) {
       // never execute and CSP therefore never blocks. A nonce is not an option here because
       // the service worker caches index.html, so a per-response nonce would go stale in the
       // cached shell and block the app's own scripts on the next launch.
-      "script-src 'self' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://*.adtrafficquality.google https://www.clarity.ms https://*.clarity.ms",
+      "script-src 'self' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://*.adtrafficquality.google https://www.clarity.ms https://*.clarity.ms https://static.cloudflareinsights.com",
       "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google",
       "style-src 'self' 'unsafe-inline'",
       // Tile hosts, app assets, and Google AdSense creative images
-      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com https://*.adtrafficquality.google https://*.clarity.ms",
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com",
       // Wildcard rather than the ep2 host alone: AdSense's traffic-quality beacon rotates
       // across ep1/ep2, and pinning one of them meant the other was blocked on every single
       // page load — two console errors a visit, and Google's invalid-traffic signal never

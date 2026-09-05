@@ -52,7 +52,7 @@ write('web/sw.js', swNext);
 
 // asset query strings, in every HTML file that carries them
 const touched = [];
-for (const file of ['web/index.html', 'web/privacy.html']) {
+for (const file of ['web/index.html', 'web/privacy.html', 'web/404.html']) {
   const before = read(file);
   const after = before
     .replace(/styles\.css\?v=[\d.]+/g, `styles.css?v=${next}`)
@@ -60,9 +60,14 @@ for (const file of ['web/index.html', 'web/privacy.html']) {
   if (after !== before) { write(file, after); touched.push(file); }
 }
 
-// CLAUDE.md carries the version as handoff context, so it drifts too.
+// AGENTS.md and CLAUDE.md carry the version as handoff context, so keep them in sync too.
 const md = read('CLAUDE.md');
 write('CLAUDE.md', md.replace(/Current version: \*\*[\d.]+\*\*/, `Current version: **${next}**`));
 
+try {
+  const agentsMd = read('AGENTS.md');
+  write('AGENTS.md', agentsMd.replace(/Current version\*\*: \*\*[\d.]+\*\*/, `Current version**: **${next}**`));
+} catch {}
+
 console.log(`${current} -> ${next}`);
-console.log(`  package.json, web/sw.js, CLAUDE.md, ${touched.join(', ')}`);
+console.log(`  package.json, web/sw.js, CLAUDE.md, AGENTS.md, ${touched.join(', ')}`);
