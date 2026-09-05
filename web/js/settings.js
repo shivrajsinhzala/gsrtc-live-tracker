@@ -42,6 +42,8 @@ function render() {
   const installable = install.installState();
 
   $('#settings-body').innerHTML = `
+    <div class="fb-card" id="settings-rating"></div>
+
     <h2 class="sec-title">${esc(t('secAppearance'))}</h2>
     <div class="list">
       <div class="list-row">
@@ -112,8 +114,7 @@ function render() {
     <button class="btn block" data-act="install">${
       icon('download', 'i i-sm')}${esc(t('install'))}</button>`}
 
-    <h2 class="sec-title">${esc(t('secHelp'))}
-      <span class="fb-rating" id="settings-rating" hidden></span></h2>
+    <h2 class="sec-title">${esc(t('secHelp'))}</h2>
     <div class="list">
       <button class="list-row" data-act="feedback">
         <span class="row-glyph">${icon('star')}</span>

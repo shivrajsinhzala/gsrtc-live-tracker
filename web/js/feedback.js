@@ -16,7 +16,7 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 import * as store from './store.js';
 import * as stats from './stats.js';
-import { $, esc, openSheet, closeSheet, toast } from './ui.js';
+import { $, esc, openSheet, closeSheet, isSheetOpen, toast } from './ui.js';
 
 const KINDS = ['suggestion', 'bug', 'feature', 'praise'];
 const MAX = 1000;
@@ -128,24 +128,35 @@ export function open() {
 }
 
 /**
- * The live rating, rendered into Settings.
+ * The rating card at the top of Settings.
  *
- * It is shown because it is published: the same figure is marked up as schema.org
- * AggregateRating for search results, and Google requires that marked-up content be visible to
- * the people reading the page. A rating that only exists in a meta tag is the thing that earns
- * a manual action.
+ * First thing on the screen, and prominent, for two reasons. Ratings are the main way a
+ * commuter finds this app, so asking has to be visible rather than buried under the theme
+ * switch — and the same figure is published as schema.org AggregateRating for search results,
+ * which search engines only accept when the marked-up content is genuinely visible to the
+ * people reading the page. A rating that lives only in a meta tag is the thing that earns a
+ * manual action.
+ *
+ * With no ratings yet it becomes the ask rather than disappearing: an empty state that invites
+ * the first rating is worth more here than a blank space.
  */
 let ratingCache = null;
 let ratingFetchedAt = 0;
+
+function starRow(average) {
+  const filled = Math.round(average);
+  return `<div class="fbc-stars" aria-hidden="true">${
+    [1, 2, 3, 4, 5].map((n) => `<span class="fbc-star${n <= filled ? ' on' : ''}">${
+      icon('star', 'i')}</span>`).join('')}</div>`;
+}
 
 export async function paintRating() {
   const el = $('#settings-rating');
   if (!el) return;
 
   // Cached, because settings.render() runs more than once — again when api.health() resolves,
-  // and again on beforeinstallprompt — and each one rebuilds the innerHTML this badge lives
-  // in. Repainting from a cached value is what makes the badge survive those; fetching every
-  // time would be three requests for a figure that moves once a day.
+  // and again on beforeinstallprompt — and each rebuilds the innerHTML this card lives in.
+  // Repainting from a cached value is what makes it survive those.
   if (Date.now() - ratingFetchedAt > 300_000) {
     try {
       ratingCache = await api.ratings();
@@ -158,8 +169,93 @@ export async function paintRating() {
   }
 
   const r = ratingCache;
-  if (!r?.average) { el.hidden = true; return; }
-  el.hidden = false;
-  el.innerHTML = `${icon('star', 'i i-sm')}<span class="num">${esc(String(r.average))}</span>
-    <span class="fb-rating-count">${esc(t('fbRatingCount', { n: r.count }))}</span>`;
+  const rated = Boolean(r?.average);
+  el.className = `fb-card${rated ? ' rated' : ''}`;
+  el.innerHTML = rated
+    ? `<div class="fbc-score">
+         <span class="fbc-num num">${esc(String(r.average))}</span>
+         <span class="fbc-of">${esc(t('fbCardRated'))}</span>
+       </div>
+       ${starRow(r.average)}
+       <div class="fbc-sub">${esc(t('fbCardRatedSub', { n: r.count }))}</div>
+       <button class="btn ghost block" data-act="feedback">${esc(t('fbCardCtaRated'))}</button>`
+    : `<div class="fbc-empty-mark">${icon('star', 'i')}</div>
+       <div class="fbc-title">${esc(t('fbCardEmptyT'))}</div>
+       <div class="fbc-sub">${esc(t('fbCardEmptyB'))}</div>
+       <button class="btn block" data-act="feedback">${esc(t('fbCardCta'))}</button>`;
+}
+
+/* ------------------------------------------------------------------ the nudge */
+
+/** Days of use before asking. Three separate days is a habit; one is a visit. */
+const REGULAR_DAYS = 3;
+/** How long after the app opens, so the ask never lands on someone mid-lookup. */
+const NUDGE_DELAY_MS = 45_000;
+/** If they said "not now", leave them alone for this long. */
+const ASK_AGAIN_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Asks a regular for a rating, once.
+ *
+ * Everything here is a reason NOT to show it. A first-time rider is the worst person to ask —
+ * they have no opinion yet and the interruption is all cost — so the gate is three distinct
+ * days of use, not three launches: checking a bus three times while waiting at a stop is one
+ * journey, not three visits. Beyond that it waits for a quiet moment (nothing else modal
+ * open, not mid-typing, not on Settings where the card already asks), and it never asks twice
+ * — a dismissal is remembered for ninety days and a rating ends it for good.
+ */
+export function maybeNudge() {
+  const seen = store.ratePrompt.get();
+  if (seen.done) return;
+  if (seen.askedAt && Date.now() - seen.askedAt < ASK_AGAIN_MS) return;
+  if (store.usage.distinctDays() < REGULAR_DAYS) return;
+
+  setTimeout(function tryShow() {
+    // A quiet moment, or wait for one. The walkthrough, the permission primer, the install
+    // banner and the trip sheet all have a better claim on the screen than this does.
+    const busy = isSheetOpen()
+      || document.body.classList.contains('tour-open')
+      || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)
+      || (location.hash.slice(1) || 'home') === 'settings';
+    if (busy) return setTimeout(tryShow, 15_000);
+    show();
+  }, NUDGE_DELAY_MS);
+}
+
+function show() {
+  store.ratePrompt.markAsked();
+  stats.track('act:rate-nudge-shown');
+
+  const body = document.createElement('div');
+  body.className = 'flow sheet-pad fb-nudge';
+  body.innerHTML = `
+    <p class="fb-nudge-lead">${esc(t('fbNudgeBody'))}</p>
+    ${stars(0)}
+    <button class="btn ghost block" id="fb-nudge-later">${esc(t('fbNudgeLater'))}</button>`;
+
+  body.addEventListener('click', async (e) => {
+    if (e.target.closest('#fb-nudge-later')) {
+      stats.track('act:rate-nudge-later');
+      return closeSheet();
+    }
+    const star = e.target.closest('[data-star]');
+    if (!star) return;
+
+    // The tap IS the rating — a nudge that only opens another form loses most of the people
+    // who were willing. Anything they want to add comes after, on a screen they chose.
+    const n = Number(star.dataset.star);
+    body.querySelectorAll('.fb-star').forEach((b, i) => b.classList.toggle('on', i < n));
+    store.ratePrompt.markDone();
+    try {
+      await api.feedback({
+        kind: 'praise', rating: n, message: '',
+        appVersion: appVersion(), screen: location.hash.slice(1) || 'home',
+        device: stats.deviceId(), reporter: store.reporterId(),
+      });
+      stats.track('act:rate-nudge-rated');
+    } catch { /* the rating is a nicety; never bother them about it failing */ }
+    setTimeout(() => { closeSheet(); toast(t('fbThanks'), 'check'); }, 260);
+  });
+
+  openSheet({ title: t('fbNudgeTitle'), body, compact: true });
 }

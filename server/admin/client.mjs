@@ -787,38 +787,51 @@ const VIEWS = {
     render: function (d) {
       const f = d.feedback || { total: 0, rated: 0, open: 0, average: null, byKind: [], byRating: [], recent: [] };
       var html = '<div class="grid kpis">';
-      html += kpiCard('Average Rating', f.average ? String(f.average) + ' <span style="font-size:14px;color:var(--ink-3)">/ 5</span>' : '\u2014', num(f.rated) + ' ratings' + (f.rated < 5 ? ' \u00b7 below the 5 needed to publish' : ' \u00b7 published to search'));
+      html += kpiCard('Average Rating', f.average ? String(f.average) + ' <span style="font-size:14px;color:var(--ink-3)">/ 5</span>' : '\u2014', num(f.rated) + ' ratings ' + String.fromCharCode(183) + ' ' + (f.rated < 5 ? 'below the 5 needed to publish' : 'published to search'));
       html += kpiCard('Submissions', num(f.total), num(f.open) + ' not marked handled');
       html += kpiCard('Suggestions', num((f.byKind.filter(function (k) { return k.kind === 'suggestion'; })[0] || {}).n || 0), 'ideas from riders');
       html += kpiCard('Bug Reports', num((f.byKind.filter(function (k) { return k.kind === 'bug'; })[0] || {}).n || 0), 'things riders say are broken');
       html += '</div>';
 
+      // The spread, as bars against the most common rating rather than against the total —
+      // five ratings that are all 5s should read as one full bar, not five stubs.
       if (f.byRating && f.byRating.length) {
-        html += card('Rating spread', '<div class="svc-list">' + f.byRating.map(function (r) {
-          var wpct = f.rated ? Math.round((r.n / f.rated) * 100) : 0;
-          return '<div class="svc"><span class="svc-pct ok">' + r.rating + '\u2605</span>'
-            + '<span class="svc-name">' + num(r.n) + '</span>'
-            + '<span class="beats" style="flex:1"><span style="display:block;height:8px;border-radius:4px;background:var(--brand);width:' + wpct + '%"></span></span></div>';
+        var peak = Math.max.apply(null, f.byRating.map(function (r) { return r.n; }));
+        html += card('Rating spread', '<div class="fbr-list">' + [5, 4, 3, 2, 1].map(function (star) {
+          var hit = f.byRating.filter(function (r) { return r.rating === star; })[0];
+          var n = hit ? hit.n : 0;
+          var w = peak ? Math.round((n / peak) * 100) : 0;
+          return '<div class="fbr-row">'
+            + '<span class="fbr-star">' + star + '\u2605</span>'
+            + '<span class="fbr-track"><span class="fbr-fill" style="width:' + w + '%"></span></span>'
+            + '<span class="fbr-n">' + num(n) + '</span></div>';
         }).join('') + '</div>');
       }
 
-      var rows = (f.recent || []).map(function (r) {
-        // esc() on every field: this is the one table in the app holding text a stranger typed.
-        var stars = r.rating ? '<span style="color:#e8912f">' + '\u2605'.repeat(r.rating) + '</span>' : '<span style="color:var(--ink-3)">\u2014</span>';
-        return '<tr>'
-          + '<td style="white-space:nowrap">' + esc(fmtDate(r.created_at)) + ' \u00b7 ' + esc(timeAgo(r.created_at)) + '</td>'
-          + '<td style="white-space:nowrap">' + stars + '</td>'
-          + '<td><span class="pill">' + esc(r.kind) + '</span></td>'
-          + '<td style="max-width:520px;white-space:pre-wrap;word-break:break-word">' + esc(r.message || '') + '</td>'
-          + '<td style="white-space:nowrap;color:var(--ink-3)">' + esc(r.app_version || '\u2014') + '</td>'
-          + '<td style="white-space:nowrap;color:var(--ink-3)">' + esc(r.screen || '\u2014') + '</td>'
-          + '</tr>';
-      }).join('');
-
-      html += card('Everything riders have sent', rows
-        ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th><th>Rating</th><th>Kind</th><th>Message</th><th>Build</th><th>Screen</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-        : '<p class="muted">Nothing yet. The form is in Settings \u2192 Send feedback.</p>');
+      html += '<div class="grid one">' + card('Everything riders have sent', '<div id="feedback-table"></div>') + '</div>';
       return html;
+    },
+    mount: function (d) {
+      var f = d.feedback || { recent: [] };
+      tableComp($('#feedback-table'), {
+        rows: f.recent || [], idKey: 'id', pageSize: 25, defaultSort: 'created_at',
+        columns: [
+          { key: 'created_at', label: 'When', render: function (r) { return timeAgo(r.created_at); } },
+          { key: 'rating', label: 'Rating', render: function (r) {
+            return r.rating
+              ? '<span class="fbr-stars">' + '\u2605'.repeat(r.rating) + '<span class="fbr-dim">' + '\u2605'.repeat(5 - r.rating) + '</span></span>'
+              : '<span class="muted">\u2014</span>';
+          } },
+          { key: 'kind', label: 'Kind', render: function (r) { return '<span class="pill">' + esc(r.kind) + '</span>'; } },
+          // esc() on the message: this is the one column in the dashboard holding text a
+          // stranger typed, and it is rendered as HTML like every other cell.
+          { key: 'message', label: 'Message', render: function (r) {
+            return r.message ? '<span class="fbr-msg">' + esc(r.message) + '</span>' : '<span class="muted">\u2014</span>';
+          } },
+          { key: 'app_version', label: 'Build', render: function (r) { return esc(r.app_version || '\u2014'); } },
+          { key: 'screen', label: 'Screen', render: function (r) { return esc(r.screen || '\u2014'); } },
+        ],
+      });
     },
   },
 

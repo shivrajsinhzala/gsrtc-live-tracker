@@ -1889,6 +1889,7 @@ const STAT_EVENTS = new Set([
   'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',
   'onboard:primer-shown', 'onboard:install-shown', 'onboard:install-accepted', 'act:install-from-header',
   'act:feedback-open', 'act:feedback-sent',
+  'act:rate-nudge-shown', 'act:rate-nudge-later', 'act:rate-nudge-rated',
   // how it is being run and configured
   'app:standalone', 'app:browser', 'app:offline',
   'set:lang-en', 'set:lang-gu', 'set:theme-dark', 'set:theme-light', 'set:theme-system',

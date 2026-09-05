@@ -22,6 +22,8 @@ const DEFAULTS = {
   lastSeen: {},              // plate -> { lat, lng, status, at }  (offline fallback)
   lastLocation: null,        // { lat, lng, at }
   hasLaunched: false,        // set on the very first boot; flips the opening screen after that
+  usedDays: [],              // distinct YYYY-MM-DD the app was opened; how 'a regular' is decided
+  ratePrompt: null,          // { askedAt, done } — the rating nudge's memory
 };
 
 function read() {
@@ -188,6 +190,36 @@ export const location = {
  * do — rather than the Home board, which has nothing to show someone who has never saved a
  * commute or looked up a bus yet. Every later launch opens on Home as usual.
  */
+
+/**
+ * How often someone actually uses this app, measured in distinct days rather than launches.
+ *
+ * Launch counts overstate it badly here: checking a bus is a thing people do three times in
+ * ten minutes waiting at a stop, and that is one journey, not three. Distinct days is the
+ * honest measure of a regular, and it is the gate on ever asking them for a rating.
+ *
+ * Only the last 30 days are kept; nothing here needs a longer memory and an unbounded array
+ * in localStorage is a slow leak.
+ */
+export const usage = {
+  noteToday() {
+    const day = new Date().toISOString().slice(0, 10);
+    const days = Array.isArray(state.usedDays) ? state.usedDays : [];
+    if (days[days.length - 1] === day) return days.length;
+    state.usedDays = [...days.filter((d) => d !== day), day].slice(-30);
+    commit();
+    return state.usedDays.length;
+  },
+  distinctDays: () => (Array.isArray(state.usedDays) ? state.usedDays.length : 0),
+};
+
+/** The rating nudge's memory: asked once, and never again once they have actually rated. */
+export const ratePrompt = {
+  get: () => state.ratePrompt || {},
+  markAsked() { state.ratePrompt = { ...(state.ratePrompt || {}), askedAt: Date.now() }; commit(); },
+  markDone() { state.ratePrompt = { ...(state.ratePrompt || {}), done: true }; commit(); },
+};
+
 export const onboarding = {
   isFirstLaunch: () => !state.hasLaunched,
   markLaunched() {

@@ -2744,10 +2744,49 @@ body.has-anchor .wrap { padding-bottom: 178px; }
   font-size: calc(14px * var(--step));
 }
 .fb-count { align-self: flex-end; font-size: calc(11.5px * var(--step)); color: var(--ink-3); }
-/* The published figure, shown beside the Help heading because it is marked up for search and
-   Google requires marked-up content to be visible on the page. */
-.fb-rating {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
-  text-transform: none; letter-spacing: 0; color: var(--warn, #e8912f); font-weight: 700;
+/*
+ * The rating card, first thing in Settings.
+ *
+ * Prominent on purpose: this figure is published as AggregateRating for search results, and
+ * search engines only accept marked-up ratings that are actually visible on the page. It is
+ * also the ask — ratings are how other commuters find the app — so with none yet it becomes an
+ * invitation rather than an empty box.
+ */
+.fb-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  text-align: center;
+  border-radius: var(--r-lg);
+  background: var(--brand-soft);
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--brand) 18%, transparent);
 }
-.fb-rating .fb-rating-count { color: var(--ink-3); font-weight: 600; }
+.fb-card:empty { display: none; }
+.fb-card .fbc-score { display: flex; align-items: baseline; gap: 6px; }
+.fb-card .fbc-num {
+  font-size: calc(38px * var(--step)); font-weight: 800; letter-spacing: -1px;
+  line-height: 1; color: var(--ink);
+}
+.fb-card .fbc-of { font-size: calc(13px * var(--step)); color: var(--ink-3); font-weight: 600; }
+.fb-card .fbc-stars { display: flex; gap: 3px; }
+.fb-card .fbc-star { color: var(--surface-3); display: inline-flex; }
+.fb-card .fbc-star .i { width: 18px; height: 18px; }
+.fb-card .fbc-star.on { color: var(--warn, #e8912f); fill: currentColor; }
+.fb-card .fbc-empty-mark {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: color-mix(in srgb, var(--warn, #e8912f) 16%, transparent);
+  color: var(--warn, #e8912f);
+}
+.fb-card .fbc-empty-mark .i { width: 22px; height: 22px; fill: currentColor; }
+.fb-card .fbc-title { font-size: calc(16px * var(--step)); font-weight: 700; }
+.fb-card .fbc-sub {
+  font-size: calc(13px * var(--step)); color: var(--ink-2); line-height: 1.5;
+  max-width: 34ch;
+}
+.fb-card .btn { margin-top: 6px; }
+
+/* The rating nudge. Compact on purpose: it interrupts, so it asks one thing and leaves. */
+.fb-nudge { align-items: center; text-align: center; }
+.fb-nudge-lead { color: var(--ink-2); line-height: 1.55; margin: 0; max-width: 38ch; }
+.fb-nudge .fb-stars { justify-content: center; }
+.fb-nudge .fb-star .i { width: 32px; height: 32px; }

@@ -20,6 +20,7 @@ import * as clarity from './clarity.js';
 import * as ads from './ads.js';
 import * as status from './status.js';
 import * as services from './services.js';
+import * as feedback from './feedback.js';
 
 const SCREENS = { home, track, routes, nearby, settings, services };
 const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
@@ -270,6 +271,9 @@ function boot() {
   window.addEventListener('appinstalled', () => status.applyPlacement());
 
   handleDeepLink();
+  // Counts this visit before anything decides whether the rider is a regular.
+  store.usage.noteToday();
+  feedback.maybeNudge();
   ads.initAnchor();
   install.init();
   status.applyPlacement();
