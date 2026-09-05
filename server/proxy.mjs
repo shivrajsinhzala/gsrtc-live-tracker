@@ -1236,6 +1236,7 @@ const postRoutes = {
       col: Number(body?.col) || 0,
       userAgent: req?.headers ? req.headers['user-agent'] || '' : '',
       device: idish(body?.device),
+      appVersion: body?.version,
     });
     return { body: { ok: true } };
   },

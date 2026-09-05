@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#ffffff" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-<link rel="stylesheet" href="styles.css?v=1.64.1" />
+<link rel="stylesheet" href="styles.css?v=1.64.2" />
 <style>
   .doc { max-width: 720px; margin: 0 auto; padding: var(--space-4) var(--gut) 80px; }
   .doc h1 { font-size: calc(24px * var(--step)); margin: 0 0 6px; letter-spacing: -.4px; }
@@ -83,8 +83,8 @@
     fix — latitude, longitude, and how accurate the fix was — tied to your device's random ID and
     to the IP address the request arrived from, timestamped. This is why: to see where riders
     actually are across Gujarat, which routes and stations matter in practice, and where the app
-    should improve next. It is <strong>deleted automatically after 60 days</strong>.
-    If you want your location history removed sooner, ask directly — see Contact.
+    should improve next. It is <strong>kept indefinitely</strong>, with no automatic deletion.
+    If you want your location history removed, ask directly — see Contact.
   </p>
 
   <h3>How you use the app</h3>
@@ -110,7 +110,7 @@
     <tr><td>Rough platform</td><td>Android, iPhone or desktop — not your model, browser version or screen size</td></tr>
     <tr><td>Errors</td><td>When something failed, so it can be fixed</td></tr>
     <tr><td><strong>Which buses you track</strong></td><td>The number plates you look up, recorded against your install's random ID</td></tr>
-    <tr><td><strong>Your location</strong></td><td>A position fix, how accurate it was, and the IP address it arrived from — recorded against your install's random ID and deleted after 60 days</td></tr>
+    <tr><td><strong>Your location</strong></td><td>A position fix, how accurate it was, and the IP address it arrived from — recorded against your install's random ID, kept indefinitely rather than the 90 days everything else on this page follows</td></tr>
   </table>
   <p>
     It is used to decide what to build and what to fix — which features earn their place, where
@@ -154,8 +154,10 @@
     person will handle it directly.
   </p>
   <p>
-    Records older than 90 days are deleted automatically. Location is deleted sooner, after 60
-    days.
+    Records older than 90 days are deleted automatically — <strong>except location</strong>,
+    which is kept indefinitely. That is the one exception to the retention promise on this page,
+    and it exists because a location history is only useful for seeing patterns over a longer
+    span than 90 days gives.
   </p>
 
   <h3>Google Analytics</h3>

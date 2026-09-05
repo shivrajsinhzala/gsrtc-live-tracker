@@ -19,6 +19,24 @@
 import { api } from './api.js';
 import * as store from './store.js';
 
+/**
+ * Which build this is, taken from the `?v=` stamp on the entry module's own script tag.
+ *
+ * Read from the DOM rather than imported from app.js: that avoids an import cycle, and it still
+ * resolves when app.js has thrown before assigning anything — which is precisely the moment an
+ * error report matters most.
+ *
+ * A crash log without a version is a crash log you cannot close out. Confirming that a fix
+ * landed meant reading timestamps against deploy times and hoping nobody was on a cached build;
+ * with this, "is anyone still hitting it on the version that fixed it" is one query.
+ */
+const APP_VERSION = (() => {
+  try {
+    const tag = document.querySelector('script[src*="js/app.js"]');
+    return tag ? new URL(tag.src, location.href).searchParams.get('v') || '' : '';
+  } catch { return ''; }
+})();
+
 const DEVICE_KEY = 'st.analytics.device';
 const MAX_QUEUE = 40;
 const FLUSH_AFTER_MS = 12000;
@@ -95,6 +113,7 @@ export function reportError(err, context = '') {
       stack: err?.stack || context || '',
       url: location.href,
       device: deviceId(),
+      version: APP_VERSION,
     };
     if (navigator.sendBeacon?.(`${api.base}/api/error`,
       new Blob([JSON.stringify(payload)], { type: 'application/json' }))) return;

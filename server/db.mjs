@@ -314,6 +314,11 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS client_errors_message ON client_errors (message);
   `);
 
+  // Which build a crash came from. Added after a release where confirming a fix meant reading
+  // crash timestamps against deploy times — which cannot distinguish "fixed" from "that rider is
+  // still on the cached old bundle". Migration, not an edit to the CREATE: this table predates it.
+  addColumn('client_errors', 'app_version', "TEXT NOT NULL DEFAULT ''");
+
   addColumn('sessions', 'first_search', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'first_action', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'city', "TEXT NOT NULL DEFAULT ''");
@@ -2258,13 +2263,23 @@ export const missedSearches = {
   },
 };
 
+/**
+ * A version string, or nothing.
+ *
+ * The client sends this, so it is free text until proven otherwise, and free text is the one
+ * thing this database does not accept from a rider — the same rule that makes `detail` on an
+ * analytics event prove it is a number plate first. A crash report is not a place to store a
+ * sentence about somebody.
+ */
+const versionish = (v) => (/^\d{1,3}(\.\d{1,5}){0,3}$/.test(String(v || '')) ? String(v) : '');
+
 export const clientErrors = {
-  record({ message = '', stack = '', url = '', line = 0, col = 0, userAgent = '', device = '', at = Date.now() }) {
+  record({ message = '', stack = '', url = '', line = 0, col = 0, userAgent = '', device = '', appVersion = '', at = Date.now() }) {
     if (!message) return;
     try {
-      stmt(`INSERT INTO client_errors (message, stack, url, line, col, user_agent, device, at, day)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(String(message).slice(0, 500), String(stack || '').slice(0, 2000), String(url || '').slice(0, 250), Number(line) || 0, Number(col) || 0, String(userAgent || '').slice(0, 250), String(device || ''), at, today());
+      stmt(`INSERT INTO client_errors (message, stack, url, line, col, user_agent, device, app_version, at, day)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(String(message).slice(0, 500), String(stack || '').slice(0, 2000), String(url || '').slice(0, 250), Number(line) || 0, Number(col) || 0, String(userAgent || '').slice(0, 250), String(device || ''), versionish(appVersion), at, today());
     } catch {}
   },
   recent(limit = 50) {
@@ -2492,9 +2507,15 @@ export function maintain({
   apiKeepDays = 2,
   busKeepDays = 3,
   eventKeepDays = 60,
-  locationKeepDays = 60,
+  // 0 means keep for ever. Location is the one record this app deliberately does not age out:
+  // it is kept to see which routes and stations matter over a longer span than 90 days shows,
+  // which is the reason web/privacy.html gives riders for the exception. The 60 here was never
+  // a decision — it was this parameter's default, unwired, quietly contradicting the page.
+  locationKeepDays = 0,
   searchKeepDays = 60,
-  errorKeepDays = 30,
+  // Crash history is how a fix gets confirmed, and 30 days made that a short window to reason
+  // over. 90 keeps it inside the retention the privacy page promises for everything but location.
+  errorKeepDays = 90,
   pnrKeepDays = 60,
 } = {}) {
   open();
@@ -2503,7 +2524,7 @@ export function maintain({
     const cutApi = new Date(Date.now() - apiKeepDays * 86400000).toISOString().slice(0, 10);
     const cutBus = new Date(Date.now() - busKeepDays * 86400000).toISOString().slice(0, 10);
     const cutEvt = new Date(Date.now() - eventKeepDays * 86400000).toISOString().slice(0, 10);
-    const cutLoc = new Date(Date.now() - locationKeepDays * 86400000).toISOString().slice(0, 10);
+
     const cutSearch = new Date(Date.now() - searchKeepDays * 86400000).toISOString().slice(0, 10);
     const cutErr = new Date(Date.now() - errorKeepDays * 86400000).toISOString().slice(0, 10);
     const cutPnr = new Date(Date.now() - pnrKeepDays * 86400000).toISOString().slice(0, 10);
@@ -2512,7 +2533,12 @@ export function maintain({
     deleted.bus_positions = stmt('DELETE FROM bus_positions WHERE day < ?').run(cutBus).changes;
     deleted.events = stmt('DELETE FROM events WHERE day < ?').run(cutEvt).changes;
     deleted.sessions = stmt('DELETE FROM sessions WHERE day < ?').run(cutEvt).changes;
-    deleted.user_locations = stmt('DELETE FROM user_locations WHERE day < ?').run(cutLoc).changes;
+    if (locationKeepDays > 0) {
+      const cutLoc = new Date(Date.now() - locationKeepDays * 86400000).toISOString().slice(0, 10);
+      deleted.user_locations = stmt('DELETE FROM user_locations WHERE day < ?').run(cutLoc).changes;
+    } else {
+      deleted.user_locations = 0;
+    }
     deleted.timetable_searches = stmt('DELETE FROM timetable_searches WHERE day < ?').run(cutSearch).changes;
     deleted.missed_searches = stmt('DELETE FROM missed_searches WHERE day < ?').run(cutErr).changes;
     deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;

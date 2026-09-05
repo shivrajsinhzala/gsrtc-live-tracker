@@ -7,7 +7,7 @@ set and `docs/API_RESEARCH.md` for the full API details.
 **ST Tracker** — a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the whole route stop by stop, search timetables between two
 stations, find nearby stops. English + Gujarati, light/dark, installable, ad-free, no accounts.
-Owner: the user. Started 2026-08-23. Current version: **1.64.1**.
+Owner: the user. Started 2026-08-23. Current version: **1.64.2**.
 **LIVE at https://tracker.shivrajsinh.in** since 2026-08-23.
 Repo: `shivrajsinhzala/gsrtc-live-tracker` (**private**).
 
@@ -387,10 +387,18 @@ call sites). Roughly 2,150 rows and growing. It went in at the owner's direction
 `web/privacy.html` discloses it, so the app matches its own policy — but anyone trusting the old
 sentence here would have reasoned about a guarantee the code stopped making.
 
-Retention is **60 days** (`locationKeepDays` in `db.maintain`). The policy claimed "kept
-indefinitely" until the same date; the page now says 60 days, matching the code. If indefinite
-retention is actually wanted, that is a code change *and* a policy the owner has to stand behind —
-not a doc edit.
+Retention is **indefinite**, and that is deliberate: `web/privacy.html` says so, gives riders the
+reason (patterns over a span longer than 90 days), and `locationKeepDays` now defaults to 0 —
+meaning no sweep — so the code says the same thing.
+
+Getting here took a wrong turn worth recording. The code and the page disagreed: the page promised
+indefinite, `maintain()` deleted at 60 days. That 60 was never a decision — it was the parameter's
+default, unwired — while the page carried the owner's stated intent *and its rationale*. The first
+attempt resolved it by editing the page down to 60 days, on the reasoning that it was the safer
+direction. That was the wrong side to move: it treated a product decision the owner had written
+down as if it were a privacy question for someone else to settle, and it would have quietly
+discarded the long-range data the app is kept honest by. **When the doc and the code disagree,
+work out which one holds the decision before deciding which one is wrong.**
 
 What remains true is the shape of the risk, so it is worth restating rather than deleting: a
 movement trail re-identifies a person with no name anywhere — home plus workplace is enough. Every
@@ -417,6 +425,17 @@ Retention windows live in one place — `RETENTION` in `proxy.mjs` — used by b
 until 2026-09-05: the timer pinned `eventKeepDays: 90` with a comment saying it must never drift
 under the policy, while the button called `db.maintain()` bare and took the module default of 60.
 One press deleted thirty days more than the panel above the button says it keeps.
+
+Crash history is **90 days** (`errorKeepDays`), raised from 30: confirming a fix is the main
+thing `client_errors` is for, and a month was a short window to reason across a release.
+
+Every crash also carries the **build it happened on** (`client_errors.app_version`), read on the
+client from the `?v=` stamp on app.js's own script tag — from the DOM rather than imported, so it
+still resolves when app.js threw before assigning anything. Without it, "did the fix work" was
+answered by reading crash timestamps against deploy times, which cannot tell a fixed bug from a
+rider still on the cached old bundle. It is validated (`versionish`) before storage like every
+other client-supplied string: the column is free text and the one thing that must never reach it
+is a sentence about a person.
 
 `housekeeping()` in `proxy.mjs` runs the retention sweeps every six hours. **Nothing was calling
 them before** — reports and fired alerts had been growing without limit since v1.6 — and the

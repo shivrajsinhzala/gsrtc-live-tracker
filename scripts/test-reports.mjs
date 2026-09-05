@@ -279,6 +279,30 @@ test('the harvester can tell which services it has already read today', () => {
   assert.equal(db.arrivals.harvested([], day).size, 0, 'no plates asked, none answered');
 });
 
+test('a crash report carries its build, and cannot carry a sentence', () => {
+  db.open();
+  const seen = (msg) => db.clientErrors.recent(40).find((r) => r.message === msg);
+
+  // The point of the column: "is anyone still hitting this on the build that fixed it" has to be
+  // answerable without inferring it from deploy timestamps, which cannot tell a fixed bug from a
+  // rider still running the cached old bundle.
+  db.clientErrors.record({ message: 'vtest-good', device: 'd1', appVersion: '1.64.2' });
+  assert.equal(seen('vtest-good').app_version, '1.64.2');
+
+  // ...and the point of validating it: the client sends this field, so it is free text until
+  // proven otherwise, and free text about a person is the one thing this database refuses.
+  const junk = ['<script>alert(1)</script>', 'rider said the bus was late', '1.2.3; DROP TABLE', 'v1.2', ''];
+  junk.forEach((v, n) => {
+    db.clientErrors.record({ message: `vtest-junk-${n}`, device: 'd1', appVersion: v });
+    assert.equal(seen(`vtest-junk-${n}`).app_version, '',
+      `"${String(v).slice(0, 30)}" must not be stored`);
+  });
+
+  // Cleaned up so this test does not change how sibling tests rank by message frequency —
+  // db.clientErrors.top() orders by count, and five rows sharing a message would take the lead.
+  db.open().prepare("DELETE FROM client_errors WHERE message LIKE 'vtest-%'").run();
+});
+
 test('one service spelled two ways is still one service', () => {
   db.open();
   const stop = 'Gondal';
