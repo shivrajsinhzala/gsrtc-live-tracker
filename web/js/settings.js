@@ -77,13 +77,11 @@ function render() {
         </span>
         ${seg('vibrations', [['on', t('on')], ['off', t('off')]], (s.vibrations === false || s.haptics === false) ? 'off' : 'on')}
       </div>
-      ${(s.vibrations !== false && s.haptics !== false) ? `
-      <div class="list-row">
+      <div class="list-row${(s.vibrations === false || s.haptics === false) ? ' dimmed' : ''}" style="${(s.vibrations === false || s.haptics === false) ? 'opacity:0.45;pointer-events:none;' : ''}">
         <span class="row-glyph">${icon('gauge')}</span>
         <span class="lbl">${esc(t('hapticStrength'))}</span>
         ${seg('hapticStrength', [['light', t('strengthLight')], ['medium', t('strengthMedium')], ['strong', t('strengthStrong')]], s.hapticStrength || 'medium')}
       </div>
-      ` : ''}
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>
         <span class="lbl">${esc(t('refreshRate'))}</span>

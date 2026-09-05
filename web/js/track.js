@@ -481,74 +481,102 @@ function resetBusTracking() {
   lastAlertedIconState = null;
 }
 
+let isStartingTrack = false;
+let lastStartTime = 0;
+let lastStartPlate = '';
+
 export async function start(nextPlate, context = null) {
   const raw = String(nextPlate || '').trim();
   if (!raw) return;
 
-  const parsed = parseUniversalQuery(raw);
-  if (parsed?.type === 'pnr') {
-    stats.track('act:pnr', parsed.pnr);
-    setTrackMode('pnr');
-    return lookupPnr(parsed.pnr);
+  const now = Date.now();
+  if (isStartingTrack && now - lastStartTime < 600 && raw === lastStartPlate) {
+    return;
   }
-  if (parsed?.type === 'route') {
-    stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
-    toast(t('routeRecognized'), 'route');
-    return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
-  }
-  if (parsed?.type === 'station') {
-    stats.track('act:search-route', parsed.station);
-    return emit('set-stations', { fromName: parsed.station }, false);
-  }
+  isStartingTrack = true;
+  lastStartTime = now;
+  lastStartPlate = raw;
 
-  let next = normalisePlate(parsed?.plate || nextPlate);
-  if (!next) return;
-
-  const mySeq = ++trackSessionSeq;
-  const prevPlate = plate;
-  if (next !== prevPlate) {
-    resetBusTracking();
+  const trackBtn = $('#track-go');
+  if (trackBtn) {
+    trackBtn.disabled = true;
+    trackBtn.classList.add('loading');
   }
-  plate = next;
-  $('#plate').value = next;
-  $('#plate').dataset.val = next;
-
-  // Show immediate loading indicator so user gets instant visual feedback
-  const statusEl = $('#track-status');
-  if (statusEl) statusEl.innerHTML = `<div class="pad-3">${skeletons(3)}</div>`;
 
   try {
-    const matches = await api.plates(raw);
-    if (mySeq !== trackSessionSeq) return;
-    if (matches?.length && matches[0].plate !== next) {
-      const corrected = matches[0].plate;
-      if (corrected !== plate) {
-        resetBusTracking();
-        next = corrected;
-        plate = next;
-        $('#plate').value = next;
-        $('#plate').dataset.val = next;
-        toast(t('autoMatchedPlate', { plate: next }), 'info');
-      }
+    const parsed = parseUniversalQuery(raw);
+    if (parsed?.type === 'pnr') {
+      stats.track('act:pnr', parsed.pnr);
+      setTrackMode('pnr');
+      return await lookupPnr(parsed.pnr);
     }
-  } catch { /* proceed */ }
+    if (parsed?.type === 'route') {
+      stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
+      toast(t('routeRecognized'), 'route');
+      return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
+    }
+    if (parsed?.type === 'station') {
+      stats.track('act:search-route', parsed.station);
+      return emit('set-stations', { fromName: parsed.station }, false);
+    }
 
-  if (mySeq !== trackSessionSeq) return;
-  if (context?.trip) trip = context.trip;
-  $('#plate').value = next;
-  $('#plate').dataset.val = next;
-  store.recents.pushPlate(next);
-  stats.recordFirstSearch(next, 'plate');
-  stats.recordFirstAction('track-plate');
-  stats.track('act:track', next);
-  renderChips();
-  emit('nav', 'track');
-  requestWakeLock();
-  ensureMyLocation();
-  if (!watchingSince) watchingSince = Date.now();
-  poll();
-  fetchConductorInfo(next);
-  maybeNudgeSave(next);
+    let next = normalisePlate(parsed?.plate || nextPlate);
+    if (!next) return;
+
+    const mySeq = ++trackSessionSeq;
+    const prevPlate = plate;
+    if (next !== prevPlate) {
+      resetBusTracking();
+    }
+    plate = next;
+    $('#plate').value = next;
+    $('#plate').dataset.val = next;
+
+    // Show immediate loading indicator so user gets instant visual feedback
+    const statusEl = $('#track-status');
+    if (statusEl) statusEl.innerHTML = `<div class="pad-3">${skeletons(3)}</div>`;
+
+    try {
+      const matches = await api.plates(raw);
+      if (mySeq !== trackSessionSeq) return;
+      if (matches?.length && matches[0].plate !== next) {
+        const corrected = matches[0].plate;
+        if (corrected !== plate) {
+          resetBusTracking();
+          next = corrected;
+          plate = next;
+          $('#plate').value = next;
+          $('#plate').dataset.val = next;
+          toast(t('autoMatchedPlate', { plate: next }), 'info');
+        }
+      }
+    } catch { /* proceed */ }
+
+    if (mySeq !== trackSessionSeq) return;
+    if (context?.trip) trip = context.trip;
+    $('#plate').value = next;
+    $('#plate').dataset.val = next;
+    store.recents.pushPlate(next);
+    stats.recordFirstSearch(next, 'plate');
+    stats.recordFirstAction('track-plate');
+    stats.track('act:track', next);
+    renderChips();
+    emit('nav', 'track');
+    requestWakeLock();
+    ensureMyLocation();
+    if (!watchingSince) watchingSince = Date.now();
+    poll();
+    fetchConductorInfo(next);
+    maybeNudgeSave(next);
+  } finally {
+    setTimeout(() => {
+      isStartingTrack = false;
+      if (trackBtn) {
+        trackBtn.disabled = false;
+        trackBtn.classList.remove('loading');
+      }
+    }, 500);
+  }
 }
 
 const SAVE_NUDGE_KEY = 'st.track.saveNudge';
@@ -1036,14 +1064,29 @@ function renderFabs() {
   }
 }
 
+let isRecentring = false;
 function recentre() {
+  if (isRecentring) return;
   const last = fixes[fixes.length - 1];
-  if (!last) return;
+  if (!last || !map) return;
   map._stUserMoved = false;
-  map.flyTo([last.lat, last.lng], Math.max(map.getZoom(), 15), { duration: .6 });
+  const cur = map.getCenter();
+  const targetZoom = Math.max(map.getZoom(), 15);
+  // If already centered within 12m and at target zoom, do not trigger a jarring redundant flyTo
+  if (map.distance(cur, [last.lat, last.lng]) < 12 && map.getZoom() === targetZoom) {
+    return;
+  }
+  isRecentring = true;
+  map.flyTo([last.lat, last.lng], targetZoom, { duration: .5 });
+  setTimeout(() => { isRecentring = false; }, 550);
 }
 
+let isLocatingMe = false;
 async function showMe() {
+  if (isLocatingMe) return;
+  isLocatingMe = true;
+  const btn = $('#map-fabs [data-act="me"]');
+  if (btn) btn.classList.add('loading');
   try {
     myPos = { ...await locate(), at: Date.now() };
     store.location.set(myPos);
@@ -1051,12 +1094,14 @@ async function showMe() {
     const last = fixes[fixes.length - 1];
     if (last) {
       fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
-    } else {
-      // With no bus to frame against, centre on the rider. Without this the button drew a
-      // marker that was already on screen and moved nothing — pressing it did visibly nothing,
-      // which is indistinguishable from a broken control.
-      map._stUserMoved = true;   // they asked to look here; do not drag them back to the bus
-      map.setView([myPos.lat, myPos.lng], Math.max(map.getZoom(), 14), { animate: true });
+    } else if (map) {
+      map._stUserMoved = true;
+      const cur = map.getCenter();
+      const targetZoom = Math.max(map.getZoom(), 14);
+      // Skip animation if already at location to avoid map vibration/jerk
+      if (map.distance(cur, [myPos.lat, myPos.lng]) >= 15 || map.getZoom() !== targetZoom) {
+        map.setView([myPos.lat, myPos.lng], targetZoom, { animate: true });
+      }
     }
     // Only refresh the bus card if there is a bus. Finding your own location says nothing
     // about a bus, and repainting from a null row is what produced the false error.
@@ -1066,6 +1111,9 @@ async function showMe() {
     // granted and the phone's location is simply switched off sends them to the wrong setting.
     const denied = e?.message === 'denied' || e?.code === 1;
     toast(denied ? t('locDenied') : t('locOff'), 'alert');
+  } finally {
+    isLocatingMe = false;
+    if (btn) btn.classList.remove('loading');
   }
 }
 

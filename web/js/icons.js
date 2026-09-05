@@ -76,6 +76,16 @@ const FILLED = new Set(['navigation', 'play', 'filter', 'flag', 'whatsapp', 'gma
 
 /** Returns an <svg> string. `name` must exist in the set above. */
 export function icon(name, cls = 'i') {
+  if (name === 'gmap') {
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="#4285F4" d="M17.25 8.35a5.25 5.25 0 0 0-10.5 0c0 2.55 2.2 5.55 4.45 8.4a1.05 1.05 0 0 0 1.6 0c2.25-2.85 4.45-5.85 4.45-8.4"/>
+      <path fill="#EA4335" d="M12 3.1a5.25 5.25 0 0 0-5.25 5.25c0 1.29.53 2.45 1.38 3.29L12 8.35z"/>
+      <path fill="#FBBC04" d="M12 3.1v5.25l3.88-3.29A5.21 5.21 0 0 0 12 3.1"/>
+      <path fill="#34A853" d="M12 8.35l-3.88 3.29c1.1 1.39 2.41 3.1 3.48 4.46a.53.53 0 0 0 .8 0c1.06-1.36 2.38-3.08 3.48-4.46z"/>
+      <circle cx="12" cy="8.35" r="2.1" fill="#ffffff"/>
+      <circle cx="12" cy="8.35" r="1.25" fill="#4285F4"/>
+    </svg>`;
+  }
   const paths = P[name];
   if (!paths) return '';
   const isFilled = FILLED.has(name);

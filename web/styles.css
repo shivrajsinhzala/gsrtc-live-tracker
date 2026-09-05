@@ -215,6 +215,8 @@ svg.i-lg { width: 24px; height: 24px; }
 .iconbtn:hover { background: var(--surface-2); }
 .iconbtn:active { transform: scale(.94); }
 .iconbtn.bordered { border-color: var(--line); background: var(--surface); }
+.iconbtn.loading { pointer-events: none; opacity: .7; }
+.iconbtn.loading svg { animation: spin .75s linear infinite; }
 
 /* ---------------------------------------------------------------- layout */
 .wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) 104px; }
@@ -376,6 +378,18 @@ select.input {
 .btn.sm { min-height: 36px; padding: 0 12px; font-size: calc(13.5px * var(--step)); border-radius: var(--r-sm); }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .btn.on { background: var(--brand); color: var(--brand-ink); border-color: transparent; }
+.btn.loading { pointer-events: none; opacity: .8; }
+.btn.loading::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  display: inline-block;
+  margin-left: 4px;
+}
 
 .chips {
   display: flex; gap: 8px; overflow-x: auto;
@@ -920,7 +934,7 @@ select.input {
    has a border and no bottom padding of its own, so there was nothing else to separate them. */
 .pad-tight { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 /* A chip row inside a card or sheet should respect that container, not bleed past it. */
-.chips.no-bleed { margin-inline: 0; padding-inline: 0; }
+.chips.no-bleed, .sheet .chips:not(.bleed) { margin-inline: 0; padding-inline: 0; }
 
 /* ---------------------------------------------------------------- walkthrough */
 #tour { position: fixed; inset: 0; z-index: calc(var(--z-toast) + 10); }
@@ -1624,6 +1638,20 @@ body.tour-open { overflow: hidden; }
 @media (max-width: 359px) {
   .tabbar button { font-size: calc(9.5px * var(--step)); }
   .tabbar button::before { width: 38px; }
+}
+@media (min-width: 768px) {
+  .tabbar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: 520px;
+    max-width: calc(100vw - 32px);
+    bottom: 20px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-3, 0 10px 30px rgba(0, 0, 0, 0.12));
+    padding: 3px 12px;
+  }
 }
 @keyframes tab-bounce {
   0% { transform: scale(0.85); }
@@ -2564,11 +2592,37 @@ body.tour-open { overflow: hidden; }
 
 /* ------------------------------------------------------------------ AdSense Resilience */
 .ad-slot-wrap {
-  margin: var(--space-3) auto;
+  margin: 0 auto;
   max-width: var(--maxw);
   overflow: hidden;
   text-align: center;
-  transition: opacity .2s ease;
+  transition: opacity .2s ease, margin .2s ease;
+}
+
+/* While waiting for AdSense auction to settle, preserve width for calculation but collapse height and hide visually */
+.ad-slot-wrap:not(.ad-filled) {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+.ad-slot-wrap.ad-filled {
+  height: auto !important;
+  max-height: none !important;
+  margin: var(--space-3) auto !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  visibility: visible !important;
+}
+
+.ad-slot-wrap.ad-top.ad-filled {
+  margin-top: var(--space-2) !important;
 }
 
 /* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing */
@@ -2586,6 +2640,7 @@ ins.adsbygoogle[data-ad-status="unfilled"],
 }
 
 .ad-label {
+  display: none;
   color: var(--ink-3);
   font-size: calc(10.5px * var(--step));
   letter-spacing: .08em;
@@ -2593,6 +2648,10 @@ ins.adsbygoogle[data-ad-status="unfilled"],
   text-align: center;
   text-transform: uppercase;
   user-select: none;
+}
+
+.ad-slot-wrap.ad-filled .ad-label {
+  display: block;
 }
 
 .google-auto-placed,

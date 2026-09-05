@@ -497,48 +497,67 @@ function onClick(e) {
   }
 }
 
+let isTrackingFromHome = false;
 async function trackFromHome(value) {
+  if (isTrackingFromHome) return;
   const wanted = (value || '').trim();
   if (!wanted) return;
 
-  const parsed = parseUniversalQuery(wanted);
-  $('#home-plate').value = '';
-
-  if (parsed?.type === 'pnr') {
-    stats.track('act:pnr', parsed.pnr);
-    setHomeMode('pnr');
-    return lookupPnrFromHome(parsed.pnr);
+  isTrackingFromHome = true;
+  const btn = $('#home-track-go');
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('loading');
   }
 
-  if (parsed?.type === 'route') {
-    stats.recordFirstSearch(wanted, 'route');
-    stats.recordFirstAction('route-from-home');
-    stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
-    toast(t('routeRecognized'), 'route');
-    return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
-  }
+  try {
+    const parsed = parseUniversalQuery(wanted);
+    $('#home-plate').value = '';
 
-  if (parsed?.type === 'station') {
-    stats.recordFirstSearch(wanted, 'station');
-    stats.recordFirstAction('station-from-home');
-    stats.track('act:search-route', parsed.station);
-    setHomeMode('route');
-    const fromInput = $('#home-route-from');
-    const toInput = $('#home-route-to');
-    if (fromInput) {
-      fromInput.value = parsed.station;
-      resolveStationField(fromInput);
+    if (parsed?.type === 'pnr') {
+      stats.track('act:pnr', parsed.pnr);
+      setHomeMode('pnr');
+      return await lookupPnrFromHome(parsed.pnr);
     }
-    toInput?.focus();
-    toast(t('toPlaceholder'), 'pin');
-    return;
-  }
 
-  let plateToTrack = normalisePlate(parsed?.plate || wanted);
-  stats.recordFirstSearch(plateToTrack, 'plate');
-  stats.recordFirstAction('track-from-home');
-  stats.track('act:track-from-home', plateToTrack);
-  emit('track', plateToTrack, null);
+    if (parsed?.type === 'route') {
+      stats.recordFirstSearch(wanted, 'route');
+      stats.recordFirstAction('route-from-home');
+      stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
+      toast(t('routeRecognized'), 'route');
+      return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
+    }
+
+    if (parsed?.type === 'station') {
+      stats.recordFirstSearch(wanted, 'station');
+      stats.recordFirstAction('station-from-home');
+      stats.track('act:search-route', parsed.station);
+      setHomeMode('route');
+      const fromInput = $('#home-route-from');
+      const toInput = $('#home-route-to');
+      if (fromInput) {
+        fromInput.value = parsed.station;
+        resolveStationField(fromInput);
+      }
+      toInput?.focus();
+      toast(t('toPlaceholder'), 'pin');
+      return;
+    }
+
+    let plateToTrack = normalisePlate(parsed?.plate || wanted);
+    stats.recordFirstSearch(plateToTrack, 'plate');
+    stats.recordFirstAction('track-from-home');
+    stats.track('act:track-from-home', plateToTrack);
+    emit('track', plateToTrack, null);
+  } finally {
+    setTimeout(() => {
+      isTrackingFromHome = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('loading');
+      }
+    }, 500);
+  }
 }
 
 const HOME_MODE_ROW_ID = { plate: 'home-plate-row', route: 'home-route-row', pnr: 'home-pnr-row' };
@@ -568,6 +587,11 @@ function setHomeMode(mode) {
   $('#home-mode-plate')?.classList.toggle('on', mode === 'plate');
   $('#home-mode-route')?.classList.toggle('on', mode === 'route');
   $('#home-mode-pnr')?.classList.toggle('on', mode === 'pnr');
+
+  if (mode === 'plate') {
+    const input = $('#home-plate');
+    if (input) input.placeholder = t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028';
+  }
 
   // The old row disappears immediately rather than fading out — with the three rows stacked in
   // normal document flow, having two visible at once while one fades briefly doubles the

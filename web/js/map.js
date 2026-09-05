@@ -652,8 +652,21 @@ export function busPopup(marker, html) {
 export function fit(map, latlngs, padding = 46) {
   const pts = latlngs.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
   if (!pts.length) return;
-  if (pts.length === 1) return map.setView(pts[0], Math.max(map.getZoom(), 14));
-  map.fitBounds(L.latLngBounds(pts), { padding: [padding, padding], maxZoom: 15 });
+  if (pts.length === 1) {
+    const targetZoom = Math.max(map.getZoom(), 14);
+    const center = map.getCenter();
+    if (map.distance(center, pts[0]) < 15 && map.getZoom() === targetZoom) return;
+    return map.setView(pts[0], targetZoom);
+  }
+  const bounds = L.latLngBounds(pts);
+  const targetCenter = bounds.getCenter();
+  const currentCenter = map.getCenter();
+  const targetZoom = map.getBoundsZoom(bounds, false, [padding, padding]);
+  // If map is already centered within 15m and zoom is virtually identical, skip to avoid jarring animation/jerk
+  if (map.distance(currentCenter, targetCenter) < 15 && Math.abs(map.getZoom() - targetZoom) < 0.2) {
+    return;
+  }
+  map.fitBounds(bounds, { padding: [padding, padding], maxZoom: 15 });
 }
 
 export function brandColour() {
