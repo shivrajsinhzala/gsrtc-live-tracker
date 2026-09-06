@@ -420,6 +420,14 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
     }, 250);
   });
 
+  // Suppress vector route/trail blur and distortion during zoom animations (flyTo and animated zooms)
+  map.on('zoomstart', () => {
+    mapEl?.classList.add('map-zooming');
+  });
+  map.on('zoomend moveend', () => {
+    mapEl?.classList.remove('map-zooming');
+  });
+
   return paint(guardMoves(map));
 }
 

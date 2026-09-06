@@ -1111,12 +1111,12 @@ function drawRoute() {
   if (line.length > 1) {
     // Subtle translucent glow under the route corridor
     L.polyline(line, {
-      color: brandColour(), weight: 10, opacity: 0.18, lineCap: 'round', lineJoin: 'round',
+      color: brandColour(), weight: 10, opacity: 0.18, lineCap: 'round', lineJoin: 'round', className: 'route-glow',
     }).addTo(group);
 
     // True round dot-dot pattern (lineCap 'round' + 1px dash + spacing creates perfect circular dots)
     L.polyline(line, {
-      color: brandColour(), weight: 5.5, opacity: 0.85, lineCap: 'round', lineJoin: 'round', dashArray: '1 13',
+      color: brandColour(), weight: 5.5, opacity: 0.85, lineCap: 'round', lineJoin: 'round', dashArray: '1 13', className: 'route-line',
     }).addTo(group);
   }
 
@@ -1329,12 +1329,16 @@ function drawBus(pos, row, trackData = lastTrack) {
     map._stUserMoved = false;
     updateRecenterFab(false);
     const targetZoom = Math.max(map.getZoom(), 15);
+    if (map.getZoom() !== targetZoom) {
+      map.getContainer()?.classList.add('map-zooming');
+    }
     // Cinematic drone flight (Google Earth style) zooming out, soaring across, and swooping down to the bus
     map.flyTo([pos.lat, pos.lng], targetZoom, {
       duration: 1.6,
       easeLinearity: 0.25,
     });
     map.once('moveend', () => {
+      map.getContainer()?.classList.remove('map-zooming');
       map._stUserMoved = false;
       updateRecenterFab(false);
       setTimeout(() => {
@@ -1400,7 +1404,7 @@ function drawBus(pos, row, trackData = lastTrack) {
       }
 
       if (trailLine) trailLine.setLatLngs(line);
-      else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
+      else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round', className: 'trail-line' }).addTo(map);
     }
   } else {
     trailLine?.remove();
@@ -1478,8 +1482,12 @@ function recentre() {
   map._stUserMoved = false;
   updateRecenterFab(false);
 
+  if (map.getZoom() !== targetZoom) {
+    map.getContainer()?.classList.add('map-zooming');
+  }
   map.flyTo([last.lat, last.lng], targetZoom, { duration: .5 });
   map.once('moveend', () => {
+    map.getContainer()?.classList.remove('map-zooming');
     map._stUserMoved = false;
     updateRecenterFab(false);
     setTimeout(() => {
@@ -1509,12 +1517,16 @@ async function showMe() {
       map._stUserMoved = true;
       updateRecenterFab(true);
       isProgrammaticMove = true;
+      if (map.getZoom() !== 16) {
+        map.getContainer()?.classList.add('map-zooming');
+      }
       // Cinematic drone zoom-in (Google Earth style) smoothly swooping down to street level
       map.flyTo([myPos.lat, myPos.lng], 16, {
         duration: 1.6,
         easeLinearity: 0.25,
       });
       map.once('moveend', () => {
+        map.getContainer()?.classList.remove('map-zooming');
         setTimeout(() => { isProgrammaticMove = false; }, 150);
       });
     }

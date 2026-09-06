@@ -745,6 +745,24 @@ select.input {
 .leaflet-container[data-map-theme="light"][data-map-style^="google"] { background: #e5e3df; }
 .leaflet-container[data-map-style*="satellite"] { background: #12161d; }
 
+/* Suppress vector route/trail blur, stretching and distortion during zoom animations.
+   When zooming in/out (especially multi-level drone flyTo flights down to the bus),
+   Leaflet scales the SVG texture cache, causing polylines and dots to blur and expand.
+   Fading the overlay pane out during the zoom flight and smoothly fading in on arrival
+   keeps the zoom silky smooth and razor-sharp without any blurry tube distortion. */
+.leaflet-container.map-zooming .leaflet-overlay-pane,
+.leaflet-zoom-anim .leaflet-overlay-pane {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-out;
+}
+.leaflet-overlay-pane {
+  transition: opacity 0.22s ease-in;
+}
+.route-glow, .route-line, .trail-line {
+  shape-rendering: geometricPrecision;
+}
+
 /* Google Maps Night Mode: Transforms daytime Google tiles into
    Google's signature midnight navy night mode (matches official Google Maps mobile app).
    Activated when mapMode=dark or when mapMode=auto and the app is in dark theme. */
