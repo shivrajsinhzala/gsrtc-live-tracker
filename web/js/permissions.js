@@ -15,6 +15,7 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc, openSheet, closeSheet } from './ui.js';
 import * as stats from './stats.js';
+import * as clarity from './clarity.js';
 
 const ASKED_KEY = 'st.permissions.asked';
 
@@ -62,8 +63,12 @@ const markAsked = (name) => {
 async function requestNotifications() {
   markAsked('notifications');
   try {
-    return await Notification.requestPermission();
+    const res = await Notification.requestPermission();
+    if (res === 'granted') clarity.event(clarity.SmartEvents.PERMISSION_NOTIFICATION_GRANTED);
+    else if (res === 'denied') clarity.event(clarity.SmartEvents.PERMISSION_NOTIFICATION_DENIED);
+    return res;
   } catch {
+    clarity.event(clarity.SmartEvents.PERMISSION_NOTIFICATION_DENIED);
     return 'denied';
   }
 }
@@ -72,8 +77,15 @@ function requestLocation() {
   markAsked('location');
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      () => resolve('granted'),
-      (err) => resolve(err.code === err.PERMISSION_DENIED ? 'denied' : 'prompt'),
+      () => {
+        clarity.event(clarity.SmartEvents.PERMISSION_LOCATION_GRANTED);
+        resolve('granted');
+      },
+      (err) => {
+        const res = err.code === err.PERMISSION_DENIED ? 'denied' : 'prompt';
+        if (res === 'denied') clarity.event(clarity.SmartEvents.PERMISSION_LOCATION_DENIED);
+        resolve(res);
+      },
       { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 },
     );
   });
@@ -124,7 +136,10 @@ export async function openPrimer({ want = ['location', 'notifications'] } = {}) 
   };
 
   body.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-perm-skip]')) return closeSheet();
+    if (e.target.closest('[data-perm-skip]')) {
+      clarity.event(clarity.SmartEvents.PERMISSIONS_PRIMER_SKIPPED);
+      return closeSheet();
+    }
 
     const ask = e.target.closest('[data-perm-ask]');
     if (!ask) return;
@@ -141,6 +156,7 @@ export async function openPrimer({ want = ['location', 'notifications'] } = {}) 
 
   render();
   stats.track('onboard:primer-shown');
+  clarity.event(clarity.SmartEvents.PERMISSIONS_PRIMER_SHOWN);
   openSheet({ title: t('permTitle'), subtitle: t('permSubtitle'), body });
   return states;
 }

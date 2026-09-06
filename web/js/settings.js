@@ -16,6 +16,7 @@ import * as push from './push.js';
 import * as stats from './stats.js';
 import * as chime from './chime.js';
 import * as haptics from './haptics.js';
+import * as clarity from './clarity.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
 let version = '';
@@ -245,12 +246,21 @@ function onClick(e) {
       setLang(value);
       localStorage.setItem('st.lang', value);
       store.settings.set({ lang: value });
+      clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_LANG);
+      clarity.tag('lang', value);
       emit('lang-changed', value);
+    } else if (set === 'theme') {
+      store.settings.set({ theme: value });
+      clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_THEME);
+      clarity.tag('theme', value);
+      emit('appearance-changed');
     } else if (set === 'refresh') {
       store.settings.set({ refresh: +value });
+      clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_REFRESH);
     } else if (set === 'alertSound') {
       const on = value === 'on';
       chime.setEnabled(on);
+      clarity.event(clarity.SmartEvents.SETTINGS_TOGGLE_SOUND);
       // Switching it on is a tap, which is the one moment audio may be started — and playing
       // the tone here doubles as the only way to find out what it sounds like before a bus is
       // actually coming.
@@ -258,18 +268,22 @@ function onClick(e) {
     } else if (set === 'vibrations' || set === 'haptics') {
       const on = value === 'on';
       store.settings.set({ vibrations: on, haptics: on });
+      clarity.event(clarity.SmartEvents.SETTINGS_TOGGLE_VIBRATION);
       if (on) haptics.tap();
     } else if (set === 'hapticStrength') {
       store.settings.set({ hapticStrength: value });
+      clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_HAPTIC_STRENGTH);
       haptics.tap();
     } else if (set === 'mapStyle') {
       store.settings.set({ mapStyle: value });
+      clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_MAP_STYLE);
       emit('appearance-changed');
     } else if (set === 'mapMode') {
       store.settings.set({ mapMode: value });
       emit('appearance-changed');
     } else if (set === 'googleMaps') {
       store.settings.set({ googleMaps: value === 'on' });
+      clarity.event(clarity.SmartEvents.SETTINGS_TOGGLE_GOOGLE_MAPS);
       emit('appearance-changed');
     } else {
       store.settings.set({ [set]: value });
@@ -285,8 +299,12 @@ function onClick(e) {
   if (act === 'permissions') permissions.openPrimer();
   if (act === 'tour') tour.start();
   if (act === 'install') install.promptNow().finally(render);
-  if (act === 'push-test') sendTestNotification(e.target.closest('.list-row'));
+  if (act === 'push-test') {
+    clarity.event(clarity.SmartEvents.ALERT_TEST_SENT);
+    sendTestNotification(e.target.closest('.list-row'));
+  }
   if (act === 'clear-map-cache') {
+    clarity.event(clarity.SmartEvents.SETTINGS_CLEAR_MAP_CACHE);
     const btn = e.target.closest('button');
     if (btn) btn.disabled = true;
     clearTileCache().then(() => {
@@ -297,6 +315,7 @@ function onClick(e) {
     });
   }
   if (act === 'clear-cache') {
+    clarity.event(clarity.SmartEvents.SETTINGS_CLEAR_CACHE);
     const btn = e.target.closest('.list-row');
     if (btn) btn.disabled = true;
     (async () => {
@@ -315,6 +334,7 @@ function onClick(e) {
     })();
   }
   if (act === 'clear') {
+    clarity.event(clarity.SmartEvents.SETTINGS_CLEAR_ALL_DATA);
     store.clearAll();
     localStorage.removeItem('st.alerts.v1');
     toast(t('cleared'), 'check');

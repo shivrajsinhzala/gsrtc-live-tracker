@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { t, localName } from './i18n.js';
 import { $, esc, clean, distance, toast, openSheet, emptyState, errorState, skeletons } from './ui.js';
 import { createMap, destroyMap, isLive, busIcon, stopIcon, tooltip, fit, brandColour, mutedColour, showBusStands, setRouteStops} from './map.js';
+import * as clarity from './clarity.js';
 
 let sheetMap = null;
 let fitTimer = null;      // the deferred fit() after a draw; cancelled when the sheet closes
@@ -16,6 +17,7 @@ let reputation = {};   // stop name -> observed typical arrival
 let roadLine = null;   // real road geometry, when the router could supply it
 
 export async function open({ plate, trip, myStopIndex = -1 }, onSetAlert) {
+  clarity.event(clarity.SmartEvents.TRIP_VIEW_OPEN);
   ctx = { plate, trip, onSetAlert, myStopIndex };
   const body = openSheet({
     title: t('tripRoute'),
@@ -221,6 +223,7 @@ function onClick(e) {
   if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
   const index = Number(stop.dataset.index);
   ctx.myStopIndex = index;
+  clarity.event(clarity.SmartEvents.TRIP_STOP_CLICK);
   ctx.onSetAlert?.({ lat, lng, label: stop.dataset.name, radiusKm: 2, alertType: 'approaching', index });
   // Repaint so the chosen stop is marked without waiting for the next refresh.
   $('#sheet-body').querySelectorAll('.stop').forEach((el, i) => el.classList.toggle('mine', i === index));

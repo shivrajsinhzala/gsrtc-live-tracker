@@ -15,6 +15,7 @@ import {
 } from './ui.js';
 import * as status from './status.js';
 import * as stats from './stats.js';
+import * as clarity from './clarity.js';
 
 const FRESH_MS = 60000;
 const AUTO_REFRESH_MS = 60000;
@@ -465,18 +466,29 @@ function onClick(e) {
   if (act === 'track' && plate) {
     let trip = null;
     try { trip = btn.dataset.trip ? JSON.parse(btn.dataset.trip) : null; } catch { /* ignore */ }
+    if (store.buses.has(plate)) {
+      clarity.event(clarity.SmartEvents.TRACK_FROM_HOME_SAVED);
+    } else if (trip) {
+      clarity.event(clarity.SmartEvents.TRACK_FROM_HOME_COMMUTE);
+    } else {
+      clarity.event(clarity.SmartEvents.TRACK_FROM_HOME_RECENT);
+    }
     return emit('track', plate, trip ? { trip } : null);
   }
   if (act === 'quick-route') {
     const from = btn.dataset.from;
     const to = btn.dataset.to;
     stats.track('act:search-route', `${from} to ${to}`);
+    clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
     return emit('set-stations', { fromName: from, toName: to }, true);
   }
   if (act === 'add-commute') return emit('nav', 'routes');
   if (act === 'open-commute') {
     const commute = store.commutes.list().find((c) => c.id === id);
-    if (commute) emit('set-stations', resolve(commute), true);
+    if (commute) {
+      clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
+      emit('set-stations', resolve(commute), true);
+    }
     return;
   }
   if (act === 'flip') {
@@ -491,6 +503,7 @@ function onClick(e) {
   if (act === 'drop-commute') {
     store.commutes.remove(id);
     directionOverrides.delete(id);
+    clarity.event(clarity.SmartEvents.ROUTES_COMMUTE_REMOVE);
     toast(t('remove'), 'trash');
     render();
   }
@@ -515,6 +528,7 @@ async function trackFromHome(value) {
 
     if (parsed?.type === 'pnr') {
       stats.track('act:pnr', parsed.pnr);
+      clarity.event(clarity.SmartEvents.PNR_SEARCH_SUBMIT);
       setHomeMode('pnr');
       return await lookupPnrFromHome(parsed.pnr);
     }
@@ -523,6 +537,7 @@ async function trackFromHome(value) {
       stats.recordFirstSearch(wanted, 'route');
       stats.recordFirstAction('route-from-home');
       stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
+      clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
       toast(t('routeRecognized'), 'route');
       return emit('set-stations', { fromName: parsed.from, toName: parsed.to }, true);
     }
@@ -531,6 +546,7 @@ async function trackFromHome(value) {
       stats.recordFirstSearch(wanted, 'station');
       stats.recordFirstAction('station-from-home');
       stats.track('act:search-route', parsed.station);
+      clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
       setHomeMode('route');
       const fromInput = $('#home-route-from');
       const toInput = $('#home-route-to');
@@ -547,6 +563,7 @@ async function trackFromHome(value) {
     stats.recordFirstSearch(plateToTrack, 'plate');
     stats.recordFirstAction('track-from-home');
     stats.track('act:track-from-home', plateToTrack);
+    clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
     emit('track', plateToTrack, null);
   } finally {
     setTimeout(() => {
@@ -716,15 +733,18 @@ async function lookupPnrFromHome(rawPnr) {
     const item = Array.isArray(res) ? res[0] : res;
     const veh = clean(item?.VehicleNo);
     if (!veh || veh === '0') {
+      clarity.event(clarity.SmartEvents.PNR_SEARCH_NOT_FOUND);
       toast(t(item ? 'pnrNoVehicle' : 'pnrNotFound'), 'alert');
       return;
     }
     stats.recordFirstSearch(veh, 'plate');
     stats.recordFirstAction('track-from-home');
     stats.track('act:track-from-home', veh);
+    clarity.event(clarity.SmartEvents.PNR_SEARCH_SUCCESS);
     $('#home-pnr').value = '';
     emit('track', veh, null);
   } catch (e) {
+    clarity.event(clarity.SmartEvents.PNR_SEARCH_NOT_FOUND);
     toast(e.message || t('errGeneric'), 'alert');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = t('lookup'); }

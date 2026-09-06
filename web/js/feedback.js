@@ -16,6 +16,7 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 import * as store from './store.js';
 import * as stats from './stats.js';
+import * as clarity from './clarity.js';
 import { $, esc, openSheet, closeSheet, isSheetOpen, toast } from './ui.js';
 
 const KINDS = ['suggestion', 'bug', 'feature', 'praise'];
@@ -190,6 +191,7 @@ async function submit(body) {
       reporter: store.reporterId(),
     });
     stats.track('act:feedback-sent');
+    clarity.event(clarity.SmartEvents.FEEDBACK_SUBMITTED);
     closeSheet();
     // "counted: false" is the rate limiter, not a failure — say the honest thing rather than
     // claiming a submission that was not stored.
@@ -207,6 +209,7 @@ async function submit(body) {
 export function open() {
   screenshot = null;
   stats.track('act:feedback-open');
+  clarity.event(clarity.SmartEvents.FEEDBACK_OPEN);
   openSheet({ title: t('fbTitle'), subtitle: t('fbSubtitle'), body: render() });
 }
 
@@ -311,6 +314,7 @@ export function maybeNudge() {
 function show() {
   store.ratePrompt.markAsked();
   stats.track('act:rate-nudge-shown');
+  clarity.event(clarity.SmartEvents.RATE_NUDGE_SHOWN);
 
   const body = document.createElement('div');
   body.className = 'flow sheet-pad fb-nudge';
@@ -322,6 +326,7 @@ function show() {
   body.addEventListener('click', async (e) => {
     if (e.target.closest('#fb-nudge-later')) {
       stats.track('act:rate-nudge-later');
+      clarity.event(clarity.SmartEvents.RATE_NUDGE_LATER);
       return closeSheet();
     }
     const star = e.target.closest('[data-star]');
@@ -339,6 +344,7 @@ function show() {
         device: stats.deviceId(), reporter: store.reporterId(),
       });
       stats.track('act:rate-nudge-rated');
+      clarity.event(clarity.SmartEvents.RATE_NUDGE_RATED);
     } catch { /* the rating is a nicety; never bother them about it failing */ }
     setTimeout(() => { closeSheet(); toast(t('fbThanks'), 'check'); }, 260);
   });

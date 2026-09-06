@@ -11,6 +11,7 @@ import { t, localName } from './i18n.js';
 import { emit } from './events.js';
 import { $, esc, clean, num, since, emptyState, errorState, skeletons } from './ui.js';
 import { createMap, destroyMap, busIcon, glideTo, busPopup, fit, showBusStands, calculateBearing, haversineKm } from './map.js';
+import * as clarity from './clarity.js';
 
 const REFRESH_MS = 15000;
 
@@ -196,6 +197,7 @@ function renderList(result) {
 
 /** Both the marker and the list row lead to the same place: tracking that bus. */
 function track(bus) {
+  clarity.event(clarity.SmartEvents.TRACK_FROM_ROUTE_MAP);
   emit('track', bus.plate, {
     trip: {
       tripId: clean(bus.tripId),

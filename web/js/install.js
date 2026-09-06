@@ -13,6 +13,7 @@
 import { t } from './i18n.js';
 import { isSheetOpen } from './ui.js';
 import * as stats from './stats.js';
+import * as clarity from './clarity.js';
 
 const DISMISS_KEY = 'st.install.dismissed';
 const DISMISS_DAYS = 21;
@@ -80,8 +81,15 @@ export function init() {
     // both land here — accepted clears the dismiss memory path entirely (appinstalled fires
     // next), anything else remembers the dismissal for DISMISS_DAYS same as before.
     e.addEventListener('pwa-user-choice-result-event', (ev) => {
-      if (ev.detail?.message === 'accepted') { stats.track('onboard:install-accepted'); hide(); }
-      else { localStorage.setItem(DISMISS_KEY, String(Date.now())); hide(); }
+      if (ev.detail?.message === 'accepted') {
+        stats.track('onboard:install-accepted');
+        clarity.event(clarity.SmartEvents.PWA_INSTALL_ACCEPTED);
+        hide();
+      } else {
+        localStorage.setItem(DISMISS_KEY, String(Date.now()));
+        clarity.event(clarity.SmartEvents.PWA_INSTALL_DISMISSED);
+        hide();
+      }
     });
     // Attach modern responsive styling to the component shadowRoot
     applyInstallDialogStyles();
@@ -90,6 +98,8 @@ export function init() {
   window.addEventListener('appinstalled', async () => {
     hide();
     localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    clarity.event(clarity.SmartEvents.PWA_APP_INSTALLED);
+    clarity.tag('installed', 'true');
     // The only place the primer is offered. Installing is the first moment notifications can
     // be granted at all on iOS, and the moment the app has most earned the right to ask.
     const permissions = await import('./permissions.js');
@@ -270,6 +280,7 @@ export function show(force = false) {
   applyInstallDialogStyles();
   shown = true;
   stats.track('onboard:install-shown');
+  clarity.event(clarity.SmartEvents.PWA_INSTALL_PROMPT_SHOWN);
   el().showDialog(true);
 }
 

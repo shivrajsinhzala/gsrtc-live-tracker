@@ -176,6 +176,8 @@ function go(name, { push = true } = {}) {
     if (name !== 'settings') ads.initAds?.(name);
     ads.setAnchorScreen?.(name);
     stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
+    clarity.event(clarity.SmartEvents[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
+    clarity.tag('screen', name);
     return;
   }
   SCREENS[current]?.onHide?.();
@@ -198,6 +200,8 @@ function go(name, { push = true } = {}) {
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);
+  clarity.event(clarity.SmartEvents[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
+  clarity.tag('screen', name);
   if (push) history.pushState({ screen: name }, '', screenUrl(name));
 }
 
@@ -278,8 +282,18 @@ function boot() {
   on('appearance-changed', applyAppearance);
   on('data-cleared', () => { home.invalidate(); applyAppearance(); applyLanguage(); });
 
-  window.addEventListener('online', () => { $('#offline-bar').classList.remove('on'); status.applyPlacement(); SCREENS[current].onShow?.(); });
-  window.addEventListener('offline', () => { $('#offline-bar').classList.add('on'); paintOfflineBar(); status.applyPlacement(); });
+  window.addEventListener('online', () => {
+    $('#offline-bar').classList.remove('on');
+    status.applyPlacement();
+    SCREENS[current].onShow?.();
+    clarity.event(clarity.SmartEvents.APP_ONLINE);
+  });
+  window.addEventListener('offline', () => {
+    $('#offline-bar').classList.add('on');
+    paintOfflineBar();
+    status.applyPlacement();
+    clarity.event(clarity.SmartEvents.APP_OFFLINE);
+  });
   if (!navigator.onLine) { $('#offline-bar').classList.add('on'); paintOfflineBar(); }
 
   // The header's install button. Distinct from the timed banner install.js schedules on its
@@ -292,6 +306,7 @@ function boot() {
   // one thing that would have healed it. That exact mistake cost this app 13.5 hours once.
   $('#header-install')?.addEventListener('click', () => {
     stats.track('act:install-from-header');
+    clarity.event(clarity.SmartEvents.PWA_INSTALL_CLICKED_HEADER);
     install.show(true);
   });
   // The header slot swaps from Install to the status dot the moment the app is installed, and
@@ -321,6 +336,7 @@ function boot() {
 function handleDeepLink() {
   const params = new URLSearchParams(location.search);
   const plate = params.get('plate');
+  const pnr = params.get('pnr');
   const from = params.get('from');
   const to = params.get('to');
   const sharedText = [params.get('title'), params.get('text'), params.get('q')].filter(Boolean).join(' ').trim();
@@ -331,6 +347,7 @@ function handleDeepLink() {
   store.onboarding.markLaunched();
 
   if (sharedText) {
+    clarity.event(clarity.SmartEvents.DEEPLINK_SHARE_TARGET);
     const parsed = parseUniversalQuery(sharedText);
     if (parsed?.type === 'plate' && parsed.plate) {
       stats.init('entry:share-target');
@@ -340,6 +357,7 @@ function handleDeepLink() {
       return;
     }
     if (parsed?.type === 'pnr' && parsed.pnr) {
+      clarity.event(clarity.SmartEvents.DEEPLINK_PNR);
       stats.init('entry:share-target');
       history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
       go('track', { push: false });
@@ -367,13 +385,23 @@ function handleDeepLink() {
       : from ? 'entry:deep-link-route' : 'entry:direct');
 
   if (plate) {
+    clarity.event(clarity.SmartEvents.DEEPLINK_PLATE);
     history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
     go('track', { push: false });
     track.start(plate);
     return;
   }
 
+  if (pnr) {
+    clarity.event(clarity.SmartEvents.DEEPLINK_PNR);
+    history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
+    go('track', { push: false });
+    track.lookupPnr(pnr);
+    return;
+  }
+
   if (from && to) {
+    clarity.event(clarity.SmartEvents.DEEPLINK_ROUTE);
     history.replaceState({ screen: 'routes' }, '', `${location.pathname}#routes`);
     go('routes', { push: false });
     routes.setStations({

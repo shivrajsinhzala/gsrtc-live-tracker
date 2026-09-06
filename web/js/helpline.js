@@ -2,6 +2,7 @@ import { $, esc, openSheet, locate, distance, haversineKm } from './ui.js';
 import { location } from './store.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
+import * as clarity from './clarity.js';
 
 /**
  * Master Gujarat ST Bus Stations & Depots Directory
@@ -1045,6 +1046,12 @@ export async function open() {
     title: t('helplineDir'),
     subtitle: userCoords ? t('nearestDepots') : t('helplineDirHint'),
     body,
+  });
+
+  body.addEventListener('click', (e) => {
+    if (e.target.closest('a[href^="tel:"]')) {
+      clarity.event(clarity.SmartEvents.HELPLINE_CALL_CLICK);
+    }
   });
 
   const input = $('#helpline-search', body);

@@ -15,6 +15,7 @@ import { t } from './i18n.js';
 import { $, esc } from './ui.js';
 import { emit } from './events.js';
 import * as stats from './stats.js';
+import * as clarity from './clarity.js';
 
 const SEEN_KEY = 'st.tour.seen';
 const SETTLE_MS = 420;            // let a screen change finish before measuring anything
@@ -84,6 +85,7 @@ export function start({ onDone } = {}) {
   onFinish = onDone || null;
   document.body.classList.add('tour-open');
   stats.track('onboard:tour-start');
+  clarity.event(clarity.SmartEvents.TOUR_STARTED);
   ensureLayer();
   show();
 }
@@ -95,6 +97,7 @@ export function end({ completed = false } = {}) {
   document.body.classList.remove('tour-open');
   $('#tour')?.remove();
   stats.track(completed ? 'onboard:tour-done' : 'onboard:tour-skip');
+  clarity.event(completed ? clarity.SmartEvents.TOUR_COMPLETED : clarity.SmartEvents.TOUR_SKIPPED);
   const done = onFinish; onFinish = null;
   done?.(completed);
 }
@@ -146,6 +149,7 @@ async function show() {
   if (!active) return;
 
   paint(step, target);
+  clarity.event(clarity.SmartEvents.TOUR_STEP_VIEWED);
 }
 
 function paint(step, target) {

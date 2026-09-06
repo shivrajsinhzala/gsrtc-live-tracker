@@ -11,6 +11,7 @@
 import { t } from './i18n.js';
 import { haversineKm, toast } from './ui.js';
 import * as chime from './chime.js';
+import * as clarity from './clarity.js';
 
 const KEY = 'st.alerts.v1';
 const DEFAULT_RADIUS_KM = 0.5;
@@ -103,6 +104,7 @@ function fire(alert, km) {
   // The app's own sound plus the buzz for this kind of alert. Both are no-ops where the
   // platform or the rider says no, and neither can stop the notification above happening.
   chime.signal(kind);
+  clarity.event(clarity.SmartEvents.ALERT_FIRED);
   clear(alert.plate);
 }
 

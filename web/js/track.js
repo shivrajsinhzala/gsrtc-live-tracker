@@ -18,6 +18,7 @@ import * as stats from './stats.js';
 import * as install from './install.js';
 import * as insight from './insight.js';
 import * as chime from './chime.js';
+import * as clarity from './clarity.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
@@ -547,6 +548,7 @@ export async function start(nextPlate, context = null) {
     const parsed = parseUniversalQuery(raw);
     if (parsed?.type === 'pnr') {
       stats.track('act:pnr', parsed.pnr);
+      clarity.event(clarity.SmartEvents.PNR_SEARCH_SUBMIT);
       setTrackMode('pnr');
       return await lookupPnr(parsed.pnr);
     }
@@ -602,6 +604,8 @@ export async function start(nextPlate, context = null) {
     stats.recordFirstSearch(next, 'plate');
     stats.recordFirstAction('track-plate');
     stats.track('act:track', next);
+    clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
+    clarity.tag('active_plate', next);
     renderChips();
     emit('nav', 'track');
     requestWakeLock();
@@ -698,6 +702,7 @@ async function poll() {
       e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed',
       `${mine}:${e instanceof ApiError ? `${e.kind}${e.status ? `-${e.status}` : ''}` : 'unknown'}`,
     );
+    clarity.event(clarity.SmartEvents.TRACK_BUS_ERROR);
     renderOfflineOrError(e);
   } finally {
     // schedule() reasons about route geometry to pick the next interval — if that ever throws
@@ -820,6 +825,8 @@ function hasLiveRouteInfo(row) {
 
 function handleRow(row, trackData = lastTrack) {
   if (!row) return render(null, null);
+
+  clarity.event(clarity.SmartEvents.TRACK_BUS_LOADED);
 
   const pill = $('#track-status')?.querySelector('.offline-snapshot-pill');
   if (pill) pill.remove();
@@ -2206,6 +2213,7 @@ async function sendReport(kind, extra = {}) {
     if (result.counted) offerUndo(result.undoMs);
     occupancyOpen = false;
     stats.track(headcountGiven ? 'act:report-occupancy' : 'act:report-status');
+    clarity.event(headcountGiven ? clarity.SmartEvents.CROWD_REPORT_OCCUPANCY : clarity.SmartEvents.CROWD_REPORT_STATUS);
     toast(result.counted ? t('reportThanks') : t('reportAlready'), result.counted ? 'check' : 'info');
     render(lastRow, fixes[fixes.length - 1] || null);
   } catch {
@@ -2244,6 +2252,7 @@ function clearUndo() {
 async function undoReport() {
   clearUndo();
   stats.track('act:report-undo');
+  clarity.event(clarity.SmartEvents.CROWD_REPORT_UNDO);
   try {
     const result = await api.reportUndo({ plate, reporter: store.reporterId() });
     crowd = result;
@@ -2474,7 +2483,12 @@ function alertNudge(alerted) {
   if (Date.now() - watchingSince < NUDGE_AFTER_MS) return '';
   // Nothing to be alerted about: no position means no distance to a stop to measure against.
   if (!fixes.length) return '';
-  if (!nudgeCounted) { nudgeCounted = true; stats.track('act:alert-nudge-shown'); }
+
+  if (!nudgeCounted) {
+    nudgeCounted = true;
+    stats.track('act:alert-nudge-shown');
+    clarity.event(clarity.SmartEvents.ALERT_NUDGE_SHOWN);
+  }
   // The whole note is the target rather than carrying its own button: the actions row directly
   // below already has a prominent "Alert me", and two identically-labelled buttons a centimetre
   // apart reads as a rendering fault. The dismiss keeps its own data-act, which `closest()`
@@ -2545,6 +2559,7 @@ function renderOfflineOrError(err) {
     }
   }
   if (err instanceof ApiError && (err.status === 404 || err.kind === 'http-404' || err.status === 400)) {
+    clarity.event(clarity.SmartEvents.TRACK_BUS_NOT_RUNNING);
     $('#track-status').innerHTML = `
       <div class="pad-3 flow">
         ${note('info', t('busParkedTitle', { plate }), t('busParkedDesc'))}
@@ -2557,6 +2572,7 @@ function renderOfflineOrError(err) {
 
 async function resolveReport(kind = 'all') {
   stats.track('act:report-resolve', kind);
+  clarity.event(clarity.SmartEvents.CROWD_REPORT_CONFIRM);
   try {
     const result = await api.reportResolve({
       plate, kind, reporter: store.reporterId(),
@@ -2579,6 +2595,7 @@ function onStatusClick(e) {
   if (e.target.closest('[data-occ-open]')) {
     occupancyOpen = true;
     stats.track('act:report-open');
+    clarity.event(clarity.SmartEvents.CROWD_REPORT_OPEN);
     return render(lastRow, fixes[fixes.length - 1] || null);
   }
   if (e.target.closest('[data-occ-close]')) {
@@ -2601,10 +2618,20 @@ function onStatusClick(e) {
       break;
     case 'toggle-conductor':
       conductorOpen = !conductorOpen;
+      clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
       return render(lastRow, fixes[fixes.length - 1] || null);
-    case 'retry': poll(); break;
-    case 'recentre': recentre(); break;
-    case 'me': showMe(); break;
+    case 'retry':
+      clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
+      poll();
+      break;
+    case 'recentre':
+      clarity.event(clarity.SmartEvents.TRACK_BUS_RECENTER);
+      recentre();
+      break;
+    case 'me':
+      clarity.event(clarity.SmartEvents.TRACK_BUS_LOCATE_ME);
+      showMe();
+      break;
     case 'google-maps': {
       const last = fixes[fixes.length - 1] || (lastRow && lastRow.Latitude ? { lat: parseFloat(lastRow.Latitude), lng: parseFloat(lastRow.Longitude) } : null);
       if (!last || !isFinite(last.lat) || !isFinite(last.lng)) {
@@ -2612,6 +2639,7 @@ function onStatusClick(e) {
         break;
       }
       stats.track('act:open-maps', plate);
+      clarity.event(clarity.SmartEvents.TRACK_BUS_OPEN_GOOGLE_MAPS);
       const dest = stops[stops.length - 1] || null;
       if (dest && isFinite(dest.lat) && isFinite(dest.lng) && (dest.lat !== last.lat || dest.lng !== last.lng)) {
         window.open(`https://www.google.com/maps/dir/?api=1&origin=${last.lat},${last.lng}&destination=${dest.lat},${dest.lng}&travelmode=driving`, '_blank', 'noopener');
@@ -2625,6 +2653,7 @@ function onStatusClick(e) {
       // Declared in STAT_EVENTS since the allowlist was written, but never actually emitted —
       // so "nobody saves buses" was a measurement gap, not a fact about riders.
       if (added) stats.track('act:save', plate);
+      clarity.event(added ? clarity.SmartEvents.TRACK_BUS_SAVE : clarity.SmartEvents.TRACK_BUS_UNSAVE);
       toast(added ? t('savedBus') : t('remove'), added ? 'star' : 'trash');
       render(lastRow, fixes[fixes.length - 1] || null);
       break;
@@ -2637,10 +2666,23 @@ function onStatusClick(e) {
       nudgeDismissed.add(plate);
       btn.closest('.pad-tight')?.remove() || btn.closest('.nudge')?.remove();
       stats.track('act:alert-nudge-off');
+      clarity.event(clarity.SmartEvents.ALERT_NUDGE_DISMISSED);
       render(lastRow, fixes[fixes.length - 1] || null);
       break;
-    case 'alert': alerts.get(plate) ? clearAlert() : openAlertSheet(); break;
-    case 'route': stats.track('act:route-view'); emit('open-trip', { plate, trip }); break;
+    case 'alert':
+      if (alerts.get(plate)) {
+        clearAlert();
+        clarity.event(clarity.SmartEvents.ALERT_STOP_CLEARED);
+      } else {
+        openAlertSheet();
+        clarity.event(clarity.SmartEvents.ALERT_SHEET_OPEN);
+      }
+      break;
+    case 'route':
+      stats.track('act:route-view');
+      clarity.event(clarity.SmartEvents.TRIP_VIEW_OPEN);
+      emit('open-trip', { plate, trip });
+      break;
     default: break;
   }
 }
@@ -2676,6 +2718,7 @@ async function share() {
     if (navigator.share) await navigator.share(data);
     else { await navigator.clipboard.writeText(url); toast(t('copyLink'), 'copy'); }
     stats.track('act:share', plate);
+    clarity.event(clarity.SmartEvents.TRACK_BUS_SHARE);
   } catch { /* user dismissed the share sheet */ }
 }
 
@@ -2693,6 +2736,7 @@ function shareWhatsApp() {
   msg += `\n*Track live location here:*\n${url}`;
 
   stats.track('act:share-whatsapp', plate);
+  clarity.event(clarity.SmartEvents.TRACK_BUS_SHARE_WHATSAPP);
   const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
   window.open(waUrl, '_blank');
 }
@@ -3452,6 +3496,7 @@ async function armAlert({ lat, lng, label, radiusKm = 0.5, alertType = 'approach
   // is open but the push service is slow.
   alerts.set({ plate, kind: 'stop', lat, lng, label, radiusKm, alertType, currentPos });
   stats.track('act:alert-on', alertType);
+  clarity.event(clarity.SmartEvents.ALERT_STOP_SET);
 
   const setMsg = alertType === 'departed'
     ? t('alertDepartedSetFor', { stop: label })

@@ -11,6 +11,7 @@ import {
 } from './ui.js';
 import { createMap, destroyMap, isLive, meIcon, stopIcon, fit, preloadArea, glideTo } from './map.js';
 import * as stats from './stats.js';
+import * as clarity from './clarity.js';
 
 let map = null;
 let stations = [];
@@ -37,7 +38,11 @@ export function init() {
       e.target.click();
     }
   });
-  $('#locate')?.addEventListener('click', () => { stats.track('act:locate'); run(); });
+  $('#locate')?.addEventListener('click', () => {
+    stats.track('act:locate');
+    clarity.event(clarity.SmartEvents.NEARBY_LOCATE_CLICK);
+    run();
+  });
   wireSearch();
   renderIdle();
 }
@@ -75,6 +80,13 @@ function stopRadarAutoRefresh() {
   if (radarTimer) {
     clearInterval(radarTimer);
     radarTimer = null;
+  }
+}
+
+function onBodyInput(e) {
+  if (e.target.id === 'radar-search') {
+    radarSearch = e.target.value;
+    renderRadar();
   }
 }
 
@@ -140,6 +152,7 @@ async function run() {
     me = await locate();
     location.set(me);
   } catch (e) {
+    clarity.event(clarity.SmartEvents.NEARBY_LOCATE_DENIED);
     if (locateBtn) locateBtn.hidden = false;
     body.innerHTML = locationProblem(e);
     return;
@@ -154,6 +167,7 @@ async function run() {
       .filter((s) => clean(s.StationName))
       .sort((a, b) => parseFloat(a.Distance) - parseFloat(b.Distance))
       .slice(0, 30);
+    clarity.event(clarity.SmartEvents.NEARBY_LOCATE_SUCCESS);
     stats.reportLocation({
       lat: me.lat,
       lng: me.lng,
@@ -193,6 +207,7 @@ function wireSearch() {
 }
 
 async function showStation(row) {
+  clarity.event(clarity.SmartEvents.NEARBY_SEARCH_STATION);
   const id = String(row.StationId || '');
   const name = localName(clean(row.StationName), clean(row.StationNameGuj));
   const body = $('#nearby-body');
@@ -760,6 +775,7 @@ function onClick(e) {
     const plate = trackBtn.dataset.plate;
     if (plate) {
       stats.track('act:track', plate);
+      clarity.event(clarity.SmartEvents.TRACK_FROM_NEARBY_STATION);
       emit('track', plate);
     }
     return;
@@ -770,6 +786,7 @@ function onClick(e) {
     const plate = busTile.dataset.plate;
     if (plate) {
       stats.track('act:track', plate);
+      clarity.event(clarity.SmartEvents.TRACK_FROM_NEARBY_STATION);
       emit('track', plate);
     }
     return;
@@ -802,11 +819,15 @@ function onClick(e) {
 
   if (act === 'board') {
     const s = stations[+btn.dataset.i];
-    if (s) openDepotDepartures(s);
+    if (s) {
+      clarity.event(clarity.SmartEvents.NEARBY_SELECT_STATION);
+      openDepotDepartures(s);
+    }
     return;
   }
 
   if (act === 'departures') {
+    clarity.event(clarity.SmartEvents.NEARBY_SELECT_STATION);
     return emit('set-stations', {
       fromId: btn.dataset.id, fromName: btn.dataset.name, fromGu: btn.dataset.gu,
     }, false);
@@ -831,6 +852,7 @@ function onClick(e) {
   if (!holder) return;
   const s = stations[+holder.dataset.i];
   if (!s) return;
+  clarity.event(clarity.SmartEvents.NEARBY_SELECT_STATION);
   emit('set-stations', {
     fromId: s.StationId,
     fromName: clean(s.StationName),

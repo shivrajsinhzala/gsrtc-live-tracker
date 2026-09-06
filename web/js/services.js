@@ -14,6 +14,7 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc } from './ui.js';
 import * as helpline from './helpline.js';
+import * as clarity from './clarity.js';
 
 export function init() {
   // Guarded for the same reason as the header's install button: this whole screen is new in
@@ -117,5 +118,13 @@ function render() {
 
 function onClick(e) {
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'helpline') helpline.open();
+  if (act === 'helpline') {
+    clarity.event(clarity.SmartEvents.SERVICES_OPEN_HELPLINE);
+    helpline.open();
+    return;
+  }
+  const link = e.target.closest('a[href]');
+  if (link) {
+    clarity.event(clarity.SmartEvents.SERVICES_EXTERNAL_LINK);
+  }
 }

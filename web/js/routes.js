@@ -9,6 +9,7 @@ import { emit } from './events.js';
 import * as stats from './stats.js';
 import * as install from './install.js';
 import * as routemap from './routemap.js';
+import * as clarity from './clarity.js';
 import {
   $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
   toast, autocomplete, emptyState, errorState, skeletons,
@@ -87,6 +88,7 @@ function stationField(inputSel, popSel) {
 }
 
 function swap() {
+  clarity.event(clarity.SmartEvents.ROUTES_SWAP_STATIONS);
   const a = $('#from'), b = $('#to');
   for (const key of ['value']) { const tmp = a[key]; a[key] = b[key]; b[key] = tmp; }
   for (const key of ['val', 'en', 'gu']) {
@@ -183,11 +185,17 @@ async function search({ reset = false } = {}) {
   stats.recordFirstSearch(`${fromName} to ${toName}`, 'route');
   stats.recordFirstAction('search-route');
   stats.track('act:search-route', `${from}>${to}`);
+  clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
   try {
     const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE });
     totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
     results = page === 1 ? rows : results.concat(rows);
-    if (!rows.length && page === 1) stats.track('inactive:no-buses-found', `${from}>${to}`);
+    if (!rows.length && page === 1) {
+      stats.track('inactive:no-buses-found', `${from}>${to}`);
+      clarity.event(clarity.SmartEvents.ROUTES_SEARCH_NO_BUSES);
+    } else if (rows.length && page === 1) {
+      clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUCCESS);
+    }
     // Both scripts, because this row is redrawn long after the search: a recent search stored
     // only in English kept showing "Morbi -> Rajkot" in Latin text on an otherwise Gujarati
     // screen. The ids stay the identity; the names are only ever labels.
@@ -455,11 +463,15 @@ function onFilterClick(e) {
   if (chip.hasAttribute('data-running')) filter.runningOnly = !filter.runningOnly;
   else if (chip.hasAttribute('data-departed')) {
     filter.departedOnly = !filter.departedOnly;
-    if (filter.departedOnly) stats.track('act:show-departed');
+    if (filter.departedOnly) {
+      stats.track('act:show-departed');
+      clarity.event(clarity.SmartEvents.ROUTES_FILTER_DEPARTED);
+    }
   }
   else if (chip.dataset.sort) filter.sort = chip.dataset.sort;
   else if (chip.dataset.type != null) {
     filter.type = chip.dataset.type;
+    clarity.event(clarity.SmartEvents.ROUTES_FILTER_SERVICE);
     renderFilters();
     if (lastQuery) return search({ reset: true });
   }
@@ -475,6 +487,7 @@ function setView(next) {
   if (view === 'map') {
     if (!lastQuery) { view = 'list'; renderFilters(); return toast(t('pickBoth'), 'alert'); }
     stats.track('act:routes-map');
+    clarity.event(clarity.SmartEvents.ROUTES_MAP_VIEW_OPEN);
     routemap.open({ from: lastQuery.from, to: lastQuery.to, date: lastQuery.date });
   } else {
     routemap.close();
@@ -502,6 +515,7 @@ function onResultClick(e) {
     const next = new Date(Date.now() + 86400000);
     $('#date').value = ymd(next);
     stats.track('act:try-tomorrow');
+    clarity.event(clarity.SmartEvents.ROUTES_TRY_TOMORROW);
     return search({ reset: true });
   }
   if (act === 'more') { page += 1; return search(); }
@@ -511,6 +525,7 @@ function onResultClick(e) {
       toId: $('#to').dataset.val, toName: $('#to').dataset.en || $('#to').value, toGu: $('#to').dataset.gu,
     });
     if (added) stats.track('act:commute-add');
+    clarity.event(added ? clarity.SmartEvents.ROUTES_COMMUTE_ADD : clarity.SmartEvents.ROUTES_COMMUTE_REMOVE);
     toast(t(added ? 'commuteSaved' : 'commuteRemoved'), added ? 'check' : 'trash');
     renderResults();
     return;
@@ -522,6 +537,7 @@ function onResultClick(e) {
   if (!row) return;
   const plate = clean(row.BusNo);
   if (!plate) return toast(t('noDataToday'), 'alert');
+  clarity.event(clarity.SmartEvents.TRACK_FROM_ROUTE_LIST);
   emit('track', plate, {
     trip: {
       tripId: clean(row.TripId),
