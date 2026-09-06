@@ -58,6 +58,28 @@ test('pruneMedianLoops removes multi-kilometre U-turn highway detours', () => {
   assert.ok(cleaned.some(p => Math.abs(p[0] - 20.94780) < 1e-4));
 });
 
+test('pruneMedianLoops removes short and medium residential alley loops', () => {
+  const points = [
+    [20.92500, 72.93777],
+    [20.92420, 72.93850], // 115m straight distance along NH 48
+  ];
+  // OSRM detoured 620m through village alleyways because of minor GPS drift
+  const legs = [
+    {
+      distance: 620.0,
+      steps: [
+        { geometry: { coordinates: [[72.93777, 20.92500], [72.94200, 20.92800], [72.93850, 20.92420]] } }
+      ]
+    }
+  ];
+
+  const cleaned = pruneMedianLoops(points, legs);
+  assert.ok(Array.isArray(cleaned) && cleaned.length === 2);
+  // Replaces the 620m village loop with direct connection [pStart, pEnd]
+  assert.deepEqual(cleaned[0], points[0]);
+  assert.deepEqual(cleaned[1], points[1]);
+});
+
 test('matchTrail matches real GPS trace and hits cache on repeat', async () => {
   const fixes = [
     [22.436367, 71.216431],

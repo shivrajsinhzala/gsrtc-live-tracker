@@ -283,11 +283,15 @@ export function pruneMedianLoops(points, legs) {
     const pStart = points[i];
     const pEnd = points[i + 1] || points[i];
     const straight = haversineM(pStart, pEnd);
-
-    // If OSRM routes a leg > 2.5x longer than straight-line AND adds > 1000m of excess driving,
-    // it was forced onto an artificial median U-turn detour (e.g. divided highway / interchange).
-    // Prune the multi-kilometre detour and connect the fixes directly.
-    const isAnomalous = leg.distance > 2.5 * straight && (leg.distance - straight) > 1000;
+    // If OSRM routes a leg with excessive detour or loop caused by GPS noise snapping onto
+    // parallel service alleys, opposite divided carriageways, or interchanges:
+    // Prune the artificial detour and connect the fixes directly.
+    const excess = leg.distance - straight;
+    const ratio = straight > 0 ? leg.distance / straight : Infinity;
+    const isAnomalous = (straight < 25 && leg.distance > 50)
+      || (straight < 150 && leg.distance > 280)
+      || (excess > 180 && ratio > 1.8)
+      || (excess > 80 && ratio > 2.5);
 
     if (isAnomalous) {
       if (cleanTrail.length === 0) cleanTrail.push(pStart);

@@ -449,6 +449,18 @@ export function isBackwardGlitch(fixes, candidatePos, { stops = null, nextLocati
     }
   }
 
+  // 1b. Road corridor check: direct progress along roadIndex geometry
+  if (roadIndex && roadIndex.totalKm > 0) {
+    const snapCur = snapToRoad(roadIndex, current);
+    const snapCand = snapToRoad(roadIndex, candidatePos);
+    if (snapCur && snapCand && snapCur.offRouteKm < 0.5 && snapCand.offRouteKm < 0.5) {
+      // If candidate drops backwards along the corridor by more than 150m
+      if (snapCand.km < snapCur.km - 0.15) {
+        return true;
+      }
+    }
+  }
+
   // 2. Spatial trail check against recent history
   // If the candidate position is within 100m of an older fix that the bus already passed,
   // while the current position has moved at least 250m further ahead:
@@ -465,7 +477,7 @@ export function isBackwardGlitch(fixes, candidatePos, { stops = null, nextLocati
   }
 
   // 3. Directional bearing reversal check
-  if (fixes.length >= 3 && distToCurrentKm >= 0.15) {
+  if (fixes.length >= 3 && distToCurrentKm >= 0.05) {
     const prev = fixes[fixes.length - 2];
     const travelBearing = calculateBearing(prev, current);
     const candidateBearing = calculateBearing(current, candidatePos);
@@ -473,8 +485,8 @@ export function isBackwardGlitch(fixes, candidatePos, { stops = null, nextLocati
       let diff = Math.abs(travelBearing - candidateBearing);
       if (diff > 180) diff = 360 - diff;
 
-      // Moving almost directly in reverse (> 135 degrees reversal)
-      if (diff > 135) {
+      // Moving almost directly in reverse (> 125 degrees reversal)
+      if (diff > 125) {
         // Verify if it is moving back towards fixes we already recorded
         for (let i = fixes.length - 2; i >= Math.max(0, fixes.length - 5); i--) {
           if (haversineKm(fixes[i], candidatePos) < distToCurrentKm) {

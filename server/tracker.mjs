@@ -112,7 +112,7 @@ function headingFrom(fixes) {
   const curr = fixes[fixes.length - 1];
   for (let i = fixes.length - 2; i >= 0; i--) {
     const prev = fixes[i];
-    if (haversineKm(prev, curr) >= 0.01) {
+    if (haversineKm(prev, curr) >= 0.035) {
       return calculateBearing(prev, curr);
     }
   }
