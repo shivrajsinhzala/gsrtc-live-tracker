@@ -2946,25 +2946,67 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
  * dialog or a message is never competing with an advert.
  */
 .anchor-ad {
-  position: fixed; left: 0; right: 0;
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 12px));
+  right: max(12px, env(safe-area-inset-right, 12px));
   bottom: calc(55px + env(safe-area-inset-bottom) + 10px);
   z-index: calc(var(--z-tabbar) - 1);
-  margin: 0 auto; max-width: var(--maxw);
-  padding: 4px var(--gut);
+  margin: 0 auto;
+  max-width: min(calc(100vw - 24px), var(--maxw));
+  padding: 6px 12px;
   background: var(--surface);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg, 16px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+  overflow: visible;
 }
-.anchor-ad .anchor-slot { max-height: 60px; overflow: hidden; }
+.anchor-ad .anchor-slot {
+  max-height: 60px;
+  overflow: hidden;
+  border-radius: 10px;
+}
 .anchor-x {
-  position: absolute; top: -11px; right: var(--gut);
-  width: 22px; height: 22px; padding: 0;
-  display: grid; place-items: center;
-  border-radius: 50%; border: 1px solid var(--line);
-  background: var(--surface-2); color: var(--ink-3);
-  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  position: absolute;
+  top: -12px;
+  right: -8px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  z-index: 3;
 }
-.anchor-x svg { width: 12px; height: 12px; }
+/* Extended tap area so mobile riders can easily close it */
+.anchor-x::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
+.anchor-x:hover,
+.anchor-x:focus-visible {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--ink);
+  transform: scale(1.1);
+}
+.anchor-x:active {
+  transform: scale(0.92);
+}
+.anchor-x svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.8;
+  display: block;
+}
 /* The page has to give back the height the anchor takes, or it covers the last row of
    whatever screen is open — the bottom of a timetable is exactly where someone is reading. */
 body.has-anchor .wrap { padding-bottom: 178px; }

@@ -694,10 +694,14 @@ function inspectFeedback(row) {
   html += '</div></div>';
 
   if (row.screenshot) {
+    var src = '/api/feedback/screenshot/' + encodeURIComponent(row.screenshot);
     html += '<div style="margin-top:16px">';
-    html += '<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:var(--ink-3);text-transform:uppercase;margin-bottom:8px">Attached Screenshot</div>';
-    html += '<a href="/api/feedback/screenshot/' + encodeURIComponent(row.screenshot) + '" target="_blank" rel="noopener" style="display:inline-block">';
-    html += '<img src="/api/feedback/screenshot/' + encodeURIComponent(row.screenshot) + '" style="max-width:100%;max-height:360px;border-radius:var(--rad);border:1px solid var(--border);object-fit:contain;background:#000;display:block">';
+    html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">';
+    html += '<div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:var(--ink-3);text-transform:uppercase">Attached Screenshot</div>';
+    html += '<a href="' + src + '" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);text-decoration:none;font-weight:600">Open Full Size ↗</a>';
+    html += '</div>';
+    html += '<a href="' + src + '" target="_blank" rel="noopener" style="display:block;border-radius:var(--rad);overflow:hidden;border:1px solid var(--border);background:#0a0a0a">';
+    html += '<img src="' + src + '" alt="Feedback Screenshot" style="width:100%;max-height:460px;object-fit:contain;display:block">';
     html += '</a></div>';
   }
 
@@ -930,9 +934,11 @@ const VIEWS = {
             return r.message ? '<span class="fbr-msg">' + esc(r.message) + '</span>' : '<span class="muted">\u2014</span>';
           } },
           { key: 'screenshot', label: 'Photo', render: function (r) {
-            return r.screenshot
-              ? '<span class="pill" style="background:var(--accent);color:#fff;font-size:11px">Attached</span>'
-              : '<span class="muted">\u2014</span>';
+            if (!r.screenshot) return '<span class="muted">\u2014</span>';
+            var src = '/api/feedback/screenshot/' + encodeURIComponent(r.screenshot);
+            return '<a href="' + src + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none" title="Click to view full screenshot">'
+              + '<img src="' + src + '" alt="Photo" style="width:32px;height:32px;border-radius:4px;object-fit:cover;border:1px solid var(--border);background:var(--card);vertical-align:middle">'
+              + '<span class="pill" style="background:var(--accent);color:#fff;font-size:10px;padding:2px 6px">View ↗</span></a>';
           } },
           { key: 'app_version', label: 'Build', render: function (r) { return esc(r.app_version || '\u2014'); } },
           { key: 'screen', label: 'Screen', render: function (r) { return esc(r.screen || '\u2014'); } },

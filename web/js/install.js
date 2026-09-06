@@ -83,11 +83,9 @@ export function init() {
       if (ev.detail?.message === 'accepted') { stats.track('onboard:install-accepted'); hide(); }
       else { localStorage.setItem(DISMISS_KEY, String(Date.now())); hide(); }
     });
+    // Attach modern responsive styling to the component shadowRoot
+    applyInstallDialogStyles();
   }
-
-  // Scheduled regardless of platform — the component itself decides what it has to offer once
-  // asked, so there is no "no route to install yet" case left to wait out.
-  scheduleBanner();
 
   window.addEventListener('appinstalled', async () => {
     hide();
@@ -99,45 +97,139 @@ export function init() {
   });
 }
 
-function scheduleBanner() {
-  if (shown || timer || dismissedRecently() || isInstalled()) return;
-  timer = setTimeout(() => { timer = null; show(); }, SHOW_AFTER_MS);
-}
-
-/** Opens the dialog straight away — used by the Settings screen's button. */
+/** Opens the dialog straight away — used by the header and Settings buttons. */
 export async function promptNow() {
   show(true);
   return 'shown';
 }
 
-/**
- * True when something modal already has the rider's attention — the walkthrough, the permission
- * primer, or any other sheet.
- */
-function somethingElseIsAsking() {
-  return isSheetOpen() || document.body.classList.contains('tour-open');
+/** Injects modern design tokens and bottom sheet styling into the component ShadowRoot */
+export function applyInstallDialogStyles() {
+  const root = el()?.shadowRoot;
+  if (!root || root.querySelector('#st-install-custom-style')) return;
+
+  const style = document.createElement('style');
+  style.id = 'st-install-custom-style';
+  style.textContent = `
+    /* Modern Bottom Sheet on Mobile (Android & Chrome Mobile) */
+    #pwa-install-element .install-dialog.mobile {
+      top: auto !important;
+      bottom: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+      max-width: 500px !important;
+      margin: 0 auto !important;
+      border-radius: 24px 24px 0 0 !important;
+      border: 1px solid var(--border-bottom-color, rgba(255,255,255,0.15)) !important;
+      border-bottom: none !important;
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4) !important;
+      padding: 20px 20px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+      transform: translateY(100%) !important;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease !important;
+    }
+    #pwa-install-element .install-dialog.mobile.available {
+      transform: translateY(0) !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+    }
+
+    /* Modern Floating Card on Desktop */
+    #pwa-install-element .install-dialog.chrome {
+      top: 32px !important;
+      right: 32px !important;
+      left: auto !important;
+      max-width: 400px !important;
+      border-radius: 20px !important;
+      border: 1px solid var(--border-bottom-color, rgba(0,0,0,0.12)) !important;
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.25) !important;
+      padding: 16px 18px !important;
+      transform: none !important;
+      transition: opacity 0.25s ease, transform 0.25s ease !important;
+    }
+
+    /* App Icon */
+    .dialog-body .icon .icon-image {
+      border-radius: 16px !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15) !important;
+    }
+
+    /* App Title & Description */
+    .dialog-body .about .name {
+      font-size: 17px !important;
+      font-weight: 700 !important;
+      letter-spacing: -0.2px !important;
+    }
+    .dialog-body .description {
+      font-size: 13.5px !important;
+      line-height: 1.5 !important;
+      opacity: 0.88 !important;
+    }
+
+    /* Modern Action Buttons */
+    .dialog-body .action-buttons {
+      display: flex !important;
+      gap: 10px !important;
+      padding: 14px 0 0 0 !important;
+    }
+    .dialog-body .material-button {
+      text-transform: none !important;
+      letter-spacing: normal !important;
+      font-weight: 650 !important;
+      font-size: 14px !important;
+      height: 42px !important;
+      border-radius: 12px !important;
+      box-shadow: none !important;
+      transition: opacity 0.15s ease, transform 0.1s ease !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      padding: 0 20px !important;
+      cursor: pointer !important;
+    }
+    .dialog-body .material-button:active {
+      transform: scale(0.97) !important;
+      box-shadow: none !important;
+    }
+    .dialog-body .material-button.primary {
+      background: #1b3c77 !important;
+      color: #ffffff !important;
+      flex: 1 1 auto !important;
+    }
+    .dialog-body .material-button.secondary {
+      background: rgba(120, 120, 128, 0.14) !important;
+      color: inherit !important;
+      flex: 0 0 auto !important;
+    }
+    .dialog-body .material-button.secondary.close {
+      height: 32px !important;
+      min-width: 32px !important;
+      border-radius: 50% !important;
+      background: rgba(120, 120, 128, 0.16) !important;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .dialog-body .material-button.primary {
+        background: #3b82f6 !important;
+        color: #ffffff !important;
+      }
+      .dialog-body .material-button.secondary {
+        background: rgba(255, 255, 255, 0.14) !important;
+        color: #f1f5f9 !important;
+      }
+      .dialog-body .material-button.secondary.close {
+        background: rgba(255, 255, 255, 0.18) !important;
+      }
+    }
+  `;
+  root.appendChild(style);
 }
 
 export function show(force = false) {
-  if (isInstalled() || (!force && (shown || dismissedRecently())) || !el()) return;
+  // Only show when user deliberately clicks an install button (force === true)
+  if (!force || isInstalled() || !el()) return;
 
-  // The banner used to arrive purely on a timer, so it landed on top of the permission primer
-  // and covered its Allow button: the rider was asked two things at once and could not finish
-  // answering either. Wait for a free screen rather than dropping the banner altogether —
-  // whatever is open now is the more important question, and this one keeps.
-  if (!force && somethingElseIsAsking()) {
-    clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; show(); }, RETRY_MS);
-    return;
-  }
-
-  // Wait for the app to have worked at least once — but not for ever.
-  if (!force && !engaged && Date.now() - openedAt < PATIENT_MS) {
-    clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; show(); }, RETRY_MS);
-    return;
-  }
-
+  applyInstallDialogStyles();
   shown = true;
   stats.track('onboard:install-shown');
   el().showDialog(true);
@@ -152,3 +244,4 @@ function hide() {
 export function installState() {
   return isInstalled() ? 'installed' : 'available';
 }
+
