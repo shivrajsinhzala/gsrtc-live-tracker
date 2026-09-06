@@ -1876,7 +1876,7 @@ function baseHeaders(req) {
       // cached shell and block the app's own scripts on the next launch.
       "script-src 'self' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://*.adtrafficquality.google https://www.clarity.ms https://*.clarity.ms https://static.cloudflareinsights.com",
       "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google",
-      "style-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       // Tile hosts, app assets, and Google AdSense creative images
       "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com",
       // Wildcard rather than the ep2 host alone: AdSense's traffic-quality beacon rotates
@@ -1884,7 +1884,7 @@ function baseHeaders(req) {
       // page load — two console errors a visit, and Google's invalid-traffic signal never
       // arriving.
       "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com",
-      "font-src 'self'",
+      "font-src 'self' https://fonts.gstatic.com data:",
       "manifest-src 'self'",
     ].join('; '),
   };
