@@ -174,6 +174,10 @@ export function applyInstallDialogStyles() {
 
     /* App Title & Description */
     .dialog-body .about .name {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      width: 100% !important;
       font-size: 17px !important;
       font-weight: 700 !important;
       letter-spacing: -0.2px !important;
@@ -220,10 +224,20 @@ export function applyInstallDialogStyles() {
       flex: 0 0 auto !important;
     }
     .dialog-body .material-button.secondary.close {
-      height: 32px !important;
-      min-width: 32px !important;
+      width: 30px !important;
+      height: 30px !important;
+      min-width: 30px !important;
+      max-width: 30px !important;
+      padding: 0 !important;
       border-radius: 50% !important;
-      background: rgba(120, 120, 128, 0.16) !important;
+      background: rgba(120, 120, 128, 0.18) !important;
+      display: grid !important;
+      place-items: center !important;
+      margin: 0 !important;
+    }
+    .dialog-body .material-button.secondary.close svg {
+      width: 16px !important;
+      height: 16px !important;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -241,6 +255,12 @@ export function applyInstallDialogStyles() {
     }
   `;
   root.appendChild(style);
+}
+
+if (typeof customElements !== 'undefined' && customElements.whenDefined) {
+  customElements.whenDefined('pwa-install').then(() => {
+    applyInstallDialogStyles();
+  });
 }
 
 export function show(force = false) {

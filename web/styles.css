@@ -925,90 +925,419 @@ select.input {
 
 /* ---------------------------------------------------------------- live status */
 .status-head {
-  display: flex; align-items: center; gap: 12px; padding: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px var(--space-3);
   border-bottom: 1px solid var(--line-2);
+}
+.status-head .plate-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
 }
 .status-head .plate {
-  font-weight: 750; font-size: calc(17px * var(--step)); letter-spacing: .5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono, monospace);
+  font-weight: 800;
+  font-size: calc(16.5px * var(--step));
+  letter-spacing: .5px;
+  color: var(--ink);
+  line-height: 1.2;
 }
-.status-head .when { font-size: calc(11.5px * var(--step)); color: var(--ink-3); margin-top: 1px; }
+.status-head .status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: calc(11px * var(--step));
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.status-head .status-chip .chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.status-head .status-chip.live {
+  background: color-mix(in srgb, var(--live) 14%, var(--surface));
+  color: var(--live);
+  border: 1px solid color-mix(in srgb, var(--live) 28%, transparent);
+}
+.status-head .status-chip.live .chip-dot {
+  background: var(--live);
+  box-shadow: 0 0 6px var(--live);
+}
+.status-head .status-chip.warn {
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+}
+.status-head .status-chip.warn .chip-dot {
+  background: var(--warn);
+}
+.status-head .status-chip.muted {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+.status-head .status-chip.muted .chip-dot {
+  background: var(--ink-3);
+}
 
-/* ------------------------------------------------------- route banner */
-/* "Ahmedabad → Surat" strip between the plate-head and the metrics grid */
-.route-banner {
-  display: flex; align-items: center; gap: 8px;
-  padding: 9px var(--space-3);
-  border-left: 3px solid var(--accent);
-  border-bottom: 1px solid var(--line-2);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+.status-head .head-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+}
+.status-head .head-meta .when {
+  font-size: calc(11px * var(--step));
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------- Swiss Route Capsule */
+.route-capsule {
+  margin: var(--space-3);
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--accent) 4.5%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line-2));
+  border-radius: var(--r-sm, 12px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.rc-endpoints {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: calc(13px * var(--step));
-  min-width: 0; overflow: hidden;
+  min-width: 0;
 }
-.route-banner-icon { color: var(--accent); flex: none; opacity: 0.85; }
-.route-banner-ep {
-  font-weight: 680; color: var(--ink); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; min-width: 0;
+.rc-ep {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.route-banner-arrow {
-  color: var(--ink-3); font-size: 12px; flex: none; padding: 0 2px;
+.rc-ep-glyph {
+  color: var(--accent);
+  opacity: 0.85;
+  flex: none;
 }
-.route-banner-name {
-  font-weight: 620; color: var(--ink); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; min-width: 0;
+.rc-ep-name {
+  font-weight: 750;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-ep-sub {
+  font-size: calc(11px * var(--step));
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-weight: 500;
+}
+.rc-arrow {
+  color: var(--accent);
+  opacity: 0.75;
+  flex: none;
+  display: flex;
+  align-items: center;
 }
 
-/* Endpoint tooltips on the map (origin / terminus circles) */
-.endpoint-tip { font-weight: 650 !important; }
-
-
-.kv { display: flex; gap: 12px; justify-content: space-between; padding: 12px var(--space-3);
-  border-bottom: 1px solid var(--line-2); font-size: calc(14px * var(--step)); }
-.kv:last-child { border-bottom: 0; }
-.kv .k { color: var(--ink-2); flex: none; }
-.kv .v { font-weight: 620; text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.kv .v.num { white-space: nowrap; overflow-wrap: normal; }
-/* A row that is also a button: strip the UA border so the divider stays a hairline. */
-.kv-btn {
-  width: 100%; background: none; border: 0; border-top: 1px solid var(--line-2);
-  text-align: left; align-items: center;
+/* Track progress line with SVG bus pin */
+.rc-track-wrap {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  margin: 2px 0;
 }
-.kv-btn:hover { background: var(--surface-2); }
-.kv-btn:active { background: var(--surface-3); }
+.rc-track-rail {
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--line-2);
+}
+.rc-track-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--accent);
+  transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rc-bus-marker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  transition: left 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rc-bus-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  border: 2px solid var(--surface);
+}
+.rc-bus-badge .i {
+  width: 14px;
+  height: 14px;
+}
 
+/* Hero Section inside Capsule */
+.rc-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line-2));
+}
+.rc-next-group {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.rc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(10.5px * var(--step));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: var(--ink-3);
+  margin-bottom: 3px;
+}
+.rc-label .i {
+  opacity: 0.75;
+}
+.rc-eta-label {
+  color: var(--accent);
+  justify-content: flex-end;
+}
+.rc-next-val {
+  font-size: calc(18.5px * var(--step));
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-context-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(11.5px * var(--step));
+  color: var(--ink-2);
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-context-sub .i {
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.rc-eta-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.rc-eta-val {
+  font-size: calc(20px * var(--step));
+  font-weight: 850;
+  color: var(--accent);
+  line-height: 1.2;
+}
+.rc-eta-val.arriving {
+  color: var(--live);
+  animation: pulse-badge 1.8s infinite;
+}
+.rc-eta-rel {
+  font-size: calc(11.5px * var(--step));
+  color: var(--ink-2);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* ------------------------------------------------------- glance metrics */
 .metrics {
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   border-bottom: 1px solid var(--line-2);
 }
 .metric {
-  padding: 12px 8px; text-align: center; border-right: 1px solid var(--line-2);
-  display: flex; flex-direction: column; justify-content: center; min-height: 74px;
+  padding: 12px 8px;
+  text-align: center;
+  border-right: 1px solid var(--line-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 72px;
 }
-.metric:last-child { border-right: 0; }
+.metric:last-child {
+  border-right: 0;
+}
 .metric .m-v {
-  font-weight: 750; font-size: calc(17px * var(--step)); letter-spacing: -.3px;
-  line-height: 1.2; overflow-wrap: anywhere;
-  /* A station name like "Kalupur Railway Station (Ahmedabad)" would otherwise stretch this
-     cell to four lines and shove the whole card down the screen. */
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font-weight: 750;
+  font-size: calc(17px * var(--step));
+  letter-spacing: -.3px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.metric .m-v.sm { font-size: calc(13.5px * var(--step)); font-weight: 700; -webkit-line-clamp: 3; }
-.metric .m-v.muted { color: var(--ink-3); font-weight: 600; font-size: calc(13px * var(--step)); }
-.metric .m-v.live { color: var(--live); }
-.metric .m-v.warn { color: var(--warn); }
-.metric .m-v .unit { font-size: .62em; font-weight: 600; color: var(--ink-3); }
+.metric .m-v.sm {
+  font-size: calc(13.5px * var(--step));
+  font-weight: 700;
+  -webkit-line-clamp: 3;
+}
+.metric .m-v.muted {
+  color: var(--ink-3);
+  font-weight: 600;
+  font-size: calc(13px * var(--step));
+}
+.metric .m-v.live {
+  color: var(--live);
+}
+.metric .m-v.warn {
+  color: var(--warn);
+}
+.metric .m-v .unit {
+  font-size: .62em;
+  font-weight: 600;
+  color: var(--ink-3);
+}
 .metric .m-k {
-  font-size: calc(10.5px * var(--step)); color: var(--ink-3); text-transform: uppercase;
-  letter-spacing: .5px; font-weight: 600; margin-top: 3px;
+  font-size: calc(10.5px * var(--step));
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  font-weight: 600;
+  margin-top: 4px;
 }
 .metric .m-s {
-  font-size: calc(11px * var(--step)); color: var(--ink-3); margin-top: 2px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: calc(11px * var(--step));
+  color: var(--ink-3);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.actions { display: flex; gap: 8px; padding: var(--space-3); flex-wrap: wrap; }
-.actions .btn { flex: 1 1 46%; min-width: 130px; }
+/* ------------------------------------------------------- modern actions */
+.actions-modern {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px var(--space-3) var(--space-3);
+}
+.btn-primary-hero {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--r-sm, 12px);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: calc(13.5px * var(--step));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
+  transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.btn-primary-hero:hover {
+  filter: brightness(1.06);
+}
+.btn-primary-hero:active {
+  transform: scale(0.985);
+}
+.btn-primary-hero.on {
+  background: var(--live);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--live) 30%, transparent);
+}
+.btn-primary-hero .i {
+  width: 17px;
+  height: 17px;
+}
+
+.actions-subrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.actions-subrow .icon-pill {
+  height: 38px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: calc(11.5px * var(--step));
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.actions-subrow .icon-pill .i {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.actions-subrow .icon-pill:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.actions-subrow .icon-pill:active {
+  transform: scale(0.97);
+}
+.actions-subrow .icon-pill.btn-maps {
+  color: var(--ink);
+}
+.actions-subrow .icon-pill.btn-maps .i {
+  width: 16px;
+  height: 16px;
+}
+.actions-subrow .icon-pill.btn-wa {
+  color: #25D366;
+}
+.actions-subrow .icon-pill.btn-wa:hover {
+  background: color-mix(in srgb, #25D366 8%, var(--surface));
+  border-color: color-mix(in srgb, #25D366 25%, var(--line-2));
+}
 
 /* ---------------------------------------------------------------- conductor row */
 .conductor-row {
@@ -1986,6 +2315,7 @@ body.tour-open { overflow: hidden; }
 .note.nudge {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   cursor: pointer;
   text-align: left;
@@ -2000,10 +2330,11 @@ body.tour-open { overflow: hidden; }
 .note.nudge .nudge-x {
   margin-left: auto;
   flex: none;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
   border-radius: 50%;
   color: var(--ink-2);
   display: grid;
@@ -2015,7 +2346,7 @@ body.tour-open { overflow: hidden; }
 .note.nudge .nudge-x:hover,
 .note.nudge .nudge-x:active {
   color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
 .note.nudge:active { transform: scale(.99); }
 

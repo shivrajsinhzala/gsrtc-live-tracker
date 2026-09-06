@@ -9,7 +9,7 @@
 import { api, ApiError } from './api.js';
 import { icon, iconFilled, pathD } from './icons.js';
 import { createMorph } from '../vendor/morphicons/dom.js';
-import { t, localName, OCCUPANCY_KEYS } from './i18n.js';
+import { t, localName, OCCUPANCY_KEYS, getLang } from './i18n.js';
 import * as store from './store.js';
 import * as alerts from './alerts.js';
 import * as push from './push.js';
@@ -923,6 +923,18 @@ async function resolveCorridorStops(row, forPlate) {
   stops = resolved;
   drawRoute();
   render(lastRow, fixes[fixes.length - 1] || null);
+
+  // Snap the corridor stops to real Gujarat highways using the router
+  if (!roadIndex) {
+    try {
+      const pts = resolved.map((s) => [s.lat, s.lng]);
+      const matched = await api.matchTrail(pts);
+      if (matched && matched.length > 1 && forPlate === plate) {
+        roadIndex = insight.buildRoadIndex(matched);
+        drawRoute();
+      }
+    } catch { /* straight chord between stops stays as fallback */ }
+  }
 }
 
 /* ------------------------------------------------------------------ derived */
@@ -1488,9 +1500,8 @@ function renderChips() {
   }
 }
 
-/** The three headline numbers, chosen by what we can actually answer right now. */
+/** The glance numbers: Speed, Distance from you, and Delay/Schedule if known. */
 function metrics(row) {
-  const eta = currentEta();
   const delay = currentDelay();
   const calcMove = insight.movementFrom(fixes);
   const calcSpeed = insight.speedFrom(fixes);
@@ -1507,33 +1518,7 @@ function metrics(row) {
 
   const out = [];
 
-  if (eta) {
-    out.push({
-      k: eta.chosen ? t('toYourStop') : t('nextStop'),
-      v: `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? '<span class="unit"> ~</span>' : ''}`,
-      sub: eta.stop?.name ? shorten(localName(clean(eta.stop.name), clean(eta.stop.nameGu)), 22) : '',
-      tone: eta.minutes <= 10 ? 'live' : '',
-    });
-  } else if (clean(row?.NextLocation)) {
-    out.push({ k: t('nextStop'), v: esc(shorten(clean(row.NextLocation))), small: true });
-  } else {
-    out.push({
-      k: t('movement'),
-      v: movementState === 'moving' ? t('moving')
-        : movementState === 'stopped' ? t('stopped') : t('measuring'),
-      muted: movementState === 'unknown',
-    });
-  }
-
-  if (delay != null) {
-    out.push({
-      k: t('delayLabel'),
-      v: Math.abs(delay) <= 3 ? t('onTime')
-        : delay > 0 ? t('lateBy', { n: delay }) : t('earlyBy', { n: Math.abs(delay) }),
-      tone: Math.abs(delay) <= 3 ? 'live' : delay > 10 ? 'warn' : '',
-      small: true,
-    });
-  } else if (movementState === 'stopped' && stillForMs > 120000) {
+  if (movementState === 'stopped' && stillForMs > 120000) {
     out.push({
       k: t('movement'),
       v: t('stoppedFor', { n: Math.max(1, Math.round(stillForMs / 60000)) }),
@@ -1562,6 +1547,16 @@ function metrics(row) {
     muted: distToMe == null,
     small: distToMe == null,
   });
+
+  if (delay != null) {
+    out.push({
+      k: t('delayLabel'),
+      v: Math.abs(delay) <= 3 ? t('onTime')
+        : delay > 0 ? t('lateBy', { n: delay }) : t('earlyBy', { n: Math.abs(delay) }),
+      tone: Math.abs(delay) <= 3 ? 'live' : delay > 10 ? 'warn' : '',
+      small: true,
+    });
+  }
 
   return out;
 }
@@ -1602,8 +1597,8 @@ function render(row, pos) {
     [t('departed'), formatDateTime(clean(row.DepartureDateTime))],
   ].filter(([, v]) => v);
 
-  const html = head(fresh)
-    + routeBanner(row)
+  const html = head(fresh, row)
+    + routeCapsule(row, eta)
     + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
     + `<div class="metrics">${metrics(row).map((m) => `
         <div class="metric">
@@ -1613,23 +1608,23 @@ function render(row, pos) {
         </div>`).join('')}</div>`
     + (eta ? `<div class="pad-3 pad-tight">${note('info', '', t('etaHint'))}</div>` : '')
     + onTimeNote(eta)
-    + (rows.length
-      ? rows.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')
-      : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
     + alertNudge(alerted)
-    + `<div class="actions">
-        ${trip ? `<button class="btn ghost" data-act="route">${icon('route', 'i i-sm')}${
-          esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</button>` : ''}
-        <button class="btn ghost" data-act="google-maps">${icon('pin', 'i i-sm')}${esc(t('openInMaps'))}</button>
-        <button class="btn${alerted ? ' ghost on' : ''}" data-act="alert">${alertIconSvg(alerted)}${
-          esc(alerted ? t('alertOn') : t('notifyMe'))}</button>
-        <button class="btn ghost" data-act="save">${
-          (saved ? iconFilled : icon)('star', 'i i-sm')}${esc(saved ? t('savedBus') : t('saveBus'))}</button>
-        <button class="btn ghost" data-act="whatsapp" style="color: #25D366;">${icon('whatsapp', 'i i-sm')}${esc(t('shareWhatsApp'))}</button>
-        <button class="btn ghost" data-act="share">${icon('share', 'i i-sm')}${esc(t('shareLive'))}</button>
+    + `<div class="actions actions-modern">
+        <button class="btn btn-primary-hero${alerted ? ' on' : ''}" data-act="alert">
+          ${alertIconSvg(alerted)}
+          <span>${esc(alerted ? t('alertHeroOn') : t('alertHero'))}</span>
+        </button>
+        <div class="actions-subrow">
+          ${trip ? `<button class="btn ghost icon-pill" data-act="route">${icon('route', 'i i-sm')}<span>${
+            esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</span></button>` : ''}
+          <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('openInMaps'))}</span></button>
+          <button class="btn ghost icon-pill" data-act="save">${
+            (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
+          <button class="btn ghost icon-pill btn-wa" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>WhatsApp</span></button>
+          <button class="btn ghost icon-pill" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
+        </div>
        </div>`
     + crowdBlock();
-
 
   // Two guards, because this runs on every live poll rather than only when a rider does
   // something.
@@ -1652,26 +1647,30 @@ function render(row, pos) {
 
       const oldHead = el.querySelector('.status-head');
       const newHead = tpl.querySelector('.status-head');
-      if (oldHead && newHead) oldHead.replaceWith(newHead);
+      if (oldHead && newHead) {
+        if (oldHead.innerHTML !== newHead.innerHTML) oldHead.replaceWith(newHead);
+      } else if (!oldHead && newHead) {
+        el.prepend(newHead);
+      }
 
-      // Route banner can change once stops load (RouteName → stop-pair names).
-      const oldBanner = el.querySelector('.route-banner');
-      const newBanner = tpl.querySelector('.route-banner');
-      if (oldBanner && newBanner) {
-        if (oldBanner.innerHTML !== newBanner.innerHTML) oldBanner.replaceWith(newBanner);
-      } else if (!oldBanner && newBanner) {
-        // Banner appeared (stops just loaded) — insert it after status-head
+      // Route capsule can change once stops load or progress updates.
+      const oldCapsule = el.querySelector('.route-capsule');
+      const newCapsule = tpl.querySelector('.route-capsule');
+      if (oldCapsule && newCapsule) {
+        if (oldCapsule.innerHTML !== newCapsule.innerHTML) oldCapsule.replaceWith(newCapsule);
+      } else if (!oldCapsule && newCapsule) {
         const headEl = el.querySelector('.status-head');
-        if (headEl) headEl.after(newBanner);
-        else el.prepend(newBanner);
-      } else if (oldBanner && !newBanner) {
-        oldBanner.remove();
+        if (headEl) headEl.after(newCapsule);
+        else el.prepend(newCapsule);
+      } else if (oldCapsule && !newCapsule) {
+        oldCapsule.remove();
       }
 
       const oldMetrics = el.querySelector('.metrics');
       const newMetrics = tpl.querySelector('.metrics');
-      if (oldMetrics && newMetrics) oldMetrics.replaceWith(newMetrics);
-
+      if (oldMetrics && newMetrics) {
+        if (oldMetrics.innerHTML !== newMetrics.innerHTML) oldMetrics.replaceWith(newMetrics);
+      }
 
       const oldActions = el.querySelector('.actions');
       const newActions = tpl.querySelector('.actions');
@@ -1705,15 +1704,11 @@ function render(row, pos) {
         if (oldWrap.innerHTML !== newWrap.innerHTML) oldWrap.replaceWith(newWrap);
       }
 
-      // Check remaining notes and key-value rows
+      // Check remaining notes
       const oldNotes = el.querySelectorAll('.note:not(.nudge)');
       const newNotes = tpl.querySelectorAll('.note:not(.nudge)');
       const notesMatch = oldNotes.length === newNotes.length && Array.from(oldNotes).every((n, i) => n.innerHTML === newNotes[i]?.innerHTML);
-
-      const oldKvs = el.querySelectorAll('.kv');
-      const newKvs = tpl.querySelectorAll('.kv');
-      const kvsMatch = oldKvs.length === newKvs.length && Array.from(oldKvs).every((kv, i) => kv.innerHTML === newKvs[i]?.innerHTML);
-      if (!kvsMatch || !notesMatch) {
+      if (!notesMatch) {
         el.innerHTML = html;
       }
     } else {
@@ -2122,7 +2117,7 @@ async function undoReport() {
   render(lastRow, fixes[fixes.length - 1] || null);
 }
 
-function head(state) {
+function head(state, row = null) {
   const last = fixes[fixes.length - 1];
   const badges = {
     live: ['live', `<span class="dot"></span>${esc(t('live'))}`],
@@ -2133,54 +2128,148 @@ function head(state) {
     idle: ['', esc(t('checking'))],
   };
   const [cls, label] = badges[state] || badges.idle;
+
+  const rawStatus = clean(row?.Status);
+  const statusFormatted = rawStatus ? formatStatus(rawStatus) : '';
+  const statusKey = rawStatus ? rawStatus.toLowerCase().replace(/[\s_-]+/g, '') : '';
+  const isTrip = statusKey === 'ontrip' || statusKey === 'trip' || statusKey === 'running';
+  const tripTone = isTrip ? 'live' : (statusKey === 'halted' || statusKey === 'breakdown' ? 'warn' : 'muted');
+
   return `<div class="status-head">
-      <div class="grow" style="min-width:0">
-        <div class="plate num">${esc(plate)}</div>
-        <div class="when">${last ? `${esc(t('updated'))} ${esc(since(last.at))}` : '&nbsp;'}</div>
+      <div class="plate-group">
+        <span class="plate num">${esc(plate)}</span>
+        ${statusFormatted ? `
+          <span class="status-chip ${tripTone}">
+            <span class="chip-dot"></span>
+            <span class="chip-label">${esc(statusFormatted)}</span>
+          </span>
+        ` : ''}
       </div>
-      <span class="badge ${cls}">${label}</span>
+      <div class="head-meta">
+        <span class="badge ${cls}">${label}</span>
+        ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
+      </div>
     </div>`;
 }
 
 /**
- * "Ahmedabad → Surat" strip rendered just below the plate.
- *
- * The strip answers the most basic question a bystander asks: "where is this bus going?"
- * The stop list is the most reliable source — it has geocoded names and survives "N/A" in
- * RouteName — but it loads asynchronously. RouteName is shown immediately as a fallback so
- * something useful appears on the very first render.
- *
- * Row is passed in from render() (same pattern as drawBus) so the function is side-effect-free
- * and easy to test.
+ * Swiss Transit Line schematic capsule.
+ * Renders origin/terminus, an accurate linear progress track with SVG bus marker,
+ * next station with departure context, and the arrival ETA.
  */
-function routeBanner(row) {
-  // Prefer stop names: geocoded, localised, and never "N/A".
+function routeCapsule(row, eta) {
   const originStop = stops.length ? stops[0] : null;
   const termStop = stops.length > 1 ? stops[stops.length - 1] : null;
+  let fromName = originStop ? localName(clean(originStop.name), clean(originStop.nameGu)) : '';
+  let toName = termStop ? localName(clean(termStop.name), clean(termStop.nameGu)) : '';
 
-  if (originStop && termStop) {
-    const from = localName(clean(originStop.name), clean(originStop.nameGu));
-    const to = localName(clean(termStop.name), clean(termStop.nameGu));
-    if (from && to && from !== to) {
-      return `<div class="route-banner">
-        ${icon('route', 'i i-sm route-banner-icon')}
-        <span class="route-banner-ep">${esc(shorten(from, 20))}</span>
-        <span class="route-banner-arrow">→</span>
-        <span class="route-banner-ep">${esc(shorten(to, 20))}</span>
-      </div>`;
+  const rawRoute = clean(row?.RouteName);
+  if ((!fromName || !toName) && rawRoute && rawRoute !== 'N/A') {
+    const splitMatch = rawRoute.split(/\s*(?:TO|->|→|—|-)\s*/i);
+    if (splitMatch.length >= 2) {
+      if (!fromName) fromName = splitMatch[0].trim();
+      if (!toName) toName = splitMatch[splitMatch.length - 1].trim();
+    } else if (!fromName) {
+      fromName = rawRoute;
     }
   }
 
-  // Fallback: RouteName from the upstream row (often "N/A", shown only when it is real text).
-  const routeName = clean(row?.RouteName);
-  if (routeName) {
-    return `<div class="route-banner">
-      ${icon('route', 'i i-sm route-banner-icon')}
-      <span class="route-banner-name">${esc(routeName)}</span>
-    </div>`;
+  const depRaw = clean(row?.DepartureDateTime);
+  const depTime = depRaw ? formatDateTime(depRaw) : '';
+  const lastStation = clean(row?.LastBusStation);
+
+  let nextName = '';
+  let nextLabel = t('nextStop');
+  if (eta?.stop) {
+    nextName = localName(clean(eta.stop.name), clean(eta.stop.nameGu));
+    if (eta.chosen) nextLabel = t('toYourStop');
+  } else if (clean(row?.NextLocation)) {
+    nextName = clean(row.NextLocation);
   }
 
-  return '';
+  let etaClock = '';
+  let etaRel = '';
+  let isArrivingNow = false;
+  if (eta) {
+    if (eta.minutes <= 0) {
+      isArrivingNow = true;
+      etaClock = t('arrivingNow');
+    } else {
+      const arrDate = new Date(Date.now() + eta.minutes * 60000);
+      etaClock = arrDate.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+      }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
+      etaRel = `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? ' ~' : ''}`;
+    }
+  } else if (clean(row?.ETA)) {
+    etaClock = formatDateTime(clean(row.ETA));
+  }
+
+  const located = routeFix();
+  let progressPct = 38;
+  if (stops.length > 1) {
+    const totalKm = stops[stops.length - 1]?.km || 0;
+    if (located?.km != null && totalKm > 0) {
+      progressPct = Math.round((located.km / totalKm) * 100);
+    } else if (located?.nextIndex >= 0) {
+      progressPct = Math.round((located.nextIndex / (stops.length - 1)) * 100);
+    }
+    progressPct = Math.min(94, Math.max(6, progressPct));
+  }
+
+  let journeyContext = '';
+  if (lastStation && depTime) {
+    journeyContext = `${t('departed')} ${lastStation} (${depTime})`;
+  } else if (lastStation) {
+    journeyContext = `${t('lastStation')}: ${lastStation}`;
+  } else if (depTime) {
+    journeyContext = `${t('departed')} ${depTime}`;
+  }
+
+  return `<div class="route-capsule">
+    ${(fromName || toName) ? `
+      <div class="rc-endpoints">
+        <div class="rc-ep rc-from">
+          ${icon('signpost', 'i i-xs rc-ep-glyph')}
+          <span class="rc-ep-name">${esc(shorten(fromName || t('route'), 20))}</span>
+          ${depTime && !lastStation ? `<span class="rc-ep-sub">(${t('departed')} ${esc(depTime)})</span>` : ''}
+        </div>
+        ${toName ? `
+          <span class="rc-arrow" aria-hidden="true">${icon('arrowRight', 'i i-xs')}</span>
+          <div class="rc-ep rc-to">
+            ${icon('flag', 'i i-xs rc-ep-glyph')}
+            <span class="rc-ep-name">${esc(shorten(toName, 20))}</span>
+          </div>
+        ` : ''}
+      </div>
+    ` : ''}
+
+    <div class="rc-track-wrap" aria-hidden="true">
+      <div class="rc-track-rail"></div>
+      <div class="rc-track-fill" style="width: ${progressPct}%;"></div>
+      <div class="rc-bus-marker" style="left: ${progressPct}%;">
+        <div class="rc-bus-badge">
+          ${icon('bus', 'i i-xs')}
+        </div>
+      </div>
+    </div>
+
+    <div class="rc-hero">
+      <div class="rc-next-group">
+        <div class="rc-label">${icon('pin', 'i i-xs')} <span>${esc(nextLabel)}</span></div>
+        <div class="rc-next-val">${esc(shorten(nextName || t('tracking'), 26))}</div>
+        ${journeyContext ? `<div class="rc-context-sub">${icon('check', 'i i-xs')} <span>${esc(journeyContext)}</span></div>` : ''}
+      </div>
+      ${etaClock ? `
+        <div class="rc-eta-group">
+          <div class="rc-label rc-eta-label">${icon('clock', 'i i-xs')} <span>${esc(t('eta'))}</span></div>
+          <div class="rc-eta-val font-mono num${isArrivingNow ? ' arriving' : ''}">${esc(etaClock)}</div>
+          ${etaRel ? `<div class="rc-eta-rel font-mono num">${esc(etaRel)}</div>` : ''}
+        </div>
+      ` : ''}
+    </div>
+  </div>`;
 }
 
 /**
