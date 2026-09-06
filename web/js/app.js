@@ -282,6 +282,10 @@ function boot() {
   });
   on('appearance-changed', applyAppearance);
   on('data-cleared', () => { home.invalidate(); applyAppearance(); applyLanguage(); });
+  on('check-update-request', async (respond) => {
+    const res = await checkForUpdateNow();
+    respond?.(res);
+  });
 
   window.addEventListener('online', () => {
     $('#offline-bar').classList.remove('on');
@@ -487,53 +491,106 @@ function maybeOnboard() {
  * and come back, and offers the toast in the meantime.
  */
 const SW_VERSION = new URL(import.meta.url).searchParams.get('v') || '';
-const UPDATE_CHECK_MS = 15 * 60 * 1000;
+const UPDATE_CHECK_THROTTLE = 60 * 1000;
+
+let swRegistration = null;
+let updatePending = false;
+let retryTimer = null;
+
+function applyWhenSafe() {
+  if (!updatePending) return;
+  // A reload during tracking loses the rider their live map for no reason they asked for.
+  if (track.isActive?.()) return;
+  // Same idea for anything they're mid-typing anywhere else — a search box, a plate field.
+  const el = document.activeElement;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+  updatePending = false;
+  if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+  location.reload();
+}
+
+function scheduleApply() {
+  updatePending = true;
+  toast(t('updateReady'), 'refresh');
+  if (!retryTimer) retryTimer = setInterval(applyWhenSafe, 5000);
+  applyWhenSafe();
+}
+
+export async function checkForUpdateNow() {
+  applyWhenSafe();
+  if (!navigator.onLine) {
+    return { status: 'offline', version: SW_VERSION };
+  }
+
+  let updated = false;
+
+  if (swRegistration) {
+    try {
+      await swRegistration.update();
+      if (swRegistration.waiting) {
+        swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        updated = true;
+      } else if (swRegistration.installing) {
+        updated = true;
+      }
+    } catch {}
+  }
+
+  let serverVersion = null;
+  try {
+    const res = await fetch('/api/health', { cache: 'no-cache' });
+    if (res.ok) {
+      const data = await res.json();
+      serverVersion = data?.version || null;
+    }
+  } catch {}
+
+  const currentVersion = SW_VERSION || (document.querySelector('script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '');
+
+  if (updated || (serverVersion && currentVersion && serverVersion !== currentVersion)) {
+    scheduleApply();
+    if (!track.isActive?.()) {
+      setTimeout(() => location.reload(), 1000);
+    }
+    return { status: 'updated', version: serverVersion || currentVersion };
+  }
+
+  return { status: 'up-to-date', version: currentVersion || serverVersion };
+}
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  const url = SW_VERSION ? `sw.js?v=${encodeURIComponent(SW_VERSION)}` : 'sw.js';
 
-  navigator.serviceWorker.register(url).then((reg) => {
-    let pending = false;
-    let lastCheck = Date.now();
-    let retryTimer = null;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    scheduleApply();
+  });
 
-    const applyWhenSafe = () => {
-      if (!pending) return;
-      // A reload during tracking loses the rider their live map for no reason they asked for.
-      if (track.isActive?.()) return;
-      // Same idea for anything they're mid-typing anywhere else — a search box, a plate field.
-      // The periodic check runs every 15 minutes in a tab that's never backgrounded, and landing
-      // on a keystroke would silently discard what they'd typed.
-      const el = document.activeElement;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      pending = false;
-      if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
-      location.reload();
-    };
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'SHELL_UPDATED') {
+      scheduleApply();
+    }
+  });
+
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    swRegistration = reg;
+    let lastCheck = 0;
 
     reg.addEventListener('updatefound', () => {
       const sw = reg.installing;
       sw?.addEventListener('statechange', () => {
         if (sw.state === 'installed' && navigator.serviceWorker.controller) {
-          pending = true;
-          toast(t('updateReady'), 'refresh');
-          // Waiting on the next visibilitychange or the full 15-minute poll means someone
-          // tracking a bus for their whole commute, or just idly focused in a search field,
-          // sits on the old build for far longer than "updating automatically" should mean —
-          // and if they never background the tab, could stay on it their entire visit. A short
-          // poll while an update is actually pending picks up the moment either condition
-          // clears, at negligible cost: both checks below are local, no network involved.
-          if (!retryTimer) retryTimer = setInterval(applyWhenSafe, 5000);
+          scheduleApply();
         }
       });
     });
 
     const checkForUpdate = () => {
       applyWhenSafe();
-      if (Date.now() - lastCheck < UPDATE_CHECK_MS) return;
+      if (Date.now() - lastCheck < UPDATE_CHECK_THROTTLE) return;
       lastCheck = Date.now();
-      reg.update().catch(() => { /* offline, or the check was throttled — try again later */ });
+      reg.update().catch(() => { /* offline, or throttled */ });
     };
 
     document.addEventListener('visibilitychange', () => {
@@ -541,11 +598,7 @@ function registerServiceWorker() {
       checkForUpdate();
     });
 
-    // visibilitychange alone misses a rider who opens the app once and leaves it in the
-    // foreground for a long ride — no backgrounding, no return, so no event ever fires, and
-    // they could sit on a stale build for the whole journey. A plain interval reaches that case
-    // too, on the same cadence, so a long-open tab is never more than UPDATE_CHECK_MS behind.
-    setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
+    setInterval(() => { if (!document.hidden) checkForUpdate(); }, 5 * 60 * 1000);
   }).catch(() => { /* offline support is a bonus, never a blocker */ });
 }
 

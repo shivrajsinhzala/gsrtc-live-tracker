@@ -19,7 +19,9 @@ import * as haptics from './haptics.js';
 import * as clarity from './clarity.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
-let version = '';
+const SCRIPT_V = document.querySelector('script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '';
+let version = SCRIPT_V;
+let updateStatusText = '';
 
 export function init() {
   $('#settings-body').addEventListener('click', onClick);
@@ -27,7 +29,7 @@ export function init() {
   window.addEventListener('beforeinstallprompt', () => setTimeout(render, 0));
   window.addEventListener('appinstalled', render);
 
-  api.health().then((h) => { version = h?.version || ''; render(); }).catch(() => {});
+  api.health().then((h) => { version = h?.version || version || ''; render(); }).catch(() => {});
   render();
 }
 
@@ -64,6 +66,19 @@ function render() {
           <span class="hint">${esc(t('fontStyleHint'))}</span>
         </span>
         ${seg('fontStyle', [['default', t('fontDefault')], ['crisp', t('fontCrisp')], ['warm', t('fontWarm')]], s.fontStyle || 'default')}
+      </div>
+    </div>
+
+    <h2 class="sec-title">${esc(t('secUpdates'))}</h2>
+    <div class="list">
+      <div class="list-row">
+        <span class="row-glyph">${icon('refresh')}</span>
+        <span class="lbl">${esc(t('appUpdates'))}
+          <span class="hint" id="update-status-hint">${esc(updateStatusText || (version ? t('currentVersion', { v: version }) : ''))}</span>
+        </span>
+        <button class="btn ghost sm" data-act="check-update" type="button" id="btn-check-update" aria-label="${esc(t('checkUpdates'))}">
+          ${icon('refresh', 'i i-xs')} ${esc(t('checkNow'))}
+        </button>
       </div>
     </div>
 
@@ -245,11 +260,55 @@ async function updateMapCacheStat() {
   if (currentEl) currentEl.textContent = stats.text || t('mapCacheEmpty');
 }
 
+function handleCheckUpdate(btn) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  const svg = btn.querySelector('svg');
+  svg?.classList.add('spin');
+  const hintEl = $('#update-status-hint');
+  if (hintEl) hintEl.textContent = t('checkingUpdate');
+
+  let responded = false;
+  const timer = setTimeout(() => {
+    if (!responded) {
+      responded = true;
+      svg?.classList.remove('spin');
+      btn.disabled = false;
+      if (hintEl) hintEl.textContent = version ? t('currentVersion', { v: version }) : '';
+    }
+  }, 10000);
+
+  emit('check-update-request', (res) => {
+    if (responded) return;
+    responded = true;
+    clearTimeout(timer);
+    svg?.classList.remove('spin');
+    if (res?.status === 'offline') {
+      updateStatusText = t('updateOffline');
+      if (hintEl) hintEl.textContent = updateStatusText;
+      btn.disabled = false;
+      toast(t('updateOffline'), 'alert');
+    } else if (res?.status === 'updated') {
+      updateStatusText = t('updateFound');
+      if (hintEl) hintEl.textContent = updateStatusText;
+    } else {
+      const v = res?.version || version || '';
+      updateStatusText = t('upToDate');
+      if (hintEl) hintEl.textContent = updateStatusText + (v ? ` (v${v})` : '');
+      toast(t('toastUpToDate', { v: v || 'latest' }), 'check');
+      setTimeout(() => {
+        if (btn) btn.disabled = false;
+      }, 2000);
+    }
+  });
+}
+
 function onClick(e) {
   const setter = e.target.closest('[data-set]');
   if (setter) {
     const { set, value } = setter.dataset;
     if (set === 'lang') {
+      updateStatusText = '';
       setLang(value);
       localStorage.setItem('st.lang', value);
       store.settings.set({ lang: value });
@@ -307,6 +366,9 @@ function onClick(e) {
   }
 
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'check-update') {
+    handleCheckUpdate(e.target.closest('button'));
+  }
   if (act === 'feedback') feedback.open();
   if (act === 'helpline') helpline.open();
   if (act === 'permissions') permissions.openPrimer();

@@ -41,6 +41,10 @@ const en = {
   servicesT: 'Services', servicesB: 'Depot phone numbers, and the official GSRTC counters for\ntickets, passes and refunds.',
   secAppearance: 'Appearance', secLive: 'Live tracking', secMap: 'Map',
   secAlerts: 'Alerts & permissions', secHelp: 'Help',
+  secUpdates: 'App updates', appUpdates: 'App updates', checkUpdates: 'Check for updates',
+  checkNow: 'Check now', checkingUpdate: 'Checking for updates…', upToDate: 'You are on the latest version',
+  updateFound: 'New version ready — updating…', updateOffline: 'Could not check for updates (offline)',
+  currentVersion: 'Version {v}', toastUpToDate: 'ST Tracker is up to date (v{v})',
   settings: 'Settings', back: 'Back', close: 'Close', cancel: 'Cancel', save: 'Save',
   retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search', adLabel: 'Advertisement',
 
@@ -479,6 +483,10 @@ const gu = {
   servicesT: 'સેવાઓ', servicesB: 'ડેપો ફોન નંબર, અને ટિકિટ, પાસ તથા રિફંડ માટે GSRTC ની\nસત્તાવાર સેવાઓ.',
   secAppearance: 'દેખાવ', secLive: 'લાઇવ ટ્રેકિંગ', secMap: 'નકશો',
   secAlerts: 'અલર્ટ અને પરવાનગી', secHelp: 'મદદ',
+  secUpdates: 'એપ અપડેટ્સ', appUpdates: 'એપ અપડેટ્સ', checkUpdates: 'અપડેટ તપાસો',
+  checkNow: 'હમણાં તપાસો', checkingUpdate: 'અપડેટ તપાસી રહ્યું છે…', upToDate: 'તમે નવીનતમ આવૃત્તિ પર છો',
+  updateFound: 'નવી આવૃત્તિ તૈયાર છે — અપડેટ થઈ રહ્યું છે…', updateOffline: 'અપડેટ તપાસી શકાયું નથી (ઑફલાઇન)',
+  currentVersion: 'આવૃત્તિ {v}', toastUpToDate: 'ST Tracker નવીનતમ આવૃત્તિ (v{v}) પર છે',
   settings: 'સેટિંગ્સ', back: 'પાછળ', close: 'બંધ કરો', cancel: 'રદ કરો', save: 'સાચવો',
   retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો', adLabel: 'જાહેરાત',
 

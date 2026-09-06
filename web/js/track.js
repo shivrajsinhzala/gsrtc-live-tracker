@@ -36,6 +36,31 @@ let matchingInFlight = false;
 let lastMatchedFixCount = 0;
 let plate = '';
 let trip = null;              // { tripId, status, start, route } when we came from a timetable
+const knownPlateTrips = new Map();
+
+function getRememberedTrip(plt) {
+  if (!plt) return null;
+  if (knownPlateTrips.has(plt)) return knownPlateTrips.get(plt);
+  try {
+    const raw = sessionStorage.getItem(`st.trip.${plt}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.tripId) {
+        knownPlateTrips.set(plt, parsed);
+        return parsed;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function rememberTrip(plt, tr) {
+  if (!plt || !tr) return;
+  knownPlateTrips.set(plt, tr);
+  try {
+    sessionStorage.setItem(`st.trip.${plt}`, JSON.stringify(tr));
+  } catch {}
+}
 let timer = null;
 let fixes = [];               // {lat,lng,at} — drives movement, speed and the trail
 let myPos = null;
@@ -595,7 +620,14 @@ export async function start(nextPlate, context = null) {
     } catch { /* proceed */ }
 
     if (mySeq !== trackSessionSeq) return;
-    if (context?.trip) trip = context.trip;
+    if (context?.trip) {
+      trip = context.trip;
+      rememberTrip(next, context.trip);
+      if (raw && raw !== next) rememberTrip(raw, context.trip);
+    } else {
+      const remembered = getRememberedTrip(next) || (raw ? getRememberedTrip(raw) : null);
+      if (remembered) trip = remembered;
+    }
     $('#plate').value = next;
     $('#plate').dataset.val = next;
     // Note: pushPlate is intentionally NOT called here. We only save to Recent once a real
@@ -1711,6 +1743,8 @@ function render(row, pos) {
   const saved = store.buses.has(plate);
   const alerted = !!alerts.get(plate);
   const eta = currentEta();
+  const hasRouteAction = Boolean(trip || stops.length > 0 || (row && hasLiveRouteInfo(row)));
+  const routeBtnLabel = targetIndex < 0 ? t('setYourStop') : t('routeShort');
 
   const rawRoute = clean(row.RouteName);
   const statusFormatted = formatStatus(clean(row.Status));
@@ -1754,14 +1788,14 @@ function render(row, pos) {
           ${alertIconSvg(alerted)}
           <span>${esc(alerted ? t('alertHeroOn') : t('alertHero'))}</span>
         </button>
-        <div class="actions-subrow">
-          ${trip ? `<button class="btn ghost icon-pill" data-act="route">${icon('route', 'i i-sm')}<span>${
-            esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('routeShort'))}</span></button>` : ''}
+        <div class="actions-subrow${hasRouteAction ? ' has-route' : ''}">
+          ${hasRouteAction ? `<button class="btn ghost icon-pill btn-route" data-act="route">${icon('route', 'i i-sm')}<span>${
+            esc(routeBtnLabel)}</span></button>` : ''}
           <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('mapsShort'))}</span></button>
-          <button class="btn ghost icon-pill" data-act="save">${
+          <button class="btn ghost icon-pill btn-save${saved ? ' is-saved' : ''}" data-act="save">${
             (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
-          <button class="btn ghost icon-pill btn-wa" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>WhatsApp</span></button>
-          <button class="btn ghost icon-pill" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
+          <button class="btn ghost icon-pill btn-wa" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>${esc(t('shareWhatsApp'))}</span></button>
+          <button class="btn ghost icon-pill btn-share" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
         </div>
        </div>`
     + crowdBlock();
@@ -1831,7 +1865,7 @@ function render(row, pos) {
       const oldActions = el.querySelector('.actions');
       const newActions = tpl.querySelector('.actions');
       if (oldActions && newActions) {
-        if (oldActions.innerHTML !== newActions.innerHTML) oldActions.replaceWith(newActions);
+        if (oldActions.outerHTML !== newActions.outerHTML) oldActions.replaceWith(newActions);
       }
 
       const oldCrowd = el.querySelector('.crowd');
@@ -2693,7 +2727,11 @@ function onStatusClick(e) {
     case 'route':
       stats.track('act:route-view');
       clarity.event(clarity.SmartEvents.TRIP_VIEW_OPEN);
-      emit('open-trip', { plate, trip });
+      if (trip?.tripId) {
+        emit('open-trip', { plate, trip });
+      } else {
+        openAlertSheet();
+      }
       break;
     default: break;
   }
@@ -2755,6 +2793,7 @@ function shareWhatsApp() {
 
 function clearAlert() {
   alerts.clear(plate);
+  targetIndex = -1;
   push.cancel(plate).catch(() => {});
   toast(t('alertCleared'), 'bellOff');
   render(lastRow, fixes[fixes.length - 1] || null);

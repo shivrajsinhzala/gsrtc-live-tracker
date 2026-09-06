@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.7.3';
+const VERSION = 'v2.7.4';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.
@@ -99,7 +99,21 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(SHELL);
         const cached = await cache.match('index.html');
         const revalidate = fetch('index.html', { cache: 'no-cache' })
-          .then((net) => { if (net.ok) cache.put('index.html', net.clone()); return net; })
+          .then(async (net) => {
+            if (net.ok) {
+              const oldEtag = cached?.headers?.get('etag');
+              const newEtag = net.headers.get('etag');
+              const changed = Boolean(cached && oldEtag && newEtag && oldEtag !== newEtag);
+              await cache.put('index.html', net.clone());
+              if (changed) {
+                const clients = await self.clients.matchAll({ type: 'window' });
+                for (const client of clients) {
+                  client.postMessage({ type: 'SHELL_UPDATED' });
+                }
+              }
+            }
+            return net;
+          })
           .catch(() => null);
         return cached || (await revalidate) || (await caches.match('./')) || Response.error();
       })());

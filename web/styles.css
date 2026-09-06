@@ -1429,13 +1429,32 @@ button.kv:hover,
 
 .actions-subrow {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   width: 100%;
 }
+.actions-subrow.has-route {
+  grid-template-columns: repeat(6, 1fr);
+}
+.actions-subrow.has-route .btn-route {
+  grid-column: span 3;
+}
+.actions-subrow.has-route .btn-maps {
+  grid-column: span 3;
+}
+.actions-subrow.has-route .btn-save {
+  grid-column: span 2;
+}
+.actions-subrow.has-route .btn-wa {
+  grid-column: span 2;
+}
+.actions-subrow.has-route .btn-share {
+  grid-column: span 2;
+}
 .actions-subrow .icon-pill {
-  height: 38px;
-  padding: 0 6px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -1445,11 +1464,11 @@ button.kv:hover,
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   white-space: nowrap;
   cursor: pointer;
   min-width: 0;
-  transition: background-color .15s ease, border-color .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
 }
 .actions-subrow .icon-pill span {
   overflow: hidden;
@@ -1468,6 +1487,15 @@ button.kv:hover,
 .actions-subrow .icon-pill:active {
   transform: scale(0.97);
 }
+.actions-subrow .icon-pill.btn-route {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--brand) 22%, var(--line));
+}
+.actions-subrow .icon-pill.btn-route:hover {
+  background: color-mix(in srgb, var(--brand) 13%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+}
 .actions-subrow .icon-pill.btn-maps {
   color: var(--ink);
 }
@@ -1475,12 +1503,32 @@ button.kv:hover,
   width: 15px;
   height: 15px;
 }
+.actions-subrow .icon-pill.btn-save.is-saved {
+  color: var(--amber, #f59e0b);
+  border-color: color-mix(in srgb, var(--amber, #f59e0b) 30%, var(--line));
+}
 .actions-subrow .icon-pill.btn-wa {
   color: #25D366;
 }
 .actions-subrow .icon-pill.btn-wa:hover {
   background: color-mix(in srgb, #25D366 10%, var(--surface-2));
   border-color: color-mix(in srgb, #25D366 30%, var(--line));
+}
+
+@media (min-width: 540px) {
+  .actions-subrow {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .actions-subrow.has-route {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .actions-subrow.has-route .btn-route,
+  .actions-subrow.has-route .btn-maps,
+  .actions-subrow.has-route .btn-save,
+  .actions-subrow.has-route .btn-wa,
+  .actions-subrow.has-route .btn-share {
+    grid-column: span 1;
+  }
 }
 
 /* Small mobile responsiveness (320px - 360px) */
@@ -1535,10 +1583,15 @@ button.kv:hover,
     grid-template-columns: repeat(2, 1fr);
     gap: 5px;
   }
+  .actions-subrow.has-route {
+    grid-template-columns: repeat(6, 1fr);
+  }
   .actions-subrow .icon-pill {
     height: 36px;
+    min-height: 36px;
     font-size: calc(11px * var(--step));
     padding: 0 4px;
+    gap: 4px;
   }
 }
 

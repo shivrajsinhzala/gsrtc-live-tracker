@@ -1769,15 +1769,18 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   }
 
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const isSw = rel === '/sw.js';
   const isVendor = rel.startsWith('/vendor/');
-  const isVersioned = req.url && /[?&]v=/.test(req.url);
+  const isVersioned = !isSw && req.url && /[?&]v=/.test(req.url);
   const cacheControl = status !== 200
     ? 'no-store'
-    : (isVendor
-      ? 'public, max-age=31536000, immutable'
-      : (isVersioned
-        ? 'public, max-age=86400, stale-while-revalidate=604800'
-        : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800')));
+    : (isSw
+      ? 'no-cache, no-store, must-revalidate'
+      : (isVendor
+        ? 'public, max-age=31536000, immutable'
+        : (isVersioned
+          ? 'public, max-age=86400, stale-while-revalidate=604800'
+          : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800'))));
 
   // In-memory static cache for fast sub-millisecond responses without disk I/O or on-the-fly recompression
   const cacheKey = `${file}:${stat.mtimeMs}`;
