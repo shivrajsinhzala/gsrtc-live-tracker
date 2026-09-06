@@ -1,3 +1,6 @@
+// CAUTION: Never run headless Chrome against live domains (tracker.shivrajsinh.in or gsrtc.shivrajsinh.in)
+// with real AdSense tags enabled. AdSense bot filters detect headless Chrome user-agents and flag the
+// account for invalid automated traffic.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 

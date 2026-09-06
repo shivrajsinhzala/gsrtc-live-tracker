@@ -3447,7 +3447,7 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
   position: fixed;
   left: max(12px, env(safe-area-inset-left, 12px));
   right: max(12px, env(safe-area-inset-right, 12px));
-  bottom: calc(55px + env(safe-area-inset-bottom) + 10px);
+  bottom: calc(55px + env(safe-area-inset-bottom) + 18px);
   z-index: calc(var(--z-tabbar) - 1);
   margin: 0 auto;
   max-width: min(calc(100vw - 24px), var(--maxw));
@@ -3507,7 +3507,7 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 }
 /* The page has to give back the height the anchor takes, or it covers the last row of
    whatever screen is open — the bottom of a timetable is exactly where someone is reading. */
-body.has-anchor .wrap { padding-bottom: 178px; }
+body.has-anchor .wrap { padding-bottom: 188px; }
 
 /* ------------------------------------------------------------------ feedback */
 .fb-block { display: flex; flex-direction: column; gap: 8px; }

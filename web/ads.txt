@@ -1,0 +1,3 @@
+# Authorised digital sellers for tracker.shivrajsinh.in
+# Declares AdSense publisher ID to pass verification crawlers.
+google.com, pub-7164999486301748, DIRECT, f08c47fec0942fa0
