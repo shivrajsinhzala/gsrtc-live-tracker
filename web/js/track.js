@@ -964,13 +964,42 @@ function drawRoute() {
     ? roadIndex.points
     : placed.map((s) => [s.lat, s.lng]);
   if (line.length > 1) {
-    // Dashed and faint on purpose: this is the *planned* route, drawn once and never moving.
-    // At the same weight and opacity as the bus's own solid trail below, the two read as one
-    // line rendered twice — a glitch, not two different things — rather than "the road" versus
-    // "where the bus has actually driven."
+    // Brand-blue dashes: visually connects the corridor to the bus marker (same colour family)
+    // while the shorter dash gap keeps it clearly distinct from the solid trail the bus has
+    // actually driven. Longer dashes (6 10 vs the old 1 9) make the route legible at zoom 12.
     L.polyline(line, {
-      color: mutedColour(), weight: 4, opacity: .55, lineJoin: 'round', dashArray: '1 9',
+      color: brandColour(), weight: 5, opacity: 0.55, lineJoin: 'round', dashArray: '6 10',
     }).addTo(group);
+  }
+
+  // Origin and terminus endpoint markers — the two most important stops on any route.
+  // A dot moving across open country does not tell a rider where the bus is *going*; two
+  // labelled circles at each end do that in one glance.
+  if (placed.length >= 2) {
+    const origin = placed[0];
+    const terminus = placed[placed.length - 1];
+    const originName = localName(clean(origin.name), clean(origin.nameGu));
+    const termName = localName(clean(terminus.name), clean(terminus.nameGu));
+    const endpointStyle = {
+      radius: 6, color: brandColour(), fillColor: brandColour(),
+      fillOpacity: 1, weight: 2.5, className: 'route-endpoint',
+    };
+    if (originName) {
+      L.circleMarker([origin.lat, origin.lng], endpointStyle)
+        .bindTooltip(esc(shorten(originName, 18)), {
+          permanent: true, direction: 'left', className: 'map-tip endpoint-tip',
+          offset: [-8, 0],
+        })
+        .addTo(group);
+    }
+    if (termName && (terminus.lat !== origin.lat || terminus.lng !== origin.lng)) {
+      L.circleMarker([terminus.lat, terminus.lng], endpointStyle)
+        .bindTooltip(esc(shorten(termName, 18)), {
+          permanent: true, direction: 'right', className: 'map-tip endpoint-tip',
+          offset: [8, 0],
+        })
+        .addTo(group);
+    }
   }
 
   // Hand the stand layer the stops this route already draws, so it does not draw them a second
@@ -1491,7 +1520,7 @@ function render(row, pos) {
 
   const rows = [
     [t('status'), formatStatus(clean(row.Status))],
-    [t('route'), clean(row.RouteName)],
+    // 'route' kv row removed — routeBanner() below the plate-head covers it more prominently.
     [t('nextStop'), clean(row.NextLocation)],
     ...(eta ? [] : [[t('eta'), formatDateTime(clean(row.ETA))]]),
     [t('lastStation'), clean(row.LastBusStation)],
@@ -1499,6 +1528,7 @@ function render(row, pos) {
   ].filter(([, v]) => v);
 
   const html = head(fresh)
+    + routeBanner(row)
     + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
     + `<div class="metrics">${metrics(row).map((m) => `
         <div class="metric">
@@ -1525,6 +1555,7 @@ function render(row, pos) {
        </div>`
     + crowdBlock();
 
+
   // Two guards, because this runs on every live poll rather than only when a rider does
   // something.
   //
@@ -1548,9 +1579,24 @@ function render(row, pos) {
       const newHead = tpl.querySelector('.status-head');
       if (oldHead && newHead) oldHead.replaceWith(newHead);
 
+      // Route banner can change once stops load (RouteName → stop-pair names).
+      const oldBanner = el.querySelector('.route-banner');
+      const newBanner = tpl.querySelector('.route-banner');
+      if (oldBanner && newBanner) {
+        if (oldBanner.innerHTML !== newBanner.innerHTML) oldBanner.replaceWith(newBanner);
+      } else if (!oldBanner && newBanner) {
+        // Banner appeared (stops just loaded) — insert it after status-head
+        const headEl = el.querySelector('.status-head');
+        if (headEl) headEl.after(newBanner);
+        else el.prepend(newBanner);
+      } else if (oldBanner && !newBanner) {
+        oldBanner.remove();
+      }
+
       const oldMetrics = el.querySelector('.metrics');
       const newMetrics = tpl.querySelector('.metrics');
       if (oldMetrics && newMetrics) oldMetrics.replaceWith(newMetrics);
+
 
       const oldActions = el.querySelector('.actions');
       const newActions = tpl.querySelector('.actions');
@@ -2019,6 +2065,47 @@ function head(state) {
       </div>
       <span class="badge ${cls}">${label}</span>
     </div>`;
+}
+
+/**
+ * "Ahmedabad → Surat" strip rendered just below the plate.
+ *
+ * The strip answers the most basic question a bystander asks: "where is this bus going?"
+ * The stop list is the most reliable source — it has geocoded names and survives "N/A" in
+ * RouteName — but it loads asynchronously. RouteName is shown immediately as a fallback so
+ * something useful appears on the very first render.
+ *
+ * Row is passed in from render() (same pattern as drawBus) so the function is side-effect-free
+ * and easy to test.
+ */
+function routeBanner(row) {
+  // Prefer stop names: geocoded, localised, and never "N/A".
+  const originStop = stops.length ? stops[0] : null;
+  const termStop = stops.length > 1 ? stops[stops.length - 1] : null;
+
+  if (originStop && termStop) {
+    const from = localName(clean(originStop.name), clean(originStop.nameGu));
+    const to = localName(clean(termStop.name), clean(termStop.nameGu));
+    if (from && to && from !== to) {
+      return `<div class="route-banner">
+        ${icon('route', 'i i-sm route-banner-icon')}
+        <span class="route-banner-ep">${esc(shorten(from, 20))}</span>
+        <span class="route-banner-arrow">→</span>
+        <span class="route-banner-ep">${esc(shorten(to, 20))}</span>
+      </div>`;
+    }
+  }
+
+  // Fallback: RouteName from the upstream row (often "N/A", shown only when it is real text).
+  const routeName = clean(row?.RouteName);
+  if (routeName) {
+    return `<div class="route-banner">
+      ${icon('route', 'i i-sm route-banner-icon')}
+      <span class="route-banner-name">${esc(routeName)}</span>
+    </div>`;
+  }
+
+  return '';
 }
 
 /**

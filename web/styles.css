@@ -934,6 +934,34 @@ select.input {
 }
 .status-head .when { font-size: calc(11.5px * var(--step)); color: var(--ink-3); margin-top: 1px; }
 
+/* ------------------------------------------------------- route banner */
+/* "Ahmedabad → Surat" strip between the plate-head and the metrics grid */
+.route-banner {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px var(--space-3);
+  border-left: 3px solid var(--accent);
+  border-bottom: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  font-size: calc(13px * var(--step));
+  min-width: 0; overflow: hidden;
+}
+.route-banner-icon { color: var(--accent); flex: none; opacity: 0.85; }
+.route-banner-ep {
+  font-weight: 680; color: var(--ink); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.route-banner-arrow {
+  color: var(--ink-3); font-size: 12px; flex: none; padding: 0 2px;
+}
+.route-banner-name {
+  font-weight: 620; color: var(--ink); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+
+/* Endpoint tooltips on the map (origin / terminus circles) */
+.endpoint-tip { font-weight: 650 !important; }
+
+
 .kv { display: flex; gap: 12px; justify-content: space-between; padding: 12px var(--space-3);
   border-bottom: 1px solid var(--line-2); font-size: calc(14px * var(--step)); }
 .kv:last-child { border-bottom: 0; }
