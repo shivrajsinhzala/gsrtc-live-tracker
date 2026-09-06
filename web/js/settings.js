@@ -63,7 +63,7 @@ function render() {
         <span class="lbl">${esc(t('fontStyle'))}
           <span class="hint">${esc(t('fontStyleHint'))}</span>
         </span>
-        ${seg('fontStyle', [['crisp', t('fontCrisp')], ['warm', t('fontWarm')]], s.fontStyle || 'crisp')}
+        ${seg('fontStyle', [['default', t('fontDefault')], ['crisp', t('fontCrisp')], ['warm', t('fontWarm')]], s.fontStyle || 'default')}
       </div>
     </div>
 

@@ -10,7 +10,7 @@ const DEFAULTS = {
   settings: {
     lang: null,              // null → detectLang() → 'en' (English is default for all users)
     theme: 'system',         // system | light | dark
-    fontStyle: 'crisp',      // crisp (Geist) | warm (Manrope)
+    fontStyle: 'default',    // default (SF Pro on Apple / Inter on Android) | crisp (Geist) | warm (Manrope)
     refresh: 20,             // seconds between live polls
     mapStyle: 'standard',    // CARTO Light (clean road map, no visual clutter)
     mapMode: 'light',        // auto (follow app theme) | light (day) | dark (night)
