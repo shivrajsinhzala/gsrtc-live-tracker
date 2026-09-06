@@ -34,6 +34,7 @@ function applyAppearance() {
   const s = store.settings.get();
   const theme = s.theme === 'system' ? (media.matches ? 'dark' : 'light') : s.theme;
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.font = s.fontStyle || 'crisp';
   const bar = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
   $('meta[name="theme-color"]').setAttribute('content', bar || (theme === 'dark' ? '#111a2c' : '#ffffff'));
   refreshTiles();

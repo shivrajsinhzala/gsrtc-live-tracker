@@ -190,6 +190,7 @@ export const SmartEvents = Object.freeze({
   // Settings & Preferences
   SETTINGS_CHANGE_LANG: 'settings_change_lang',
   SETTINGS_CHANGE_THEME: 'settings_change_theme',
+  SETTINGS_CHANGE_FONT: 'settings_change_font',
   SETTINGS_TOGGLE_SOUND: 'settings_toggle_sound',
   SETTINGS_TOGGLE_VIBRATION: 'settings_toggle_vibration',
   SETTINGS_CHANGE_HAPTIC_STRENGTH: 'settings_change_haptic_strength',

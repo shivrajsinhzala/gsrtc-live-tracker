@@ -266,6 +266,7 @@ const en = {
 
   // settings
   language: 'Language', theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
+  fontStyle: 'Font style', fontStyleHint: 'Choose between crisp precision or warm rounded', fontCrisp: 'Crisp', fontWarm: 'Warm',
   refreshRate: 'Live refresh', seconds: '{n}s',
   dataAndPrivacy: 'Data & privacy',
   clearData: 'Clear saved data', clearDataHint: 'Removes commutes, saved buses and recents from this device',
@@ -692,6 +693,7 @@ const gu = {
   filterSearchPlate: 'બસ નંબર અથવા સ્ટોપ શોધો...',
 
   language: 'ભાષા', theme: 'થીમ', themeSystem: 'સિસ્ટમ', themeLight: 'લાઇટ', themeDark: 'ડાર્ક',
+  fontStyle: 'ફોન્ટ શૈલી', fontStyleHint: 'તીક્ષ્ણ અથવા હૂંફાળી શૈલી પસંદ કરો', fontCrisp: 'આધુનિક', fontWarm: 'હૂંફાળું',
   refreshRate: 'લાઇવ રિફ્રેશ', seconds: '{n} સેકન્ડ',
   dataAndPrivacy: 'ડેટા અને ગોપનીયતા',
   clearData: 'સાચવેલો ડેટા ભૂંસો', clearDataHint: 'આ ડિવાઇસમાંથી મુસાફરી, સાચવેલી બસ અને તાજેતરના દૂર કરે છે',

@@ -65,11 +65,21 @@
   --space-4: 22px;
   --maxw: 780px;
 
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro",
-          "Inter", system-ui, "Segoe UI", Roboto, "Noto Sans Gujarati",
-          "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono",
-               "Roboto Mono", Consolas, monospace;
+  /* Font styles:
+     - Crisp: Geist + Geist Mono (Apple SF Pro / Swiss precision)
+     - Warm: Manrope + Geist Mono (Friendly geometric sans) */
+  --font-crisp: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro",
+                system-ui, "Segoe UI", Roboto, "Noto Sans Gujarati", "Helvetica Neue", Arial, sans-serif;
+  --font-crisp-mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono",
+                     "Roboto Mono", monospace;
+
+  --font-warm: "Manrope", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro",
+               system-ui, "Segoe UI", Roboto, "Noto Sans Gujarati", "Helvetica Neue", Arial, sans-serif;
+  --font-warm-mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono",
+                    "Roboto Mono", monospace;
+
+  --font: var(--font-crisp);
+  --font-mono: var(--font-crisp-mono);
 
   /* Every size in this file is calc(Npx * var(--step)), so this one number is the whole type
      scale. The original default of 1 put body text at 15px, which is too small to read at a
@@ -147,6 +157,19 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+}
+
+:root[data-font="crisp"] {
+  --font: var(--font-crisp);
+  --font-mono: var(--font-crisp-mono);
+}
+:root[data-font="warm"] {
+  --font: var(--font-warm);
+  --font-mono: var(--font-warm-mono);
+}
+:root[data-font="warm"] body {
+  letter-spacing: -0.005em;
+  font-feature-settings: normal;
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }

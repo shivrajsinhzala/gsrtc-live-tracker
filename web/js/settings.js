@@ -58,6 +58,13 @@ function render() {
         <span class="lbl">${esc(t('theme'))}</span>
         ${seg('theme', [['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]], s.theme)}
       </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('type')}</span>
+        <span class="lbl">${esc(t('fontStyle'))}
+          <span class="hint">${esc(t('fontStyleHint'))}</span>
+        </span>
+        ${seg('fontStyle', [['crisp', t('fontCrisp')], ['warm', t('fontWarm')]], s.fontStyle || 'crisp')}
+      </div>
     </div>
 
     <h2 class="sec-title">${esc(t('secLive'))}</h2>
@@ -254,6 +261,12 @@ function onClick(e) {
       clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_THEME);
       clarity.tag('theme', value);
       emit('appearance-changed');
+    } else if (set === 'fontStyle') {
+      store.settings.set({ fontStyle: value });
+      clarity?.event?.(clarity.SmartEvents?.SETTINGS_CHANGE_FONT || 'settings_change_font');
+      clarity?.tag?.('font', value);
+      emit('appearance-changed');
+      render();
     } else if (set === 'refresh') {
       store.settings.set({ refresh: +value });
       clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_REFRESH);
