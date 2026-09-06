@@ -883,18 +883,35 @@ async function resolveCorridorStops(row, forPlate) {
   if (routeStr && routeStr !== 'N/A') {
     // E.g. "Vapi to Bhuj (Volvo)" -> ["Vapi", "Bhuj"]
     const cleanRoute = routeStr.replace(/\(.*?\)/g, '').trim();
-    const parts = cleanRoute.split(/\bto\b|\bvia\b|[-–—/]/i).map((s) => s.trim()).filter((s) => s.length >= 2);
+    let parts = cleanRoute.split(/\bto\b|\bvia\b|[-–—/]/i).map((s) => s.trim()).filter((s) => s.length >= 2);
     if (parts.length >= 2) {
+      // Check for return trip direction: if the last stop in route matches LastBusStation
+      // or first stop matches NextLocation, the bus is likely running in the reverse direction.
+      if (lastStn && lastStn !== 'N/A' && parts[parts.length - 1].toLowerCase() === lastStn.toLowerCase()) {
+        parts.reverse();
+      } else if (nextLoc && nextLoc !== 'N/A' && parts[0].toLowerCase() === nextLoc.toLowerCase()) {
+        parts.reverse();
+      }
+
       places.push(parts[0]);
-      if (lastStn && lastStn !== 'N/A' && !places.includes(lastStn)) places.push(lastStn);
-      if (nextLoc && nextLoc !== 'N/A' && !places.includes(nextLoc)) places.push(nextLoc);
-      places.push(parts[parts.length - 1]);
+      if (lastStn && lastStn !== 'N/A' && !places.some((p) => p.toLowerCase() === lastStn.toLowerCase())) {
+        places.push(lastStn);
+      }
+      if (nextLoc && nextLoc !== 'N/A' && !places.some((p) => p.toLowerCase() === nextLoc.toLowerCase())) {
+        places.push(nextLoc);
+      }
+      const dest = parts[parts.length - 1];
+      if (!places.some((p) => p.toLowerCase() === dest.toLowerCase())) {
+        places.push(dest);
+      }
     }
   }
 
   if (places.length < 2) {
     if (lastStn && lastStn !== 'N/A') places.push(lastStn);
-    if (nextLoc && nextLoc !== 'N/A' && !places.includes(nextLoc)) places.push(nextLoc);
+    if (nextLoc && nextLoc !== 'N/A' && !places.some((p) => p.toLowerCase() === nextLoc.toLowerCase())) {
+      places.push(nextLoc);
+    }
   }
 
   if (places.length < 2) return;
@@ -922,6 +939,19 @@ async function resolveCorridorStops(row, forPlate) {
   }
 
   if (forPlate !== plate || resolved.length < 2) return;
+
+  // Compute cumulative km for the corridor stops
+  let cumKm = 0;
+  for (let i = 0; i < resolved.length; i++) {
+    resolved[i].index = i;
+    if (i === 0) {
+      resolved[i].km = 0;
+    } else {
+      cumKm += haversineKm(resolved[i - 1], resolved[i]);
+      resolved[i].km = Number(cumKm.toFixed(1));
+    }
+  }
+
   stops = resolved;
   drawRoute();
   render(lastRow, fixes[fixes.length - 1] || null);
@@ -929,23 +959,18 @@ async function resolveCorridorStops(row, forPlate) {
   // Snap the corridor stops to real Gujarat highways using the router
   if (!roadIndex) {
     try {
-      let pts = resolved.map((s) => [s.lat, s.lng]);
-      const lastFix = fixes[fixes.length - 1] || (row?.Latitude ? { lat: parseFloat(row.Latitude), lng: parseFloat(row.Longitude) } : null);
-      if (lastFix && isFinite(lastFix.lat) && isFinite(lastFix.lng) && resolved.length >= 2) {
-        // If the bus is in transit between stops, anchor the route corridor through the bus's actual location
-        const minStopDist = Math.min(...resolved.map((s) => haversineKm(s, lastFix)));
-        if (minStopDist > 2.5) {
-          pts = [
-            [resolved[0].lat, resolved[0].lng],
-            [lastFix.lat, lastFix.lng],
-            [resolved[resolved.length - 1].lat, resolved[resolved.length - 1].lng],
-          ];
-        }
-      }
+      const pts = resolved.map((s) => [s.lat, s.lng]);
       const matched = await api.matchTrail(pts);
       if (matched && matched.length > 1 && forPlate === plate) {
         roadIndex = insight.buildRoadIndex(matched);
+        const placed = insight.placeStopsOnRoad(roadIndex, resolved);
+        if (placed) {
+          placed.forEach((p, i) => {
+            if (resolved[i]) resolved[i].km = Number(p.roadKm.toFixed(1));
+          });
+        }
         drawRoute();
+        render(lastRow, fixes[fixes.length - 1] || null);
       }
     } catch { /* straight chord between stops stays as fallback */ }
   }
@@ -1052,7 +1077,7 @@ function drawRoute() {
   const placed = stops.filter((s) => s.lat != null && s.lng != null);
 
   const loc = routeFix();
-  const nextIdx = loc ? insight.nextStopIndex(stops, loc.km) : -1;
+  const nextIdx = loc ? (loc.nextIndex >= 0 ? loc.nextIndex : insight.nextStopIndex(stops, loc.km)) : -1;
   // Past the last stop, the bus is arriving: the stop behind it is the final one.
   const prevIdx = nextIdx > 0 ? nextIdx - 1 : (nextIdx === -1 && loc ? stops.length - 1 : -1);
 
@@ -1107,7 +1132,9 @@ function drawRoute() {
   // time. It fetches independently and may already hold some of them.
   setRouteStops(map, placed.map((s) => L.latLng(s.lat, s.lng)));
 
-  const here = stopAtNow();
+  const speedObj = insight.speedFrom(fixes);
+  const isMoving = speedObj.kmh != null ? speedObj.kmh > 4 : (parseFloat(lastRow?.Speed) || 0) > 4;
+  const here = isMoving ? null : stopAtNow();
   placed.forEach((s) => {
     const done = nextIdx >= 0 && s.index < nextIdx;
     const at = here && here.index === s.index;
@@ -1139,7 +1166,8 @@ function drawRoute() {
 function maybeDrawRoute() {
   if (!map || !stops.length) return;
   const loc = routeFix();
-  const key = `${plate}:${loc ? insight.nextStopIndex(stops, loc.km) : -1}`;
+  const nextIdx = loc ? (loc.nextIndex >= 0 ? loc.nextIndex : insight.nextStopIndex(stops, loc.km)) : -1;
+  const key = `${plate}:${nextIdx}`;
   if (key !== routeDrawnFor) drawRoute();
 }
 
@@ -1151,13 +1179,15 @@ function maybeDrawRoute() {
  * tracked bus — including a plate typed straight into the box, which never loads a stop list
  * and so gets no stop pins. This is the one label that is always available.
  */
-function busLabel(row) {
-  // Standing at a stop is different information from heading to one, and it is the answer to
-  // the question a waiting rider is actually asking.
-  const here = stopAtNow();
-  if (here) {
-    const name = localName(clean(here.name), clean(here.nameGu));
-    if (name) return `${plate} · ${t('atStop', { stop: shorten(name, 14) })}`;
+function busLabel(row, isMoving = false) {
+  // Only claim the bus is "at" a stop if it is genuinely stopped/stationary near the stand.
+  // When moving, riders want to know where the bus is heading (NextLocation).
+  if (!isMoving) {
+    const here = stopAtNow();
+    if (here) {
+      const name = localName(clean(here.name), clean(here.nameGu));
+      if (name) return `${plate} · ${t('atStop', { stop: shorten(name, 14) })}`;
+    }
   }
   const next = clean(row?.NextLocation);
   return next ? `${plate} → ${shorten(next, 16)}` : plate;
@@ -1272,7 +1302,7 @@ function drawBus(pos, row, trackData = lastTrack) {
 
   if (!marker) {
     marker = L.marker([pos.lat, pos.lng], { icon: busIcon('', iconOpts), zIndexOffset: 500 }).addTo(map);
-    tooltip(marker, busLabel(row));
+    tooltip(marker, busLabel(row, isMoving));
     isProgrammaticMove = true;
     map._stUserMoved = false;
     updateRecenterFab(false);
@@ -1292,7 +1322,7 @@ function drawBus(pos, row, trackData = lastTrack) {
     });
   } else {
     marker.setIcon(busIcon('', iconOpts));
-    marker.setTooltipContent(esc(busLabel(row)));
+    marker.setTooltipContent(esc(busLabel(row, isMoving)));
     glideTo(marker, L.latLng(pos.lat, pos.lng));
   }
   if (fixes.length > 1) {
@@ -1305,64 +1335,54 @@ function drawBus(pos, row, trackData = lastTrack) {
       trailLine = null;
     } else {
       // Check detour state relative to corridor
-      const snapCur = roadIndex?.points?.length > 1 ? insight.snapToRoad(roadIndex, pos) : null;
-      if (snapCur) {
-        if (snapCur.offRouteKm >= 0.40) isDetouring = true;
-        else if (snapCur.offRouteKm < 0.25) isDetouring = false;
+      if (roadIndex?.points?.length > 1) {
+        const snapCur = insight.snapToRoad(roadIndex, pos);
+        if (snapCur) {
+          if (snapCur.offRouteKm >= 0.40) isDetouring = true;
+          else if (snapCur.offRouteKm < 0.25) isDetouring = false;
+        }
       }
 
-      let line = null;
-      // When tracking along the route corridor, slice the trail directly from the verified
-      // highway geometry up to the bus position. This eliminates OSRM routing drift into
-      // residential alleys or side streets and guarantees a clean, true-to-highway trail.
-      if (roadIndex?.points?.length > 1 && snapCur && snapCur.offRouteKm < 0.35) {
-        const firstFix = fixes[0] || pos;
-        const firstSnap = insight.snapToRoad(roadIndex, firstFix);
-        const vStart = firstSnap ? Math.max(0, firstSnap.vertex - 1) : 0;
-        const vEnd = Math.max(vStart, snapCur.vertex);
-        const slice = roadIndex.points.slice(vStart, vEnd + 1);
-        line = [...slice, [pos.lat, pos.lng]];
-      } else {
-        if (Array.isArray(trackData?.trail) && trackData.trail.length > 1) {
-          roadTrail = trackData.trail;
-          lastMatchedFixCount = fixes.length;
-        }
+      if (Array.isArray(trackData?.trail) && trackData.trail.length > 1) {
+        roadTrail = trackData.trail;
+        lastMatchedFixCount = fixes.length;
+      }
 
-        // Request road matching if fixes have grown or roadTrail is not yet available
-        if (fixes.length >= 2 && fixes.length !== lastMatchedFixCount && !matchingInFlight) {
-          matchingInFlight = true;
-          const currentCount = fixes.length;
-          api.matchTrail(fixes.map((f) => [f.lat, f.lng]))
-            .then((matched) => {
-              if (matched && matched.length > 1) {
-                roadTrail = matched;
-                lastMatchedFixCount = currentCount;
-                if (trailLine) trailLine.setLatLngs(roadTrail);
-              }
-            })
-            .catch(() => {})
-            .finally(() => { matchingInFlight = false; });
-        }
+      // Request road matching if fixes have grown or roadTrail is not yet available
+      if (fixes.length >= 2 && fixes.length !== lastMatchedFixCount && !matchingInFlight) {
+        matchingInFlight = true;
+        const currentCount = fixes.length;
+        api.matchTrail(fixes.map((f) => [f.lat, f.lng]))
+          .then((matched) => {
+            if (matched && matched.length > 1) {
+              roadTrail = matched;
+              lastMatchedFixCount = currentCount;
+              if (trailLine) trailLine.setLatLngs(roadTrail);
+            }
+          })
+          .catch(() => {})
+          .finally(() => { matchingInFlight = false; });
+      }
 
-        line = (roadTrail && roadTrail.length > 1)
-          ? roadTrail
-          : fixes.map((f) => [f.lat, f.lng]);
+      let line = (roadTrail && roadTrail.length > 1)
+        ? roadTrail
+        : fixes.map((f) => [f.lat, f.lng]);
 
-        // If the bus has driven ahead of the last matched point before the next poll,
-        // seamlessly connect the latest live position to the end of the trail
-        if (roadTrail && roadTrail.length > 1) {
-          const lastPt = roadTrail[roadTrail.length - 1];
-          if (haversineKm({ lat: lastPt[0], lng: lastPt[1] }, pos) > 0.02) {
-            line = [...roadTrail, [pos.lat, pos.lng]];
-          }
+      // If the bus has driven ahead of the last matched point before the next poll,
+      // seamlessly connect the latest live position to the end of the trail
+      if (roadTrail && roadTrail.length > 1) {
+        const lastPt = roadTrail[roadTrail.length - 1];
+        if (haversineKm({ lat: lastPt[0], lng: lastPt[1] }, pos) > 0.02) {
+          line = [...roadTrail, [pos.lat, pos.lng]];
         }
       }
 
       if (trailLine) trailLine.setLatLngs(line);
-      // Solid and bold, well above the dashed route line's opacity — this is the one line on the
-      // map that means "the bus was actually here," and it needs to read as unmistakably live.
       else trailLine = L.polyline(line, { color: brandColour(), weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
     }
+  } else {
+    trailLine?.remove();
+    trailLine = null;
   }
   if (!map._stUserMoved && !isProgrammaticMove) {
     const cur = map.getCenter();
@@ -2913,8 +2933,8 @@ async function openAlertSheet() {
       if (found >= 0) firstUpcomingIndex = found + 1;
     } else {
       const loc = routeFix();
-      if (loc?.km != null) {
-        const next = insight.nextStopIndex(effectiveStops, loc.km);
+      if (loc) {
+        const next = loc.nextIndex >= 0 ? loc.nextIndex : (loc.km != null ? insight.nextStopIndex(effectiveStops, loc.km) : -1);
         if (next >= 0) firstUpcomingIndex = next;
       }
     }

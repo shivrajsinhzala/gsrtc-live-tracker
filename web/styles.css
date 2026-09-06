@@ -1281,8 +1281,32 @@ select.input {
   border-bottom: 1px solid var(--line-2);
   font-size: calc(13.5px * var(--step));
 }
-.kv:last-child {
+button.kv,
+.kv-btn {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  margin: 0;
+  padding: 10px var(--space-3);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 0;
+  transition: background var(--speed-fast);
+}
+.kv:last-child,
+button.kv:last-child,
+.kv-btn:last-child {
   border-bottom: 0;
+}
+button.kv:hover,
+.kv-btn:hover {
+  background: var(--surface-2);
 }
 .kv .k {
   color: var(--ink-2);
