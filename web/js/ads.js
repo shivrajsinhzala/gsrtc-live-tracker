@@ -79,9 +79,31 @@ function pushInOrder(ins, wrap, attemptsLeft) {
     }
     return retry();
   }
+
+  if (!wrap || !wrap.isConnected || wrap.hidden || wrap.classList.contains('ad-unfilled')) {
+    ins.remove();
+    collapse(wrap);
+    return;
+  }
+
+  // If the rider already navigated to another screen before this slot could be pushed,
+  // abort cleanly rather than pushing an offscreen slot that AdSense measures at 0 width.
+  const activeScreen = document.querySelector('.screen.on');
+  const isAnchor = Boolean(wrap.closest('#anchor-ad'));
+  if (!isAnchor && (!activeScreen || !wrap.closest(`#${activeScreen.id}`))) {
+    ins.remove();
+    collapse(wrap);
+    return;
+  }
+
   // AdSense answers a zero-width push with "No slot size for availableWidth=0" and marks the
   // slot done, which burns it for the rest of the visit.
-  if (ins.getBoundingClientRect().width < MIN_SLOT_WIDTH) return retry();
+  const wrapRect = wrap.getBoundingClientRect();
+  const insRect = ins.getBoundingClientRect();
+  const availableWidth = Math.min(insRect.width, wrapRect.width, wrap.clientWidth || wrapRect.width);
+  if (availableWidth < MIN_SLOT_WIDTH || wrap.offsetParent === null || ins.offsetParent === null) {
+    return retry();
+  }
 
   try {
     (window.adsbygoogle = window.adsbygoogle || []).push({});

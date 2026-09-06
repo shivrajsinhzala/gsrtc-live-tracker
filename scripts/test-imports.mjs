@@ -15,6 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,4 +73,11 @@ for (const file of files) {
       `${file} imports names that are not exported: ${broken.join(', ')}. An unresolved import `
       + 'fails the entire module at load time, so the whole screen goes, not just the feature.');
   });
+
+  test(`${file} passes syntax check (node --check)`, () => {
+    assert.doesNotThrow(() => {
+      execFileSync(process.execPath, ['--check', path.join(JS_DIR, file)], { stdio: 'pipe' });
+    }, `${file} has a JavaScript syntax error`);
+  });
 }
+

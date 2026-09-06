@@ -349,6 +349,24 @@ function guardMoves(map) {
       return this;
     };
   }
+
+  if (map.touchZoom && typeof map.touchZoom._onTouchMove === 'function') {
+    const originalTouchMove = map.touchZoom._onTouchMove;
+    map.touchZoom._onTouchMove = function guardedTouchMove(e) {
+      try {
+        if (!isFinite(this._startDist) || this._startDist <= 0) return;
+        if (e.touches && e.touches.length === 2) {
+          const p1 = this._map.mouseEventToContainerPoint(e.touches[0]);
+          const p2 = this._map.mouseEventToContainerPoint(e.touches[1]);
+          if (!isFinite(p1.x) || !isFinite(p1.y) || !isFinite(p2.x) || !isFinite(p2.y)) return;
+          if (p1.distanceTo(p2) <= 0) return;
+        }
+        return originalTouchMove.call(this, e);
+      } catch {
+        /* invalid pinch zoom calculations (e.g. NaN touch points) are safely ignored */
+      }
+    };
+  }
   return map;
 }
 

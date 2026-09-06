@@ -113,6 +113,8 @@ export function reportError(err, context = '') {
     const stack = err?.stack || context || '';
     // Ignore cross-origin un-actionable synthetic script errors from external scripts / extensions
     if (message === 'Script error.' && (!stack || stack === 'line:0:0')) return;
+    // Filter out third-party Google AdSense TagErrors (e.g. availableWidth=0) caused by external ad SDK races
+    if (message.includes('adsbygoogle') || message.includes('availableWidth=0')) return;
     const payload = {
       message,
       stack,

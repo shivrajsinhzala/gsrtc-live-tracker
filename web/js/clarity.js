@@ -205,3 +205,9 @@ export const SmartEvents = Object.freeze({
   SERVICES_EXTERNAL_LINK: 'services_external_link',
   HELPLINE_CALL_CLICK: 'helpline_call_click',
 });
+
+if (typeof window !== 'undefined') {
+  window.SmartEvents = SmartEvents;
+  window.clarityEvent = event;
+}
+

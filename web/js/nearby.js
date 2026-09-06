@@ -83,13 +83,6 @@ function stopRadarAutoRefresh() {
   }
 }
 
-function onBodyInput(e) {
-  if (e.target.id === 'radar-search') {
-    radarSearch = e.target.value;
-    renderRadar();
-  }
-}
-
 function onModeClick(e) {
   const btn = e.target.closest('button[data-mode]');
   if (!btn || btn.classList.contains('on')) return;

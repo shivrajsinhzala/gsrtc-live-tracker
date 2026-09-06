@@ -176,8 +176,8 @@ function go(name, { push = true } = {}) {
     if (name !== 'settings') ads.initAds?.(name);
     ads.setAnchorScreen?.(name);
     stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
-    clarity.event(clarity.SmartEvents[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
-    clarity.tag('screen', name);
+    clarity?.event?.(clarity.SmartEvents?.[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
+    clarity?.tag?.('screen', name);
     return;
   }
   SCREENS[current]?.onHide?.();
@@ -200,8 +200,8 @@ function go(name, { push = true } = {}) {
   stats.track(`screen:${name}`);
   stats.enterScreen(name);
   ga.trackScreen(name);
-  clarity.event(clarity.SmartEvents[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
-  clarity.tag('screen', name);
+  clarity?.event?.(clarity.SmartEvents?.[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
+  clarity?.tag?.('screen', name);
   if (push) history.pushState({ screen: name }, '', screenUrl(name));
 }
 
@@ -284,15 +284,15 @@ function boot() {
 
   window.addEventListener('online', () => {
     $('#offline-bar').classList.remove('on');
-    status.applyPlacement();
+    status.applyPlacement?.();
     SCREENS[current].onShow?.();
-    clarity.event(clarity.SmartEvents.APP_ONLINE);
+    clarity?.event?.(clarity.SmartEvents?.APP_ONLINE || 'app_online');
   });
   window.addEventListener('offline', () => {
     $('#offline-bar').classList.add('on');
     paintOfflineBar();
-    status.applyPlacement();
-    clarity.event(clarity.SmartEvents.APP_OFFLINE);
+    status.applyPlacement?.();
+    clarity?.event?.(clarity.SmartEvents?.APP_OFFLINE || 'app_offline');
   });
   if (!navigator.onLine) { $('#offline-bar').classList.add('on'); paintOfflineBar(); }
 
@@ -306,7 +306,7 @@ function boot() {
   // one thing that would have healed it. That exact mistake cost this app 13.5 hours once.
   $('#header-install')?.addEventListener('click', () => {
     stats.track('act:install-from-header');
-    clarity.event(clarity.SmartEvents.PWA_INSTALL_CLICKED_HEADER);
+    clarity?.event?.(clarity.SmartEvents?.PWA_INSTALL_CLICKED_HEADER || 'pwa_install_clicked_header');
     install.show(true);
   });
   // The header slot swaps from Install to the status dot the moment the app is installed, and
@@ -347,7 +347,7 @@ function handleDeepLink() {
   store.onboarding.markLaunched();
 
   if (sharedText) {
-    clarity.event(clarity.SmartEvents.DEEPLINK_SHARE_TARGET);
+    clarity?.event?.(clarity.SmartEvents?.DEEPLINK_SHARE_TARGET || 'deeplink_share_target');
     const parsed = parseUniversalQuery(sharedText);
     if (parsed?.type === 'plate' && parsed.plate) {
       stats.init('entry:share-target');
@@ -357,7 +357,7 @@ function handleDeepLink() {
       return;
     }
     if (parsed?.type === 'pnr' && parsed.pnr) {
-      clarity.event(clarity.SmartEvents.DEEPLINK_PNR);
+      clarity?.event?.(clarity.SmartEvents?.DEEPLINK_PNR || 'deeplink_pnr');
       stats.init('entry:share-target');
       history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
       go('track', { push: false });
@@ -385,7 +385,7 @@ function handleDeepLink() {
       : from ? 'entry:deep-link-route' : 'entry:direct');
 
   if (plate) {
-    clarity.event(clarity.SmartEvents.DEEPLINK_PLATE);
+    clarity?.event?.(clarity.SmartEvents?.DEEPLINK_PLATE || 'deeplink_plate');
     history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
     go('track', { push: false });
     track.start(plate);
@@ -393,7 +393,7 @@ function handleDeepLink() {
   }
 
   if (pnr) {
-    clarity.event(clarity.SmartEvents.DEEPLINK_PNR);
+    clarity?.event?.(clarity.SmartEvents?.DEEPLINK_PNR || 'deeplink_pnr');
     history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
     go('track', { push: false });
     track.lookupPnr(pnr);
@@ -401,7 +401,7 @@ function handleDeepLink() {
   }
 
   if (from && to) {
-    clarity.event(clarity.SmartEvents.DEEPLINK_ROUTE);
+    clarity?.event?.(clarity.SmartEvents?.DEEPLINK_ROUTE || 'deeplink_route');
     history.replaceState({ screen: 'routes' }, '', `${location.pathname}#routes`);
     go('routes', { push: false });
     routes.setStations({
