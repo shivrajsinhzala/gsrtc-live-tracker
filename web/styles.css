@@ -1006,15 +1006,15 @@ select.input {
 
 /* ------------------------------------------------------- Swiss Route Capsule */
 .route-capsule {
-  margin: var(--space-3);
-  padding: 14px 16px;
-  background: color-mix(in srgb, var(--accent) 4.5%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line-2));
-  border-radius: var(--r-sm, 12px);
+  margin: var(--space-3) var(--space-3) var(--space-2);
+  padding: 13px 15px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  gap: 11px;
+  box-shadow: var(--shadow-1);
 }
 
 .rc-endpoints {
@@ -1022,7 +1022,6 @@ select.input {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: calc(13px * var(--step));
   min-width: 0;
 }
 .rc-ep {
@@ -1032,12 +1031,13 @@ select.input {
   gap: 6px;
 }
 .rc-ep-glyph {
-  color: var(--accent);
+  color: var(--brand);
   opacity: 0.85;
   flex: none;
 }
 .rc-ep-name {
-  font-weight: 750;
+  font-size: calc(13px * var(--step));
+  font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -1050,8 +1050,8 @@ select.input {
   font-weight: 500;
 }
 .rc-arrow {
-  color: var(--accent);
-  opacity: 0.75;
+  color: var(--ink-3);
+  opacity: 0.65;
   flex: none;
   display: flex;
   align-items: center;
@@ -1060,25 +1060,25 @@ select.input {
 /* Track progress line with SVG bus pin */
 .rc-track-wrap {
   position: relative;
-  height: 22px;
+  height: 20px;
   display: flex;
   align-items: center;
-  margin: 2px 0;
+  margin: 1px 0;
 }
 .rc-track-rail {
   width: 100%;
-  height: 5px;
+  height: 4px;
   border-radius: 9999px;
-  background: var(--line-2);
+  background: var(--line);
 }
 .rc-track-fill {
   position: absolute;
   left: 0;
   top: 50%;
   transform: translateY(-50%);
-  height: 5px;
+  height: 4px;
   border-radius: 9999px;
-  background: var(--accent);
+  background: var(--brand);
   transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .rc-bus-marker {
@@ -1089,19 +1089,19 @@ select.input {
   transition: left 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .rc-bus-badge {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--brand);
+  color: var(--brand-ink);
   display: grid;
   place-items: center;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent);
-  border: 2px solid var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  border: 2px solid var(--surface-2);
 }
 .rc-bus-badge .i {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 /* Hero Section inside Capsule */
@@ -1111,7 +1111,7 @@ select.input {
   justify-content: space-between;
   gap: 12px;
   padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line-2));
+  border-top: 1px solid var(--line);
 }
 .rc-next-group {
   min-width: 0;
@@ -1122,21 +1122,21 @@ select.input {
   align-items: center;
   gap: 4px;
   font-size: calc(10.5px * var(--step));
-  font-weight: 700;
+  font-weight: 650;
   text-transform: uppercase;
-  letter-spacing: .5px;
+  letter-spacing: .04em;
   color: var(--ink-3);
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 .rc-label .i {
   opacity: 0.75;
 }
 .rc-eta-label {
-  color: var(--accent);
+  color: var(--ink-3);
   justify-content: flex-end;
 }
 .rc-next-val {
-  font-size: calc(18.5px * var(--step));
+  font-size: calc(17.5px * var(--step));
   font-weight: 800;
   color: var(--ink);
   line-height: 1.25;
@@ -1156,8 +1156,9 @@ select.input {
   text-overflow: ellipsis;
 }
 .rc-context-sub .i {
-  color: var(--accent);
-  opacity: 0.85;
+  color: var(--live);
+  opacity: 0.9;
+  flex: none;
 }
 
 .rc-eta-group {
@@ -1169,8 +1170,12 @@ select.input {
 .rc-eta-val {
   font-size: calc(20px * var(--step));
   font-weight: 850;
-  color: var(--accent);
+  color: var(--brand);
   line-height: 1.2;
+}
+.rc-eta-val.muted {
+  color: var(--ink-3);
+  font-weight: 600;
 }
 .rc-eta-val.arriving {
   color: var(--live);
@@ -1182,30 +1187,50 @@ select.input {
   font-weight: 600;
   margin-top: 2px;
 }
+.rc-eta-rel.muted {
+  color: var(--ink-3);
+}
 
 /* ------------------------------------------------------- glance metrics */
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  border-bottom: 1px solid var(--line-2);
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 .metric {
-  padding: 12px 8px;
-  text-align: center;
-  border-right: 1px solid var(--line-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 72px;
+  min-height: 56px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
-.metric:last-child {
-  border-right: 0;
+.metric .m-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: calc(10.5px * var(--step));
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  font-weight: 650;
+  margin-bottom: 3px;
+}
+.metric .m-k .i {
+  color: var(--brand);
+  opacity: 0.8;
+  flex: none;
 }
 .metric .m-v {
   font-weight: 750;
-  font-size: calc(17px * var(--step));
-  letter-spacing: -.3px;
+  font-size: calc(16.5px * var(--step));
+  letter-spacing: -.2px;
   line-height: 1.2;
+  color: var(--ink);
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1215,7 +1240,7 @@ select.input {
 .metric .m-v.sm {
   font-size: calc(13.5px * var(--step));
   font-weight: 700;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 .metric .m-v.muted {
   color: var(--ink-3);
@@ -1229,17 +1254,9 @@ select.input {
   color: var(--warn);
 }
 .metric .m-v .unit {
-  font-size: .62em;
+  font-size: .75em;
   font-weight: 600;
   color: var(--ink-3);
-}
-.metric .m-k {
-  font-size: calc(10.5px * var(--step));
-  color: var(--ink-3);
-  text-transform: uppercase;
-  letter-spacing: .5px;
-  font-weight: 600;
-  margin-top: 4px;
 }
 .metric .m-s {
   font-size: calc(11px * var(--step));
@@ -1248,6 +1265,37 @@ select.input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------- detailed trip info (KV) */
+.kv-group {
+  border-top: 1px solid var(--line-2);
+  margin-top: 2px;
+}
+.kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px var(--space-3);
+  border-bottom: 1px solid var(--line-2);
+  font-size: calc(13.5px * var(--step));
+}
+.kv:last-child {
+  border-bottom: 0;
+}
+.kv .k {
+  color: var(--ink-2);
+  flex: 0 0 auto;
+  font-weight: 550;
+  font-size: calc(12.5px * var(--step));
+}
+.kv .v {
+  font-weight: 650;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
 }
 
 /* ------------------------------------------------------- modern actions */
@@ -1259,34 +1307,37 @@ select.input {
 }
 .btn-primary-hero {
   width: 100%;
-  height: 44px;
-  border-radius: var(--r-sm, 12px);
-  background: var(--accent);
-  color: #ffffff;
+  height: 42px;
+  min-height: 42px;
+  border-radius: var(--r-sm);
+  background: var(--brand);
+  color: var(--brand-ink);
   font-weight: 700;
   font-size: calc(13.5px * var(--step));
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 0;
+  border: 1px solid transparent;
   cursor: pointer;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
-  transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease;
+  box-shadow: var(--shadow-1);
+  transition: transform .12s ease, filter .15s ease, background-color .15s ease;
 }
 .btn-primary-hero:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.08);
 }
 .btn-primary-hero:active {
   transform: scale(0.985);
 }
 .btn-primary-hero.on {
-  background: var(--live);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--live) 30%, transparent);
+  background: var(--live-soft);
+  color: var(--live);
+  border-color: color-mix(in srgb, var(--live) 35%, transparent);
+  box-shadow: none;
 }
 .btn-primary-hero .i {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 
 .actions-subrow {
@@ -1298,9 +1349,9 @@ select.input {
 .actions-subrow .icon-pill {
   height: 38px;
   padding: 0 6px;
-  border-radius: 10px;
-  border: 1px solid var(--line-2);
-  background: var(--surface);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   color: var(--ink);
   font-size: calc(11.5px * var(--step));
   font-weight: 650;
@@ -1310,7 +1361,13 @@ select.input {
   gap: 5px;
   white-space: nowrap;
   cursor: pointer;
+  min-width: 0;
   transition: background-color .15s ease, border-color .15s ease;
+}
+.actions-subrow .icon-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .actions-subrow .icon-pill .i {
   width: 15px;
@@ -1318,7 +1375,7 @@ select.input {
   flex: none;
 }
 .actions-subrow .icon-pill:hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
   border-color: var(--line);
 }
 .actions-subrow .icon-pill:active {
@@ -1328,15 +1385,74 @@ select.input {
   color: var(--ink);
 }
 .actions-subrow .icon-pill.btn-maps .i {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 .actions-subrow .icon-pill.btn-wa {
   color: #25D366;
 }
 .actions-subrow .icon-pill.btn-wa:hover {
-  background: color-mix(in srgb, #25D366 8%, var(--surface));
-  border-color: color-mix(in srgb, #25D366 25%, var(--line-2));
+  background: color-mix(in srgb, #25D366 10%, var(--surface-2));
+  border-color: color-mix(in srgb, #25D366 30%, var(--line));
+}
+
+/* Small mobile responsiveness (320px - 360px) */
+@media (max-width: 360px) {
+  .route-capsule {
+    margin: var(--space-2) var(--space-2) var(--space-1);
+    padding: 10px 11px;
+    gap: 9px;
+  }
+  .rc-ep-name {
+    font-size: calc(12px * var(--step));
+  }
+  .rc-next-val {
+    font-size: calc(15.5px * var(--step));
+  }
+  .rc-eta-val {
+    font-size: calc(17px * var(--step));
+  }
+  .rc-context-sub {
+    font-size: calc(10.5px * var(--step));
+  }
+  .metrics {
+    padding: 0 var(--space-2) var(--space-1);
+    gap: 5px;
+    grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  }
+  .metric {
+    padding: 7px 8px;
+    min-height: 50px;
+  }
+  .metric .m-v {
+    font-size: calc(14px * var(--step));
+  }
+  .metric .m-k {
+    font-size: calc(9.5px * var(--step));
+  }
+  .kv {
+    padding: 8px var(--space-2);
+    font-size: calc(12.5px * var(--step));
+    gap: 8px;
+  }
+  .actions-modern {
+    padding: 2px var(--space-2) var(--space-2);
+    gap: 6px;
+  }
+  .btn-primary-hero {
+    height: 40px;
+    min-height: 40px;
+    font-size: calc(13px * var(--step));
+  }
+  .actions-subrow {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .actions-subrow .icon-pill {
+    height: 36px;
+    font-size: calc(11px * var(--step));
+    padding: 0 4px;
+  }
 }
 
 /* ---------------------------------------------------------------- conductor row */

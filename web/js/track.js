@@ -1520,18 +1520,21 @@ function metrics(row) {
 
   if (movementState === 'stopped' && stillForMs > 120000) {
     out.push({
+      icon: 'bus',
       k: t('movement'),
       v: t('stoppedFor', { n: Math.max(1, Math.round(stillForMs / 60000)) }),
       small: true, tone: 'warn',
     });
   } else if (movementState === 'stopped' || (effectiveSpeed != null && effectiveSpeed < 5)) {
     out.push({
+      icon: 'bus',
       k: t('movement'),
       v: t('stopped'),
       small: true, tone: 'warn',
     });
   } else {
     out.push({
+      icon: 'gauge',
       k: t('speed'),
       v: effectiveSpeed != null && effectiveSpeed >= 5
         ? `${num(effectiveSpeed)}<span class="unit"> ${esc(t('kmh'))}</span>`
@@ -1542,6 +1545,7 @@ function metrics(row) {
   }
 
   out.push({
+    icon: 'navigation',
     k: t('fromYou'),
     v: distToMe != null ? distance(distToMe) : t('measuring'),
     muted: distToMe == null,
@@ -1550,6 +1554,7 @@ function metrics(row) {
 
   if (delay != null) {
     out.push({
+      icon: 'clock',
       k: t('delayLabel'),
       v: Math.abs(delay) <= 3 ? t('onTime')
         : delay > 0 ? t('lateBy', { n: delay }) : t('earlyBy', { n: Math.abs(delay) }),
@@ -1588,24 +1593,40 @@ function render(row, pos) {
   const alerted = !!alerts.get(plate);
   const eta = currentEta();
 
+  const rawRoute = clean(row.RouteName);
+  const statusFormatted = formatStatus(clean(row.Status));
+  const nextLoc = clean(row.NextLocation);
+  const lastStn = clean(row.LastBusStation);
+  const depTime = formatDateTime(clean(row.DepartureDateTime));
+  const upstreamEta = formatDateTime(clean(row.ETA));
+
   const rows = [
-    [t('status'), formatStatus(clean(row.Status))],
-    // 'route' kv row removed — routeBanner() below the plate-head covers it more prominently.
-    [t('nextStop'), clean(row.NextLocation)],
-    ...(eta ? [] : [[t('eta'), formatDateTime(clean(row.ETA))]]),
-    [t('lastStation'), clean(row.LastBusStation)],
-    [t('departed'), formatDateTime(clean(row.DepartureDateTime))],
-  ].filter(([, v]) => v);
+    ...(rawRoute && rawRoute !== 'N/A' ? [[t('route'), rawRoute]] : []),
+    ...(statusFormatted ? [[t('status'), statusFormatted]] : []),
+    ...(nextLoc && nextLoc !== 'N/A' ? [[t('nextStop'), nextLoc]] : []),
+    ...(lastStn && lastStn !== 'N/A' ? [[t('lastStation'), lastStn]] : []),
+    ...(depTime ? [[t('departed'), depTime]] : []),
+    ...(upstreamEta ? [[t('eta'), upstreamEta]] : []),
+  ];
+
+  const metricList = metrics(row);
 
   const html = head(fresh, row)
     + routeCapsule(row, eta)
     + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
-    + `<div class="metrics">${metrics(row).map((m) => `
+    + (metricList.length ? `<div class="metrics">${metricList.map((m) => `
         <div class="metric">
+          <div class="m-k">${m.icon ? icon(m.icon, 'i i-xs') : ''}<span>${esc(m.k)}</span></div>
           <div class="m-v${m.small ? ' sm' : ''}${m.tone ? ` ${m.tone}` : ''}${m.muted ? ' muted' : ''}">${m.v}</div>
-          <div class="m-k">${esc(m.k)}</div>
           ${m.sub ? `<div class="m-s">${esc(m.sub)}</div>` : ''}
-        </div>`).join('')}</div>`
+        </div>`).join('')}</div>` : '')
+    + (rows.length
+      ? `<div class="kv-group">${rows.map(([k, v]) => `
+          <div class="kv">
+            <span class="k">${esc(k)}</span>
+            <span class="v">${esc(v)}</span>
+          </div>`).join('')}</div>`
+      : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
     + (eta ? `<div class="pad-3 pad-tight">${note('info', '', t('etaHint'))}</div>` : '')
     + onTimeNote(eta)
     + alertNudge(alerted)
@@ -1616,8 +1637,8 @@ function render(row, pos) {
         </button>
         <div class="actions-subrow">
           ${trip ? `<button class="btn ghost icon-pill" data-act="route">${icon('route', 'i i-sm')}<span>${
-            esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('viewRoute'))}</span></button>` : ''}
-          <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('openInMaps'))}</span></button>
+            esc(stops.length && targetIndex < 0 ? t('setYourStop') : t('routeShort'))}</span></button>` : ''}
+          <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('mapsShort'))}</span></button>
           <button class="btn ghost icon-pill" data-act="save">${
             (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
           <button class="btn ghost icon-pill btn-wa" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>WhatsApp</span></button>
@@ -1670,6 +1691,22 @@ function render(row, pos) {
       const newMetrics = tpl.querySelector('.metrics');
       if (oldMetrics && newMetrics) {
         if (oldMetrics.innerHTML !== newMetrics.innerHTML) oldMetrics.replaceWith(newMetrics);
+      } else if (!oldMetrics && newMetrics) {
+        const capEl = el.querySelector('.route-capsule') || el.querySelector('.status-head');
+        if (capEl) capEl.after(newMetrics);
+      } else if (oldMetrics && !newMetrics) {
+        oldMetrics.remove();
+      }
+
+      const oldKv = el.querySelector('.kv-group');
+      const newKv = tpl.querySelector('.kv-group');
+      if (oldKv && newKv) {
+        if (oldKv.innerHTML !== newKv.innerHTML) oldKv.replaceWith(newKv);
+      } else if (!oldKv && newKv) {
+        const anchor = el.querySelector('.metrics') || el.querySelector('.route-capsule') || el.querySelector('.status-head');
+        if (anchor) anchor.after(newKv);
+      } else if (oldKv && !newKv) {
+        oldKv.remove();
       }
 
       const oldActions = el.querySelector('.actions');
@@ -2177,14 +2214,25 @@ function routeCapsule(row, eta) {
   const depRaw = clean(row?.DepartureDateTime);
   const depTime = depRaw ? formatDateTime(depRaw) : '';
   const lastStation = clean(row?.LastBusStation);
+  const nextLoc = clean(row?.NextLocation);
+
+  // Fallbacks ensuring origin & destination NEVER leave empty space or collapse:
+  if (!fromName) {
+    fromName = (lastStation && lastStation !== 'N/A') ? lastStation : t('origin');
+  }
+  if (!toName) {
+    toName = (nextLoc && nextLoc !== 'N/A' && nextLoc !== fromName) ? nextLoc : t('destination');
+  }
 
   let nextName = '';
   let nextLabel = t('nextStop');
   if (eta?.stop) {
     nextName = localName(clean(eta.stop.name), clean(eta.stop.nameGu));
     if (eta.chosen) nextLabel = t('toYourStop');
-  } else if (clean(row?.NextLocation)) {
-    nextName = clean(row.NextLocation);
+  } else if (nextLoc && nextLoc !== 'N/A') {
+    nextName = nextLoc;
+  } else {
+    nextName = t('enRoute');
   }
 
   let etaClock = '';
@@ -2202,7 +2250,7 @@ function routeCapsule(row, eta) {
       }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
       etaRel = `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? ' ~' : ''}`;
     }
-  } else if (clean(row?.ETA)) {
+  } else if (clean(row?.ETA) && clean(row.ETA) !== 'N/A') {
     etaClock = formatDateTime(clean(row.ETA));
   }
 
@@ -2219,31 +2267,29 @@ function routeCapsule(row, eta) {
   }
 
   let journeyContext = '';
-  if (lastStation && depTime) {
+  if (lastStation && lastStation !== 'N/A' && depTime) {
     journeyContext = `${t('departed')} ${lastStation} (${depTime})`;
-  } else if (lastStation) {
+  } else if (lastStation && lastStation !== 'N/A') {
     journeyContext = `${t('lastStation')}: ${lastStation}`;
   } else if (depTime) {
     journeyContext = `${t('departed')} ${depTime}`;
+  } else {
+    journeyContext = `${t('status')}: ${formatStatus(clean(row?.Status)) || t('running')}`;
   }
 
   return `<div class="route-capsule">
-    ${(fromName || toName) ? `
-      <div class="rc-endpoints">
-        <div class="rc-ep rc-from">
-          ${icon('signpost', 'i i-xs rc-ep-glyph')}
-          <span class="rc-ep-name">${esc(shorten(fromName || t('route'), 20))}</span>
-          ${depTime && !lastStation ? `<span class="rc-ep-sub">(${t('departed')} ${esc(depTime)})</span>` : ''}
-        </div>
-        ${toName ? `
-          <span class="rc-arrow" aria-hidden="true">${icon('arrowRight', 'i i-xs')}</span>
-          <div class="rc-ep rc-to">
-            ${icon('flag', 'i i-xs rc-ep-glyph')}
-            <span class="rc-ep-name">${esc(shorten(toName, 20))}</span>
-          </div>
-        ` : ''}
+    <div class="rc-endpoints">
+      <div class="rc-ep rc-from">
+        ${icon('signpost', 'i i-xs rc-ep-glyph')}
+        <span class="rc-ep-name">${esc(shorten(fromName, 20))}</span>
+        ${depTime && !lastStation ? `<span class="rc-ep-sub">(${t('departed')} ${esc(depTime)})</span>` : ''}
       </div>
-    ` : ''}
+      <span class="rc-arrow" aria-hidden="true">${icon('arrowRight', 'i i-xs')}</span>
+      <div class="rc-ep rc-to">
+        ${icon('flag', 'i i-xs rc-ep-glyph')}
+        <span class="rc-ep-name">${esc(shorten(toName, 20))}</span>
+      </div>
+    </div>
 
     <div class="rc-track-wrap" aria-hidden="true">
       <div class="rc-track-rail"></div>
@@ -2258,16 +2304,18 @@ function routeCapsule(row, eta) {
     <div class="rc-hero">
       <div class="rc-next-group">
         <div class="rc-label">${icon('pin', 'i i-xs')} <span>${esc(nextLabel)}</span></div>
-        <div class="rc-next-val">${esc(shorten(nextName || t('tracking'), 26))}</div>
-        ${journeyContext ? `<div class="rc-context-sub">${icon('check', 'i i-xs')} <span>${esc(journeyContext)}</span></div>` : ''}
+        <div class="rc-next-val">${esc(shorten(nextName, 24))}</div>
+        <div class="rc-context-sub">${icon('check', 'i i-xs')} <span>${esc(journeyContext)}</span></div>
       </div>
-      ${etaClock ? `
-        <div class="rc-eta-group">
-          <div class="rc-label rc-eta-label">${icon('clock', 'i i-xs')} <span>${esc(t('eta'))}</span></div>
-          <div class="rc-eta-val font-mono num${isArrivingNow ? ' arriving' : ''}">${esc(etaClock)}</div>
-          ${etaRel ? `<div class="rc-eta-rel font-mono num">${esc(etaRel)}</div>` : ''}
+      <div class="rc-eta-group">
+        <div class="rc-label rc-eta-label">${icon('clock', 'i i-xs')} <span>${esc(t('eta'))}</span></div>
+        <div class="rc-eta-val font-mono num${isArrivingNow ? ' arriving' : ''}${!etaClock ? ' muted' : ''}">
+          ${esc(etaClock || '—')}
         </div>
-      ` : ''}
+        <div class="rc-eta-rel font-mono num${!etaRel ? ' muted' : ''}">
+          ${esc(etaRel || (etaClock ? '' : t('measuring')))}
+        </div>
+      </div>
     </div>
   </div>`;
 }
