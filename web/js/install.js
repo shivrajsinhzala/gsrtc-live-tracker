@@ -111,41 +111,59 @@ export function applyInstallDialogStyles() {
   const style = document.createElement('style');
   style.id = 'st-install-custom-style';
   style.textContent = `
-    /* Modern Bottom Sheet on Mobile (Android & Chrome Mobile) */
-    #pwa-install-element .install-dialog.mobile {
-      top: auto !important;
-      bottom: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      width: 100% !important;
-      max-width: 500px !important;
-      margin: 0 auto !important;
-      border-radius: 24px 24px 0 0 !important;
-      border: 1px solid var(--border-bottom-color, rgba(255,255,255,0.15)) !important;
-      border-bottom: none !important;
-      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4) !important;
-      padding: 20px 20px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
-      transform: translateY(100%) !important;
-      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease !important;
-    }
-    #pwa-install-element .install-dialog.mobile.available {
-      transform: translateY(0) !important;
-      opacity: 1 !important;
-      visibility: visible !important;
+    /* Always hide the buggy bottom-sheet component */
+    #pwa-install-element .install-dialog.chrome.mobile {
+      display: none !important;
     }
 
-    /* Modern Floating Card on Desktop */
+    /* Clean modern floating card on all platforms (desktop & mobile) */
     #pwa-install-element .install-dialog.chrome {
-      top: 32px !important;
-      right: 32px !important;
-      left: auto !important;
-      max-width: 400px !important;
+      display: block !important;
+      position: fixed !important;
+      z-index: 2147483001 !important;
+      box-sizing: border-box !important;
       border-radius: 20px !important;
-      border: 1px solid var(--border-bottom-color, rgba(0,0,0,0.12)) !important;
-      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.25) !important;
+      border: 1px solid var(--border-bottom-color, rgba(255, 255, 255, 0.12)) !important;
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.4) !important;
       padding: 16px 18px !important;
-      transform: none !important;
-      transition: opacity 0.25s ease, transform 0.25s ease !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
+      transform: translateY(-8px) scale(0.98) !important;
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+    #pwa-install-element .install-dialog.chrome.available {
+      opacity: 1 !important;
+      visibility: visible !important;
+      transform: translateY(0) scale(1) !important;
+    }
+
+    /* Desktop position: top-right */
+    @media (min-width: 601px) {
+      #pwa-install-element .install-dialog.chrome {
+        top: 32px !important;
+        right: 32px !important;
+        left: auto !important;
+        bottom: auto !important;
+        width: 380px !important;
+        max-width: calc(100vw - 64px) !important;
+      }
+    }
+
+    /* Mobile position: floating rounded card above bottom nav */
+    @media (max-width: 600px) {
+      #pwa-install-element .install-dialog.chrome {
+        top: auto !important;
+        bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+        left: 14px !important;
+        right: 14px !important;
+        width: auto !important;
+        max-width: calc(100vw - 28px) !important;
+        margin: 0 auto !important;
+        transform: translateY(16px) scale(0.98) !important;
+      }
+      #pwa-install-element .install-dialog.chrome.available {
+        transform: translateY(0) scale(1) !important;
+      }
     }
 
     /* App Icon */

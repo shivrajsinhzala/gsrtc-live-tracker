@@ -492,6 +492,7 @@ function resetBusTracking() {
   matchingInFlight = false;
   lastMatchedFixCount = 0;
   stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
+  corridorResolvingFor = '';
   lastHeading = null;
   lastTrack = null;
   repStops = {};
@@ -814,6 +815,7 @@ function handleRow(row, trackData = lastTrack) {
 
   if (trip && !hasLiveRouteInfo(row)) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
+    corridorResolvingFor = '';
     conductorData = null; conductorFetchedFor = '';
     if (routeLayer && map) map.removeLayer(routeLayer);
     routeLayer = null; routeDrawnFor = null;
@@ -850,7 +852,77 @@ function handleRow(row, trackData = lastTrack) {
       stats.reportError(e, 'track:drawBus');
     }
   }
+
+  // When tracked directly by plate (without a trip selected from timetable search),
+  // automatically resolve route corridor stations from RouteName/NextLocation/LastBusStation
+  // so the dotted route path, origin, and destination appear on the map.
+  if (!stops.length && hasLiveRouteInfo(row)) {
+    resolveCorridorStops(row, plate);
+  }
+
   render(row, pos);
+}
+
+let corridorResolvingFor = '';
+/**
+ * Resolves corridor stations (origin, passed station, next stop, destination) when tracking
+ * a bus directly by plate. Once geocoded, populates `stops` and draws the dotted planned route
+ * corridor on the map.
+ */
+async function resolveCorridorStops(row, forPlate) {
+  if (!row || stops.length > 0 || corridorResolvingFor === forPlate) return;
+  corridorResolvingFor = forPlate;
+
+  const routeStr = clean(row.RouteName);
+  const nextLoc = clean(row.NextLocation);
+  const lastStn = clean(row.LastBusStation);
+
+  const places = [];
+  if (routeStr && routeStr !== 'N/A') {
+    // E.g. "Vapi to Bhuj (Volvo)" -> ["Vapi", "Bhuj"]
+    const cleanRoute = routeStr.replace(/\(.*?\)/g, '').trim();
+    const parts = cleanRoute.split(/\bto\b|\bvia\b|[-–—/]/i).map((s) => s.trim()).filter((s) => s.length >= 2);
+    if (parts.length >= 2) {
+      places.push(parts[0]);
+      if (lastStn && lastStn !== 'N/A' && !places.includes(lastStn)) places.push(lastStn);
+      if (nextLoc && nextLoc !== 'N/A' && !places.includes(nextLoc)) places.push(nextLoc);
+      places.push(parts[parts.length - 1]);
+    }
+  }
+
+  if (places.length < 2) {
+    if (lastStn && lastStn !== 'N/A') places.push(lastStn);
+    if (nextLoc && nextLoc !== 'N/A' && !places.includes(nextLoc)) places.push(nextLoc);
+  }
+
+  if (places.length < 2) return;
+
+  const resolved = [];
+  for (const name of places) {
+    try {
+      const res = await api.stations(name);
+      if (res && res.length) {
+        const match = res[0];
+        const lat = parseFloat(match.Latitude ?? match.Center_Lat ?? match.lat);
+        const lng = parseFloat(match.Longitude ?? match.Center_Lon ?? match.lng);
+        if (isFinite(lat) && isFinite(lng) && !resolved.some((s) => s.id === match.StationId)) {
+          resolved.push({
+            id: match.StationId,
+            name: match.StationName,
+            nameGu: match.StationNameGuj,
+            lat,
+            lng,
+            index: resolved.length,
+          });
+        }
+      }
+    } catch {}
+  }
+
+  if (forPlate !== plate || resolved.length < 2) return;
+  stops = resolved;
+  drawRoute();
+  render(lastRow, fixes[fixes.length - 1] || null);
 }
 
 /* ------------------------------------------------------------------ derived */
@@ -964,11 +1036,14 @@ function drawRoute() {
     ? roadIndex.points
     : placed.map((s) => [s.lat, s.lng]);
   if (line.length > 1) {
-    // Brand-blue dashes: visually connects the corridor to the bus marker (same colour family)
-    // while the shorter dash gap keeps it clearly distinct from the solid trail the bus has
-    // actually driven. Longer dashes (6 10 vs the old 1 9) make the route legible at zoom 12.
+    // Subtle translucent glow under the route corridor
     L.polyline(line, {
-      color: brandColour(), weight: 5, opacity: 0.55, lineJoin: 'round', dashArray: '6 10',
+      color: brandColour(), weight: 10, opacity: 0.18, lineCap: 'round', lineJoin: 'round',
+    }).addTo(group);
+
+    // True round dot-dot pattern (lineCap 'round' + 1px dash + spacing creates perfect circular dots)
+    L.polyline(line, {
+      color: brandColour(), weight: 5.5, opacity: 0.85, lineCap: 'round', lineJoin: 'round', dashArray: '1 13',
     }).addTo(group);
   }
 
