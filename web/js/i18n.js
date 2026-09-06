@@ -98,6 +98,8 @@ const en = {
   noDataTodayB: 'The plate may be idle, off duty, or not reporting GPS. Check the number and try again.',
   plateHintT: 'Check the number format',
   plateHintB: 'A GSRTC plate looks like GJ-18-ZT-1028 — the state code, the district number, then the series and digits. A PNR or ticket number will not work here.',
+  plateEmpty: 'Enter a bus number or station name first.',
+  offlineSince: 'You are offline · last data from {ago}',
   gpsStaleT: 'Bus is not reporting its position',
   gpsStaleB: 'The bus is registered for today but its tracker is silent right now. Position will appear as soon as it reports.',
   positionOnly: 'Only the position is being reported for this bus right now — no route or stop details.',
@@ -531,6 +533,8 @@ const gu = {
   noDataTodayB: 'આ બસ કદાચ બંધ છે, ડ્યુટી પર નથી, અથવા GPS મોકલતી નથી. નંબર તપાસીને ફરી પ્રયાસ કરો.',
   plateHintT: 'નંબરનું ફોર્મેટ તપાસો',
   plateHintB: 'GSRTC પ્લેટ આવી હોય છે: GJ-18-ZT-1028 — રાજ્ય કોડ, જિલ્લા નંબર, પછી સિરીઝ અને આંકડા. PNR કે ટિકિટ નંબર અહીં ચાલશે નહીં.',
+  plateEmpty: 'પહેલાં બસ નંબર અથવા સ્ટેશનનું નામ દાખલ કરો.',
+  offlineSince: 'તમે ઑફલાઇન છો · {ago} પહેલાંનો ડેટા',
   gpsStaleT: 'બસ પોતાનું લોકેશન મોકલતી નથી',
   gpsStaleB: 'આ બસ આજ માટે નોંધાયેલી છે પણ તેનું ટ્રેકર અત્યારે શાંત છે. લોકેશન મળતાં જ અહીં દેખાશે.',
   positionOnly: 'અત્યારે આ બસનું ફક્ત લોકેશન જ મળે છે — રૂટ કે સ્ટોપની વિગત નથી.',
@@ -901,7 +905,9 @@ export function localName(english, gujarati) {
 }
 
 export function detectLang() {
+  // English is the default for all users. Only an explicit user preference
+  // (set via Settings → Language) overrides this.
   const saved = localStorage.getItem('st.lang');
   if (saved && TABLES[saved]) return saved;
-  return (navigator.languages || [navigator.language || 'en']).some((l) => /^gu/i.test(l)) ? 'gu' : 'en';
+  return 'en';
 }

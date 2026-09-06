@@ -518,7 +518,16 @@ let lastStartPlate = '';
 
 export async function start(nextPlate, context = null) {
   const raw = String(nextPlate || '').trim();
-  if (!raw) return;
+  if (!raw) {
+    // Give the user clear feedback rather than silently doing nothing.
+    const inputEl = $('#plate');
+    if (inputEl) {
+      inputEl.classList.add('input-shake');
+      setTimeout(() => inputEl.classList.remove('input-shake'), 400);
+    }
+    toast(t('plateEmpty'), 'alert');
+    return;
+  }
 
   const now = Date.now();
   if (isStartingTrack && now - lastStartTime < 600 && raw === lastStartPlate) {
@@ -587,7 +596,9 @@ export async function start(nextPlate, context = null) {
     if (context?.trip) trip = context.trip;
     $('#plate').value = next;
     $('#plate').dataset.val = next;
-    store.recents.pushPlate(next);
+    // Note: pushPlate is intentionally NOT called here. We only save to Recent once a real
+    // API result confirms the plate exists (in handleRow). Saving here would persist
+    // invalid/mistyped plates like GJ-00-XX-9999 before we know whether they are real.
     stats.recordFirstSearch(next, 'plate');
     stats.recordFirstAction('track-plate');
     stats.track('act:track', next);
@@ -861,6 +872,10 @@ function handleRow(row, trackData = lastTrack) {
   if (!stops.length && hasLiveRouteInfo(row)) {
     resolveCorridorStops(row, plate);
   }
+
+  // Only save to Recent once we have a confirmed real row — not before the API responds.
+  // This prevents invalid plates from appearing in the home screen Recent section.
+  if (plate) store.recents.pushPlate(plate);
 
   render(row, pos);
 }

@@ -2508,7 +2508,7 @@ body.tour-open { overflow: hidden; }
 .skel.tile-skel { height: 52px; border-radius: var(--r); }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: var(--z-toast);
+  position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: var(--z-toast);
   transform: translate(-50%, 14px); opacity: 0; pointer-events: none;
   display: flex; align-items: center; gap: 8px;
   background: var(--ink); color: var(--bg);
@@ -2521,6 +2521,16 @@ body.tour-open { overflow: hidden; }
   max-width: min(88vw, 380px); width: max-content;
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Shake animation for empty input validation (used by track.js) */
+@keyframes input-shake {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-6px); }
+  40%       { transform: translateX(6px); }
+  60%       { transform: translateX(-4px); }
+  80%       { transform: translateX(4px); }
+}
+.input-shake { animation: input-shake 0.4s ease; }
 
 /* ---------------------------------------------------------------- broadcast */
 /* The owner's global notice. Deliberately in flow, not fixed: it explains why the app looks

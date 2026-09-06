@@ -85,10 +85,17 @@ export function applyPlacement() {
   const installBtn = $('#header-install');
 
   if (installBtn) installBtn.hidden = installed;
+
+  // While offline the browser cannot reach /api/status, so any cached 'ok' label would be
+  // misleading. The offline bar already communicates the connection state — showing
+  // "All systems normal" on top of it is a direct contradiction. Both dots stay hidden
+  // until we are back online AND have a fresh answer.
+  const isOffline = !navigator.onLine;
+
   // Neither dot appears before the first answer arrives — a status indicator with nothing to
   // say yet is worse than no indicator, because an empty chip reads as a fault.
-  if (headerDot) headerDot.hidden = !installed || !snapshot;
-  if (pageDot) pageDot.hidden = installed || !snapshot;
+  if (headerDot) headerDot.hidden = isOffline || !installed || !snapshot;
+  if (pageDot) pageDot.hidden = isOffline || installed || !snapshot;
 }
 
 function paint() {

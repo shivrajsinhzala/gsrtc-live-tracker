@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { t, setLang, detectLang } from './i18n.js';
 import * as store from './store.js';
 import { on, emit } from './events.js';
-import { $, $$, esc, closeSheet, isSheetOpen, toast, initSegIndicators, initChipFades, parseUniversalQuery } from './ui.js';
+import { $, $$, esc, since, closeSheet, isSheetOpen, toast, initSegIndicators, initChipFades, parseUniversalQuery } from './ui.js';
 import { refreshTiles } from './map.js';
 
 import * as home from './home.js';
@@ -44,6 +44,33 @@ function applyLanguage() {
   const s = store.settings.get();
   setLang(s.lang || detectLang());
   paintStaticText();
+}
+
+/**
+ * Writes the offline bar text with an optional data-freshness suffix.
+ *
+ * "You are offline · last data from 4 min ago" is more useful to a commuter than just
+ * "You are offline", because they can decide whether a 2-minute-old cache is still worth
+ * acting on while waiting at a stop. Exported so track.js can refresh it after a new
+ * lastSeen entry is written (matching the bar to the data on screen).
+ */
+export function paintOfflineBar() {
+  const el = $('#offline-bar');
+  if (!el) return;
+  try {
+    // Find the most recent lastSeen entry across all cached plates.
+    const all = Object.values(store.lastSeen.all?.() ?? {});
+    const latest = all.length
+      ? all.reduce((a, b) => (b.at > a.at ? b : a), all[0])
+      : null;
+    if (latest?.at) {
+      el.textContent = t('offlineSince', { ago: since(latest.at) });
+    } else {
+      el.textContent = t('offline');
+    }
+  } catch {
+    el.textContent = t('offline');
+  }
 }
 
 /** Text that lives in index.html rather than inside a screen's render function. */
@@ -111,7 +138,7 @@ function paintStaticText() {
   // The banner's own text is the owner's, in whatever language they wrote it — only the control
   // around it is ours to translate.
   $('#broadcast-x')?.setAttribute('aria-label', t('close'));
-  $('#offline-bar').textContent = t('offline');
+  paintOfflineBar();
   TABS.forEach((name) => {
     const cap = $(`.tabbar button[data-screen="${name}"] .cap`);
     if (cap) cap.textContent = t(`nav${name[0].toUpperCase()}${name.slice(1)}`);
@@ -251,9 +278,9 @@ function boot() {
   on('appearance-changed', applyAppearance);
   on('data-cleared', () => { home.invalidate(); applyAppearance(); applyLanguage(); });
 
-  window.addEventListener('online', () => { $('#offline-bar').classList.remove('on'); SCREENS[current].onShow?.(); });
-  window.addEventListener('offline', () => $('#offline-bar').classList.add('on'));
-  if (!navigator.onLine) $('#offline-bar').classList.add('on');
+  window.addEventListener('online', () => { $('#offline-bar').classList.remove('on'); status.applyPlacement(); SCREENS[current].onShow?.(); });
+  window.addEventListener('offline', () => { $('#offline-bar').classList.add('on'); paintOfflineBar(); status.applyPlacement(); });
+  if (!navigator.onLine) { $('#offline-bar').classList.add('on'); paintOfflineBar(); }
 
   // The header's install button. Distinct from the timed banner install.js schedules on its
   // own: this one is always there for someone who goes looking, and `force` skips the

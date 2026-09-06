@@ -8,7 +8,7 @@ const MAX_RECENT_ROUTES = 8;
 const DEFAULTS = {
   v: 1,
   settings: {
-    lang: null,              // null => detect from the browser
+    lang: null,              // null → detectLang() → 'en' (English is default for all users)
     theme: 'system',         // system | light | dark
     refresh: 20,             // seconds between live polls
     mapStyle: 'standard',    // CARTO Light (clean road map, no visual clutter)
@@ -49,7 +49,17 @@ function migrate(res) {
     res.settings.googleMaps = true;
   }
 
-  res.settingsMv = 3;
+  if (mv < 4) {
+    // v2.6.8: English is now the default language for all users.
+    // Only explicit user choices stored in localStorage('st.lang') are kept.
+    // Clearing settings.lang here ensures returning users who were auto-detected
+    // as Gujarati get English on next boot (detectLang() now defaults to 'en').
+    if (!localStorage.getItem('st.lang')) {
+      res.settings.lang = null; // null → detectLang() → 'en'
+    }
+  }
+
+  res.settingsMv = 4;
   return res;
 }
 
@@ -194,6 +204,8 @@ export const recents = {
 /* ------------------------------------------------------------ offline fallback */
 export const lastSeen = {
   get: (plate) => state.lastSeen[plate] || null,
+  /** Returns all cached entries as { [plate]: { lat, lng, row, at } }. */
+  all: () => state.lastSeen,
   put(plate, data) {
     state.lastSeen[plate] = { ...data, at: Date.now() };
     // keep the map small; only the last dozen buses matter offline
