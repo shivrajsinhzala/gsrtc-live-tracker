@@ -16,14 +16,39 @@ let ctx = null;
 let reputation = {};   // stop name -> observed typical arrival
 let roadLine = null;   // real road geometry, when the router could supply it
 
+function formatRouteSubtitle(route) {
+  if (!route) return '';
+  return route.replace(/([^\s])\(/g, '$1 (');
+}
+
+function formatStopTime(str) {
+  if (!str) return '';
+  const cleanStr = str.trim();
+  const match12 = cleanStr.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)$/i);
+  if (match12) {
+    return `${match12[1]}:${match12[2]} ${match12[3].toUpperCase()}`;
+  }
+  const match24 = cleanStr.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (match24) {
+    let h = parseInt(match24[1], 10);
+    const m = match24[2];
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${m} ${suffix}`;
+  }
+  return cleanStr.replace(/:(\d{2}):\d{2}(\s*[AP]M)?/i, ':$1$2');
+}
+
 export async function open({ plate, trip, myStopIndex = -1 }, onSetAlert) {
   clarity.event(clarity.SmartEvents.TRIP_VIEW_OPEN);
   ctx = { plate, trip, onSetAlert, myStopIndex };
+  const routeName = formatRouteSubtitle(trip?.route);
   const body = openSheet({
     title: t('tripRoute'),
-    subtitle: [plate, trip?.route].filter(Boolean).join(' · '),
+    subtitle: [plate, routeName].filter(Boolean).join(' · '),
     body: `<div class="pad-3 flow">${skeletons(3)}</div>`,
     onClose: teardown,
+    tall: true,
   });
   body.addEventListener('click', onClick);
   await load();
@@ -103,17 +128,23 @@ function render(stops) {
   const hasBus = isFinite(bus.lat) && isFinite(bus.lng) && !(bus.lat === 0 && bus.lng === 0);
   const travelled = parseFloat(head.KMTravelled);
 
+  const cleanArea = clean(head.CurrentLocationName)
+    ? clean(head.CurrentLocationName).replace(/,([^\s])/g, ', ')
+    : '—';
+
   const metrics = [
-    { k: t('kmTravelled'), v: isFinite(travelled) ? distance(travelled) : '—' },
-    { k: t('stopsLabel'), v: t('stopsCovered', { a: Math.max(0, coveredIndex + 1), b: stops.length }) },
-    { k: t('currentArea'), v: clean(head.CurrentLocationName) || '—' },
+    { k: t('kmTravelled'), v: isFinite(travelled) ? distance(travelled) : '—', icon: 'route' },
+    { k: t('stopsLabel'), v: t('stopsCovered', { a: Math.max(0, coveredIndex + 1), b: stops.length }), icon: 'signpost' },
+    { k: t('currentArea'), v: cleanArea, icon: 'pin' },
   ];
 
   $('#sheet-body').innerHTML = `
     <div id="trip-map" class="map map-flush"></div>
-    <div class="metrics">${metrics.map((m) =>
-      `<div class="metric"><div class="m-v" style="font-size:1em">${esc(m.v)}</div>
-       <div class="m-k">${esc(m.k)}</div></div>`).join('')}</div>
+    <div class="metrics trip-metrics">${metrics.map((m) =>
+      `<div class="metric">
+        <div class="m-k">${m.icon ? icon(m.icon, 'i i-xs') : ''}<span>${esc(m.k)}</span></div>
+        <div class="m-v">${esc(m.v)}</div>
+      </div>`).join('')}</div>
     <h2 class="sec-title trip-title">${esc(t('alertPickStop'))}</h2>
     <div class="note trip-note">${icon('bell', 'i i-sm')}<div>${esc(t('alertPickStopB'))}</div></div>
     <div class="timeline">${stops.map((s, i) => stopHtml(s, i, coveredIndex)).join('')}</div>
@@ -129,16 +160,26 @@ function stopHtml(s, i, coveredIndex) {
   const time = clean(s.ETA) || clean(s.ArrivedTime);
   const km = parseFloat(s.Distance);
   const name = localName(clean(s.LocationName), clean(s.LocationNameGuj));
+  const timeFormatted = formatStopTime(time);
+
   return `<div class="stop${done ? ' done' : ''}${here ? ' here' : ''}${mine ? ' mine' : ''}"
       data-lat="${esc(s.LocationLat)}" data-lng="${esc(s.LocationLong)}"
       data-index="${i}" data-name="${esc(name)}" role="button" tabindex="0"
       aria-label="${esc(`${name} — ${t('setYourStop')}`)}">
     <div class="rail"><div class="node"></div></div>
     <div class="info">
-      <div class="nm">${esc(name)}
-        ${mine ? `<span class="mine-tag">${icon('bell', 'i i-sm')}${esc(t('yourStop'))}</span>` : ''}
-        ${isFinite(km) && km > 0 ? `<span class="gu num">${esc(distance(km))}</span>` : ''}</div>
-      <div class="tm num">${esc((time || '').trim())}${typicalFor(clean(s.LocationName))}</div>
+      <div class="nm-wrap">
+        <div class="nm">
+          <span>${esc(name)}</span>
+          ${here ? `<span class="here-badge">${icon('navigation', 'i i-xs')}${esc(t('enRoute'))}</span>` : ''}
+          ${mine ? `<span class="mine-tag">${icon('bell', 'i i-xs')}${esc(t('yourStop'))}</span>` : ''}
+        </div>
+        ${isFinite(km) && km > 0 ? `<div class="stop-meta"><span class="dist-badge">${icon('route', 'i i-xs')}<span>${esc(distance(km))}</span></span></div>` : ''}
+      </div>
+      <div class="tm-wrap">
+        <div class="tm num">${esc(timeFormatted)}</div>
+        ${typicalFor(clean(s.LocationName))}
+      </div>
     </div>
   </div>`;
 }
@@ -226,5 +267,20 @@ function onClick(e) {
   clarity.event(clarity.SmartEvents.TRIP_STOP_CLICK);
   ctx.onSetAlert?.({ lat, lng, label: stop.dataset.name, radiusKm: 2, alertType: 'approaching', index });
   // Repaint so the chosen stop is marked without waiting for the next refresh.
-  $('#sheet-body').querySelectorAll('.stop').forEach((el, i) => el.classList.toggle('mine', i === index));
+  $('#sheet-body').querySelectorAll('.stop').forEach((el, i) => {
+    const isMine = i === index;
+    el.classList.toggle('mine', isMine);
+    const existingTag = el.querySelector('.mine-tag');
+    if (isMine && !existingTag) {
+      const nmEl = el.querySelector('.nm');
+      if (nmEl) {
+        const tag = document.createElement('span');
+        tag.className = 'mine-tag';
+        tag.innerHTML = `${icon('bell', 'i i-xs')}${esc(t('yourStop'))}`;
+        nmEl.appendChild(tag);
+      }
+    } else if (!isMine && existingTag) {
+      existingTag.remove();
+    }
+  });
 }

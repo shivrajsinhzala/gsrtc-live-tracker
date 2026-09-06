@@ -700,7 +700,7 @@ select.input {
 /* A map embedded inside a flowing list, rather than as the page's main surface. */
 .map.map-inline { height: 285px; min-height: 250px; }
 /* A map that sits flush against the top of a sheet. */
-.map.map-flush { height: 240px; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+.map.map-flush { height: 240px; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; border-bottom: 1px solid var(--line); }
 .map-wrap { position: relative; }
 .map-fabs {
   /* Local to .map-wrap: only ever compared against the map beside it, whose own Leaflet
@@ -2009,43 +2009,204 @@ body.tour-open { overflow: hidden; }
 }
 
 /* ---------------------------------------------------------------- timeline */
-.timeline { padding: 4px 0; }
-.stop { display: flex; gap: 12px; padding: 0 14px; }
-.stop .rail { position: relative; width: 18px; flex: none; }
+.timeline {
+  padding: 0 var(--space-3);
+  display: flex;
+  flex-direction: column;
+}
+.stop {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  position: relative;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .1s ease;
+  min-height: 52px;
+}
+.stop:hover {
+  background: var(--surface-2);
+}
+.stop:active {
+  background: var(--surface-3);
+  transform: scale(0.995);
+}
+.stop .rail {
+  position: relative;
+  width: 20px;
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
 .stop .rail::before {
-  content: ""; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--line);
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
 }
-.stop:first-child .rail::before { top: 16px; }
-.stop:last-child .rail::before { bottom: calc(100% - 16px); }
+.stop:first-child .rail::before {
+  top: 24px;
+}
+.stop:last-child .rail::before {
+  bottom: calc(100% - 24px);
+}
+.stop.done .rail::before {
+  background: color-mix(in srgb, var(--ink-3) 35%, var(--line));
+}
 .stop .node {
-  position: absolute; left: 3px; top: 11px; width: 12px; height: 12px; border-radius: 50%;
-  background: var(--surface); border: 2px solid var(--line); z-index: 1; /* local: over the rail */
+  position: absolute;
+  left: 50%;
+  top: 24px;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2.5px solid var(--line);
+  z-index: 1;
+  transition: transform .15s ease, border-color .15s ease, background-color .15s ease;
 }
-.stop.done .node { background: var(--ink-3); border-color: var(--ink-3); }
-.stop.done .rail::before { background: var(--ink-3); }
+.stop.done .node {
+  width: 10px;
+  height: 10px;
+  background: var(--ink-3);
+  border-color: var(--ink-3);
+  opacity: 0.5;
+}
 .stop.here .node {
-  background: var(--live-dot); border-color: var(--live-dot); width: 14px; height: 14px; left: 2px;
-  box-shadow: 0 0 0 4px var(--live-soft);
+  width: 14px;
+  height: 14px;
+  background: var(--live-dot);
+  border-color: var(--surface);
+  box-shadow: 0 0 0 4px var(--live-soft), 0 0 10px rgba(16, 185, 129, 0.4);
 }
-.stop .info { flex: 1; min-width: 0; padding: 8px 0 12px; display: flex; gap: 10px; align-items: baseline; }
-.stop .nm { font-weight: 620; font-size: calc(14px * var(--step)); flex: 1; min-width: 0; }
-.stop .nm .gu { display: block; font-weight: 500; font-size: calc(12px * var(--step)); color: var(--ink-3); }
-.stop .tm { font-size: calc(12.5px * var(--step)); color: var(--ink-2); font-weight: 620; flex: none;
-  text-align: right; }
-/* What we have observed, as against what the timetable claims. */
-.stop .tm-typical {
-  display: block; font-size: calc(10.5px * var(--step)); font-weight: 500;
-  color: var(--ink-3); margin-top: 1px; white-space: nowrap;
+.stop.mine {
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--line));
+  margin: 2px 0;
 }
-.stop.done .nm { color: var(--ink-3); font-weight: 550; }
-.stop.mine .node { border-color: var(--accent-bg); background: var(--accent-bg); box-shadow: 0 0 0 4px var(--accent-soft); }
-.stop.mine .nm { color: var(--accent); font-weight: 700; }
+.stop.mine .node {
+  width: 14px;
+  height: 14px;
+  background: var(--brand);
+  border-color: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 25%, transparent);
+}
+.stop .info {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line-2);
+}
+.stop:last-child .info {
+  border-bottom: 0;
+}
+.stop.mine .info {
+  border-bottom: 0;
+}
+.stop .nm-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stop .nm {
+  font-weight: 650;
+  font-size: calc(14px * var(--step));
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  line-height: 1.35;
+}
+.stop.done .nm {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.stop .stop-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stop .dist-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(11px * var(--step));
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.stop .dist-badge .i {
+  width: 13px;
+  height: 13px;
+}
+.stop .here-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(10.5px * var(--step));
+  font-weight: 700;
+  color: var(--live-dot);
+  background: var(--live-soft);
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.stop .here-badge .i {
+  width: 12px;
+  height: 12px;
+}
 .stop .mine-tag {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px;
-  font-size: calc(10.5px * var(--step)); font-weight: 700; color: var(--accent);
-  background: var(--accent-soft); padding: 2px 7px; border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(10.5px * var(--step));
+  font-weight: 700;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 15%, transparent);
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
 }
-.stop:hover .info { background: var(--surface-2); border-radius: var(--r-sm); }
+.stop .mine-tag .i {
+  width: 12px;
+  height: 12px;
+}
+.stop .tm-wrap {
+  text-align: right;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.stop .tm {
+  font-size: calc(13px * var(--step));
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.stop.done .tm {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.stop .tm-typical {
+  font-size: calc(10.5px * var(--step));
+  font-weight: 500;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
 
 /* Service status.
    Quiet when healthy on purpose — an indicator that shouts while everything is fine is one
@@ -2763,9 +2924,47 @@ body.tour-open { overflow: hidden; }
 }
 .row-glyph { color: var(--ink-3); display: grid; place-items: center; flex: none; }
 .row-glyph.danger, .lbl.danger { color: var(--danger); }
-.trip-title { margin-left: var(--space-3) !important; margin-top: var(--space-3) !important; }
-.trip-note { margin: 0 var(--space-3) var(--space-2); }
-.trip-tail { height: var(--space-3); }
+.metrics.trip-metrics {
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-3);
+}
+@media (max-width: 480px) {
+  .metrics.trip-metrics {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .metrics.trip-metrics .metric {
+    padding: 8px 10px;
+    min-height: 52px;
+  }
+  .metrics.trip-metrics .metric .m-v {
+    font-size: calc(13px * var(--step));
+  }
+}
+.trip-title {
+  margin: var(--space-3) var(--space-3) 8px !important;
+}
+.trip-note {
+  margin: 0 var(--space-3) var(--space-3);
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: calc(12.5px * var(--step));
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.trip-note .i {
+  color: var(--brand);
+  flex: none;
+}
+.trip-tail {
+  height: calc(var(--space-4) + env(safe-area-inset-bottom, 20px) + 24px);
+}
 .list { border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line);
   background: var(--surface); box-shadow: var(--shadow-1); }
 .list-row {
