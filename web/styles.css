@@ -65,8 +65,11 @@
   --space-4: 22px;
   --maxw: 780px;
 
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Gujarati",
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro",
+          "Inter", system-ui, "Segoe UI", Roboto, "Noto Sans Gujarati",
           "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono",
+               "Roboto Mono", Consolas, monospace;
 
   /* Every size in this file is calc(Npx * var(--step)), so this one number is the whole type
      scale. The original default of 1 put body text at 15px, which is too small to read at a
@@ -133,11 +136,15 @@ body {
   font-family: var(--font);
   font-size: calc(15px * var(--step));
   line-height: 1.45;
+  letter-spacing: -0.011em;
   background: var(--bg);
   background-image: var(--bg-grad);
   background-repeat: no-repeat;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
