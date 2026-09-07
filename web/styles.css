@@ -1987,6 +1987,22 @@ button.kv:hover,
 }
 .conductor-chip {
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  border-radius: var(--r-full);
+  padding: 4px 10px;
+  font-size: calc(11.5px * var(--step));
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.conductor-chip:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 30%, transparent);
 }
 .conductor-results {
   margin-top: var(--space-3);

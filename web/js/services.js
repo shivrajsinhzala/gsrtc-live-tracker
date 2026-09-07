@@ -54,7 +54,7 @@ function render() {
 <h2 class="sec-title">${esc(t('gsrtcServices'))}</h2>
 <div class="note">${icon('external', 'i i-sm')}<div>${esc(t('gsrtcServicesHint'))}</div></div>
 <div class="list">
-  <a class="list-row list-row-highlight" href="https://www.gsrtc.in/OPRSOnline/" target="_blank" rel="noopener">
+  <a class="list-row list-row-highlight" href="https://gsrtc.in/site/" target="_blank" rel="noopener">
     <span class="row-glyph">${icon('ticket')}</span>
     <span class="lbl"><strong>${esc(t('bookTicket'))}</strong>
       <span class="hint">${esc(t('bookTicketHint'))}</span></span>

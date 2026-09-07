@@ -8,7 +8,7 @@
 import { api } from './api.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
-import { $, esc, openSheet, toast, clean, normalisePlate } from './ui.js';
+import { $, esc, openSheet, toast, clean, normalisePlate, formatPlateInput } from './ui.js';
 import * as store from './store.js';
 import * as clarity from './clarity.js';
 import * as helpline from './helpline.js';
@@ -17,9 +17,13 @@ export function open(initialPlate = '') {
   const body = document.createElement('div');
   body.className = 'flow pad-3 conductor-finder-body';
 
-  const recents = (store.recents?.plates?.() || [])
-    .concat(store.buses?.plates?.() || [])
-    .slice(0, 5);
+  const recentPlates = (store.recents?.plates?.() || [])
+    .map((r) => (typeof r === 'string' ? r : r?.plate))
+    .filter((p) => typeof p === 'string' && p.length > 0);
+  const savedPlates = (store.buses?.list?.() || [])
+    .map((b) => (typeof b === 'string' ? b : b?.plate))
+    .filter((p) => typeof p === 'string' && p.length > 0);
+  const recents = [...new Set([...recentPlates, ...savedPlates])].slice(0, 5);
 
   body.innerHTML = `
     <div class="conductor-search-box">
@@ -39,7 +43,7 @@ export function open(initialPlate = '') {
       <div class="conductor-recents">
         <span class="fine">${esc(t('recentBuses'))}:</span>
         <div class="chips-row">
-          ${recents.map((p) => `<button class="chip ghost sm conductor-chip" type="button" data-plate="${esc(p)}">${esc(p)}</button>`).join('')}
+          ${recents.map((p) => `<button class="chip ghost sm conductor-chip num" type="button" data-plate="${esc(p)}">${icon('bus', 'i i-xs')}${esc(p)}</button>`).join('')}
         </div>
       </div>
     ` : ''}
@@ -156,6 +160,9 @@ export function open(initialPlate = '') {
   };
 
   searchBtn?.addEventListener('click', () => doSearch());
+  input?.addEventListener('input', () => {
+    input.value = formatPlateInput(input.value);
+  });
   input?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') doSearch();
   });
