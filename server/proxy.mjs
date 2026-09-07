@@ -91,8 +91,10 @@ function log(level, message, extra = {}) {
 }
 
 /* ------------------------------------------------------------------ cache */
+const CACHE_MAX_ENTRIES = Number(process.env.CACHE_MAX_ENTRIES || 2000);
+
 class TtlCache {
-  constructor(max = 400) { this.max = max; this.map = new Map(); }
+  constructor(max = CACHE_MAX_ENTRIES) { this.max = max; this.map = new Map(); }
   /** Returns { value, fresh } — a caller may still want an expired entry. */
   peek(key) {
     const hit = this.map.get(key);
@@ -111,7 +113,7 @@ class TtlCache {
     if (this.map.size > this.max) this.map.delete(this.map.keys().next().value);
   }
 }
-const cache = new TtlCache();
+const cache = new TtlCache(CACHE_MAX_ENTRIES);
 const pending = new Map();
 
 /**
@@ -2858,11 +2860,13 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     log('info', 'shutting down', { signal });
     server.close(async () => {
       await tracker.shutdown();   // flush the history so a deploy restarts warm
+      db.apiLogs?.flush?.();
       db.close();
       process.exit(0);
     });
     setTimeout(async () => {
       await tracker.shutdown().catch(() => {});
+      db.apiLogs?.flush?.();
       process.exit(0);
     }, 8000).unref();
   });

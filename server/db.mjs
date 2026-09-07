@@ -43,6 +43,10 @@ export function open() {
   // Off by default in SQLite, which makes every ON DELETE CASCADE in the schema decorative:
   // removing a push subscription left its alerts behind as rows pointing at nothing.
   db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA cache_size = -8000');
+  db.exec('PRAGMA mmap_size = 67108864');
+  db.exec('PRAGMA temp_store = MEMORY');
+  db.exec('PRAGMA wal_autocheckpoint = 1000');
   migrate();
   return db;
 }
@@ -1973,15 +1977,42 @@ export const analytics = {
   },
 };
 
+// High-performance write batching for apiLogs.
+// Commits buffered records in a single transaction every 1500ms or when the buffer reaches 50 items.
+const logBuffer = [];
+let logFlushTimer = null;
+
+export function flushLogs() {
+  if (logFlushTimer) {
+    clearTimeout(logFlushTimer);
+    logFlushTimer = null;
+  }
+  if (!logBuffer.length) return;
+  const batch = logBuffer.splice(0, logBuffer.length);
+  try {
+    const d = open();
+    const insert = stmt(`INSERT INTO api_logs (type, method, endpoint, status, duration_ms, ip, user_agent, req_body, res_body, at, day)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    d.exec('BEGIN TRANSACTION');
+    for (const item of batch) {
+      insert.run(...item);
+    }
+    d.exec('COMMIT');
+  } catch {
+    try { open().exec('ROLLBACK'); } catch {}
+  }
+}
+
 export const apiLogs = {
+  flush: flushLogs,
+
   record({ type = 'client', method = 'GET', endpoint = '', status = 200, durationMs = 0, ip = '', userAgent = '', reqBody = '', resBody = '' }) {
     try {
       const now = Date.now();
       const day = today();
       const reqSnippet = typeof reqBody === 'string' ? reqBody.slice(0, 1000) : JSON.stringify(reqBody || '').slice(0, 1000);
       const resSnippet = typeof resBody === 'string' ? resBody.slice(0, 1500) : JSON.stringify(resBody || '').slice(0, 1500);
-      stmt(`INSERT INTO api_logs (type, method, endpoint, status, duration_ms, ip, user_agent, req_body, res_body, at, day)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      logBuffer.push([
         type.slice(0, 20),
         method.slice(0, 10),
         endpoint.slice(0, 120),
@@ -1993,13 +2024,20 @@ export const apiLogs = {
         resSnippet,
         now,
         day,
-      );
+      ]);
+      if (logBuffer.length >= 50) {
+        flushLogs();
+      } else if (!logFlushTimer) {
+        logFlushTimer = setTimeout(flushLogs, 1500);
+        logFlushTimer.unref?.();
+      }
     } catch {
       // logging must never crash requests
     }
   },
 
   recent(limit = 100, { status = null, endpoint = '', search = '' } = {}) {
+    flushLogs();
     try {
       let sql = 'SELECT * FROM api_logs WHERE 1=1';
       const binds = [];
@@ -2024,6 +2062,7 @@ export const apiLogs = {
   },
 
   stats(from = null, to = null) {
+    flushLogs();
     try {
       let sqlTotal = 'SELECT COUNT(*) AS c FROM api_logs';
       let sqlErrors = 'SELECT COUNT(*) AS c FROM api_logs WHERE status >= 400';
@@ -2055,6 +2094,7 @@ export const apiLogs = {
   },
 
   sweep(keepDays = 14) {
+    flushLogs();
     try {
       const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
       stmt('DELETE FROM api_logs WHERE day < ?').run(cutoff);
@@ -2547,6 +2587,7 @@ export function databaseInfo() {
 
 export function queryTable(name, { page = 1, limit = 50, search = '', sortBy = '', sortOrder = 'DESC' } = {}) {
   open();
+  if (name === 'api_logs') flushLogs();
   if (!ALLOWED_TABLES.includes(name)) {
     return { error: 'table not found', table: name, total: 0, rows: [], columns: [] };
   }
@@ -2665,6 +2706,7 @@ export function maintain({
   feedbackKeepDays = 365,
 } = {}) {
   open();
+  flushLogs();
   const deleted = {};
   try {
     const cutApi = new Date(Date.now() - apiKeepDays * 86400000).toISOString().slice(0, 10);

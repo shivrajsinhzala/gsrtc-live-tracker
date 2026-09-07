@@ -30,10 +30,10 @@ const PROJECT_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..
 
 export const config = {
   enabled: env.TRACKER_ENABLED !== '0',
-  maxPlates: Number(env.TRACKER_MAX_PLATES || 80),
+  maxPlates: Number(env.TRACKER_MAX_PLATES || 150),
   intervalMs: Number(env.TRACKER_INTERVAL_MS || 25000),      // a plate someone is watching now
   idleIntervalMs: Number(env.TRACKER_IDLE_INTERVAL_MS || 45000), // a plate only on a route map
-  concurrency: Number(env.TRACKER_CONCURRENCY || 3),
+  concurrency: Number(env.TRACKER_CONCURRENCY || 4),
   dropAfterMs: Number(env.TRACKER_DROP_AFTER_MS || 5 * 60 * 1000),
   historySize: Number(env.TRACKER_HISTORY || 40),
   tickMs: 1000,

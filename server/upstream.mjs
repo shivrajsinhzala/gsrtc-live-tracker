@@ -224,15 +224,21 @@ async function attempt(service, method, params) {
     text = await res.text();
     const durationMs = Date.now() - startedAt;
 
-    db.apiLogs.record({
-      type: 'upstream_asmx',
-      method: 'POST',
-      endpoint: `${service}/${method}`,
-      status: resStatus,
-      durationMs,
-      reqBody: JSON.stringify(params),
-      resBody: res.ok ? (text.length > 500 ? '200 OK (payload received)' : text.slice(0, 300)) : text.slice(0, 1200),
-    });
+    // Skip logging routine successful vehicle status polls to SQLite to prevent hundreds of thousands
+    // of redundant 200 OK rows per day from filling the disk. Errors (>=400) and all other methods
+    // (timetables, stations, routes) remain fully recorded for admin diagnostics.
+    const isRoutineVehiclePoll = method === 'GetVehicleCurrentStatus_V1' || method === 'GetBusTrackerDetails_V1';
+    if (!res.ok || !isRoutineVehiclePoll) {
+      db.apiLogs.record({
+        type: 'upstream_asmx',
+        method: 'POST',
+        endpoint: `${service}/${method}`,
+        status: resStatus,
+        durationMs,
+        reqBody: JSON.stringify(params),
+        resBody: res.ok ? (text.length > 500 ? '200 OK (payload received)' : text.slice(0, 300)) : text.slice(0, 1200),
+      });
+    }
 
     if (!res.ok) {
       const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
