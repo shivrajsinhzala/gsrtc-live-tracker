@@ -267,7 +267,8 @@ function setTrackMode(mode) {
   (isPnr ? $('#pnr') : $('#plate'))?.focus();
 }
 
-async function lookupPnr(rawPnr) {
+export async function lookupPnr(rawPnr) {
+  setTrackMode('pnr');
   let pnr = (rawPnr || '').trim().toUpperCase().replace(/[\s-]/g, '');
   if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
   if (!pnr) return;
