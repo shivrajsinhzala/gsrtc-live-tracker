@@ -2298,6 +2298,7 @@ function render(row, pos) {
   }
   renderChips();
   animateAlertIcon(alerted);
+  initCapsuleMarquees(el.querySelector('.route-capsule'));
 }
 
 /**
@@ -2891,13 +2892,13 @@ function routeCapsule(row, eta) {
     <div class="rc-endpoints">
       <div class="rc-ep rc-from">
         ${icon('signpost', 'i i-xs rc-ep-glyph')}
-        <span class="rc-ep-name">${esc(shorten(fromName, 20))}</span>
+        <div class="rc-marquee"><span class="rc-marquee-text">${esc(fromName)}</span></div>
         ${depTime && !lastStation ? `<span class="rc-ep-sub">(${t('departed')} ${esc(depTime)})</span>` : ''}
       </div>
       <span class="rc-arrow" aria-hidden="true">${icon('arrowRight', 'i i-xs')}</span>
       <div class="rc-ep rc-to">
         ${icon('flag', 'i i-xs rc-ep-glyph')}
-        <span class="rc-ep-name">${esc(shorten(toName, 20))}</span>
+        <div class="rc-marquee"><span class="rc-marquee-text">${esc(toName)}</span></div>
       </div>
     </div>
 
@@ -2914,7 +2915,7 @@ function routeCapsule(row, eta) {
     <div class="rc-hero">
       <div class="rc-next-group">
         <div class="rc-label">${icon('pin', 'i i-xs')} <span>${esc(nextLabel)}</span></div>
-        <div class="rc-next-val">${esc(shorten(nextName, 24))}</div>
+        <div class="rc-next-val rc-marquee"><span class="rc-marquee-text">${esc(nextName)}</span></div>
         <div class="rc-context-sub">${icon('check', 'i i-xs')} <span>${esc(journeyContext)}</span></div>
       </div>
       <div class="rc-eta-group">
@@ -2928,6 +2929,34 @@ function routeCapsule(row, eta) {
       </div>
     </div>
   </div>`;
+}
+
+/**
+ * After the capsule DOM is in the page, measure text overflow for each `.rc-marquee`
+ * node and activate ping-pong scrolling on those that overflow their container.
+ * Safe to call repeatedly — idempotent (removes activation if text now fits).
+ *
+ * @param {Element|null} capsuleEl  The `.route-capsule` DOM element.
+ */
+function initCapsuleMarquees(capsuleEl) {
+  if (!capsuleEl) return;
+  capsuleEl.querySelectorAll('.rc-marquee').forEach((box) => {
+    const text = box.querySelector('.rc-marquee-text');
+    if (!text) return;
+    const overflow = text.scrollWidth - box.clientWidth;
+    if (overflow > 3) {
+      const dist = Math.ceil(overflow + 8);
+      const travelSec = Math.max(2, dist / 28);
+      const totalSec = travelSec * 2 + 3.5;
+      box.classList.add('is-overflowing');
+      box.style.setProperty('--marquee-dist', `-${dist}px`);
+      box.style.setProperty('--marquee-dur', `${totalSec.toFixed(1)}s`);
+    } else {
+      box.classList.remove('is-overflowing');
+      box.style.removeProperty('--marquee-dist');
+      box.style.removeProperty('--marquee-dur');
+    }
+  });
 }
 
 /**

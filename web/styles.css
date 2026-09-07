@@ -1493,10 +1493,10 @@ select.input {
 }
 
 .rc-endpoints {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   padding: 2px 0;
 }
@@ -1504,7 +1504,14 @@ select.input {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  overflow: hidden;
+}
+.rc-ep.rc-from {
+  justify-content: flex-start;
+}
+.rc-ep.rc-to {
+  justify-content: flex-end;
 }
 .rc-ep-glyph {
   color: var(--brand);
@@ -1513,13 +1520,49 @@ select.input {
   width: 15px;
   height: 15px;
 }
+.rc-arrow {
+  color: var(--ink-3);
+  opacity: 0.75;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+}
+.rc-arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Marquee System for Overlong Station Names */
+.rc-marquee {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+.rc-ep.rc-from .rc-marquee,
+.rc-ep.rc-to .rc-marquee {
+  flex: 0 1 auto;
+}
+.rc-marquee.is-overflowing {
+  flex: 1 1 0 !important;
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 16px), transparent 100%);
+}
+.rc-marquee-text {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: calc(15.5px * var(--step));
+  font-weight: 750;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+  will-change: transform;
+}
 .rc-ep-name {
   font-size: calc(15.5px * var(--step));
   font-weight: 750;
   color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   letter-spacing: -0.01em;
 }
 .rc-ep-sub {
@@ -1528,16 +1571,26 @@ select.input {
   white-space: nowrap;
   font-weight: 500;
 }
-.rc-arrow {
-  color: var(--ink-3);
-  opacity: 0.75;
-  flex: none;
-  display: flex;
-  align-items: center;
+.rc-marquee.is-overflowing .rc-marquee-text {
+  animation: rc-marquee-pingpong var(--marquee-dur, 7s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
-.rc-arrow svg {
-  width: 14px;
-  height: 14px;
+
+@keyframes rc-marquee-pingpong {
+  0%, 25% {
+    transform: translateX(0);
+  }
+  50%, 75% {
+    transform: translateX(var(--marquee-dist, -40px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-marquee.is-overflowing .rc-marquee-text {
+    animation: none !important;
+  }
 }
 
 /* Track progress line with SVG bus pin */
@@ -1625,7 +1678,18 @@ select.input {
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+}
+.rc-next-val .rc-marquee-text {
+  font-size: calc(18px * var(--step));
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.rc-next-val.rc-marquee.is-overflowing {
+  width: 100%;
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 16px), transparent 100%);
 }
 .rc-context-sub {
   display: inline-flex;
