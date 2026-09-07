@@ -96,7 +96,7 @@ export function icon(name, cls = 'i') {
   const strokeWidth = isFilled ? '0' : '1.7';
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${
-      paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+      paths.map((d, idx) => `<path d="${d}"${name === 'crosshair' && idx === 1 ? ' class="crosshair-dot"' : ''}/>`).join('')}</svg>`;
 }
 
 /** Solid-filled variant, for "saved" states. */
