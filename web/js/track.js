@@ -2687,20 +2687,57 @@ function head(state, row = null) {
   const isTrip = statusKey === 'ontrip' || statusKey === 'trip' || statusKey === 'running';
   const tripTone = isTrip ? 'live' : (statusKey === 'halted' || statusKey === 'breakdown' ? 'warn' : 'muted');
 
+  let journeyFrom = '';
+  let journeyTo = '';
+  if (stops.length > 1) {
+    journeyFrom = localName(clean(stops[0].name), clean(stops[0].nameGu));
+    journeyTo = localName(clean(stops[stops.length - 1].name), clean(stops[stops.length - 1].nameGu));
+  }
+  const rawRoute = clean(row?.RouteName);
+  if ((!journeyFrom || !journeyTo) && rawRoute && rawRoute !== 'N/A') {
+    const splitMatch = rawRoute.split(/\s*(?:TO|->|→|—|-)\s*/i);
+    if (splitMatch.length >= 2) {
+      if (!journeyFrom) journeyFrom = splitMatch[0].trim();
+      if (!journeyTo) journeyTo = splitMatch[splitMatch.length - 1].trim();
+    } else if (!journeyFrom) {
+      journeyFrom = rawRoute;
+    }
+  }
+  const depot = clean(row?.DepotName || row?.DivisionName);
+  const depotLabel = (depot && depot !== 'N/A') ? depot : '';
+
+  let journeyHtml = '';
+  if (journeyFrom && journeyTo) {
+    journeyHtml = `<div class="status-head-journey">
+      <span class="sh-point sh-from">${icon('signpost', 'i i-xs')}<span>${esc(shorten(journeyFrom, 20))}</span></span>
+      <span class="sh-arrow">${icon('arrowRight', 'i i-xs')}</span>
+      <span class="sh-point sh-to">${icon('flag', 'i i-xs')}<span>${esc(shorten(journeyTo, 20))}</span></span>
+      ${depotLabel ? `<span class="sh-depot">· ${esc(depotLabel)}</span>` : ''}
+    </div>`;
+  } else if (journeyFrom) {
+    journeyHtml = `<div class="status-head-journey">
+      <span class="sh-point">${icon('route', 'i i-xs')}<span>${esc(shorten(journeyFrom, 32))}</span></span>
+      ${depotLabel ? `<span class="sh-depot">· ${esc(depotLabel)}</span>` : ''}
+    </div>`;
+  }
+
   return `<div class="status-head">
-      <div class="plate-group">
-        <span class="plate num">${esc(plate)}</span>
-        ${statusFormatted ? `
-          <span class="status-chip ${tripTone}">
-            <span class="chip-dot"></span>
-            <span class="chip-label">${esc(statusFormatted)}</span>
-          </span>
-        ` : ''}
+      <div class="status-head-top">
+        <div class="plate-group">
+          <span class="plate num">${esc(plate)}</span>
+          ${statusFormatted ? `
+            <span class="status-chip ${tripTone}">
+              <span class="chip-dot"></span>
+              <span class="chip-label">${esc(statusFormatted)}</span>
+            </span>
+          ` : ''}
+        </div>
+        <div class="head-meta">
+          <span class="badge ${cls}">${label}</span>
+          ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
+        </div>
       </div>
-      <div class="head-meta">
-        <span class="badge ${cls}">${label}</span>
-        ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
-      </div>
+      ${journeyHtml}
     </div>`;
 }
 

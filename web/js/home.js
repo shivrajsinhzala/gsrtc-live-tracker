@@ -534,6 +534,10 @@ async function trackFromHome(value) {
     }
 
     if (parsed?.type === 'route') {
+      if (parsed.from.trim().toLowerCase() === parsed.to.trim().toLowerCase()) {
+        toast(t('sameStationAlert'), 'alert');
+        return;
+      }
       stats.recordFirstSearch(wanted, 'route');
       stats.recordFirstAction('route-from-home');
       stats.track('act:search-route', `${parsed.from} to ${parsed.to}`);
@@ -706,6 +710,10 @@ async function goRoute() {
   const [from, to] = await Promise.all([resolveStationField(fromInput), resolveStationField(toInput)]);
   if (!from || !to) {
     toast(t('alertSelectStation'), 'alert');
+    return;
+  }
+  if (from.StationId && to.StationId && String(from.StationId) === String(to.StationId)) {
+    toast(t('sameStationAlert'), 'alert');
     return;
   }
   stats.recordFirstSearch(`${from.StationName} to ${to.StationName}`, 'route');

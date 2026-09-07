@@ -35,7 +35,7 @@ export const config = {
   userAgent: process.env.GEOMETRY_UA
     || 'ST-Tracker/1.7 (+https://tracker.shivrajsinh.in; community bus tracker)',
   cacheDir: process.env.GEOMETRY_CACHE || path.join(PROJECT_ROOT, '.data', 'geometry'),
-  timeoutMs: 20000,
+  timeoutMs: 4000,
   maxStops: 65,             // OSRM handles up to 65 waypoints without URL overflow; preserves all depot stops
   minGapMs: 1500,           // never more than one request every 1.5s, app-wide
 };

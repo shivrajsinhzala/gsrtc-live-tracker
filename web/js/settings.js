@@ -159,13 +159,6 @@ function render() {
         </span>
         ${seg('mapMode', [['auto', t('mapModeAuto')], ['light', t('mapModeLight')], ['dark', t('mapModeDark')]], s.mapMode || 'light')}
       </div>
-      <div class="list-row">
-        <span class="row-glyph">${icon('gmap')}</span>
-        <span class="lbl">${esc(t('mapGoogle'))}
-          <span class="hint">${esc(t('googleMapsHint'))}</span>
-        </span>
-        ${seg('googleMaps', [['off', t('off')], ['on', t('on')]], s.googleMaps !== false ? 'on' : 'off')}
-      </div>
       <div class="list-row map-cache-row">
         <span class="row-glyph">${icon('compass')}</span>
         <span class="lbl">${esc(t('mapCache'))}

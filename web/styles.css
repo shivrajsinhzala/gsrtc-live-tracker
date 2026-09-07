@@ -1278,11 +1278,50 @@ select.input {
 /* ---------------------------------------------------------------- live status */
 .status-head {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px var(--space-3);
+  border-bottom: 1px solid var(--line-2);
+}
+.status-head-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px var(--space-3);
-  border-bottom: 1px solid var(--line-2);
+  width: 100%;
+}
+.status-head-journey {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: calc(13px * var(--step));
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.status-head-journey .sh-point {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.status-head-journey .sh-point svg {
+  color: var(--ink-3);
+  flex: none;
+}
+.status-head-journey .sh-arrow {
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+}
+.status-head-journey .sh-arrow svg {
+  width: 12px;
+  height: 12px;
+}
+.status-head-journey .sh-depot {
+  font-size: calc(11.5px * var(--step));
+  font-weight: 500;
+  color: var(--ink-3);
 }
 .status-head .plate-group {
   display: flex;

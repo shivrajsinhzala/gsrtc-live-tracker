@@ -172,6 +172,7 @@ function isToday(value) {
 async function search({ reset = false } = {}) {
   const from = $('#from').dataset.val, to = $('#to').dataset.val;
   if (!from || !to) return toast(t('pickBoth'), 'alert');
+  if (from === to) return toast(t('sameStationAlert'), 'alert');
   if (busy) return;
 
   if (reset) { page = 1; results = []; crowd = {}; }
