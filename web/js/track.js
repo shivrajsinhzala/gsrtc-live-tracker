@@ -231,10 +231,10 @@ export function init() {
   // when they return, and recover by itself when the connection comes back.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopPolling(); releaseWakeLock(); }
-    else if (plate) { poll(); requestWakeLock(); }
+    else if (plate && screenActive) { poll(); requestWakeLock(); }
   });
   window.addEventListener('online', () => {
-    if (plate && !document.hidden) {
+    if (plate && !document.hidden && screenActive) {
       $('#track-status')?.querySelector('.offline-snapshot-pill')?.remove();
       poll();
     }
@@ -243,6 +243,15 @@ export function init() {
     if (plate && !document.hidden && lastRow && fixes.length > 0) {
       renderOfflineOrError({ kind: 'network' });
     }
+  });
+
+  ['pointerdown', 'keydown'].forEach((ev) => {
+    window.addEventListener(ev, () => {
+      if (plate && screenActive && store.settings.get().keepAwake === true) {
+        if (!wakeLock) requestWakeLock();
+        else resetWakeLockTimer();
+      }
+    }, { passive: true });
   });
 
   // Watchdog: a mobile browser can silently drop a setTimeout chain (screen lock, memory
@@ -688,15 +697,40 @@ function maybeNudgeSave(forPlate) {
 const normalise = (v) => (v || '').toString().trim().toUpperCase().replace(/\s+/g, '');
 
 /* ------------------------------------------------------------------ screen wake lock */
+let wakeLockTimeout = null;
+
+function resetWakeLockTimer() {
+  if (wakeLockTimeout) {
+    clearTimeout(wakeLockTimeout);
+    wakeLockTimeout = null;
+  }
+  // Auto-release after 5 minutes of no user interaction so forgotten screens don't drain the battery
+  wakeLockTimeout = setTimeout(() => {
+    releaseWakeLock();
+  }, 5 * 60 * 1000);
+}
+
 /** Holding the phone at a stop watching the bus approach should not need thumb taps. */
 async function requestWakeLock() {
-  if (wakeLock || !('wakeLock' in navigator) || document.hidden) return;
+  const s = store.settings.get();
+  // Only acquire if enabled in settings and battery saver is not active
+  if (s.keepAwake !== true || document.body.classList.contains('battery-saver')) {
+    releaseWakeLock();
+    return;
+  }
+  if (wakeLock || !('wakeLock' in navigator) || document.hidden || !screenActive) return;
   try {
     wakeLock = await navigator.wakeLock.request('screen');
     wakeLock.addEventListener('release', () => { wakeLock = null; });
+    resetWakeLockTimer();
   } catch { wakeLock = null; }
 }
+
 function releaseWakeLock() {
+  if (wakeLockTimeout) {
+    clearTimeout(wakeLockTimeout);
+    wakeLockTimeout = null;
+  }
   try { wakeLock?.release(); } catch { /* already gone */ }
   wakeLock = null;
 }
@@ -712,8 +746,10 @@ function stopPolling() {
 /** Automatic pacing: the interval follows what the bus is doing, not a fixed clock. */
 function schedule() {
   clearTimeout(timer);
-  if (document.hidden) return;
-  const base = Math.max(10, store.settings.get().refresh);
+  if (document.hidden || !screenActive) return;
+  const s = store.settings.get();
+  const isBatterySaver = document.body.classList.contains('battery-saver') || s.batterySaver;
+  const base = Math.max(10, isBatterySaver ? Math.max(30, s.refresh) : s.refresh);
   const eta = currentEta();
   const seconds = insight.pollInterval(base, {
     movement: insight.movementFrom(fixes).state,
@@ -724,7 +760,7 @@ function schedule() {
 }
 
 async function poll() {
-  if (!plate) return;
+  if (!plate || !screenActive) return;
   lastPollAt = Date.now();
   const mine = plate;
   controller?.abort();
@@ -732,14 +768,14 @@ async function poll() {
   try {
     refreshCrowd(mine);
     const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
-    if (mine !== plate) return;
+    if (mine !== plate || !screenActive) return;
     lastTrack = track || null;
     if (track?.fixes?.length) adoptServerFixes(track.fixes, track.trail);
     handleRow(vehicle, track);
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
   } catch (e) {
     if (e?.kind === 'abort' || e?.name === 'AbortError' || (e instanceof ApiError && e.kind === 'abort') || controller?.signal?.aborted) return;
-    if (mine !== plate) return;
+    if (mine !== plate || !screenActive) return;
     stats.track(
       e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed',
       `${mine}:${e instanceof ApiError ? `${e.kind}${e.status ? `-${e.status}` : ''}` : 'unknown'}`,
@@ -749,10 +785,10 @@ async function poll() {
   } finally {
     // schedule() reasons about route geometry to pick the next interval — if that ever throws
     // on a malformed fix, the timer must still get set, or this was the last poll of the trip.
-    if (mine === plate) { try { schedule(); } catch { timer = setTimeout(poll, 20000); } }
-    // Riders walk to the stop while they watch, so "from you" has to keep up. The staleness
-    // guard inside makes this a no-op on most polls.
-    if (mine === plate) ensureMyLocation();
+    if (mine === plate && screenActive && !document.hidden) {
+      try { schedule(); } catch { timer = setTimeout(poll, 20000); }
+      ensureMyLocation();
+    }
   }
 }
 

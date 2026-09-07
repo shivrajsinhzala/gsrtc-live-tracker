@@ -128,19 +128,21 @@ function urlFor(style) {
 
 /**
  * Set of preloaded tile URLs to prevent redundant network fetches.
- * Bounded to 1,500 entries to maintain minimal memory footprint.
+ * Bounded to 200 entries to maintain minimal memory footprint.
  */
 const preloadedUrls = new Set();
 
 export function preloadTileUrl(url) {
   if (!url || preloadedUrls.has(url)) return;
   preloadedUrls.add(url);
-  if (preloadedUrls.size > 1500) {
+  if (preloadedUrls.size > 200) {
     const it = preloadedUrls.values();
-    for (let i = 0; i < 400; i++) preloadedUrls.delete(it.next().value);
+    for (let i = 0; i < 60; i++) preloadedUrls.delete(it.next().value);
   }
   const img = new Image();
   img.crossOrigin = 'anonymous';
+  img.onload = () => { img.src = ''; };
+  img.onerror = () => { img.src = ''; };
   img.src = url;
 }
 
@@ -150,6 +152,7 @@ export function preloadTileUrl(url) {
  * point renders first) and sends requests through the Service Worker cache.
  */
 export function preloadArea(lat, lng, zoom, radius = 1) {
+  if (typeof document !== 'undefined' && document.body.classList.contains('battery-saver')) return;
   if (!isFinite(lat) || !isFinite(lng) || !isFinite(zoom)) return;
   const z = Math.max(1, Math.min(19, Math.round(zoom)));
   const n = 2 ** z;
@@ -192,6 +195,7 @@ export function preloadArea(lat, lng, zoom, radius = 1) {
 export function preloadDestination(map, target, zoom) {
   try {
     if (!target) return;
+    if (typeof document !== 'undefined' && document.body.classList.contains('battery-saver')) return;
     let lat;
     let lng;
     let z = typeof zoom === 'number' && isFinite(zoom) ? zoom : (map?.getZoom?.() ?? 14);
@@ -226,6 +230,10 @@ export function preloadDestination(map, target, zoom) {
 export function prewarmZoomLevels(map) {
   try {
     if (!isLive(map)) return;
+    const isMobile = (typeof window !== 'undefined' && (window.innerWidth < 768 || 'ontouchstart' in window));
+    const isBatterySaver = typeof document !== 'undefined' && document.body.classList.contains('battery-saver');
+    if (isMobile || isBatterySaver) return;
+
     const center = map.getCenter?.();
     const z = map.getZoom?.();
     if (!center || !isFinite(center.lat) || !isFinite(center.lng) || !isFinite(z)) return;
@@ -258,16 +266,19 @@ function paint(map) {
   map._stTileUrl = targetUrl;
   map._stStyleId = current;
 
+  const isMobile = (typeof window !== 'undefined' && (window.innerWidth < 768 || 'ontouchstart' in window));
+  const isBatterySaver = typeof document !== 'undefined' && document.body.classList.contains('battery-saver');
+
   const tileOptions = {
     maxZoom: style.maxZoom,
     attribution: style.attribution,
     subdomains: style.subdomains || 'abc',
     className: 'st-tile-layer',
     crossOrigin: true,
-    updateWhenIdle: false,      // Load tiles during panning & moves, overriding mobile default
-    updateWhenZooming: true,    // Keep loading during zoom animations
-    updateInterval: 50,         // Fast 50ms interval for streaming tiles in motion
-    keepBuffer: 8,              // Keep 8-tile margin so adjacent areas and parent levels remain cached
+    updateWhenIdle: isMobile || isBatterySaver,      // On mobile or battery saver, wait until touch drag settles
+    updateWhenZooming: !(isMobile || isBatterySaver),// Skip intermediate tile renderings during pinch zoom
+    updateInterval: (isMobile || isBatterySaver) ? 120 : 60, // Throttled updates to prevent GPU thrash
+    keepBuffer: (isMobile || isBatterySaver) ? 2 : 4,        // 2 tiles saves ~75% tile bitmap RAM on mobile
   };
 
   const newTiles = L.tileLayer(targetUrl, tileOptions).addTo(map);

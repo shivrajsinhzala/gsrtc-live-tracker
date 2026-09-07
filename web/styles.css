@@ -798,6 +798,16 @@ select.input {
   animation: pulse-ring 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
   pointer-events: none;
 }
+/* In long lists (timetable search, depot departures), keep dots crisp and static to eliminate
+   dozens of concurrent GPU compositor timers that cause mobile battery drain and frame drops. */
+.tile .live-dot::after,
+.list-row .live-dot::after {
+  display: none;
+}
+.tile .live-dot.pulse::after,
+.list-row .live-dot.pulse::after {
+  display: block;
+}
 /* Same footprint for a scheduled service, so rows stay aligned down the column. */
 .live-dot.off { background: var(--surface-3); }
 .live-dot.off::after { display: none; }
@@ -3623,6 +3633,30 @@ body.tour-open { overflow: hidden; }
   .status-dot.down .sd-light::after { display: none; }
   .btn:active, .chip:active, .tile:active, .list-row:active,
   .iconbtn:active, .seg button:active, .ac-item:active { transform: none; }
+}
+
+/* ---------------------------------------------------------------- battery saver */
+body.battery-saver *,
+body.battery-saver *::before,
+body.battery-saver *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+}
+body.battery-saver .bus-pin::after,
+body.battery-saver .live-dot::after,
+body.battery-saver .badge.live .dot::after,
+body.battery-saver .status-dot.down .sd-light::after {
+  display: none !important;
+}
+body.battery-saver .btn:active,
+body.battery-saver .chip:active,
+body.battery-saver .tile:active,
+body.battery-saver .list-row:active,
+body.battery-saver .iconbtn:active,
+body.battery-saver .seg button:active,
+body.battery-saver .ac-item:active {
+  transform: none !important;
 }
 
 /* The stop picker and its search affordance share one line. */

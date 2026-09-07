@@ -35,6 +35,11 @@ function applyAppearance() {
   const theme = s.theme === 'system' ? (media.matches ? 'dark' : 'light') : s.theme;
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.font = s.fontStyle || 'default';
+  if (s.batterySaver) {
+    document.body.classList.add('battery-saver');
+  } else if (!document.body.classList.contains('battery-saver-auto')) {
+    document.body.classList.remove('battery-saver');
+  }
   const bar = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
   $('meta[name="theme-color"]').setAttribute('content', bar || (theme === 'dark' ? '#111a2c' : '#ffffff'));
   refreshTiles();
@@ -241,6 +246,25 @@ window.addEventListener('popstate', (e) => {
 /* ------------------------------------------------------------------ boot */
 const START_AT = performance.now();
 
+function initBatteryMonitoring() {
+  if (typeof navigator !== 'undefined' && 'getBattery' in navigator) {
+    navigator.getBattery().then((battery) => {
+      function checkBattery() {
+        const s = store.settings.get();
+        if (battery.level <= 0.20 && !battery.charging) {
+          document.body.classList.add('battery-saver-auto', 'battery-saver');
+        } else {
+          document.body.classList.remove('battery-saver-auto');
+          if (!s.batterySaver) document.body.classList.remove('battery-saver');
+        }
+      }
+      checkBattery();
+      battery.addEventListener('levelchange', checkBattery);
+      battery.addEventListener('chargingchange', checkBattery);
+    }).catch(() => {});
+  }
+}
+
 function boot() {
   // First, before any DOM painting that a stale shell could throw on. Whatever else goes wrong
   // on this load, the worker still installs, re-caches the shell and reloads when safe — so a
@@ -248,6 +272,7 @@ function boot() {
   registerServiceWorker();
   applyLanguage();
   applyAppearance();
+  initBatteryMonitoring();
   ga.init();
   clarity.init();
 

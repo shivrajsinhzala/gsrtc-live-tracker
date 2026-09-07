@@ -60,7 +60,7 @@ async function runQA() {
       'alert', 'x', 'external', 'shield', 'copy', 'info', 'calendar', 'users', 'signpost',
       'home', 'pin', 'route', 'compass', 'bell', 'bellOff', 'share', 'plus', 'trash',
       'check', 'globe', 'type', 'navigation', 'gauge', 'filter', 'ruler', 'download',
-      'layers', 'flag', 'play', 'pause', 'minus'
+      'layers', 'flag', 'play', 'pause', 'minus', 'zap', 'eye'
     ];
     let iconErrors = 0;
     for (const name of testIcons) {

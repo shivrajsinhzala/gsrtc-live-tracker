@@ -112,6 +112,24 @@ function render() {
       </div>
     </div>
 
+    <h2 class="sec-title">${esc(t('secBattery'))}</h2>
+    <div class="list">
+      <div class="list-row">
+        <span class="row-glyph">${icon('zap')}</span>
+        <span class="lbl">${esc(t('batterySaver'))}
+          <span class="hint">${esc(t('batterySaverHint'))}</span>
+        </span>
+        ${seg('batterySaver', [['off', t('off')], ['on', t('on')]], s.batterySaver ? 'on' : 'off')}
+      </div>
+      <div class="list-row">
+        <span class="row-glyph">${icon('eye')}</span>
+        <span class="lbl">${esc(t('keepAwake'))}
+          <span class="hint">${esc(t('keepAwakeHint'))}</span>
+        </span>
+        ${seg('keepAwake', [['off', t('off')], ['on', t('on')]], s.keepAwake ? 'on' : 'off')}
+      </div>
+    </div>
+
     <h2 class="sec-title">${esc(t('secMap'))}</h2>
     <div class="list">
       <div class="map-style-row">
@@ -357,6 +375,14 @@ function onClick(e) {
       store.settings.set({ googleMaps: value === 'on' });
       clarity.event(clarity.SmartEvents.SETTINGS_TOGGLE_GOOGLE_MAPS);
       emit('appearance-changed');
+    } else if (set === 'batterySaver') {
+      const on = value === 'on';
+      store.settings.set({ batterySaver: on });
+      document.body.classList.toggle('battery-saver', on);
+      emit('appearance-changed');
+    } else if (set === 'keepAwake') {
+      const on = value === 'on';
+      store.settings.set({ keepAwake: on });
     } else {
       store.settings.set({ [set]: value });
       emit('appearance-changed');

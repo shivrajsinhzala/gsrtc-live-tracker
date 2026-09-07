@@ -20,6 +20,8 @@ const DEFAULTS = {
     hapticStrength: 'medium',// light | medium | strong
     stats: true,             // anonymous feature counters; see stats.js and Settings
     alertSound: true,        // the chime an arrival alert makes while the app is open
+    batterySaver: false,     // pauses animations, lightens map rendering, saves battery
+    keepAwake: false,        // keeps screen awake during live tracking (battery intensive)
   },
   commutes: [],              // { id, fromId, fromName, fromGu, toId, toName, toGu }
   buses: [],                 // { plate, depot, division, label }
