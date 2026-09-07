@@ -8,7 +8,7 @@
 import { api } from './api.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
-import { $, esc, openSheet, toast, clean, normalisePlate, formatPlateInput } from './ui.js';
+import { $, esc, openSheet, toast, clean, normalisePlate, formatPlateInput, emptyState } from './ui.js';
 import * as store from './store.js';
 import * as clarity from './clarity.js';
 import * as helpline from './helpline.js';
@@ -28,11 +28,14 @@ export function open(initialPlate = '') {
   body.innerHTML = `
     <div class="conductor-search-box">
       <label for="conductor-plate-input" class="fine">${esc(t('conductorFinderPrompt'))}</label>
-      <div class="conductor-input-row">
-        <input id="conductor-plate-input" class="inp" type="text"
-               placeholder="GJ-18-Z-1028"
-               value="${esc(initialPlate)}"
-               autocomplete="off" autocapitalize="characters" spellcheck="false" />
+      <div class="row">
+        <div class="field grow">
+          <span class="lead">${icon('bus', 'i i-sm')}</span>
+          <input id="conductor-plate-input" class="input plate" type="text"
+                 placeholder="GJ-18-Z-1028"
+                 value="${esc(initialPlate)}"
+                 autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        </div>
         <button class="btn btn-primary conductor-search-btn" type="button">
           ${icon('search', 'i i-sm')} <span>${esc(t('searchConductor'))}</span>
         </button>
@@ -43,7 +46,7 @@ export function open(initialPlate = '') {
       <div class="conductor-recents">
         <span class="fine">${esc(t('recentBuses'))}:</span>
         <div class="chips-row">
-          ${recents.map((p) => `<button class="chip ghost sm conductor-chip num" type="button" data-plate="${esc(p)}">${icon('bus', 'i i-xs')}${esc(p)}</button>`).join('')}
+          ${recents.map((p) => `<button class="chip conductor-chip num" type="button" data-plate="${esc(p)}">${icon('bus', 'i i-xs')}<span>${esc(p)}</span></button>`).join('')}
         </div>
       </div>
     ` : ''}
@@ -79,21 +82,13 @@ export function open(initialPlate = '') {
       if (searchBtn) searchBtn.disabled = false;
 
       if (!data?.conductorMobile) {
-        resultsEl.innerHTML = `
-          <div class="note warn pad-3">
-            ${icon('alert', 'i i-sm')}
-            <div>
-              <strong>${esc(t('conductorNotFound'))}</strong>
-              <div class="fine" style="margin-top:4px">${esc(t('conductorNotFoundB'))}</div>
-              <div style="margin-top:10px">
-                <button class="btn ghost sm" id="btn-open-depot-help">
-                  ${icon('phone', 'i i-xs')} ${esc(t('helplineDir'))}
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-        $('#btn-open-depot-help', resultsEl)?.addEventListener('click', () => {
+        resultsEl.innerHTML = emptyState({
+          glyph: 'phone',
+          title: t('conductorNotFound'),
+          body: t('conductorNotFoundB'),
+          action: { act: 'open-depot-help', icon: 'phone', label: t('helplineDir') },
+        });
+        $('[data-act="open-depot-help"]', resultsEl)?.addEventListener('click', () => {
           helpline.open();
         });
         return;
@@ -150,12 +145,10 @@ export function open(initialPlate = '') {
       });
     } catch {
       if (searchBtn) searchBtn.disabled = false;
-      resultsEl.innerHTML = `
-        <div class="note warn pad-3">
-          ${icon('wifiOff', 'i i-sm')}
-          <div>${esc(t('errNetwork'))}</div>
-        </div>
-      `;
+      resultsEl.innerHTML = emptyState({
+        glyph: 'wifiOff',
+        title: t('errNetwork'),
+      });
     }
   };
 
