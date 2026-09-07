@@ -310,6 +310,208 @@ button[data-act="me"].flying svg {
   }
 }
 
+/* Radar Target Lock animation for Recenter Crosshairs */
+.iconbtn[data-act="recentre"].locking svg,
+.iconbtn[data-act="recentre"]:active svg,
+.iconbtn[data-act="recenter"].locking svg,
+.iconbtn[data-act="recenter"]:active svg {
+  animation: radar-lock 0.6s cubic-bezier(0.25, 1, 0.3, 1) forwards;
+  transform-origin: center center;
+  color: var(--brand);
+}
+
+@keyframes radar-lock {
+  0% {
+    transform: rotate(0deg) scale(1);
+    filter: drop-shadow(0 0 0 rgba(59, 130, 246, 0));
+  }
+  30% {
+    transform: rotate(45deg) scale(1.22);
+    filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.75));
+  }
+  65% {
+    transform: rotate(40deg) scale(0.92);
+    filter: drop-shadow(0 0 3px rgba(59, 130, 246, 0.4));
+  }
+  85% {
+    transform: rotate(45deg) scale(1.05);
+  }
+  100% {
+    transform: rotate(45deg) scale(1);
+    filter: drop-shadow(0 0 0 rgba(59, 130, 246, 0));
+  }
+}
+
+/* Elastic Orbit Flip for station swap buttons */
+.home-route-swap.flipping,
+.iconbtn[data-act="flip"].flipping,
+[data-act="swap-stations"].flipping svg {
+  animation: orbit-flip 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  transform-origin: center center;
+}
+.od .swap.flipping {
+  animation: od-orbit-flip 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  transform-origin: center center;
+}
+
+@keyframes orbit-flip {
+  0% { transform: rotate(0deg) scale(1); }
+  40% { transform: rotate(110deg) scale(1.18); }
+  75% { transform: rotate(195deg) scale(0.96); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+
+@keyframes od-orbit-flip {
+  0% { transform: translateY(-50%) rotate(0deg) scale(1); }
+  40% { transform: translateY(-50%) rotate(110deg) scale(1.18); }
+  75% { transform: translateY(-50%) rotate(195deg) scale(0.96); }
+  100% { transform: translateY(-50%) rotate(180deg) scale(1); }
+}
+
+@media (min-width: 700px) {
+  .home-route-swap.flipping svg {
+    animation: orbit-flip-desktop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    transform-origin: center center;
+  }
+}
+
+@keyframes orbit-flip-desktop {
+  0% { transform: rotate(90deg) scale(1); }
+  40% { transform: rotate(200deg) scale(1.18); }
+  75% { transform: rotate(285deg) scale(0.96); }
+  100% { transform: rotate(270deg) scale(1); }
+}
+
+/* Golden Star Burst for bookmarks / favorites */
+.btn-save.is-saved svg,
+.btn-save.bursting svg,
+[data-act="save"].bursting svg {
+  animation: star-burst 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  transform-origin: center center;
+  color: #f59e0b;
+}
+
+@keyframes star-burst {
+  0% {
+    transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0));
+  }
+  25% {
+    transform: scale(0.8) rotate(-12deg);
+  }
+  50% {
+    transform: scale(1.38) rotate(15deg);
+    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.85));
+  }
+  75% {
+    transform: scale(0.94) rotate(-4deg);
+    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.4));
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0));
+  }
+}
+
+/* Brass Bell Chime for arrival alerts */
+.btn-primary-hero.on svg,
+[data-act="alert"].ringing svg,
+.btn-primary-hero.ringing svg,
+.note.nudge.ringing svg {
+  animation: bell-chime 0.75s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  transform-origin: top center;
+}
+
+@keyframes bell-chime {
+  0% { transform: rotate(0deg); }
+  15% { transform: rotate(18deg); }
+  30% { transform: rotate(-14deg); }
+  45% { transform: rotate(10deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+  90% { transform: rotate(-1deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* Paper Airplane Lift & Glide for Share */
+.btn-share.lifting svg,
+.btn-share:active svg,
+.btn-wa.lifting svg,
+.btn-wa:active svg,
+[data-act="share"].lifting svg,
+[data-act="whatsapp"].lifting svg {
+  animation: share-lift 0.6s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  transform-origin: center center;
+  color: var(--brand);
+}
+
+@keyframes share-lift {
+  0% {
+    transform: translate(0, 0) scale(1);
+    filter: drop-shadow(0 0 0 rgba(59, 130, 246, 0));
+  }
+  30% {
+    transform: translate(1px, -4.5px) scale(1.16);
+    filter: drop-shadow(0 4px 6px rgba(59, 130, 246, 0.5));
+  }
+  60% {
+    transform: translate(0, -2.5px) scale(1.06);
+    filter: drop-shadow(0 2px 4px rgba(59, 130, 246, 0.3));
+  }
+  100% {
+    transform: translate(0, 0) scale(1);
+    filter: drop-shadow(0 0 0 rgba(59, 130, 246, 0));
+  }
+}
+
+/* Turbo Acceleration Spin for refresh & sync */
+[data-act="retry"].spinning svg,
+[data-act="retry"]:active svg,
+[data-act="check-update"].spinning svg,
+[data-act="check-update"]:active svg,
+[data-act="refresh"].spinning svg,
+[data-act="refresh"]:active svg,
+[data-act="refresh-radar"].spinning svg,
+.iconbtn[data-act="retry"]:active svg {
+  animation: turbo-spin 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  transform-origin: center center;
+}
+
+@keyframes turbo-spin {
+  0% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(220deg) scale(1.15); }
+  80% { transform: rotate(380deg) scale(0.95); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+/* Tactile Spring Press Physics */
+.btn, .iconbtn, .chip, .mine-tag {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+.btn:active, .iconbtn:active, .chip:active, .mine-tag:active {
+  transform: scale(0.93);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iconbtn[data-act="me"].loading svg,
+  .iconbtn[data-act="me"].flying svg,
+  .iconbtn[data-act="recentre"].locking svg,
+  .iconbtn[data-act="recenter"].locking svg,
+  .home-route-swap.flipping,
+  .od .swap.flipping,
+  .btn-save.is-saved svg,
+  .btn-save.bursting svg,
+  .btn-primary-hero.on svg,
+  .btn-primary-hero.ringing svg,
+  .btn-share.lifting svg,
+  .btn-wa.lifting svg,
+  [data-act="retry"].spinning svg,
+  [data-act="check-update"].spinning svg {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 /* ---------------------------------------------------------------- layout */
 .wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) 104px; }
 

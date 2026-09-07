@@ -762,3 +762,52 @@ export function parseUniversalQuery(raw) {
   // 5. Default: Single station lookup
   return { type: 'station', station: q, raw: q };
 }
+
+/**
+ * Triggers a restartable CSS micro-animation on an element.
+ * Forces DOM reflow so repeated taps cleanly re-trigger the animation from keyframe 0%.
+ */
+export function animateIcon(el, className, duration = 650) {
+  if (!el || typeof document === 'undefined') return;
+  el.classList.remove(className);
+  void el.offsetWidth;
+  el.classList.add(className);
+  setTimeout(() => {
+    if (el) el.classList.remove(className);
+  }, duration);
+}
+
+// Global delegated tap listener: powers signature micro-animations across all screens
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button, [role="button"], .iconbtn, .chip, .swap, .home-route-swap');
+    if (!btn) return;
+    const act = btn.dataset.act || btn.id;
+
+    // Recenter crosshair -> Radar lock
+    if (act === 'recentre' || act === 'recenter') {
+      animateIcon(btn, 'locking', 600);
+    }
+    // Swap origin/destination -> Elastic orbit flip
+    else if (act === 'flip' || act === 'swap' || act === 'swap-stations' || btn.classList.contains('swap') || btn.classList.contains('home-route-swap')) {
+      animateIcon(btn, 'flipping', 550);
+    }
+    // Save / favorite -> Golden star burst
+    else if (act === 'save' || btn.classList.contains('btn-save')) {
+      animateIcon(btn, 'bursting', 650);
+    }
+    // Arrival alert -> Brass bell chime
+    else if (act === 'alert' || btn.classList.contains('btn-primary-hero') || btn.classList.contains('nudge')) {
+      animateIcon(btn, 'ringing', 750);
+    }
+    // Share / WhatsApp -> Paper plane lift & glide
+    else if (act === 'share' || act === 'whatsapp' || btn.classList.contains('btn-share') || btn.classList.contains('btn-wa')) {
+      animateIcon(btn, 'lifting', 600);
+    }
+    // Refresh / retry -> Turbo acceleration spin
+    else if (act === 'retry' || act === 'refresh' || act === 'check-update' || act === 'refresh-radar' || btn.classList.contains('btn-refresh')) {
+      animateIcon(btn, 'spinning', 650);
+    }
+  }, { passive: true });
+}
+
