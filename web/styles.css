@@ -683,15 +683,17 @@ select.input {
   background-repeat: no-repeat;
 }
 
-.btn {
+.btn, a.btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: var(--tap); padding: 0 18px;
   border: 1px solid transparent; border-radius: var(--r);
   background: var(--brand); color: var(--brand-ink);
   font-weight: 650; font-size: calc(15px * var(--step)); white-space: nowrap;
   box-shadow: var(--shadow-1); transition: filter .15s;
+  text-decoration: none;
 }
-.btn:hover { filter: brightness(1.06); }
+.btn:hover, a.btn:hover { filter: brightness(1.06); text-decoration: none; }
+.btn-primary { background: var(--brand); color: var(--brand-ink); text-decoration: none !important; }
 .btn.block { width: 100%; }
 .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--line); font-weight: 600; }
 .btn.ghost:hover { background: var(--surface-2); filter: none; }
@@ -1710,22 +1712,23 @@ button.kv:hover,
   gap: 6px;
   width: 100%;
 }
+.actions-subrow .icon-pill {
+  grid-column: span 1;
+}
 .actions-subrow.has-route {
-  grid-template-columns: repeat(6, 1fr);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
 }
-.actions-subrow.has-route .btn-route {
-  grid-column: span 3;
-}
-.actions-subrow.has-route .btn-maps {
-  grid-column: span 3;
-}
-.actions-subrow.has-route .btn-save {
-  grid-column: span 2;
-}
-.actions-subrow.has-route .btn-wa {
-  grid-column: span 2;
-}
+.actions-subrow.has-route .btn-route,
+.actions-subrow.has-route .btn-conductor,
+.actions-subrow.has-route .btn-maps,
+.actions-subrow.has-route .btn-save,
+.actions-subrow.has-route .btn-wa,
 .actions-subrow.has-route .btn-share {
+  grid-column: span 1;
+}
+.actions-subrow:not(.has-route) .btn-share {
   grid-column: span 2;
 }
 .actions-subrow .icon-pill {
@@ -1773,6 +1776,13 @@ button.kv:hover,
   background: color-mix(in srgb, var(--brand) 13%, var(--surface-2));
   border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
 }
+.actions-subrow .icon-pill.btn-conductor {
+  color: var(--ink);
+}
+.actions-subrow .icon-pill.btn-conductor:hover {
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--brand) 30%, var(--line));
+}
 .actions-subrow .icon-pill.btn-maps {
   color: var(--ink);
 }
@@ -1794,12 +1804,16 @@ button.kv:hover,
 
 @media (min-width: 540px) {
   .actions-subrow {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  .actions-subrow.has-route {
     grid-template-columns: repeat(5, 1fr);
   }
+  .actions-subrow .btn-share {
+    grid-column: span 1 !important;
+  }
+  .actions-subrow.has-route {
+    grid-template-columns: repeat(6, 1fr);
+  }
   .actions-subrow.has-route .btn-route,
+  .actions-subrow.has-route .btn-conductor,
   .actions-subrow.has-route .btn-maps,
   .actions-subrow.has-route .btn-save,
   .actions-subrow.has-route .btn-wa,
@@ -1861,7 +1875,8 @@ button.kv:hover,
     gap: 5px;
   }
   .actions-subrow.has-route {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
   }
   .actions-subrow .icon-pill {
     height: 36px;
@@ -1953,6 +1968,8 @@ button.kv:hover,
 /* ---------------------------------------------------------------- conductor finder sheet */
 .conductor-finder-body {
   padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 16px));
+  max-width: 540px;
+  margin: 0 auto;
 }
 .conductor-search-box {
   display: flex;
@@ -1964,17 +1981,25 @@ button.kv:hover,
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 0 14px;
 }
 .conductor-recents {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin-top: var(--space-2);
 }
 .conductor-recents .chips-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 4px;
+}
+.conductor-recents .chips-row::-webkit-scrollbar {
+  display: none;
 }
 .conductor-chip {
   cursor: pointer;
@@ -1991,6 +2016,8 @@ button.kv:hover,
   color: var(--ink);
   box-shadow: var(--shadow-1);
   transition: all .15s ease;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .conductor-chip svg {
   color: var(--ink-3);
@@ -2052,7 +2079,7 @@ button.kv:hover,
   font-weight: 800;
   letter-spacing: 1px;
   color: var(--ink);
-  text-decoration: none;
+  text-decoration: none !important;
   display: inline-block;
   padding: 4px 14px;
   border-radius: var(--r-sm);
@@ -2070,6 +2097,22 @@ button.kv:hover,
   flex: 1;
   justify-content: center;
   min-height: var(--tap);
+  text-decoration: none !important;
+}
+.conductor-call-btn,
+a.conductor-call-btn {
+  text-decoration: none !important;
+  color: var(--brand-ink) !important;
+  background: var(--brand);
+}
+.conductor-call-btn:hover,
+a.conductor-call-btn:hover {
+  text-decoration: none !important;
+  filter: brightness(1.08);
+}
+.conductor-call-btn:active,
+a.conductor-call-btn:active {
+  transform: scale(0.97);
 }
 .conductor-meta-list {
   border-top: 1px solid var(--line-2);

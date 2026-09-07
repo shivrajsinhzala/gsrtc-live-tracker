@@ -27,16 +27,16 @@ export function open(initialPlate = '', preloadedData = null) {
 
   body.innerHTML = `
     <div class="conductor-search-box">
-      <label for="conductor-plate-input" class="fine">${esc(t('conductorFinderPrompt'))}</label>
       <div class="row">
         <div class="field grow">
           <span class="lead">${icon('bus', 'i i-sm')}</span>
           <input id="conductor-plate-input" class="input plate" type="text"
                  placeholder="GJ-18-Z-1028"
                  value="${esc(initialPlate)}"
-                 autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                 autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 aria-label="${esc(t('conductorFinderPrompt'))}" />
         </div>
-        <button class="btn btn-primary conductor-search-btn" type="button">
+        <button class="btn conductor-search-btn" type="button">
           ${icon('search', 'i i-sm')} <span>${esc(t('searchConductor'))}</span>
         </button>
       </div>
@@ -58,6 +58,7 @@ export function open(initialPlate = '', preloadedData = null) {
     title: t('conductorFinderTitle'),
     subtitle: t('conductorFinderHint'),
     body,
+    compact: true,
   });
 
   const input = $('#conductor-plate-input', body);
@@ -98,7 +99,7 @@ export function open(initialPlate = '', preloadedData = null) {
         </div>
 
         <div class="conductor-actions">
-          <a href="tel:${esc(phone)}" class="btn btn-primary conductor-call-btn">
+          <a href="tel:${esc(phone)}" class="btn conductor-call-btn" role="button">
             ${icon('phone', 'i i-sm')} <span>${esc(t('callConductor'))}</span>
           </a>
           <button class="btn ghost conductor-copy-btn" type="button" data-phone="${esc(phone)}">
