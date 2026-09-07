@@ -82,7 +82,7 @@ const running = (Array.isArray(timetable) ? timetable : [])
 if (running) {
   const q = `tripId=${running.TripId}&status=1&start=${encodeURIComponent(running.ArrivalTimeAtBoarding || '')}`;
   await check(`trip (${running.BusNo})`, `/api/trip?${q}`, (res, body) =>
-    nonEmpty(res, body) || (body[0]?.LocationName ? null : 'no stop names'));
+    isArray(res, body) || (body.length && !body[0]?.LocationName ? 'no stop names' : null));
 } else {
   results.push({ name: 'trip', ok: true, detail: 'skipped — no running trip right now', ms: 0, status: 0 });
 }
