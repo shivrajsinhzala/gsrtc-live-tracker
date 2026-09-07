@@ -1833,7 +1833,8 @@ function recentre() {
   if (map.getZoom() !== targetZoom) {
     map.getContainer()?.classList.add('map-zooming');
   }
-  map.flyTo([last.lat, last.lng], targetZoom, { duration: .5 });
+  const duration = zoomDiff > 2 ? 1.2 : 0.6;
+  map.flyTo([last.lat, last.lng], targetZoom, { duration, easeLinearity: 0.25 });
   map.once('moveend', () => {
     map.getContainer()?.classList.remove('map-zooming');
     map._stUserMoved = false;
@@ -1850,18 +1851,13 @@ let isLocatingMe = false;
 let rocketTimer = null;
 
 function triggerRocketFlight(btn) {
-  if (!btn) return;
-  btn.classList.remove('flying');
-  // Trigger DOM reflow so CSS keyframe animation restarts from 0% on every click
-  void btn.offsetWidth;
+  if (!btn || btn.classList.contains('flying')) return;
   btn.classList.add('flying');
-  clearTimeout(rocketTimer);
+  if (rocketTimer) clearTimeout(rocketTimer);
   rocketTimer = setTimeout(() => {
+    btn.classList.remove('flying');
     rocketTimer = null;
-    if (!isLocatingMe) {
-      btn.classList.remove('flying');
-    }
-  }, 850);
+  }, 1200);
 }
 
 async function showMe() {
@@ -1875,10 +1871,43 @@ async function showMe() {
     store.location.set(myPos);
     drawMe();
     const last = fixes[fixes.length - 1];
-    if (last) {
+    if (last && map) {
       map._stUserMoved = true;
       updateRecenterFab(true);
-      fit(map, [[last.lat, last.lng], [myPos.lat, myPos.lng]]);
+
+      const bounds = L.latLngBounds([[last.lat, last.lng], [myPos.lat, myPos.lng]]);
+      const padding = 54;
+      const targetCenter = bounds.getCenter();
+      const currentCenter = map.getCenter();
+      const rawTargetZoom = map.getBoundsZoom(bounds, false, [padding, padding]);
+      const targetZoom = Math.min(rawTargetZoom, 15);
+      const dist = map.distance(currentCenter, targetCenter);
+      const zoomDiff = Math.abs(map.getZoom() - targetZoom);
+
+      // If already framed on both and zoom is virtually identical, skip flyTo to avoid jiggle/vibration
+      if (dist < 15 && zoomDiff < 0.2) {
+        return;
+      }
+
+      isProgrammaticMove = true;
+      if (Math.abs(map.getZoom() - targetZoom) > 0.3) {
+        map.getContainer()?.classList.add('map-zooming');
+      }
+
+      // Smooth cinematic zoom-out and pan flight framing both the user and the tracked bus
+      map.flyToBounds(bounds, {
+        padding: [padding, padding],
+        maxZoom: 15,
+        duration: 1.4,
+        easeLinearity: 0.25,
+      });
+
+      map.once('moveend', () => {
+        map.getContainer()?.classList.remove('map-zooming');
+        setTimeout(() => {
+          isProgrammaticMove = false;
+        }, 150);
+      });
     } else if (map) {
       map._stUserMoved = true;
       updateRecenterFab(true);

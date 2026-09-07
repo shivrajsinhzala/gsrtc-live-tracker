@@ -764,14 +764,22 @@ export function busPopup(marker, html) {
   return marker;
 }
 
-export function fit(map, latlngs, padding = 46) {
+export function fit(map, latlngs, opts = 46) {
+  const padding = typeof opts === 'number' ? opts : (opts?.padding ?? 46);
+  const fly = typeof opts === 'object' && Boolean(opts?.fly);
+  const duration = (typeof opts === 'object' && opts?.duration) || 1.4;
+  const easeLinearity = (typeof opts === 'object' && opts?.easeLinearity) || 0.25;
+  const maxZoom = (typeof opts === 'object' && opts?.maxZoom) || 15;
+
   const pts = latlngs.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
   if (!pts.length) return;
-  const maxZoom = 15;
   if (pts.length === 1) {
     const targetZoom = Math.max(map.getZoom(), 14);
     const center = map.getCenter();
     if (map.distance(center, pts[0]) < 15 && Math.abs(map.getZoom() - targetZoom) < 0.2) return;
+    if (fly) {
+      return map.flyTo(pts[0], targetZoom, { duration, easeLinearity });
+    }
     return map.setView(pts[0], targetZoom);
   }
   const bounds = L.latLngBounds(pts);
@@ -782,6 +790,9 @@ export function fit(map, latlngs, padding = 46) {
   // If map is already centered within 15m and zoom is virtually identical, skip to avoid jarring animation/jerk
   if (map.distance(currentCenter, targetCenter) < 15 && Math.abs(map.getZoom() - targetZoom) < 0.2) {
     return;
+  }
+  if (fly) {
+    return map.flyToBounds(bounds, { padding: [padding, padding], maxZoom, duration, easeLinearity });
   }
   map.fitBounds(bounds, { padding: [padding, padding], maxZoom });
 }
