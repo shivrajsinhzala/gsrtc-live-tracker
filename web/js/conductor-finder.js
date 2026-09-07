@@ -8,12 +8,12 @@
 import { api } from './api.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
-import { $, esc, openSheet, toast, clean, normalisePlate, formatPlateInput, emptyState } from './ui.js';
+import { $, esc, openSheet, toast, clean, normalisePlate, formatPlateInput, emptyState, skeletons } from './ui.js';
 import * as store from './store.js';
 import * as clarity from './clarity.js';
 import * as helpline from './helpline.js';
 
-export function open(initialPlate = '') {
+export function open(initialPlate = '', preloadedData = null) {
   const body = document.createElement('div');
   body.className = 'flow pad-3 conductor-finder-body';
 
@@ -64,6 +64,71 @@ export function open(initialPlate = '') {
   const searchBtn = $('.conductor-search-btn', body);
   const resultsEl = $('#conductor-results', body);
 
+  const renderCard = (data, plate) => {
+    if (!data?.conductorMobile) {
+      resultsEl.innerHTML = emptyState({
+        glyph: 'phone',
+        title: t('conductorNotFound'),
+        body: t('conductorNotFoundB'),
+        action: { act: 'open-depot-help', icon: 'phone', label: t('helplineDir') },
+      });
+      $('[data-act="open-depot-help"]', resultsEl)?.addEventListener('click', () => {
+        helpline.open();
+      });
+      return;
+    }
+
+    const phone = clean(data.conductorMobile);
+    const depot = clean(data.depot);
+    const division = clean(data.division);
+    const cls = clean(data.serviceClass);
+    const startPlace = clean(data.startPlace);
+    const endPlace = clean(data.endPlace);
+    const tripCode = clean(data.tripCode);
+
+    resultsEl.innerHTML = `
+      <div class="card conductor-result-card">
+        <div class="conductor-head">
+          <span class="conductor-badge">${icon('phone', 'i i-xs')} ${esc(t('conductorAssigned'))}</span>
+          <span class="conductor-plate num">${esc(data.plateFormatted || plate)}</span>
+        </div>
+
+        <div class="conductor-phone-display">
+          <a href="tel:${esc(phone)}" class="conductor-phone-link num">${esc(phone)}</a>
+        </div>
+
+        <div class="conductor-actions">
+          <a href="tel:${esc(phone)}" class="btn btn-primary conductor-call-btn">
+            ${icon('phone', 'i i-sm')} <span>${esc(t('callConductor'))}</span>
+          </a>
+          <button class="btn ghost conductor-copy-btn" type="button" data-phone="${esc(phone)}">
+            ${icon('copy', 'i i-sm')} <span>${esc(t('copyPhone'))}</span>
+          </button>
+        </div>
+
+        ${(depot || cls || startPlace) ? `
+          <div class="conductor-meta-list">
+            ${depot ? `<div class="kv"><span class="k">${esc(t('depot'))}</span><span class="v">${esc(depot)}${division ? ` (${esc(division)})` : ''}</span></div>` : ''}
+            ${cls ? `<div class="kv"><span class="k">${esc(t('serviceType'))}</span><span class="v">${esc(cls)}</span></div>` : ''}
+            ${(startPlace && endPlace) ? `<div class="kv"><span class="k">${esc(t('route'))}</span><span class="v">${esc(startPlace)} → ${esc(endPlace)}</span></div>` : ''}
+            ${tripCode ? `<div class="kv"><span class="k">Trip Code</span><span class="v num">${esc(tripCode)}</span></div>` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    $('.conductor-copy-btn', resultsEl)?.addEventListener('click', (e) => {
+      const p = e.currentTarget?.dataset?.phone || phone;
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(p).then(() => {
+          toast(t('phoneCopied'), 'check');
+        }).catch(() => {});
+      } else {
+        toast(p, 'phone');
+      }
+    });
+  };
+
   const doSearch = async (plateQuery) => {
     const raw = String(plateQuery || input.value || '').trim();
     if (!raw) {
@@ -74,77 +139,24 @@ export function open(initialPlate = '') {
     input.value = plate;
 
     clarity.event?.(clarity.SmartEvents?.TRACK_CONDUCTOR_LOOKUP || 'conductor_lookup');
-    resultsEl.innerHTML = `<div class="pad-3 center-text"><div class="spin inline-spin">${icon('refresh')}</div></div>`;
-    if (searchBtn) searchBtn.disabled = true;
+    resultsEl.innerHTML = `<div class="pad-3 flow">${skeletons(2)}</div>`;
+    if (searchBtn) {
+      searchBtn.disabled = true;
+      searchBtn.classList.add('loading');
+    }
 
     try {
       const data = await api.conductor({ plate });
-      if (searchBtn) searchBtn.disabled = false;
-
-      if (!data?.conductorMobile) {
-        resultsEl.innerHTML = emptyState({
-          glyph: 'phone',
-          title: t('conductorNotFound'),
-          body: t('conductorNotFoundB'),
-          action: { act: 'open-depot-help', icon: 'phone', label: t('helplineDir') },
-        });
-        $('[data-act="open-depot-help"]', resultsEl)?.addEventListener('click', () => {
-          helpline.open();
-        });
-        return;
+      if (searchBtn) {
+        searchBtn.disabled = false;
+        searchBtn.classList.remove('loading');
       }
-
-      const phone = clean(data.conductorMobile);
-      const depot = clean(data.depot);
-      const division = clean(data.division);
-      const cls = clean(data.serviceClass);
-      const startPlace = clean(data.startPlace);
-      const endPlace = clean(data.endPlace);
-      const tripCode = clean(data.tripCode);
-
-      resultsEl.innerHTML = `
-        <div class="card conductor-result-card">
-          <div class="conductor-head">
-            <span class="conductor-badge">${icon('phone', 'i i-xs')} ${esc(t('conductorAssigned'))}</span>
-            <span class="conductor-plate num">${esc(data.plateFormatted || plate)}</span>
-          </div>
-
-          <div class="conductor-phone-display">
-            <a href="tel:${esc(phone)}" class="conductor-phone-link num">${esc(phone)}</a>
-          </div>
-
-          <div class="conductor-actions">
-            <a href="tel:${esc(phone)}" class="btn btn-primary conductor-call-btn">
-              ${icon('phone', 'i i-sm')} <span>${esc(t('callConductor'))}</span>
-            </a>
-            <button class="btn ghost conductor-copy-btn" type="button" data-phone="${esc(phone)}">
-              ${icon('copy', 'i i-sm')} <span>${esc(t('copyPhone'))}</span>
-            </button>
-          </div>
-
-          ${(depot || cls || startPlace) ? `
-            <div class="conductor-meta-list">
-              ${depot ? `<div class="kv"><span class="k">${esc(t('depot'))}</span><span class="v">${esc(depot)}${division ? ` (${esc(division)})` : ''}</span></div>` : ''}
-              ${cls ? `<div class="kv"><span class="k">${esc(t('serviceType'))}</span><span class="v">${esc(cls)}</span></div>` : ''}
-              ${(startPlace && endPlace) ? `<div class="kv"><span class="k">${esc(t('route'))}</span><span class="v">${esc(startPlace)} → ${esc(endPlace)}</span></div>` : ''}
-              ${tripCode ? `<div class="kv"><span class="k">Trip Code</span><span class="v num">${esc(tripCode)}</span></div>` : ''}
-            </div>
-          ` : ''}
-        </div>
-      `;
-
-      $('.conductor-copy-btn', resultsEl)?.addEventListener('click', (e) => {
-        const p = e.currentTarget?.dataset?.phone || phone;
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(p).then(() => {
-            toast(t('phoneCopied'), 'check');
-          }).catch(() => {});
-        } else {
-          toast(p, 'phone');
-        }
-      });
+      renderCard(data, plate);
     } catch {
-      if (searchBtn) searchBtn.disabled = false;
+      if (searchBtn) {
+        searchBtn.disabled = false;
+        searchBtn.classList.remove('loading');
+      }
       resultsEl.innerHTML = emptyState({
         glyph: 'wifiOff',
         title: t('errNetwork'),
@@ -171,7 +183,9 @@ export function open(initialPlate = '') {
     }
   });
 
-  if (initialPlate) {
+  if (preloadedData?.conductorMobile) {
+    renderCard(preloadedData, initialPlate);
+  } else if (initialPlate) {
     doSearch(initialPlate);
   } else {
     setTimeout(() => input?.focus(), 150);

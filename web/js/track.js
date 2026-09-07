@@ -2100,7 +2100,7 @@ function render(row, pos) {
         <div class="actions-subrow${hasRouteAction ? ' has-route' : ''}">
           ${hasRouteAction ? `<button class="btn ghost icon-pill btn-route" data-act="route">${icon('route', 'i i-sm')}<span>${
             esc(routeBtnLabel)}</span></button>` : ''}
-          <button class="btn ghost icon-pill btn-conductor${conductorOpen ? ' is-active' : ''}" data-act="toggle-conductor">${icon('phone', 'i i-sm')}<span>${esc(t('conductor'))}</span></button>
+          <button class="btn ghost icon-pill btn-conductor" data-act="open-conductor">${icon('phone', 'i i-sm')}<span>${esc(t('conductor'))}</span></button>
           <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('mapsShort'))}</span></button>
           <button class="btn ghost icon-pill btn-save${saved ? ' is-saved' : ''}" data-act="save">${
             (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
@@ -2108,7 +2108,7 @@ function render(row, pos) {
           <button class="btn ghost icon-pill btn-share" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
         </div>
        </div>`
-    + (conductorOpen ? `<div class="pad-tight" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
+    + (conductorOpen ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
     + crowdBlock();
 
   // Two guards, because this runs on every live poll rather than only when a rider does
@@ -2177,6 +2177,19 @@ function render(row, pos) {
       const newActions = tpl.querySelector('.actions');
       if (oldActions && newActions) {
         if (oldActions.outerHTML !== newActions.outerHTML) oldActions.replaceWith(newActions);
+      }
+
+      // Reconcile conductor card
+      const oldConductor = el.querySelector('.conductor-card-wrap');
+      const newConductor = tpl.querySelector('.conductor-card-wrap');
+      if (oldConductor && newConductor) {
+        if (oldConductor.innerHTML !== newConductor.innerHTML) oldConductor.replaceWith(newConductor);
+      } else if (!oldConductor && newConductor) {
+        const act = el.querySelector('.actions');
+        if (act) act.after(newConductor);
+        else el.prepend(newConductor);
+      } else if (oldConductor && !newConductor) {
+        oldConductor.remove();
       }
 
       const oldCrowd = el.querySelector('.crowd');
@@ -2445,10 +2458,6 @@ function crowdBlock() {
       ${hasActiveNotice ? `<button class="chip" data-resolve-report="all" style="background:rgba(18, 183, 106, 0.12); color:#12b76a; font-weight:600; border-color:rgba(18, 183, 106, 0.3);">${icon('check', 'i i-sm')}${esc(t('clearNoticeChip'))}</button>` : ''}
       ${STATUS_STEPS.map(([kind, label, glyph]) =>
     `<button class="chip" data-report="${kind}">${icon(glyph, 'i i-sm')}${esc(t(label))}</button>`).join('')}
-      ${conductorData?.conductorMobile ? `
-        <button class="chip ghost conductor-toggle-chip${conductorOpen ? ' on' : ''}" data-act="toggle-conductor">
-          ${icon('phone', 'i i-xs')}${esc(t('busConductor'))}
-        </button>` : ''}
     </div>
   </div>`;
 }
@@ -3008,14 +3017,11 @@ function onStatusClick(e) {
     case 'search-routes-depot':
       emit('nav', 'routes');
       break;
+    case 'open-conductor':
     case 'toggle-conductor':
       clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
-      if (!conductorData?.conductorMobile) {
-        conductorFinder.open(plate);
-        return;
-      }
-      conductorOpen = !conductorOpen;
-      return render(lastRow, fixes[fixes.length - 1] || null);
+      conductorFinder.open(plate, conductorData);
+      break;
     case 'copy-conductor-phone': {
       const p = btn.dataset.phone || conductorData?.conductorMobile;
       if (p) {
