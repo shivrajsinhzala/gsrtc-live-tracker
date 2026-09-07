@@ -22,6 +22,11 @@
     const key = e.key ? e.key.toLowerCase() : '';
     const code = e.keyCode || 0;
 
+    // NEVER block reload / hard reload: Ctrl+R, Ctrl+Shift+R, Cmd+R, Cmd+Shift+R, F5
+    if (key === 'r' || code === 82 || key === 'f5' || code === 116) {
+      return;
+    }
+
     // F12
     if (key === 'f12' || code === 123) {
       e.preventDefault();

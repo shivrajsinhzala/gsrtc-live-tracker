@@ -43,7 +43,7 @@ const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '
 await check('shell', '/', (res, body) =>
   ok200(res) || (String(body).includes('<title>ST Tracker') ? null : 'not the app shell'));
 await check('styles', '/styles.css', ok200);
-await check('app module', '/js/app.js', ok200);
+await check('bundle', '/bundle.js', ok200);
 await check('manifest', '/manifest.webmanifest', (res, body) =>
   ok200(res) || (body?.icons?.length ? null : 'no icons declared'));
 await check('service worker', '/sw.js', ok200);

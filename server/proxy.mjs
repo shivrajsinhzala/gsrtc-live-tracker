@@ -1734,6 +1734,10 @@ function withRating(html, { count, average }) {
 const staticCache = new Map();
 
 async function serveStatic(req, res, pathname, { status = 200 } = {}) {
+  // Internal source modules are bundled into /bundle.js; direct access is blocked.
+  if (pathname.startsWith('/js/')) {
+    return send(req, res, 404, { error: 'not found' });
+  }
   const rel = pathname === '/' ? '/index.html' : (STATIC_ALIASES.get(pathname) || pathname);
   const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
   if (!file.startsWith(WEB_DIR + path.sep) && file !== path.join(WEB_DIR, 'index.html')) {
