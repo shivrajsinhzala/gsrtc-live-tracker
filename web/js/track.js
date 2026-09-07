@@ -19,6 +19,7 @@ import * as install from './install.js';
 import * as insight from './insight.js';
 import * as chime from './chime.js';
 import * as clarity from './clarity.js';
+import * as conductorFinder from './conductor-finder.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
@@ -2099,6 +2100,7 @@ function render(row, pos) {
         <div class="actions-subrow${hasRouteAction ? ' has-route' : ''}">
           ${hasRouteAction ? `<button class="btn ghost icon-pill btn-route" data-act="route">${icon('route', 'i i-sm')}<span>${
             esc(routeBtnLabel)}</span></button>` : ''}
+          <button class="btn ghost icon-pill btn-conductor${conductorOpen ? ' is-active' : ''}" data-act="toggle-conductor">${icon('phone', 'i i-sm')}<span>${esc(t('conductor'))}</span></button>
           <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('mapsShort'))}</span></button>
           <button class="btn ghost icon-pill btn-save${saved ? ' is-saved' : ''}" data-act="save">${
             (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
@@ -2106,6 +2108,7 @@ function render(row, pos) {
           <button class="btn ghost icon-pill btn-share" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
         </div>
        </div>`
+    + (conductorOpen ? `<div class="pad-tight" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
     + crowdBlock();
 
   // Two guards, because this runs on every live poll rather than only when a rider does
@@ -2277,10 +2280,15 @@ function conductorCard() {
         </div>
         <div class="row-v">${esc(subText)}</div>
       </div>
-      <a href="tel:${esc(phone)}" class="btn sm conductor-call-btn" aria-label="${esc(t('callConductor'))}: ${esc(phone)}">
-        ${icon('phone', 'i i-xs')}
-        <span class="num">${esc(phone)}</span>
-      </a>
+      <div class="conductor-row-actions">
+        <a href="tel:${esc(phone)}" class="btn sm conductor-call-btn" aria-label="${esc(t('callConductor'))}: ${esc(phone)}">
+          ${icon('phone', 'i i-xs')}
+          <span class="num">${esc(phone)}</span>
+        </a>
+        <button class="btn sm ghost icon-only conductor-copy-inline-btn" data-act="copy-conductor-phone" data-phone="${esc(phone)}" title="${esc(t('copyPhone'))}" aria-label="${esc(t('copyPhone'))}">
+          ${icon('copy', 'i i-xs')}
+        </button>
+      </div>
     </div>
   `;
 }
@@ -2442,7 +2450,6 @@ function crowdBlock() {
           ${icon('phone', 'i i-xs')}${esc(t('busConductor'))}
         </button>` : ''}
     </div>
-    ${conductorOpen ? conductorCard() : ''}
   </div>`;
 }
 
@@ -3002,9 +3009,26 @@ function onStatusClick(e) {
       emit('nav', 'routes');
       break;
     case 'toggle-conductor':
-      conductorOpen = !conductorOpen;
       clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
+      if (!conductorData?.conductorMobile) {
+        conductorFinder.open(plate);
+        return;
+      }
+      conductorOpen = !conductorOpen;
       return render(lastRow, fixes[fixes.length - 1] || null);
+    case 'copy-conductor-phone': {
+      const p = btn.dataset.phone || conductorData?.conductorMobile;
+      if (p) {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(p).then(() => {
+            toast(t('phoneCopied'), 'check');
+          }).catch(() => {});
+        } else {
+          toast(p, 'phone');
+        }
+      }
+      break;
+    }
     case 'retry':
       clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
       poll();

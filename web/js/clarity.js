@@ -203,6 +203,8 @@ export const SmartEvents = Object.freeze({
 
   // GSRTC Official Services & Helpline
   SERVICES_OPEN_HELPLINE: 'services_open_helpline',
+  SERVICES_OPEN_CONDUCTOR: 'services_open_conductor',
+  SERVICES_BOOK_TICKET: 'services_book_ticket',
   SERVICES_EXTERNAL_LINK: 'services_external_link',
   HELPLINE_CALL_CLICK: 'helpline_call_click',
 });

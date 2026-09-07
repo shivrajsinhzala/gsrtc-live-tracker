@@ -341,6 +341,9 @@ function renderResults() {
             ? `<button class="btn ghost block" data-act="try-tomorrow">${icon('calendar', 'i i-sm')}${esc(t('tryTomorrow'))}</button>`
             : ''}
           <button class="btn ghost block" data-act="swap-stations">${icon('refresh', 'i i-sm')}${esc(t('swapStations'))}</button>
+          <a class="btn ghost block" href="https://www.gsrtc.in/OPRSOnline/" target="_blank" rel="noopener">
+            ${icon('ticket', 'i i-sm')}${esc(t('bookTicket'))}
+          </a>
           <div class="fine" style="text-align:center; opacity:0.8; margin-top:0.6rem">${esc(t('hubTransferHint'))}</div>
         </div>`;
     return;
@@ -351,9 +354,14 @@ function renderResults() {
 
   container.innerHTML = `
     <h2 class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
-      ${saved
-        ? `<span class="state">${icon('check', 'i i-sm')}${esc(t('commuteSaved'))}</span>`
-        : `<button class="act" data-act="save-commute">${icon('plus', 'i i-sm')}${esc(t('saveThisCommute'))}</button>`}
+      <span class="sec-title-actions">
+        ${saved
+          ? `<span class="state">${icon('check', 'i i-sm')}${esc(t('commuteSaved'))}</span>`
+          : `<button class="act" data-act="save-commute">${icon('plus', 'i i-sm')}${esc(t('saveThisCommute'))}</button>`}
+        <a class="act sec-booking-act" href="https://www.gsrtc.in/OPRSOnline/" target="_blank" rel="noopener">
+          ${icon('ticket', 'i i-xs')}${esc(t('bookOnline'))}
+        </a>
+      </span>
     </h2>
     ${rows.map(rowHtml).join('')}
     ${page < totalPages ? `<button class="btn ghost block" data-act="more">

@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.7.10';
+const VERSION = 'v2.7.11';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.
@@ -27,6 +27,7 @@ const SHELL_FILES = [
   'js/api.js',
   'js/alerts.js',
   'js/chime.js',
+  'js/conductor-finder.js',
   'js/events.js',
   'js/helpline.js',
   'js/home.js',

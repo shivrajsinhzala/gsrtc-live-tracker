@@ -14,6 +14,7 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { $, esc } from './ui.js';
 import * as helpline from './helpline.js';
+import * as conductorFinder from './conductor-finder.js';
 import * as clarity from './clarity.js';
 
 export function init() {
@@ -36,8 +37,14 @@ function render() {
   body.innerHTML = `
 <h2 class="sec-title">${esc(t('depotDirectory'))}</h2>
 <div class="list">
-  <button class="list-row" data-act="helpline">
+  <button class="list-row" data-act="conductor-finder">
     <span class="row-glyph">${icon('phone')}</span>
+    <span class="lbl">${esc(t('conductorFinder'))}
+      <span class="hint">${esc(t('conductorFinderHint'))}</span></span>
+    <span class="row-tail">${icon('right')}</span>
+  </button>
+  <button class="list-row" data-act="helpline">
+    <span class="row-glyph">${icon('signpost')}</span>
     <span class="lbl">${esc(t('helplineDir'))}
       <span class="hint">${esc(t('helplineDirHint'))}</span></span>
     <span class="row-tail">${icon('right')}</span>
@@ -47,6 +54,12 @@ function render() {
 <h2 class="sec-title">${esc(t('gsrtcServices'))}</h2>
 <div class="note">${icon('external', 'i i-sm')}<div>${esc(t('gsrtcServicesHint'))}</div></div>
 <div class="list">
+  <a class="list-row list-row-highlight" href="https://www.gsrtc.in/OPRSOnline/" target="_blank" rel="noopener">
+    <span class="row-glyph">${icon('ticket')}</span>
+    <span class="lbl"><strong>${esc(t('bookTicket'))}</strong>
+      <span class="hint">${esc(t('bookTicketHint'))}</span></span>
+    <span class="row-tail">${icon('external')}</span>
+  </a>
   <a class="list-row" href="https://www.gsrtc.in/OPRSOnline/prePrintTicket.do" target="_blank" rel="noopener">
     <span class="row-glyph">${icon('ticket')}</span>
     <span class="lbl">${esc(t('printTicket'))}</span>
@@ -118,6 +131,11 @@ function render() {
 
 function onClick(e) {
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'conductor-finder') {
+    clarity.event(clarity.SmartEvents.SERVICES_OPEN_CONDUCTOR);
+    conductorFinder.open();
+    return;
+  }
   if (act === 'helpline') {
     clarity.event(clarity.SmartEvents.SERVICES_OPEN_HELPLINE);
     helpline.open();
@@ -125,6 +143,10 @@ function onClick(e) {
   }
   const link = e.target.closest('a[href]');
   if (link) {
-    clarity.event(clarity.SmartEvents.SERVICES_EXTERNAL_LINK);
+    if (link.classList.contains('list-row-highlight')) {
+      clarity.event(clarity.SmartEvents.SERVICES_BOOK_TICKET);
+    } else {
+      clarity.event(clarity.SmartEvents.SERVICES_EXTERNAL_LINK);
+    }
   }
 }
