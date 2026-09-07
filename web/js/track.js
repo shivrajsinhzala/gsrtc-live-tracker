@@ -75,6 +75,10 @@ let targetIndex = -1;         // the stop the rider is waiting at
 let tripFetchedAt = 0;
 let roadIndex = null;        // the real road, once the router has supplied it
 let isDetouring = false;      // true if bus drifted off the expected corridor
+let detourRoadIndex = null;   // adapted alternate route geometry when detouring
+let detourUpcomingStop = null; // upcoming station detected on the alternate path
+let detourResolving = false;  // prevents concurrent detour resolution requests
+let detourResolvedAt = 0;     // cooldown timestamp for detour route generation
 let routeLayer = null;       // the line and its stops, held together so they clear as one
 let routeDrawnFor = null;    // 'plate:nextStopIndex' — redraw only when the bracket changes
 let lastRow = null;
@@ -530,6 +534,10 @@ function resetBusTracking() {
   clearUndo();
   roadIndex = null;
   isDetouring = false;
+  detourRoadIndex = null;
+  detourUpcomingStop = null;
+  detourResolving = false;
+  detourResolvedAt = 0;
   trip = null;
   marker?.remove(); marker = null;
   if (routeLayer && map) map.removeLayer(routeLayer);
@@ -869,6 +877,10 @@ function handleRow(row, trackData = lastTrack) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
     corridorResolvingFor = '';
     conductorData = null; conductorFetchedFor = '';
+    detourRoadIndex = null;
+    detourUpcomingStop = null;
+    detourResolving = false;
+    detourResolvedAt = 0;
     if (routeLayer && map) map.removeLayer(routeLayer);
     routeLayer = null; routeDrawnFor = null;
   }
@@ -879,7 +891,8 @@ function handleRow(row, trackData = lastTrack) {
   if (hasFix) {
     pos = { lat, lng };
     // Guard against backward glitches: out-of-order stale packets from upstream read replicas
-    if (fixes.length >= 2 && insight.isBackwardGlitch(fixes, pos, { stops, nextLocationName: clean(row?.NextLocation), roadIndex })) {
+    const activeRoadIndex = (isDetouring && detourRoadIndex) ? detourRoadIndex : (isDetouring ? null : roadIndex);
+    if (fixes.length >= 2 && insight.isBackwardGlitch(fixes, pos, { stops, nextLocationName: clean(row?.NextLocation), roadIndex: activeRoadIndex })) {
       // Discard backward fix; retain the latest verified forward position and trail
       pos = fixes[fixes.length - 1];
     } else {
@@ -1030,6 +1043,209 @@ async function resolveCorridorStops(row, forPlate) {
   }
 }
 
+/**
+ * Dynamically resolves the alternate route geometry when a bus is detected to be detouring
+ * off its planned highway corridor.
+ * Combines:
+ * 1. The original road corridor up to the divergence vertex.
+ * 2. The map-matched GPS fixes traversed along the alternate route.
+ * 3. The forward highway route from current position to the destination terminus and any forward stops.
+ */
+async function resolveDetourRoute(currentPos) {
+  if (detourResolving || !currentPos) return;
+  detourResolving = true;
+  detourResolvedAt = Date.now();
+  const forPlate = plate;
+
+  try {
+    // 1. Identify the point of divergence along roadIndex (if roadIndex exists)
+    let prefixPoints = [];
+    if (roadIndex?.points?.length > 1) {
+      let divVertex = 0;
+      for (let i = fixes.length - 1; i >= 0; i--) {
+        const snap = insight.snapToRoad(roadIndex, fixes[i]);
+        if (snap && snap.offRouteKm < 0.35) {
+          divVertex = snap.vertex;
+          break;
+        }
+      }
+      if (divVertex <= 0 && fixes.length > 0) {
+        const oldestSnap = insight.snapToRoad(roadIndex, fixes[0]);
+        if (oldestSnap) divVertex = oldestSnap.vertex;
+      }
+      prefixPoints = roadIndex.points.slice(0, Math.max(1, divVertex + 1));
+    }
+
+    // 2. Traversed alternate route fixes since divergence
+    const detourFixes = [];
+    for (const f of fixes) {
+      if (roadIndex?.points?.length > 1) {
+        const snap = insight.snapToRoad(roadIndex, f);
+        if (!snap || snap.offRouteKm >= 0.25) {
+          detourFixes.push([f.lat, f.lng]);
+        }
+      } else {
+        detourFixes.push([f.lat, f.lng]);
+      }
+    }
+    if (!detourFixes.some((p) => haversineKm({ lat: p[0], lng: p[1] }, currentPos) < 0.05)) {
+      detourFixes.push([currentPos.lat, currentPos.lng]);
+    }
+
+    // 3. Look ahead along the alternate corridor for upcoming bus stands / stations
+    let detourStation = null;
+    const refHeading = lastHeading ?? (detourFixes.length >= 2
+      ? calculateBearing(
+          { lat: detourFixes[detourFixes.length - 2][0], lng: detourFixes[detourFixes.length - 2][1] },
+          currentPos,
+        )
+      : null);
+
+    try {
+      // Bounding box ~8km around current position
+      const pad = 0.07;
+      const nearbyStands = await api.stops({
+        south: currentPos.lat - pad,
+        west: currentPos.lng - pad,
+        north: currentPos.lat + pad,
+        east: currentPos.lng + pad,
+      });
+
+      if (Array.isArray(nearbyStands) && nearbyStands.length > 0) {
+        const candidates = [];
+        for (const stand of nearbyStands) {
+          const sLat = parseFloat(stand.lat ?? stand.Latitude);
+          const sLng = parseFloat(stand.lng ?? stand.Longitude);
+          if (!isFinite(sLat) || !isFinite(sLng)) continue;
+
+          const dist = haversineKm(currentPos, { lat: sLat, lng: sLng });
+          // Must be between 200m and 8km ahead of the bus
+          if (dist < 0.2 || dist > 8.0) continue;
+
+          // Check if stand is in the forward direction of travel
+          const brngToStand = calculateBearing(currentPos, { lat: sLat, lng: sLng });
+          if (refHeading != null && brngToStand != null) {
+            let diff = Math.abs(brngToStand - refHeading) % 360;
+            if (diff > 180) diff = 360 - diff;
+            // Within 55 degrees of the bus travel heading (ahead on this road corridor)
+            if (diff <= 55) {
+              candidates.push({
+                id: stand.id ?? stand.StationId,
+                name: stand.name ?? stand.StationName,
+                nameGu: stand.nameGu ?? stand.StationNameGuj,
+                lat: sLat,
+                lng: sLng,
+                dist,
+                diff,
+              });
+            }
+          }
+        }
+
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => a.dist - b.dist);
+          detourStation = candidates[0];
+          detourUpcomingStop = detourStation;
+        }
+      }
+    } catch {
+      /* stations lookup is opportunistic */
+    }
+
+    // 4. Destination and downstream forward stops
+    const termStop = stops.length > 1 ? stops[stops.length - 1] : null;
+    const waypoints = [[currentPos.lat, currentPos.lng]];
+
+    // If an alternate station was detected ahead on this road, route through it first!
+    if (detourStation) {
+      waypoints.push([detourStation.lat, detourStation.lng]);
+    }
+
+    if (termStop?.lat != null && termStop?.lng != null) {
+      const dCurrentToTerm = haversineKm(currentPos, termStop);
+      // Collect valid forward stops between current position and terminus
+      if (stops.length > 2) {
+        const forwardStops = [];
+        let prevDistToTerm = dCurrentToTerm;
+        for (let i = 1; i < stops.length - 1; i++) {
+          const s = stops[i];
+          if (s.lat == null || s.lng == null) continue;
+          const dStopToTerm = haversineKm(s, termStop);
+          if (dStopToTerm < prevDistToTerm - 1) {
+            const brngToStop = calculateBearing(currentPos, s);
+            const refH = refHeading;
+            if (refH != null && brngToStop != null) {
+              let diff = Math.abs(brngToStop - refH) % 360;
+              if (diff > 180) diff = 360 - diff;
+              if (diff <= 95) {
+                forwardStops.push([s.lat, s.lng]);
+                prevDistToTerm = dStopToTerm;
+              }
+            } else {
+              forwardStops.push([s.lat, s.lng]);
+              prevDistToTerm = dStopToTerm;
+            }
+          }
+        }
+        waypoints.push(...forwardStops);
+      }
+      waypoints.push([termStop.lat, termStop.lng]);
+    }
+
+    // 4. Request road-matched forward path
+    let forwardLine = null;
+    if (waypoints.length >= 2) {
+      try {
+        forwardLine = await api.matchTrail(waypoints);
+      } catch {}
+    }
+
+    if (forPlate !== plate || !isDetouring) return;
+
+    // 5. Match the traversed detour trail if multiple fixes exist
+    let matchedDetour = null;
+    if (detourFixes.length >= 2) {
+      try {
+        matchedDetour = await api.matchTrail(detourFixes);
+      } catch {}
+    }
+
+    if (forPlate !== plate || !isDetouring) return;
+
+    // 6. Assemble complete adapted route: prefix + detour trail + forward line
+    const combined = [...prefixPoints];
+
+    const middle = (matchedDetour && matchedDetour.length > 1) ? matchedDetour : detourFixes;
+    for (const pt of middle) {
+      const lastPt = combined[combined.length - 1];
+      if (!lastPt || haversineKm({ lat: lastPt[0], lng: lastPt[1] }, { lat: pt[0], lng: pt[1] }) > 0.01) {
+        combined.push(pt);
+      }
+    }
+
+    if (forwardLine && forwardLine.length > 1) {
+      for (const pt of forwardLine) {
+        const lastPt = combined[combined.length - 1];
+        if (!lastPt || haversineKm({ lat: lastPt[0], lng: lastPt[1] }, { lat: pt[0], lng: pt[1] }) > 0.01) {
+          combined.push(pt);
+        }
+      }
+    } else if (termStop?.lat != null && termStop?.lng != null) {
+      combined.push([termStop.lat, termStop.lng]);
+    }
+
+    if (combined.length > 1) {
+      detourRoadIndex = insight.buildRoadIndex(combined);
+      drawRoute();
+      render(lastRow, fixes[fixes.length - 1] || null);
+    }
+  } catch {
+    // Non-fatal
+  } finally {
+    detourResolving = false;
+  }
+}
+
 /* ------------------------------------------------------------------ derived */
 /**
  * Everything route-derived comes from one fix so the three numbers on screen agree with
@@ -1037,8 +1253,9 @@ async function resolveCorridorStops(row, forPlate) {
  */
 function routeFix() {
   if (!stops.length) return null;
+  const activeIndex = (isDetouring && detourRoadIndex) ? detourRoadIndex : (isDetouring ? null : roadIndex);
   const located = insight.locateOnRoute(
-    stops, fixes[fixes.length - 1] || null, clean(lastRow?.NextLocation), roadIndex,
+    stops, fixes[fixes.length - 1] || null, clean(lastRow?.NextLocation), activeIndex,
   );
   if (located.km == null || located.confidence === 'low') return null;
   return located;
@@ -1135,10 +1352,10 @@ function drawRoute() {
   // Past the last stop, the bus is arriving: the stop behind it is the final one.
   const prevIdx = nextIdx > 0 ? nextIdx - 1 : (nextIdx === -1 && loc ? stops.length - 1 : -1);
 
-  // Prefer the real road; the stop-to-stop chord is a poor drawing of a bus route but is
-  // better than no line at all when the router has not answered yet.
-  const line = roadIndex?.points?.length > 1
-    ? roadIndex.points
+  // Prefer the active road (adapted alternate route if detouring, otherwise scheduled corridor)
+  const activeRoadIndex = (isDetouring && detourRoadIndex) ? detourRoadIndex : roadIndex;
+  const line = activeRoadIndex?.points?.length > 1
+    ? activeRoadIndex.points
     : placed.map((s) => [s.lat, s.lng]);
   if (line.length > 1) {
     // Subtle translucent glow under the route corridor
@@ -1211,9 +1428,26 @@ function drawRoute() {
     marker.addTo(group);
   });
 
+  // If detouring with an identified alternate station, draw its pin on the map
+  if (isDetouring && detourUpcomingStop?.lat != null && detourUpcomingStop?.lng != null) {
+    const sName = localName(clean(detourUpcomingStop.name), clean(detourUpcomingStop.nameGu));
+    const altMarker = L.marker([detourUpcomingStop.lat, detourUpcomingStop.lng], {
+      icon: stopIcon(false, { at: false }),
+    });
+    if (sName) {
+      altMarker.bindTooltip(esc(shorten(sName, 18)), {
+        permanent: true,
+        direction: 'top',
+        className: 'map-tip stop-tip alt-stop-tip',
+        offset: [0, -9],
+      });
+    }
+    altMarker.addTo(group);
+  }
+
   group.addTo(map);
   routeLayer = group;
-  routeDrawnFor = `${plate}:${nextIdx}`;
+  routeDrawnFor = `${plate}:${nextIdx}:${isDetouring ? (detourRoadIndex ? 'detour-ready' : 'detour') : 'normal'}`;
 }
 
 /** Redraws only when the bus has actually moved between stops — not on every poll. */
@@ -1221,7 +1455,7 @@ function maybeDrawRoute() {
   if (!map || !stops.length) return;
   const loc = routeFix();
   const nextIdx = loc ? (loc.nextIndex >= 0 ? loc.nextIndex : insight.nextStopIndex(stops, loc.km)) : -1;
-  const key = `${plate}:${nextIdx}`;
+  const key = `${plate}:${nextIdx}:${isDetouring ? (detourRoadIndex ? 'detour-ready' : 'detour') : 'normal'}`;
   if (key !== routeDrawnFor) drawRoute();
 }
 
@@ -1264,21 +1498,22 @@ function drawBus(pos, row, trackData = lastTrack) {
   let heading = null;
   if (isMoving) {
     // 1. Establish the forward reference heading:
-    // A. Forward along the road corridor if snapped
+    // A. Forward along the road corridor if snapped to the active route
+    const activeIndex = (isDetouring && detourRoadIndex) ? detourRoadIndex : (isDetouring ? null : roadIndex);
     let forwardRefHeading = null;
     let snappedOnRoad = null;
-    if (roadIndex?.points?.length > 1) {
-      snappedOnRoad = insight.snapToRoad(roadIndex, pos);
+    if (activeIndex?.points?.length > 1) {
+      snappedOnRoad = insight.snapToRoad(activeIndex, pos);
       if (snappedOnRoad && snappedOnRoad.offRouteKm < 0.5) {
-        const v = Math.min(Math.max(1, snappedOnRoad.vertex), roadIndex.points.length - 1);
-        const p1 = { lat: roadIndex.points[v - 1][0], lng: roadIndex.points[v - 1][1] };
-        const p2 = { lat: roadIndex.points[v][0], lng: roadIndex.points[v][1] };
+        const v = Math.min(Math.max(1, snappedOnRoad.vertex), activeIndex.points.length - 1);
+        const p1 = { lat: activeIndex.points[v - 1][0], lng: activeIndex.points[v - 1][1] };
+        const p2 = { lat: activeIndex.points[v][0], lng: activeIndex.points[v][1] };
         forwardRefHeading = calculateBearing(p1, p2);
       }
     }
 
-    // B. Towards destination stop or next stop if corridor reference not available
-    if (forwardRefHeading == null && stops.length >= 2) {
+    // B. Towards destination stop or next stop if corridor reference not available AND not detouring
+    if (!isDetouring && forwardRefHeading == null && stops.length >= 2) {
       const term = stops[stops.length - 1];
       if (term?.lat != null && term?.lng != null && (term.lat !== pos.lat || term.lng !== pos.lng)) {
         forwardRefHeading = calculateBearing(pos, term);
@@ -1286,6 +1521,7 @@ function drawBus(pos, row, trackData = lastTrack) {
     }
 
     // Candidate 1: Client's live trail over a stable distance (>= 30m)
+    // Chronologically: previous position -> current position
     let trailHeading = null;
     if (fixes.length >= 2) {
       for (let i = fixes.length - 2; i >= 0; i--) {
@@ -1321,7 +1557,13 @@ function drawBus(pos, row, trackData = lastTrack) {
       // Reject sudden 180 flip reversals from established lastHeading
       if (lastHeading != null && angleDelta(cand, lastHeading) > 100) {
         if (forwardRefHeading == null || angleDelta(cand, forwardRefHeading) > 60) {
-          continue;
+          // If cand is backed by strong verified trail displacement, don't let a stale lastHeading block it
+          const trailDist = fixes.length >= 2 ? haversineKm(fixes[Math.max(0, fixes.length - 3)], pos) : 0;
+          if (cand === trailHeading && trailDist >= 0.05) {
+            // Verified continuous movement overrides stale lastHeading
+          } else {
+            continue;
+          }
         }
       }
       heading = cand;
@@ -1330,11 +1572,13 @@ function drawBus(pos, row, trackData = lastTrack) {
 
     // Fallback if no candidate survived anti-reversal checks:
     if (heading == null) {
-      if (forwardRefHeading != null) {
+      if (trailHeading != null) {
+        heading = trailHeading;
+      } else if (forwardRefHeading != null) {
         heading = forwardRefHeading;
       } else if (lastHeading != null) {
         heading = lastHeading;
-      } else if (stops.length) {
+      } else if (stops.length && !isDetouring) {
         const nextLocationName = clean(row?.NextLocation).toLowerCase();
         const nextStop = stops.find((s) => clean(s.name).toLowerCase() === nextLocationName)
           || (targetIndex >= 0 ? stops[targetIndex] : null)
@@ -1396,8 +1640,32 @@ function drawBus(pos, row, trackData = lastTrack) {
       if (roadIndex?.points?.length > 1) {
         const snapCur = insight.snapToRoad(roadIndex, pos);
         if (snapCur) {
-          if (snapCur.offRouteKm >= 0.40) isDetouring = true;
-          else if (snapCur.offRouteKm < 0.25) isDetouring = false;
+          if (snapCur.offRouteKm >= 0.40) {
+            if (!isDetouring) {
+              isDetouring = true;
+              resolveDetourRoute(pos);
+            } else if (!detourRoadIndex && !detourResolving && Date.now() - detourResolvedAt > 15000) {
+              resolveDetourRoute(pos);
+            }
+          } else if (snapCur.offRouteKm < 0.25) {
+            if (isDetouring) {
+              isDetouring = false;
+              detourRoadIndex = null;
+              detourUpcomingStop = null;
+              detourResolving = false;
+              drawRoute();
+              render(lastRow, fixes[fixes.length - 1] || null);
+            }
+          }
+        }
+      }
+
+      // If the bus has passed the alternate stop along the detour corridor, advance past it
+      if (isDetouring && detourUpcomingStop) {
+        const d = haversineKm(pos, detourUpcomingStop);
+        const b = calculateBearing(pos, detourUpcomingStop);
+        if (d < 0.15 || (lastHeading != null && b != null && Math.abs((b - lastHeading + 540) % 360 - 180) > 100)) {
+          detourUpcomingStop = null;
         }
       }
 
@@ -2381,7 +2649,31 @@ function routeCapsule(row, eta) {
 
   let nextName = '';
   let nextLabel = t('nextStop');
-  if (eta?.stop) {
+  let etaClock = '';
+  let etaRel = '';
+  let isArrivingNow = false;
+
+  const lastFix = fixes[fixes.length - 1] || null;
+
+  if (isDetouring && detourUpcomingStop && lastFix) {
+    nextName = localName(clean(detourUpcomingStop.name), clean(detourUpcomingStop.nameGu));
+    const distToUpcoming = haversineKm(lastFix, detourUpcomingStop);
+    const speedObj = insight.speedFrom(fixes);
+    const effectiveSpd = (speedObj.kmh && speedObj.kmh >= 10) ? speedObj.kmh : (parseFloat(row?.Speed) || 35);
+    if (distToUpcoming <= 0.25) {
+      isArrivingNow = true;
+      etaClock = t('arrivingNow');
+      etaRel = '';
+    } else {
+      const minutes = Math.max(1, Math.round((distToUpcoming / effectiveSpd) * 60));
+      const arrDate = new Date(Date.now() + minutes * 60000);
+      etaClock = arrDate.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+      }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
+      etaRel = `${formatMinutes(minutes)} ~`;
+    }
+  } else if (eta?.stop) {
     nextName = localName(clean(eta.stop.name), clean(eta.stop.nameGu));
     if (eta.chosen) nextLabel = t('toYourStop');
   } else if (nextLoc && nextLoc !== 'N/A') {
@@ -2390,30 +2682,37 @@ function routeCapsule(row, eta) {
     nextName = t('enRoute');
   }
 
-  let etaClock = '';
-  let etaRel = '';
-  let isArrivingNow = false;
-  if (eta) {
-    if (eta.minutes <= 0) {
-      isArrivingNow = true;
-      etaClock = t('arrivingNow');
-    } else {
-      const arrDate = new Date(Date.now() + eta.minutes * 60000);
-      etaClock = arrDate.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
-        hour: 'numeric',
-        minute: '2-digit',
-      }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
-      etaRel = `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? ' ~' : ''}`;
+  if (!etaClock) {
+    if (eta) {
+      if (eta.minutes <= 0) {
+        isArrivingNow = true;
+        etaClock = t('arrivingNow');
+      } else {
+        const arrDate = new Date(Date.now() + eta.minutes * 60000);
+        etaClock = arrDate.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+        }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
+        etaRel = `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? ' ~' : ''}`;
+      }
+    } else if (clean(row?.ETA) && clean(row.ETA) !== 'N/A') {
+      etaClock = formatDateTime(clean(row.ETA));
     }
-  } else if (clean(row?.ETA) && clean(row.ETA) !== 'N/A') {
-    etaClock = formatDateTime(clean(row.ETA));
   }
 
   let progressPct = null;
 
-  // 1. Timetable schedule km:
+  // 1. Alternate road snapped progress when detouring:
+  if (isDetouring && detourRoadIndex?.totalKm > 0 && lastFix) {
+    const snapped = insight.snapToRoad(detourRoadIndex, lastFix);
+    if (snapped && Number.isFinite(snapped.km)) {
+      progressPct = Math.round((snapped.km / detourRoadIndex.totalKm) * 100);
+    }
+  }
+
+  // 2. Timetable schedule km:
   const located = routeFix();
-  if (stops.length > 1) {
+  if (progressPct == null && stops.length > 1) {
     const totalKm = stops[stops.length - 1]?.km || 0;
     if (located?.km != null && totalKm > 0) {
       progressPct = Math.round((located.km / totalKm) * 100);
@@ -2422,12 +2721,12 @@ function routeCapsule(row, eta) {
     }
   }
 
-  // 2. Real road snapped progress from highway corridor:
-  const lastFix = fixes[fixes.length - 1] || null;
-  if (progressPct == null && roadIndex?.totalKm > 0 && lastFix) {
-    const snapped = insight.snapToRoad(roadIndex, lastFix);
+  // 3. Real road snapped progress from highway corridor:
+  const activeRoadIndex = (isDetouring && detourRoadIndex) ? detourRoadIndex : roadIndex;
+  if (progressPct == null && activeRoadIndex?.totalKm > 0 && lastFix) {
+    const snapped = insight.snapToRoad(activeRoadIndex, lastFix);
     if (snapped && Number.isFinite(snapped.km)) {
-      progressPct = Math.round((snapped.km / roadIndex.totalKm) * 100);
+      progressPct = Math.round((snapped.km / activeRoadIndex.totalKm) * 100);
     }
   }
 
