@@ -195,7 +195,24 @@ button {
   user-select: none;
 }
 
-/* User selection rules: App chrome and interactive controls prevent accidental double-click/drag selection */
+/* App-wide text selection lockdown:
+   Native apps prevent accidental double-click / drag text selection across headers,
+   cards, labels, buttons, notes, or timetables.
+   ONLY inputs, number plates, and PNR booking numbers remain selectable for copying. */
+html,
+body,
+#app,
+.view,
+.sheet,
+.card,
+.panel {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
 button,
 .btn,
 .iconbtn,
@@ -213,6 +230,7 @@ button,
 .glyph,
 .i,
 svg,
+img,
 .swap,
 .leaflet-control,
 .leaflet-control-zoom,
@@ -226,40 +244,43 @@ svg,
 .sheet-close,
 .sheet-handle,
 label,
-summary {
+summary,
+.note,
+.card-text,
+.legal,
+.privacy-content,
+.tkt-row,
+.kv,
+.timetable-table {
   -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
   user-select: none !important;
   -webkit-touch-callout: none !important;
 }
 
-/* Enable text selection where commuters need to copy or read text:
-   Number plates, PNRs, ticket details, inputs, and station names */
+/* Whitelist ONLY copyable identifiers (number plates, PNRs) and form inputs */
 input,
 textarea,
 [contenteditable="true"],
 .plate,
 .plate-group,
 .plate-sm,
-.num,
+.plate-val,
+.bus-plate,
+.tile-plate,
+.status-head .plate,
 .pnr-val,
+.pnr-number,
 .selectable,
 [data-selectable],
 .user-select-text,
-.copyable,
-.tkt-row,
-.tkt-val,
-.tile-plate,
-.status-head .plate,
-.rc-ep-name,
-.rc-next-val,
-.note,
-.note p,
-.note div,
-.card-text,
-.legal p,
-.privacy-content p {
-  -webkit-user-select: text;
-  user-select: text;
+.copyable {
+  -webkit-user-select: text !important;
+  -moz-user-select: text !important;
+  -ms-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
 }
 
 :focus-visible {
@@ -2009,13 +2030,15 @@ button.kv:hover,
 
 @media (min-width: 540px) {
   .actions-subrow {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
   }
-  .actions-subrow .btn-share {
-    grid-column: span 1 !important;
+  .actions-subrow:not(.has-route) .btn-share {
+    grid-column: span 2 !important;
   }
   .actions-subrow.has-route {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
   }
   .actions-subrow.has-route .btn-route,
   .actions-subrow.has-route .btn-conductor,
@@ -2023,7 +2046,7 @@ button.kv:hover,
   .actions-subrow.has-route .btn-save,
   .actions-subrow.has-route .btn-wa,
   .actions-subrow.has-route .btn-share {
-    grid-column: span 1;
+    grid-column: span 1 !important;
   }
 }
 

@@ -1,5 +1,6 @@
 /* App shell: appearance, navigation, deep links, offline handling, service worker. */
 
+import './shield.js';
 import { icon } from './icons.js';
 import { t, setLang, detectLang } from './i18n.js';
 import * as store from './store.js';
