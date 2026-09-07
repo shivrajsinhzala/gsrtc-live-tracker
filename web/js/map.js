@@ -333,6 +333,19 @@ function guardMoves(map) {
     map[name] = function guarded(target, ...rest) {
       const targetZoom = typeof rest[0] === 'number' ? rest[0] : (name === 'fitBounds' || name === 'flyToBounds' ? null : this.getZoom());
       preloadDestination(this, target, targetZoom);
+      if (name === 'flyTo' && target && typeof targetZoom === 'number') {
+        try {
+          const cur = this.getCenter();
+          const dist = this.distance(cur, target);
+          const zDiff = Math.abs(this.getZoom() - targetZoom);
+          if (dist < 10 && zDiff < 0.1) {
+            requestAnimationFrame(() => {
+              try { this.fire('moveend'); } catch {}
+            });
+            return this;
+          }
+        } catch {}
+      }
       if (laidOut(this)) return original.call(this, target, ...rest);
       try { this.invalidateSize({ animate: false, pan: false }); } catch { /* not attached yet */ }
       if (laidOut(this)) return original.call(this, target, ...rest);
@@ -743,21 +756,23 @@ export function busPopup(marker, html) {
 export function fit(map, latlngs, padding = 46) {
   const pts = latlngs.filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
   if (!pts.length) return;
+  const maxZoom = 15;
   if (pts.length === 1) {
     const targetZoom = Math.max(map.getZoom(), 14);
     const center = map.getCenter();
-    if (map.distance(center, pts[0]) < 15 && map.getZoom() === targetZoom) return;
+    if (map.distance(center, pts[0]) < 15 && Math.abs(map.getZoom() - targetZoom) < 0.2) return;
     return map.setView(pts[0], targetZoom);
   }
   const bounds = L.latLngBounds(pts);
   const targetCenter = bounds.getCenter();
   const currentCenter = map.getCenter();
-  const targetZoom = map.getBoundsZoom(bounds, false, [padding, padding]);
+  const rawTargetZoom = map.getBoundsZoom(bounds, false, [padding, padding]);
+  const targetZoom = Math.min(rawTargetZoom, maxZoom);
   // If map is already centered within 15m and zoom is virtually identical, skip to avoid jarring animation/jerk
   if (map.distance(currentCenter, targetCenter) < 15 && Math.abs(map.getZoom() - targetZoom) < 0.2) {
     return;
   }
-  map.fitBounds(bounds, { padding: [padding, padding], maxZoom: 15 });
+  map.fitBounds(bounds, { padding: [padding, padding], maxZoom });
 }
 
 export function brandColour() {

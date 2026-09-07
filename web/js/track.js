@@ -1776,6 +1776,16 @@ function recentre() {
   const last = fixes[fixes.length - 1];
   if (!last || !map) return;
   const targetZoom = Math.max(map.getZoom(), 15);
+  const currentCenter = map.getCenter();
+  const dist = map.distance(currentCenter, [last.lat, last.lng]);
+  const zoomDiff = Math.abs(map.getZoom() - targetZoom);
+
+  // If already centered on the bus and at target zoom, avoid jarring flyTo oscillation
+  if (dist < 12 && zoomDiff < 0.2) {
+    map._stUserMoved = false;
+    updateRecenterFab(false);
+    return;
+  }
 
   isRecentring = true;
   isProgrammaticMove = true;
@@ -1799,10 +1809,28 @@ function recentre() {
 }
 
 let isLocatingMe = false;
+let rocketTimer = null;
+
+function triggerRocketFlight(btn) {
+  if (!btn) return;
+  btn.classList.remove('flying');
+  // Trigger DOM reflow so CSS keyframe animation restarts from 0% on every click
+  void btn.offsetWidth;
+  btn.classList.add('flying');
+  clearTimeout(rocketTimer);
+  rocketTimer = setTimeout(() => {
+    rocketTimer = null;
+    if (!isLocatingMe) {
+      btn.classList.remove('flying');
+    }
+  }, 850);
+}
+
 async function showMe() {
+  const btn = $('#map-fabs [data-act="me"]');
+  triggerRocketFlight(btn);
   if (isLocatingMe) return;
   isLocatingMe = true;
-  const btn = $('#map-fabs [data-act="me"]');
   if (btn) btn.classList.add('loading');
   try {
     myPos = { ...await locate(), at: Date.now() };
@@ -1816,12 +1844,20 @@ async function showMe() {
     } else if (map) {
       map._stUserMoved = true;
       updateRecenterFab(true);
+      const targetZoom = 16;
+      const currentCenter = map.getCenter();
+      const dist = map.distance(currentCenter, [myPos.lat, myPos.lng]);
+      const zoomDiff = Math.abs(map.getZoom() - targetZoom);
+      // If already centered on user location and zoom is virtually identical, skip flyTo to avoid jiggle/vibration
+      if (dist < 12 && zoomDiff < 0.2) {
+        return;
+      }
       isProgrammaticMove = true;
-      if (map.getZoom() !== 16) {
+      if (map.getZoom() !== targetZoom) {
         map.getContainer()?.classList.add('map-zooming');
       }
       // Cinematic drone zoom-in (Google Earth style) smoothly swooping down to street level
-      map.flyTo([myPos.lat, myPos.lng], 16, {
+      map.flyTo([myPos.lat, myPos.lng], targetZoom, {
         duration: 1.6,
         easeLinearity: 0.25,
       });
@@ -1840,7 +1876,10 @@ async function showMe() {
     toast(denied ? t('locDenied') : t('locOff'), 'alert');
   } finally {
     isLocatingMe = false;
-    if (btn) btn.classList.remove('loading');
+    if (btn) {
+      btn.classList.remove('loading');
+      if (!rocketTimer) btn.classList.remove('flying');
+    }
   }
 }
 

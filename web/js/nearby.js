@@ -801,7 +801,10 @@ function onClick(e) {
 
   if (act === 'recenter') {
     if (me && isLive(map)) {
-      map.setView([me.lat, me.lng], 13, { animate: true });
+      const cur = map.getCenter();
+      if (map.distance(cur, [me.lat, me.lng]) > 10 || Math.abs(map.getZoom() - 13) > 0.2) {
+        map.setView([me.lat, me.lng], 13, { animate: true });
+      }
     }
     return;
   }

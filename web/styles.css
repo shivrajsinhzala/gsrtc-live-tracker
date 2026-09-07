@@ -265,11 +265,15 @@ svg.i-lg { width: 24px; height: 24px; }
 
 /* Rocket flight animation for the location / 'from you' navigation arrow */
 .iconbtn[data-act="me"].loading,
-button[data-act="me"].loading {
+.iconbtn[data-act="me"].flying,
+button[data-act="me"].loading,
+button[data-act="me"].flying {
   opacity: 1;
 }
 .iconbtn[data-act="me"].loading svg,
-button[data-act="me"].loading svg {
+.iconbtn[data-act="me"].flying svg,
+button[data-act="me"].loading svg,
+button[data-act="me"].flying svg {
   animation: rocket-flight 0.85s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
   transform-origin: center center;
   color: var(--brand);
