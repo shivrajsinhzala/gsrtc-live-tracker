@@ -2029,8 +2029,20 @@ button.kv:hover,
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 0 14px;
+  padding: 0 16px;
+  min-width: 154px;
+  white-space: nowrap;
+}
+.conductor-search-btn.loading svg {
+  display: none;
+}
+.conductor-search-btn.loading::after {
+  margin-left: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
 }
 .conductor-recents {
   display: flex;
@@ -2064,7 +2076,7 @@ button.kv:hover,
   border: 1px solid var(--line);
   color: var(--ink);
   box-shadow: var(--shadow-1);
-  transition: all .15s ease;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -2080,11 +2092,29 @@ button.kv:hover,
 .conductor-chip:hover svg {
   color: var(--brand);
 }
+.conductor-chip.on {
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-color: transparent;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+.conductor-chip.on svg {
+  color: var(--brand-ink);
+}
 .conductor-results {
+  transition: opacity .18s ease;
+}
+.conductor-results:not(:empty) {
   margin-top: var(--space-3);
+  min-height: 260px;
+}
+.conductor-results.loading-fade {
+  opacity: 0.45;
+  pointer-events: none;
 }
 .conductor-results .empty {
   padding: 24px var(--gut);
+  animation: conductor-fade-in .2s ease both;
 }
 .conductor-result-card {
   border-radius: var(--r-lg);
@@ -2095,7 +2125,11 @@ button.kv:hover,
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  animation: apple-tile-in .24s cubic-bezier(.2, .8, .2, 1) both;
+  animation: conductor-fade-in .2s ease both;
+}
+@keyframes conductor-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .conductor-head {
   display: flex;

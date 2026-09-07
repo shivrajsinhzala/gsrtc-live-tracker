@@ -130,6 +130,17 @@ export function open(initialPlate = '', preloadedData = null) {
     });
   };
 
+  let activeSearchId = 0;
+
+  const updateActiveChip = (activePlate) => {
+    const norm = normalisePlate(activePlate || '');
+    body.querySelectorAll('.conductor-chip').forEach((c) => {
+      const isMatch = !!norm && normalisePlate(c.dataset.plate || '') === norm;
+      c.classList.toggle('on', isMatch);
+      c.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    });
+  };
+
   const doSearch = async (plateQuery) => {
     const raw = String(plateQuery || input.value || '').trim();
     if (!raw) {
@@ -138,9 +149,22 @@ export function open(initialPlate = '', preloadedData = null) {
     }
     const plate = normalisePlate(raw);
     input.value = plate;
+    updateActiveChip(plate);
 
+    const searchId = ++activeSearchId;
     clarity.event?.(clarity.SmartEvents?.TRACK_CONDUCTOR_LOOKUP || 'conductor_lookup');
-    resultsEl.innerHTML = `<div class="pad-3 flow">${skeletons(2)}</div>`;
+
+    const hasExistingContent = resultsEl.children.length > 0;
+    if (hasExistingContent) {
+      // Lock container height and fade content so switching buses never causes layout jerk
+      resultsEl.style.minHeight = `${Math.max(260, resultsEl.offsetHeight)}px`;
+      resultsEl.classList.add('loading-fade');
+    } else {
+      // First search on empty sheet: maintain stable height with skeletons
+      resultsEl.style.minHeight = '260px';
+      resultsEl.innerHTML = `<div class="pad-3 flow" style="min-height:260px">${skeletons(3)}</div>`;
+    }
+
     if (searchBtn) {
       searchBtn.disabled = true;
       searchBtn.classList.add('loading');
@@ -148,19 +172,31 @@ export function open(initialPlate = '', preloadedData = null) {
 
     try {
       const data = await api.conductor({ plate });
+      if (searchId !== activeSearchId) return;
+
       if (searchBtn) {
         searchBtn.disabled = false;
         searchBtn.classList.remove('loading');
       }
+      resultsEl.classList.remove('loading-fade');
       renderCard(data, plate);
+      requestAnimationFrame(() => {
+        if (resultsEl) resultsEl.style.minHeight = '';
+      });
     } catch {
+      if (searchId !== activeSearchId) return;
+
       if (searchBtn) {
         searchBtn.disabled = false;
         searchBtn.classList.remove('loading');
       }
+      resultsEl.classList.remove('loading-fade');
       resultsEl.innerHTML = emptyState({
         glyph: 'wifiOff',
         title: t('errNetwork'),
+      });
+      requestAnimationFrame(() => {
+        if (resultsEl) resultsEl.style.minHeight = '';
       });
     }
   };
@@ -168,6 +204,7 @@ export function open(initialPlate = '', preloadedData = null) {
   searchBtn?.addEventListener('click', () => doSearch());
   input?.addEventListener('input', () => {
     input.value = formatPlateInput(input.value);
+    updateActiveChip(input.value);
   });
   input?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') doSearch();
@@ -186,6 +223,7 @@ export function open(initialPlate = '', preloadedData = null) {
 
   if (preloadedData?.conductorMobile) {
     renderCard(preloadedData, initialPlate);
+    updateActiveChip(initialPlate);
   } else if (initialPlate) {
     doSearch(initialPlate);
   } else {
