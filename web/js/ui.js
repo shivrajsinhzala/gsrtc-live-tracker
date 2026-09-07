@@ -388,7 +388,16 @@ export function positionSegIndicator(seg, { animate = true } = {}) {
  * nothing has to remember to call positionSegIndicator itself.
  */
 export function initSegIndicators() {
-  const settle = (seg) => positionSegIndicator(seg, { animate: false });
+  const ro = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver((entries) => {
+        entries.forEach((e) => positionSegIndicator(e.target, { animate: false }));
+      })
+    : null;
+
+  const settle = (seg) => {
+    positionSegIndicator(seg, { animate: false });
+    if (ro && seg) ro.observe(seg);
+  };
   document.querySelectorAll('.seg').forEach(settle);
 
   const observer = new MutationObserver((mutations) => {
@@ -415,14 +424,24 @@ export function initSegIndicators() {
         });
       }
     });
-    snap.forEach((seg) => positionSegIndicator(seg, { animate: false }));
-    slide.forEach((seg) => { if (!snap.has(seg)) positionSegIndicator(seg, { animate: true }); });
+    snap.forEach((seg) => {
+      positionSegIndicator(seg, { animate: false });
+      if (ro && seg) ro.observe(seg);
+    });
+    slide.forEach((seg) => {
+      if (!snap.has(seg)) positionSegIndicator(seg, { animate: true });
+      if (ro && seg) ro.observe(seg);
+    });
   });
   observer.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
 
-  // The pill is measured in pixels, so a language switch that changes label widths, or the
-  // viewport resizing, both have to re-measure it too.
+  // The pill is measured in pixels, so font changes, language changes, or viewport resize
+  // must re-measure it.
   window.addEventListener('resize', () => document.querySelectorAll('.seg').forEach(settle));
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => document.querySelectorAll('.seg').forEach(settle));
+  }
+  document.fonts?.addEventListener?.('loadingdone', () => document.querySelectorAll('.seg').forEach(settle));
 }
 
 /**

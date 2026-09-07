@@ -3516,6 +3516,7 @@ body.tour-open { overflow: hidden; }
   display: flex; gap: 3px; background: var(--surface-2); padding: 3px; border-radius: var(--r-sm);
   border: 1px solid var(--line);
   position: relative;
+  flex-shrink: 0;
   transition: background-color .24s cubic-bezier(0.32, 0.72, 0, 1), border-color .24s ease;
 }
 /* A single pill that slides under whichever button is active, rather than each button
@@ -3534,8 +3535,8 @@ body.tour-open { overflow: hidden; }
 .seg-indicator.no-anim { transition: none; }
 .seg button {
   border: 0; background: transparent; color: var(--ink-2); border-radius: 7px;
-  padding: 7px 11px; font-size: calc(13px * var(--step)); font-weight: 620;
-  flex: 1; text-align: center;
+  padding: 6px 9px; font-size: calc(12.5px * var(--step)); font-weight: 620;
+  flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap;
   position: relative; z-index: 1;
   cursor: pointer;
   transition: color .2s cubic-bezier(0.32, 0.72, 0, 1),

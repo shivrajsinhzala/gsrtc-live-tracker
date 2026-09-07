@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { t, setLang, getLang } from './i18n.js';
 import * as store from './store.js';
 import { emit } from './events.js';
-import { $, esc, toast } from './ui.js';
+import { $, esc, toast, positionSegIndicator } from './ui.js';
 import * as install from './install.js';
 import * as permissions from './permissions.js';
 import * as tour from './tour.js';
@@ -62,9 +62,7 @@ function render() {
       </div>
       <div class="list-row">
         <span class="row-glyph">${icon('type')}</span>
-        <span class="lbl">${esc(t('fontStyle'))}
-          <span class="hint">${esc(t('fontStyleHint'))}</span>
-        </span>
+        <span class="lbl">${esc(t('fontStyle'))}</span>
         ${seg('fontStyle', [['default', t('fontDefault')], ['crisp', t('fontCrisp')], ['warm', t('fontWarm')]], s.fontStyle || 'default')}
       </div>
     </div>
@@ -337,6 +335,12 @@ function onClick(e) {
       clarity?.tag?.('font', value);
       emit('appearance-changed');
       render();
+      requestAnimationFrame(() => {
+        document.querySelectorAll('.seg').forEach((s) => positionSegIndicator(s, { animate: false }));
+      });
+      document.fonts?.ready?.then(() => {
+        document.querySelectorAll('.seg').forEach((s) => positionSegIndicator(s, { animate: false }));
+      });
     } else if (set === 'refresh') {
       store.settings.set({ refresh: +value });
       clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_REFRESH);
