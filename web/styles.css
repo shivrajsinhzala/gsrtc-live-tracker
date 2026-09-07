@@ -189,7 +189,78 @@ body {
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* User selection rules: App chrome and interactive controls prevent accidental double-click/drag selection */
+button,
+.btn,
+.iconbtn,
+.chip,
+.tabbar,
+.tab,
+.seg,
+.seg button,
+.app-header,
+.header-brand,
+.brand,
+.badge,
+.pill,
+.status-pill,
+.glyph,
+.i,
+svg,
+.swap,
+.leaflet-control,
+.leaflet-control-zoom,
+.leaflet-control-zoom-in,
+.leaflet-control-zoom-out,
+.map-fabs,
+.map-maps-btn,
+.rc-track-wrap,
+.rc-arrow,
+.sheet-head,
+.sheet-close,
+.sheet-handle,
+label,
+summary {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+/* Enable text selection where commuters need to copy or read text:
+   Number plates, PNRs, ticket details, inputs, and station names */
+input,
+textarea,
+[contenteditable="true"],
+.plate,
+.plate-group,
+.plate-sm,
+.num,
+.pnr-val,
+.selectable,
+[data-selectable],
+.user-select-text,
+.copyable,
+.tkt-row,
+.tkt-val,
+.tile-plate,
+.status-head .plate,
+.rc-ep-name,
+.rc-next-val,
+.note,
+.note p,
+.note div,
+.card-text,
+.legal p,
+.privacy-content p {
+  -webkit-user-select: text;
+  user-select: text;
+}
 
 :focus-visible {
   outline: 2px solid var(--brand);
@@ -218,6 +289,19 @@ svg.i-lg { width: 24px; height: 24px; }
   backdrop-filter: saturate(1.6) blur(14px);
   -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid var(--line);
+}
+.header-brand {
+  display: flex; align-items: center; gap: 10px;
+  text-decoration: none; color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
+  min-width: 0;
+}
+.header-brand:active {
+  opacity: 0.85;
+  transform: scale(0.985);
+  transition: transform 0.1s ease, opacity 0.1s ease;
 }
 .app-header .mark { width: 30px; height: 30px; border-radius: 9px; flex: none; }
 .app-header .titles { min-width: 0; }

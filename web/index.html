@@ -114,11 +114,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.7.22" as="style" />
+<link rel="preload" href="styles.css?v=2.7.23" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="modulepreload" href="js/app.js?v=2.7.22" />
+<link rel="modulepreload" href="js/app.js?v=2.7.23" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.7.22" />
+<link rel="stylesheet" href="styles.css?v=2.7.23" />
 </head>
 <body>
 
@@ -145,20 +145,22 @@
 <div class="offline-bar" id="offline-bar" role="status">You are offline</div>
 
 <header class="app-header">
-  <svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
-    <rect width="512" height="512" rx="114" fill="#1b3c77"/>
-    <rect x="146" y="96" width="220" height="272" rx="50" fill="#fff"/>
-    <rect x="176" y="126" width="160" height="28" rx="14" fill="#e8912f"/>
-    <rect x="176" y="172" width="160" height="84" rx="24" fill="#12305f"/>
-    <circle cx="200" cy="308" r="17" fill="#e8912f"/><circle cx="312" cy="308" r="17" fill="#e8912f"/>
-    <rect x="164" y="360" width="52" height="34" rx="17" fill="#0a1730"/>
-    <rect x="296" y="360" width="52" height="34" rx="17" fill="#0a1730"/>
-    <circle cx="412" cy="100" r="46" fill="#1b3c77"/><circle cx="412" cy="100" r="30" fill="#12b76a"/>
-  </svg>
-  <div class="titles">
-    <h1 id="app-title">ST Tracker</h1>
-    <div class="sub" id="app-sub">Track any GSRTC bus, live</div>
-  </div>
+  <a href="#home" class="header-brand" id="header-brand" aria-label="ST Tracker Home">
+    <svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="114" fill="#1b3c77"/>
+      <rect x="146" y="96" width="220" height="272" rx="50" fill="#fff"/>
+      <rect x="176" y="126" width="160" height="28" rx="14" fill="#e8912f"/>
+      <rect x="176" y="172" width="160" height="84" rx="24" fill="#12305f"/>
+      <circle cx="200" cy="308" r="17" fill="#e8912f"/><circle cx="312" cy="308" r="17" fill="#e8912f"/>
+      <rect x="164" y="360" width="52" height="34" rx="17" fill="#0a1730"/>
+      <rect x="296" y="360" width="52" height="34" rx="17" fill="#0a1730"/>
+      <circle cx="412" cy="100" r="46" fill="#1b3c77"/><circle cx="412" cy="100" r="30" fill="#12b76a"/>
+    </svg>
+    <div class="titles">
+      <h1 id="app-title">ST Tracker</h1>
+      <div class="sub" id="app-sub">Track any GSRTC bus, live</div>
+    </div>
+  </a>
   <!-- The right-hand controls. `#header-install` and `#header-status-dot` share one slot and
        are never both shown: someone who has not installed yet gets the install button (and the
        status dot stays in the page, on every screen), and once installed that button has
@@ -605,6 +607,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="js/app.js?v=2.7.22"></script>
+<script type="module" src="js/app.js?v=2.7.23"></script>
 </body>
 </html>

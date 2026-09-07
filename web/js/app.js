@@ -174,6 +174,8 @@ function go(name, { push = true } = {}) {
   // the opening screen was never recorded at all, so "where people start" showed Track for
   // everyone and Home for nobody.
   if (name === current) {
+    document.querySelector('.wrap')?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     SCREENS[name].onShow?.();
     // The ad slots need initialising here too, not only on the branch below. Boot's first
     // `go('home')` lands in *this* branch (current already starts as 'home'), so leaving the
@@ -282,6 +284,10 @@ function boot() {
 
   $$('.tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.screen)));
   $('#settings-btn').addEventListener('click', () => go(current === 'settings' ? 'home' : 'settings'));
+  $('#header-brand')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    go('home');
+  });
 
   $('#sheet-close').addEventListener('click', closeSheet);
   $('#sheet-backdrop').addEventListener('click', closeSheet);
