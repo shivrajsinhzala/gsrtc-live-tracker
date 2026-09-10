@@ -1191,94 +1191,39 @@ const routes = {
 
     let rows = [];
     let isReferenceSchedule = false;
+    const isToday = date === ymd();
 
-    if (combine || date === ymd()) {
-      const todayDate = ymd();
+    // 1. Fetch official schedule for the requested date (unless forcing reference schedule)
+    if (!forceReference) {
+      const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
+      const { data } = await cached(key, TTL.timetable,
+        () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
+        { staleMs: STALE.timetable }).catch(() => ({ data: [] }));
+      rows = Array.isArray(data) ? [...data] : [];
+    }
+
+    // 2. If GSRTC returns operational rows for this date, use them directly (clean & unpolluted)
+    if (rows.length > 0) {
       const tmrwDate = ymd(new Date(Date.now() + 86400000));
-      const todayKey = `tt:${from}:${to}:${todayDate}:${type}:${page}:${pageSize}`;
-      const tmrwKey = `tt:${from}:${to}:${tmrwDate}:${type}:${page}:${pageSize}`;
-
-      // 1. Fetch Today and Tomorrow schedules
-      const [todayRes, tmrwRes] = await Promise.all([
-        cached(todayKey, TTL.timetable,
-          () => gsrtc.timetable({ from, to, date: todayDate, type, page, pageSize }),
-          { staleMs: STALE.timetable }).catch(() => ({ data: [] })),
-        cached(tmrwKey, TTL.timetable,
-          () => gsrtc.timetable({ from, to, date: tmrwDate, type, page, pageSize }),
-          { staleMs: STALE.timetable }).catch(() => ({ data: [] })),
-      ]);
-
-      const todayRows = Array.isArray(todayRes?.data) ? todayRes.data : [];
-      const tmrwRows = Array.isArray(tmrwRes?.data) ? tmrwRes.data : [];
-
-      // 2. Load historically verified services from SQLite
-      const historyRows = db.timetableSearches.findCorridorHistory(from, to, 10);
-
-      // 3. Merge: Today (live) -> Tomorrow (advance) -> History (daily)
-      const merged = new Map();
-      for (const b of todayRows) {
-        const key = busServiceKey(b);
-        merged.set(key, { ...b, dayStatus: 'today' });
-      }
-
-      for (const b of tmrwRows) {
-        const key = busServiceKey(b);
-        if (!merged.has(key)) {
-          merged.set(key, {
-            ...b,
-            dayStatus: 'tomorrow',
-            BusRunningStatus: 'Scheduled',
-          });
-        }
-      }
-
-      for (const b of historyRows) {
-        if (type !== '0') {
-          if (String(b.ServiceTypeID) !== type && String(b.BusServiceType) !== type) continue;
-        }
-        const key = busServiceKey(b);
-        if (!merged.has(key)) {
-          merged.set(key, {
-            ...b,
-            dayStatus: 'daily',
-            BusRunningStatus: 'Scheduled',
-            isReferenceSchedule: true,
-          });
-        }
-      }
-
-      rows = Array.from(merged.values());
-
-      if (type !== '0') {
-        rows = rows.filter((r) =>
-          String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
-      }
-
+      const dayStatus = isToday ? 'today' : (date === tmrwDate ? 'tomorrow' : 'scheduled');
+      rows = rows.map((r) => ({ ...r, dayStatus: r.dayStatus || dayStatus }));
       rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
 
       const ip = req ? clientIp(req) : '';
-      if (todayRows.length > 0) {
+      if (isToday) {
         db.timetableSearches.record({
           fromId: from,
           toId: to,
-          date: todayDate,
-          totalBuses: todayRows.length,
-          resultsJson: JSON.stringify(todayRows),
+          date,
+          totalBuses: rows.length,
+          resultsJson: JSON.stringify(rows),
           ip,
         });
       }
     } else {
-      // Legacy / specific non-today date query with combine=0
-      if (!forceReference) {
-        const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
-        const { data } = await cached(key, TTL.timetable,
-          () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
-          { staleMs: STALE.timetable });
-        rows = Array.isArray(data) ? [...data] : [];
-      }
-
-      if (rows.length === 0 && (date !== ymd() || forceReference)) {
-        let fallbackRows = [];
+      // 3. 0 buses found for this date — fallback gracefully to standard daily schedule / history
+      let fallbackRows = [];
+      if (!isToday) {
         try {
           const todayKey = `tt:${from}:${to}:${ymd()}:${type}:${page}:${pageSize}`;
           const { data: todayData } = await cached(todayKey, TTL.timetable,
@@ -1288,39 +1233,32 @@ const routes = {
             fallbackRows = todayData;
           }
         } catch {}
-
-        if (fallbackRows.length === 0) {
-          const stored = db.timetableSearches.findLatest(from, to);
-          if (stored?.rows?.length > 0) fallbackRows = stored.rows;
-        }
-
-        if (fallbackRows.length > 0) {
-          if (type !== '0') {
-            fallbackRows = fallbackRows.filter((r) =>
-              String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
-          }
-          if (fallbackRows.length > 0) {
-            rows = fallbackRows.map((r) => ({
-              ...r,
-              BusRunningStatus: 'Scheduled',
-              isReferenceSchedule: true,
-              dayStatus: 'daily',
-            }));
-            isReferenceSchedule = true;
-          }
-        }
       }
 
-      const ip = req ? clientIp(req) : '';
-      if (!isReferenceSchedule && rows.length > 0) {
-        db.timetableSearches.record({
-          fromId: from,
-          toId: to,
-          date,
-          totalBuses: rows.length,
-          resultsJson: JSON.stringify(rows),
-          ip,
-        });
+      if (fallbackRows.length === 0) {
+        const stored = db.timetableSearches.findLatest(from, to);
+        if (stored?.rows?.length > 0) fallbackRows = stored.rows;
+      }
+
+      if (fallbackRows.length === 0) {
+        fallbackRows = db.timetableSearches.findCorridorHistory(from, to, 10);
+      }
+
+      if (fallbackRows.length > 0) {
+        if (type !== '0') {
+          fallbackRows = fallbackRows.filter((r) =>
+            String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
+        }
+        if (fallbackRows.length > 0) {
+          rows = fallbackRows.map((r) => ({
+            ...r,
+            BusRunningStatus: 'Scheduled',
+            isReferenceSchedule: true,
+            dayStatus: 'daily',
+          }));
+          isReferenceSchedule = true;
+          rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
+        }
       }
     }
 

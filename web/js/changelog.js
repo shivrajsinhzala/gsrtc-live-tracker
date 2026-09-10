@@ -8,9 +8,27 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.31',
+    version: '2.7.32',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Fully readable multi-line route titles on mobile without text truncation or clipped destinations.',
+        gu: 'મોબાઇલ પર આખા રૂટના નામ અને ગંતવ્ય સ્થાન સ્પષ્ટ દેખાય તેવો મલ્ટી-લાઇન ડિસ્પ્લે સુધારો.',
+      },
+      {
+        en: 'Clean timetable departures for today without multi-day clutter or duplicate service rows.',
+        gu: 'આજના દિવસ માટે ફક્ત આજની જ બસોનું સુવ્યવસ્થિત સમયપત્રક દર્શાવવામાં આવ્યું.',
+      },
+      {
+        en: 'Improved bus plate badge layout preventing hyphen word breaks on compact screens.',
+        gu: 'મોબાઇલ સ્ક્રીન પર બસ નંબરના કાર્ડનું લેઆઉટ સુધારીને વધુ સ્પષ્ટ બનાવ્યું.',
+      },
+    ],
+  },
+  {
+    version: '2.7.31',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Redesigned timetable cards: prominent destination titles for scheduled buses and live pulse for running buses.',

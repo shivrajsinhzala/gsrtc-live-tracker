@@ -990,10 +990,45 @@ select.input {
 .tile .end { flex: none; text-align: right; display: flex; align-items: center; gap: 8px; color: var(--ink-3); }
 .tile .end .big { font-weight: 700; font-size: calc(15px * var(--step)); color: var(--ink); }
 .tile .end .small { font-size: calc(11px * var(--step)); color: var(--ink-3); }
-.tile .t1.route-title { font-weight: 700; font-size: calc(14.5px * var(--step)); letter-spacing: -.2px; color: var(--ink); }
-.tile .meta .plate-ref { font-family: var(--font-mono, monospace); font-size: calc(11.5px * var(--step)); color: var(--ink-3); letter-spacing: .2px; }
+.tile .t1.route-title {
+  font-weight: 700;
+  font-size: calc(14px * var(--step));
+  letter-spacing: -.2px;
+  color: var(--ink);
+  white-space: normal;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.tile .meta .plate-ref {
+  font-family: var(--font-mono, monospace);
+  font-size: calc(11.5px * var(--step));
+  color: var(--ink-3);
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
 .tile .end .dest-time { font-size: calc(11.5px * var(--step)); font-weight: 650; color: var(--ink-2); margin-top: 3px; }
 .tile .end.scheduled-end { padding-right: 2px; }
+
+@media (max-width: 480px) {
+  .tile {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .tile .glyph {
+    width: 32px;
+    height: 32px;
+  }
+  .tile .end {
+    gap: 6px;
+  }
+  .tile .end .big {
+    font-size: calc(14px * var(--step));
+  }
+}
 
 #routes-results {
   padding-bottom: calc(56px + env(safe-area-inset-bottom, 16px));

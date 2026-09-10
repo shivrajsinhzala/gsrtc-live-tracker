@@ -701,7 +701,6 @@ function rowHtml(row, i) {
         <span class="big num">${esc(clean(row.ArrivalTime) || '—')}</span>
         ${destTime ? `<span class="small num dest-time" title="${esc(t('scheduledArrival', { time: destTime }))}">→ ${esc(destTime)}</span>` : (when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : '')}
       </span>
-      ${isTodayRow ? icon('right', 'i i-sm') : ''}
     </span>
   </div>`;
 }
