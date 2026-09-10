@@ -8,9 +8,45 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.27',
+    version: '2.7.31',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Redesigned timetable cards: prominent destination titles for scheduled buses and live pulse for running buses.',
+        gu: 'ટાઇમટેબલ કાર્ડ્સની નવી ડિઝાઇન: શિડ્યુલ બસો માટે ગંતવ્ય સ્થાનનું નામ અને ચાલુ બસો માટે લાઇવ પલ્સ.',
+      },
+      {
+        en: 'Calculated destination arrival times displayed under departure timings on scheduled cards.',
+        gu: 'શિડ્યુલ બસોના ઉપડવાના સમય નીચે પહોંચવાનો અંદાજિત સમય દર્શાવવામાં આવ્યો.',
+      },
+      {
+        en: 'Smart context-aware filter chips and responsive header for compact mobile screens.',
+        gu: 'મોબાઇલ સ્ક્રીન માટે સ્માર્ટ ફિલ્ટર ચિપ્સ અને રિસ્પોન્સિવ હેડર.',
+      },
+      {
+        en: 'Enhanced bottom scroll clearance so the last bus card is always clearly visible above the tabbar.',
+        gu: 'છેલ્લું બસ કાર્ડ સરળતાથી જોઈ શકાય તે માટે બોટમ સ્પેસિંગ સુધારો.',
+      },
+    ],
+  },
+  {
+    version: '2.7.30',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Nearby major hub recommendations when searching smaller towns and intermediate stops.',
+        gu: 'નાના સ્ટેશનો અને ગામડાઓ માટે નજીકના મુખ્ય ડેપોનું સ્માર્ટ સૂચન.',
+      },
+      {
+        en: 'Master corridor timetable combining real-time and scheduled departures across dates.',
+        gu: 'લાઇવ અને શિડ્યુલ સમયપત્રકનું સંયુક્ત માસ્ટર ટાઇમટેબલ ડિસ્પ્લે.',
+      },
+    ],
+  },
+  {
+    version: '2.7.27',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'In-app Changelog in Settings to browse version history and updates.',
