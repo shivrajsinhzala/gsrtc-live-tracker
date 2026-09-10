@@ -276,6 +276,21 @@ function dateParam(value, fallback = ymd()) {
   if (!DATE_RE.test(value) || Number.isNaN(Date.parse(value))) throw new BadRequest('invalid date');
   return value;
 }
+function timeToMinutes(str) {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(str || '').trim());
+  if (!m) return Number.MAX_SAFE_INTEGER;
+  let h = +m[1] % 12;
+  if (/pm/i.test(m[3] || '')) h += 12;
+  return h * 60 + +m[2];
+}
+function busServiceKey(b) {
+  const code = String(b.TripCode || '').trim();
+  if (code) return `c:${code.toLowerCase()}`;
+  const time = String(b.ArrivalTime || '').trim().toLowerCase();
+  const route = String(b.RouteName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const stype = String(b.ServiceType || b.BusServiceType || '').trim().toLowerCase();
+  return `s:${time}|${route}|${stype}`;
+}
 function intParam(value, { min, max, fallback }) {
   if (value == null || value === '') return fallback;
   const n = Number(value);
@@ -1164,34 +1179,106 @@ const routes = {
   'GET /api/timetable': async (_segments, query, _body, req) => {
     const from = idParam(query.get('from'), 'from');
     const to = idParam(query.get('to'), 'to');
-    const date = dateParam(query.get('date'));
+    const dateQuery = query.get('date');
+    const date = dateParam(dateQuery);
     const type = String(intParam(query.get('type'), { min: 0, max: 999, fallback: 0 }));
     const page = intParam(query.get('page'), { min: 1, max: 100, fallback: 1 });
     const pageSize = intParam(query.get('pageSize'), { min: 1, max: 300, fallback: 80 });
     const fromName = String(query.get('fromName') || '').slice(0, 80);
     const toName = String(query.get('toName') || '').slice(0, 80);
     const forceReference = query.get('reference') === '1';
+    const combine = query.get('combine') !== '0';
 
     let rows = [];
     let isReferenceSchedule = false;
-    let referenceDate = '';
 
-    if (!forceReference) {
-      const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
-      const { data } = await cached(key, TTL.timetable,
-        () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
-        { staleMs: STALE.timetable });
+    if (combine || date === ymd()) {
+      const todayDate = ymd();
+      const tmrwDate = ymd(new Date(Date.now() + 86400000));
+      const todayKey = `tt:${from}:${to}:${todayDate}:${type}:${page}:${pageSize}`;
+      const tmrwKey = `tt:${from}:${to}:${tmrwDate}:${type}:${page}:${pageSize}`;
 
-      rows = Array.isArray(data) ? [...data] : [];
-    }
+      // 1. Fetch Today and Tomorrow schedules
+      const [todayRes, tmrwRes] = await Promise.all([
+        cached(todayKey, TTL.timetable,
+          () => gsrtc.timetable({ from, to, date: todayDate, type, page, pageSize }),
+          { staleMs: STALE.timetable }).catch(() => ({ data: [] })),
+        cached(tmrwKey, TTL.timetable,
+          () => gsrtc.timetable({ from, to, date: tmrwDate, type, page, pageSize }),
+          { staleMs: STALE.timetable }).catch(() => ({ data: [] })),
+      ]);
 
-    // Fallback: If upstream returns 0 buses for this date (common for dates > 1-2 days ahead where
-    // GSRTC hasn't published the operational day schedule yet, or when forceReference is requested),
-    // gracefully fall back to the standard daily timetable for this corridor (first trying today's live
-    // timetable, then the latest stored successful timetable from DB).
-    if (rows.length === 0 && (date !== ymd() || forceReference)) {
-      let fallbackRows = [];
-      if (date !== ymd()) {
+      const todayRows = Array.isArray(todayRes?.data) ? todayRes.data : [];
+      const tmrwRows = Array.isArray(tmrwRes?.data) ? tmrwRes.data : [];
+
+      // 2. Load historically verified services from SQLite
+      const historyRows = db.timetableSearches.findCorridorHistory(from, to, 10);
+
+      // 3. Merge: Today (live) -> Tomorrow (advance) -> History (daily)
+      const merged = new Map();
+      for (const b of todayRows) {
+        const key = busServiceKey(b);
+        merged.set(key, { ...b, dayStatus: 'today' });
+      }
+
+      for (const b of tmrwRows) {
+        const key = busServiceKey(b);
+        if (!merged.has(key)) {
+          merged.set(key, {
+            ...b,
+            dayStatus: 'tomorrow',
+            BusRunningStatus: 'Scheduled',
+          });
+        }
+      }
+
+      for (const b of historyRows) {
+        if (type !== '0') {
+          if (String(b.ServiceTypeID) !== type && String(b.BusServiceType) !== type) continue;
+        }
+        const key = busServiceKey(b);
+        if (!merged.has(key)) {
+          merged.set(key, {
+            ...b,
+            dayStatus: 'daily',
+            BusRunningStatus: 'Scheduled',
+            isReferenceSchedule: true,
+          });
+        }
+      }
+
+      rows = Array.from(merged.values());
+
+      if (type !== '0') {
+        rows = rows.filter((r) =>
+          String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
+      }
+
+      rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
+
+      const ip = req ? clientIp(req) : '';
+      if (todayRows.length > 0) {
+        db.timetableSearches.record({
+          fromId: from,
+          toId: to,
+          date: todayDate,
+          totalBuses: todayRows.length,
+          resultsJson: JSON.stringify(todayRows),
+          ip,
+        });
+      }
+    } else {
+      // Legacy / specific non-today date query with combine=0
+      if (!forceReference) {
+        const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
+        const { data } = await cached(key, TTL.timetable,
+          () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
+          { staleMs: STALE.timetable });
+        rows = Array.isArray(data) ? [...data] : [];
+      }
+
+      if (rows.length === 0 && (date !== ymd() || forceReference)) {
+        let fallbackRows = [];
         try {
           const todayKey = `tt:${from}:${to}:${ymd()}:${type}:${page}:${pageSize}`;
           const { data: todayData } = await cached(todayKey, TTL.timetable,
@@ -1199,33 +1286,41 @@ const routes = {
             { staleMs: STALE.timetable });
           if (Array.isArray(todayData) && todayData.length > 0) {
             fallbackRows = todayData;
-            referenceDate = ymd();
           }
         } catch {}
-      }
 
-      if (fallbackRows.length === 0) {
-        const stored = db.timetableSearches.findLatest(from, to);
-        if (stored?.rows?.length > 0) {
-          fallbackRows = stored.rows;
-          referenceDate = stored.date || '';
+        if (fallbackRows.length === 0) {
+          const stored = db.timetableSearches.findLatest(from, to);
+          if (stored?.rows?.length > 0) fallbackRows = stored.rows;
         }
-      }
 
-      if (fallbackRows.length > 0) {
-        if (type !== '0') {
-          fallbackRows = fallbackRows.filter((r) =>
-            String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
-        }
         if (fallbackRows.length > 0) {
-          rows = fallbackRows.map((r) => ({
-            ...r,
-            BusRunningStatus: 'Scheduled',
-            isReferenceSchedule: true,
-            referenceDate,
-          }));
-          isReferenceSchedule = true;
+          if (type !== '0') {
+            fallbackRows = fallbackRows.filter((r) =>
+              String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
+          }
+          if (fallbackRows.length > 0) {
+            rows = fallbackRows.map((r) => ({
+              ...r,
+              BusRunningStatus: 'Scheduled',
+              isReferenceSchedule: true,
+              dayStatus: 'daily',
+            }));
+            isReferenceSchedule = true;
+          }
         }
+      }
+
+      const ip = req ? clientIp(req) : '';
+      if (!isReferenceSchedule && rows.length > 0) {
+        db.timetableSearches.record({
+          fromId: from,
+          toId: to,
+          date,
+          totalBuses: rows.length,
+          resultsJson: JSON.stringify(rows),
+          ip,
+        });
       }
     }
 
@@ -1237,16 +1332,6 @@ const routes = {
 
     const totalBuses = rows.length;
     const ip = req ? clientIp(req) : '';
-    if (!isReferenceSchedule) {
-      db.timetableSearches.record({
-        fromId: from,
-        toId: to,
-        date,
-        totalBuses,
-        resultsJson: JSON.stringify(rows).slice(0, 65000),
-        ip,
-      });
-    }
     if (totalBuses === 0) {
       db.missedSearches.record({
         kind: 'route',
@@ -1255,7 +1340,7 @@ const routes = {
       });
     }
 
-    return { body: rows, ttl: isReferenceSchedule ? 300 : 30 };
+    return { body: rows, ttl: 30 };
   },
 
   'GET /api/station/parent': async (_segments, query) => {

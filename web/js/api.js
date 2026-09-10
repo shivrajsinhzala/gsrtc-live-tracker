@@ -258,12 +258,13 @@ export const api = {
   },
 
   /** Buses between two stations on a date, enriched with live corridor dispatch vehicles. */
-  timetable: async ({ from, to, date, type = 0, page = 1, pageSize = 80, fromName, toName, reference = 0 }, opts) =>
+  timetable: async ({ from, to, date, type = 0, page = 1, pageSize = 80, fromName, toName, reference = 0, combine = 1 }, opts) =>
     arr(await get(`/api/timetable?from=${q(from)}&to=${q(to)}&date=${q(date)}&type=${q(type)}`
       + `&page=${page}&pageSize=${pageSize}`
       + (fromName ? `&fromName=${q(fromName)}` : '')
       + (toName ? `&toName=${q(toName)}` : '')
-      + (reference ? `&reference=1` : ''), { timeout: 20000, ...opts })),
+      + (reference ? `&reference=1` : '')
+      + `&combine=${combine ? 1 : 0}`, { timeout: 20000, ...opts })),
 
   /** Check if a station is a sub-stop and has a parent central station or nearby hub. */
   stationParent: async (id, name, opts) =>

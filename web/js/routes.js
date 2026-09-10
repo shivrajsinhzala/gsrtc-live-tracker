@@ -18,7 +18,7 @@ import {
 const PAGE_SIZE = 80;
 
 let serviceTypes = [];
-let filter = { type: '0', runningOnly: false, departedOnly: false, sort: 'time' };
+let filter = { type: '0', runningOnly: false, departedOnly: false, sort: 'time', day: 'all' };
 let results = [];
 let totalPages = 1;
 let page = 1;
@@ -33,8 +33,10 @@ export function init() {
   stationField('#from', '#from-ac');
   stationField('#to', '#to-ac');
 
-  $('#date').value = ymd();
-  $('#date').min = ymd(new Date(Date.now() - 86400000));
+  if ($('#date')) {
+    $('#date').value = ymd();
+    $('#date').min = ymd(new Date(Date.now() - 86400000));
+  }
 
   $('#route-swap').addEventListener('click', swap);
   $('#find').addEventListener('click', () => search({ reset: true }));
@@ -177,20 +179,21 @@ async function search({ reset = false, forceReference = false } = {}) {
   if (from === to) return toast(t('sameStationAlert'), 'alert');
   if (busy) return;
 
-  if (reset) { page = 1; results = []; crowd = {}; suggestedParent = null; suggestedHub = null; }
+  if (reset) { page = 1; results = []; crowd = {}; suggestedParent = null; suggestedHub = null; filter.day = 'all'; }
   busy = true;
   const container = $('#routes-results');
   if (reset) container.innerHTML = skeletons(4);
 
   const fromName = $('#from').dataset.en || $('#from').value;
   const toName = $('#to').dataset.en || $('#to').value;
-  lastQuery = { from, to, date: $('#date').value || ymd(), type: filter.type, fromName, toName };
+  const dateVal = $('#date')?.value || ymd();
+  lastQuery = { from, to, date: dateVal, type: filter.type, fromName, toName };
   stats.recordFirstSearch(`${fromName} to ${toName}`, 'route');
   stats.recordFirstAction('search-route');
   stats.track('act:search-route', `${from}>${to}`);
   clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
   try {
-    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE, fromName, toName, reference: forceReference ? 1 : 0 });
+    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE, fromName, toName, reference: forceReference ? 1 : 0, combine: 1 });
     totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
     results = page === 1 ? rows : results.concat(rows);
     if (!rows.length && page === 1) {
@@ -275,25 +278,34 @@ function renderIdle(keep = false) {
 }
 
 function renderFilters() {
-  // Sorting and service-type chips wait for a *search*, not for results. Sixteen of them
-  // scrolled across the untouched screen offering to reorder nothing, so they are hidden until
-  // something has been asked for — but gating them on `results.length` instead was a trap: a
-  // service-type filter that matches nothing empties the list, which took the chips away with
-  // it and left the rider inside a filter with no way back out. The empty state literally says
-  // "Tap All to see every bus" while All was not on screen.
   const hasSearched = Boolean(lastQuery);
   const sorts = hasSearched ? [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']] : [];
   const types = hasSearched
     ? [{ ServiceTypeID: '0', ServiceTypeName: t('all') }, ...serviceTypes.filter((s) => s.ServiceTypeID !== '0')]
     : [];
+
+  const todayCount = results.filter((r) => !r.dayStatus || r.dayStatus === 'today').length;
+  const tmrwCount = results.filter((r) => r.dayStatus === 'tomorrow').length;
+  const dailyCount = results.filter((r) => r.dayStatus === 'daily').length;
+  const hasMultipleDays = hasSearched && (tmrwCount > 0 || dailyCount > 0);
+
+  const dayChips = hasMultipleDays ? `
+    <button class="chip${filter.day === 'all' ? ' on' : ''}" data-day="all">
+      ${icon('route', 'i i-sm')}${esc(t('filterAllDays'))} <span class="chip-count">${results.length}</span></button>
+    <button class="chip${filter.day === 'today' ? ' on' : ''}" data-day="today">
+      ${icon('play', 'i i-sm')}${esc(t('filterToday'))} <span class="chip-count">${todayCount}</span></button>
+    ${tmrwCount > 0 ? `<button class="chip${filter.day === 'tomorrow' ? ' on' : ''}" data-day="tomorrow">
+      ${icon('calendar', 'i i-sm')}${esc(t('filterTomorrow'))} <span class="chip-count">${tmrwCount}</span></button>` : ''}
+    ${dailyCount > 0 ? `<button class="chip${filter.day === 'daily' ? ' on' : ''}" data-day="daily">
+      ${icon('clock', 'i i-sm')}${esc(t('filterDaily'))} <span class="chip-count">${dailyCount}</span></button>` : ''}
+  ` : '';
+
   $('#routes-filters').innerHTML = `
     <button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
       ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
+    ${dayChips}
     ${hasSearched ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
       ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>` : ''}
-    <!-- Buses that have left the origin are still catchable further down the route, and
-         someone boarding from a later stop has no other way to find the plate. They were in
-         the list all along, sorted to the very bottom, which is the same as not being there. -->
     ${hasSearched ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
       ${icon('clock', 'i i-sm')}${esc(t('filterDeparted'))}</button>` : ''}
     ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
@@ -311,10 +323,11 @@ const isPremium = (row) => /volvo|sleeper|luxur|a\/?c|deluxe|intercity|super/i.t
  * For today, "sort by departure" has to mean *how soon*, not what the clock reads. Sorting on
  * the raw time puts the 12:30 AM service at the top of a list opened at two in the afternoon,
  * when it is really the last bus of the night — ten hours away, above buses leaving in minutes.
- * For any other date there is no "soon", so clock order is the right answer.
+ * Non-today services (tomorrow / daily) sort by clock time after today's departures.
  */
 function departureRank(row) {
-  if (lastQuery?.date !== ymd()) return timeToMinutes(row.ArrivalTime);
+  const isToday = !row.dayStatus || row.dayStatus === 'today';
+  if (!isToday) return 200000 + timeToMinutes(row.ArrivalTime);
   const when = untilDeparture(row.ArrivalTime);
   if (!when) return Number.MAX_SAFE_INTEGER;
   if (filter.departedOnly) return -when.minutes;
@@ -322,15 +335,19 @@ function departureRank(row) {
 }
 
 const hasDeparted = (row) => {
+  if (row.dayStatus && row.dayStatus !== 'today') return false;
   const when = untilDeparture(row.ArrivalTime);
   return Boolean(when) && when.minutes < 0;
 };
 
 function visibleRows() {
   let rows = results.slice();
+  if (filter.day && filter.day !== 'all') {
+    rows = rows.filter((r) => (r.dayStatus || 'today') === filter.day);
+  }
   if (filter.runningOnly) rows = rows.filter(isRunning);
   // Only meaningful for today; on another date nothing has "already left".
-  if (filter.departedOnly && lastQuery?.date === ymd()) rows = rows.filter(hasDeparted);
+  if (filter.departedOnly) rows = rows.filter(hasDeparted);
   const by = {
     time: (a, b) => departureRank(a) - departureRank(b),
     running: (a, b) => (isRunning(b) - isRunning(a)) || (departureRank(a) - departureRank(b)),
@@ -599,14 +616,21 @@ async function loadCrowd() {
 }
 
 function rowHtml(row, i) {
-  const isFuture = lastQuery?.date !== ymd();
-  const running = !isFuture && isRunning(row);
+  const isToday = !row.dayStatus || row.dayStatus === 'today';
+  const running = isToday && isRunning(row);
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
   const facts = duration(row.SchDuration);
-  const when = !isFuture ? untilDeparture(row.ArrivalTime) : null;
-  const plateText = row.isReferenceSchedule
+  const when = isToday ? untilDeparture(row.ArrivalTime) : null;
+  const plateText = (row.dayStatus === 'daily' || row.isReferenceSchedule)
     ? (clean(row.BusNo) || service || t('dailyService'))
     : (clean(row.BusNo) || '—');
+
+  let dayBadge = '';
+  if (row.dayStatus === 'tomorrow') {
+    dayBadge = `<span class="badge badge-tomorrow" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--brand); font-weight: 600;">${esc(t('badgeTomorrow'))}</span> · `;
+  } else if (row.dayStatus === 'daily' || row.isReferenceSchedule) {
+    dayBadge = `<span class="badge badge-daily" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-weight: 600;">${esc(t('badgeDaily'))}</span> · `;
+  }
 
   return `<div class="tile bus-tile" data-i="${i}" tabindex="0" role="button">
     <span class="glyph${running ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
@@ -616,7 +640,7 @@ function rowHtml(row, i) {
         ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
       </span>
       <span class="meta">
-        ${row.isReferenceSchedule ? `<span class="badge" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-weight: 600;">${esc(t('dailyBusBadge'))}</span> · ` : ''}
+        ${dayBadge}
         ${crowdChip(clean(row.BusNo))}
         ${running ? `<span class="meta-live">${esc(t('running'))}</span> · ` : ''}
         ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
@@ -639,6 +663,12 @@ function onFilterClick(e) {
   const chip = e.target.closest('.chip');
   if (!chip) return;
   if (chip.dataset.view) return setView(chip.dataset.view);
+  if (chip.dataset.day) {
+    filter.day = chip.dataset.day;
+    renderFilters();
+    if (results.length) renderResults();
+    return;
+  }
   if (chip.hasAttribute('data-running')) filter.runningOnly = !filter.runningOnly;
   else if (chip.hasAttribute('data-departed')) {
     filter.departedOnly = !filter.departedOnly;
@@ -738,6 +768,18 @@ function onResultClick(e) {
   if (!tile) return;
   const row = visibleRows()[+tile.dataset.i];
   if (!row) return;
+
+  if (row.dayStatus === 'tomorrow') {
+    return toast(t('tomorrowBusHint', {
+      time: clean(row.ArrivalTime) || '',
+    }), 'info');
+  }
+
+  if (row.dayStatus === 'daily') {
+    return toast(t('dailyBusHint', {
+      time: clean(row.ArrivalTime) || '',
+    }), 'info');
+  }
 
   if (lastQuery?.date && lastQuery.date !== ymd()) {
     return toast(t('futureBusTrackingHint', {

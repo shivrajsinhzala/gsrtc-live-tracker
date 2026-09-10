@@ -2253,7 +2253,7 @@ export const timetableSearches = {
     try {
       stmt(`INSERT INTO timetable_searches (from_id, to_id, date, total_buses, results_json, device, ip, at, day)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(String(fromId || ''), String(toId || ''), String(date || ''), Number(totalBuses) || 0, String(resultsJson || '').slice(0, 65535), String(device || ''), String(ip || ''), at, today());
+        .run(String(fromId || ''), String(toId || ''), String(date || ''), Number(totalBuses) || 0, String(resultsJson || ''), String(device || ''), String(ip || ''), at, today());
     } catch {}
   },
   recent(limit = 50) {
@@ -2266,17 +2266,59 @@ export const timetableSearches = {
   /** Returns the most recent successful timetable results for a given route pair. */
   findLatest(fromId, toId) {
     try {
-      const row = stmt(`
+      const rows = stmt(`
         SELECT results_json, total_buses, date
         FROM timetable_searches
         WHERE from_id = ? AND to_id = ? AND total_buses > 0 AND results_json != '' AND results_json != '[]'
-        ORDER BY id DESC LIMIT 1
-      `).get(String(fromId || ''), String(toId || ''));
-      if (!row?.results_json) return null;
-      const parsed = JSON.parse(row.results_json);
-      return Array.isArray(parsed) && parsed.length > 0 ? { rows: parsed, date: row.date } : null;
+        ORDER BY id DESC LIMIT 5
+      `).all(String(fromId || ''), String(toId || ''));
+      for (const row of rows) {
+        if (!row?.results_json) continue;
+        try {
+          const parsed = JSON.parse(row.results_json);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return { rows: parsed, date: row.date };
+          }
+        } catch {}
+      }
+      return null;
     } catch {
       return null;
+    }
+  },
+  /**
+   * Returns historically verified unique services for a route pair aggregated across
+   * recent search snapshots so no regular corridor bus is omitted.
+   */
+  findCorridorHistory(fromId, toId, maxSnapshots = 10) {
+    try {
+      const rows = stmt(`
+        SELECT results_json, date
+        FROM timetable_searches
+        WHERE from_id = ? AND to_id = ? AND total_buses > 0 AND results_json != '' AND results_json != '[]'
+        ORDER BY id DESC LIMIT ?
+      `).all(String(fromId || ''), String(toId || ''), maxSnapshots);
+      const uniqueServices = new Map();
+      for (const row of rows) {
+        if (!row?.results_json) continue;
+        try {
+          const list = JSON.parse(row.results_json);
+          if (!Array.isArray(list)) continue;
+          for (const bus of list) {
+            const code = String(bus.TripCode || '').trim();
+            const time = String(bus.ArrivalTime || '').trim().toLowerCase();
+            const route = String(bus.RouteName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const stype = String(bus.ServiceType || bus.BusServiceType || '').trim().toLowerCase();
+            const key = code ? `code:${code.toLowerCase()}` : `sig:${time}|${route}|${stype}`;
+            if (!uniqueServices.has(key)) {
+              uniqueServices.set(key, { ...bus, seenDate: row.date });
+            }
+          }
+        } catch {}
+      }
+      return Array.from(uniqueServices.values());
+    } catch {
+      return [];
     }
   },
   /**

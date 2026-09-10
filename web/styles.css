@@ -731,7 +731,7 @@ button[data-act="me"].flying svg {
 }
 
 .stack > * + * { margin-top: var(--space-2); }
-.row-date { margin-top: var(--space-2); }
+.row-date, .row-search, .row-find { margin-top: var(--space-2); }
 .row { display: flex; gap: 10px; align-items: stretch; }
 .row.tight { gap: 8px; }
 .grow { flex: 1; min-width: 0; }
@@ -859,6 +859,19 @@ select.input {
   display: inline-flex; align-items: center; gap: 6px;
 }
 .chip.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.chip .chip-count {
+  font-size: calc(11px * var(--step));
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-weight: 700;
+  margin-left: 2px;
+}
+.chip.on .chip-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: var(--brand-ink);
+}
 
 /* ---------------------------------------------------------------- cards */
 .card {

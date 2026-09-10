@@ -114,11 +114,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.7.29" as="style" />
+<link rel="preload" href="styles.css?v=2.7.30" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="modulepreload" href="bundle.js?v=2.7.29" />
+<link rel="modulepreload" href="bundle.js?v=2.7.30" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.7.29" />
+<link rel="stylesheet" href="styles.css?v=2.7.30" />
 </head>
 <body>
 
@@ -406,11 +406,9 @@
           </svg>
         </button>
       </div>
-      <div class="row row-date">
-        <div class="field grow">
-          <input id="date" class="input plain" type="date" aria-label="Date" />
-        </div>
-        <button class="btn" id="find">Find buses</button>
+      <input id="date" type="hidden" />
+      <div class="row row-search" style="margin-top: var(--space-2);">
+        <button class="btn block" id="find">Find buses</button>
       </div>
     </div>
     <section class="ad-slot-wrap ad-top routes-ad-top" aria-label="Advertisement"
@@ -607,6 +605,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="bundle.js?v=2.7.29"></script>
+<script type="module" src="bundle.js?v=2.7.30"></script>
 </body>
 </html>
