@@ -17,6 +17,7 @@ import * as stats from './stats.js';
 import * as chime from './chime.js';
 import * as haptics from './haptics.js';
 import * as clarity from './clarity.js';
+import * as changelog from './changelog.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
 const SCRIPT_V = document.querySelector('script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '';
@@ -78,6 +79,13 @@ function render() {
           ${icon('refresh', 'i i-xs')} ${esc(t('checkNow'))}
         </button>
       </div>
+      <button class="list-row" data-act="changelog" type="button">
+        <span class="row-glyph">${icon('clock')}</span>
+        <span class="lbl">${esc(t('changelog'))}
+          <span class="hint">${esc(t('changelogHint'))}</span>
+        </span>
+        <span class="row-tail">${icon('right')}</span>
+      </button>
     </div>
 
     <h2 class="sec-title">${esc(t('secLive'))}</h2>
@@ -259,6 +267,8 @@ function render() {
   // After the markup, and after every re-render — the badge lives inside the HTML this
   // function replaces, so painting it only on first show loses it to the next render.
   feedback.paintRating();
+
+  document.querySelectorAll('#settings-body .seg').forEach((s) => positionSegIndicator(s, { animate: false }));
 }
 
 async function updateMapCacheStat() {
@@ -392,6 +402,7 @@ function onClick(e) {
   if (act === 'check-update') {
     handleCheckUpdate(e.target.closest('button'));
   }
+  if (act === 'changelog') changelog.open();
   if (act === 'feedback') feedback.open();
   if (act === 'helpline') helpline.open();
   if (act === 'permissions') permissions.openPrimer();

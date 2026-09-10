@@ -72,10 +72,7 @@ export function untilDeparture(clockValue) {
   const target = timeToMinutes(clockValue);
   if (target === Number.MAX_SAFE_INTEGER) return null;
   const now = new Date();
-  let diff = target - (now.getHours() * 60 + now.getMinutes());
-  // Timetables wrap past midnight; take whichever reading is closest to now.
-  if (diff < -720) diff += 1440;
-  if (diff > 720) diff -= 1440;
+  const diff = target - (now.getHours() * 60 + now.getMinutes());
 
   // Past a certain point "left 713 min ago" is noise — the clock time already says it.
   if (diff <= -90) return { minutes: diff, label: '', state: 'gone' };

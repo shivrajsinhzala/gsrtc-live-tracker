@@ -26,6 +26,7 @@ let lastQuery = null;
 let busy = false;
 let view = 'list';   // 'list' | 'map'
 let crowd = {};      // plate -> what riders have said, for the rows on screen
+let suggestedParent = null;
 
 export function init() {
   stationField('#from', '#from-ac');
@@ -175,20 +176,20 @@ async function search({ reset = false } = {}) {
   if (from === to) return toast(t('sameStationAlert'), 'alert');
   if (busy) return;
 
-  if (reset) { page = 1; results = []; crowd = {}; }
+  if (reset) { page = 1; results = []; crowd = {}; suggestedParent = null; }
   busy = true;
   const container = $('#routes-results');
   if (reset) container.innerHTML = skeletons(4);
 
-  lastQuery = { from, to, date: $('#date').value || ymd(), type: filter.type };
   const fromName = $('#from').dataset.en || $('#from').value;
   const toName = $('#to').dataset.en || $('#to').value;
+  lastQuery = { from, to, date: $('#date').value || ymd(), type: filter.type, fromName, toName };
   stats.recordFirstSearch(`${fromName} to ${toName}`, 'route');
   stats.recordFirstAction('search-route');
   stats.track('act:search-route', `${from}>${to}`);
   clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
   try {
-    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE });
+    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE, fromName, toName });
     totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
     results = page === 1 ? rows : results.concat(rows);
     if (!rows.length && page === 1) {
@@ -196,6 +197,24 @@ async function search({ reset = false } = {}) {
       clarity.event(clarity.SmartEvents.ROUTES_SEARCH_NO_BUSES);
     } else if (rows.length && page === 1) {
       clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUCCESS);
+    }
+
+    if (page === 1 && rows.length <= 2) {
+      try {
+        const [pTo, pFrom] = await Promise.all([
+          to ? api.stationParent(to, toName) : null,
+          from ? api.stationParent(from, fromName) : null,
+        ]);
+        const pToId = pTo?.parent?.id || pTo?.parent?.StationID || pTo?.parent?.StationId;
+        const pFromId = pFrom?.parent?.id || pFrom?.parent?.StationID || pFrom?.parent?.StationId;
+        if (pTo?.parent && String(pToId) !== String(to)) {
+          suggestedParent = { side: 'to', station: pTo.parent, originalName: toName };
+        } else if (pFrom?.parent && String(pFromId) !== String(from)) {
+          suggestedParent = { side: 'from', station: pFrom.parent, originalName: fromName };
+        }
+      } catch {
+        suggestedParent = null;
+      }
     }
     // Both scripts, because this row is redrawn long after the search: a recent search stored
     // only in English kept showing "Morbi -> Rajkot" in Latin text on an otherwise Gujarati
@@ -279,12 +298,6 @@ function departureRank(row) {
   if (lastQuery?.date !== ymd()) return timeToMinutes(row.ArrivalTime);
   const when = untilDeparture(row.ArrivalTime);
   if (!when) return Number.MAX_SAFE_INTEGER;
-  // Sorting the signed minutes directly puts the *most* past bus on top — at 2pm the 4:45am
-  // service (-590) sorted above one that left ten minutes ago. Anything already gone belongs
-  // below everything you can still catch, most recently departed first.
-  // While filtering to departed buses the whole list is in the past, so the ordinary rule
-  // (push everything gone to the bottom) would order them oldest-first. Most recently gone is
-  // the one still within reach.
   if (filter.departedOnly) return -when.minutes;
   return when.minutes >= -10 ? when.minutes : 100000 - when.minutes;
 }
@@ -312,24 +325,47 @@ const parseDur = (s) => {
   return p.length >= 2 && !p.some(Number.isNaN) ? p[0] * 60 + p[1] : 1e9;
 };
 
+function parentNoteHtml() {
+  if (!suggestedParent) return '';
+  const s = suggestedParent.station;
+  const targetName = localName(clean(s.name || s.StationName), clean(s.nameGu || s.StationNameGuj));
+  const origName = suggestedParent.originalName;
+  const targetId = s.id || s.StationID || s.StationId;
+  const targetEn = s.name || s.StationName || '';
+  const targetGu = s.nameGu || s.StationNameGuj || '';
+  return `
+    <div class="note" style="margin-bottom: var(--space-3); align-items: center; justify-content: space-between; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+        ${icon('info', 'i i-sm')}
+        <span style="font-size: calc(12.5px * var(--step)); color: var(--ink-2);">${esc(t('fewBusesForSubstation', { name: origName }))}</span>
+      </div>
+      <button class="btn sm quiet" data-act="switch-parent" data-side="${esc(suggestedParent.side)}" data-id="${esc(targetId)}" data-name="${esc(targetEn)}" data-gu="${esc(targetGu)}" style="flex: none; padding: 0 10px; min-height: 32px; font-size: calc(12.5px * var(--step));">
+        ${esc(targetName)} ${icon('right', 'i i-xs')}
+      </button>
+    </div>`;
+}
+
 function renderResults() {
   const rows = visibleRows();
   if (rows.length) install.markEngaged();
   const container = $('#routes-results');
   if (!rows.length) {
-    // A search that returns nothing is a rider who did not get an answer, and the count of
-    // those is the clearest signal of what the app is missing — but only if the route travels
-    // with it. This used to fire with no detail at all, so every miss landed in one undifferentiated
-    // counter with no way to tell which station pairs actually need better coverage.
-    // Only when we know which pair missed. A detail-less miss is stored under the bare event
-    // name, and 1,186 of those piled into a single row that says a search failed without saying
-    // what was searched — noise that outnumbered every real pair put together.
     if (lastQuery) stats.track('miss:no-buses', `${lastQuery.from}>${lastQuery.to}`);
-    // A service-type filter that matched nothing is not the same as a route with no buses —
-    // saying "nothing scheduled between these stations" when there are fifty of them, just none
-    // of the chosen class, sends the rider away from a service they could have caught.
     const type = filter.type !== '0'
       && serviceTypes.find((x) => String(x.ServiceTypeID) === String(filter.type));
+
+    let parentBtn = '';
+    if (suggestedParent) {
+      const s = suggestedParent.station;
+      const targetName = localName(clean(s.name || s.StationName), clean(s.nameGu || s.StationNameGuj));
+      const targetId = s.id || s.StationID || s.StationId;
+      const targetEn = s.name || s.StationName || '';
+      const targetGu = s.nameGu || s.StationNameGuj || '';
+      parentBtn = `<button class="btn ghost block" data-act="switch-parent" data-side="${esc(suggestedParent.side)}" data-id="${esc(targetId)}" data-name="${esc(targetEn)}" data-gu="${esc(targetGu)}">
+        ${icon('search', 'i i-sm')}${esc(t('tryParentStation', { station: targetName }))}
+      </button>`;
+    }
+
     container.innerHTML = type
       ? emptyState({
         glyph: 'bus',
@@ -338,6 +374,7 @@ function renderResults() {
       })
       : emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') })
         + `<div class="flow pad-3" style="padding-top:0">
+          ${parentBtn}
           ${isToday($('#date').value)
             ? `<button class="btn ghost block" data-act="try-tomorrow">${icon('calendar', 'i i-sm')}${esc(t('tryTomorrow'))}</button>`
             : ''}
@@ -345,7 +382,8 @@ function renderResults() {
           <a class="btn ghost block" href="https://gsrtc.in/site/" target="_blank" rel="noopener">
             ${icon('ticket', 'i i-sm')}${esc(t('bookTicket'))}
           </a>
-          <div class="fine" style="text-align:center; opacity:0.8; margin-top:0.6rem">${esc(t('hubTransferHint'))}</div>
+          <p class="hint center" style="margin-top:0.6rem">${esc(t('hubTransferHint'))}</p>
+          <p class="hint center">${esc(t('routeIntermediateTip'))}</p>
         </div>`;
     return;
   }
@@ -354,6 +392,7 @@ function renderResults() {
   const saved = store.commutes.has($('#from').dataset.val, $('#to').dataset.val);
 
   container.innerHTML = `
+    ${parentNoteHtml()}
     <h2 class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
       <span class="sec-title-actions">
         ${saved
@@ -364,9 +403,10 @@ function renderResults() {
         </a>
       </span>
     </h2>
-    ${rows.map(rowHtml).join('')}
+    ${rows.map((r, i) => rowHtml(r, i)).join('')}
     ${page < totalPages ? `<button class="btn ghost block" data-act="more">
-      ${icon('down', 'i i-sm')}${esc(t('nextDepartures'))}</button>` : ''}`;
+      ${icon('down', 'i i-sm')}${esc(t('nextDepartures'))}</button>` : ''}
+    <p class="hint center" style="margin: 1.2rem 0.5rem 0.5rem;">${esc(t('routeIntermediateTip'))}</p>`;
 
   container.dataset.from = fromName;
   container.dataset.to = toName;
@@ -450,13 +490,14 @@ function rowHtml(row, i) {
       <span class="meta">
         ${crowdChip(clean(row.BusNo))}
         ${running ? `<span class="meta-live">${esc(t('running'))}</span> · ` : ''}
-        ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span> · ` : ''}
-        ${esc(facts)}</span>
+        ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
+        ${facts ? ` · ${esc(facts)}` : ''}
+      </span>
       <span class="t2">${esc(localName(clean(row.RouteName), clean(row.RouteNameGuj)))}</span>
     </span>
     <span class="end">
       <span>
-        <span class="big num">${esc(clean(row.ArrivalTime) || '—')}</span>
+        <span class="big num">${esc(clean(row.ArrivalTime) || t('live'))}</span>
         ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : ''}
       </span>
       ${icon('right', 'i i-sm')}
@@ -514,6 +555,19 @@ function onResultClick(e) {
   }
 
   const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'switch-parent') {
+    const btn = e.target.closest('[data-act="switch-parent"]');
+    if (!btn) return;
+    const side = btn.dataset.side;
+    const id = btn.dataset.id;
+    const name = btn.dataset.name;
+    const gu = btn.dataset.gu || '';
+    const target = side === 'from' ? $('#from') : $('#to');
+    target.value = localName(name, gu);
+    Object.assign(target.dataset, { val: id, en: name, gu });
+    suggestedParent = null;
+    return search({ reset: true });
+  }
   if (act === 'search') return search({ reset: true });
   if (act === 'swap-stations') {
     swap();

@@ -257,10 +257,16 @@ export const api = {
     return arr(await get(`/api/depot/departures?depotId=${q(depotId)}${date ? `&date=${q(date)}` : ''}&page=${page}&pageSize=${pageSize}`, { timeout: 15000, ...opts }));
   },
 
-  /** Buses between two stations on a date. */
-  timetable: async ({ from, to, date, type = 0, page = 1, pageSize = 80 }, opts) =>
+  /** Buses between two stations on a date, enriched with live corridor dispatch vehicles. */
+  timetable: async ({ from, to, date, type = 0, page = 1, pageSize = 80, fromName, toName }, opts) =>
     arr(await get(`/api/timetable?from=${q(from)}&to=${q(to)}&date=${q(date)}&type=${q(type)}`
-      + `&page=${page}&pageSize=${pageSize}`, { timeout: 20000, ...opts })),
+      + `&page=${page}&pageSize=${pageSize}`
+      + (fromName ? `&fromName=${q(fromName)}` : '')
+      + (toName ? `&toName=${q(toName)}` : ''), { timeout: 20000, ...opts })),
+
+  /** Check if a station is a sub-stop and has a parent central station. */
+  stationParent: async (id, name, opts) =>
+    get(`/api/station/parent?id=${q(id || '')}&name=${q(name || '')}`, opts),
 
   serviceTypes: async (opts) => arr(await get('/api/servicetypes', opts)),
 

@@ -1,0 +1,318 @@
+/* In-app Changelog: curated, rider-facing release notes.
+   Internal architecture, admin views, and telemetry are deliberately omitted or framed as
+   bug fixes and performance improvements. */
+
+import { icon } from './icons.js';
+import { t, getLang } from './i18n.js';
+import { $, esc, openSheet } from './ui.js';
+
+export const RELEASES = [
+  {
+    version: '2.7.27',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    badge: 'latest',
+    items: [
+      {
+        en: 'In-app Changelog in Settings to browse version history and updates.',
+        gu: 'સેટિંગ્સમાં નવી આવૃત્તિઓ અને ફેરફારો જોવા માટે ચેન્જલોગ સુવિધા.',
+      },
+      {
+        en: 'Smart station fallback and corridor bus discovery when searching minor stops.',
+        gu: 'નાના સ્ટોપ શોધતી વખતે મુખ્ય સેન્ટ્રલ સ્ટેશન સૂચન અને રૂટ પર ચાલતી બસોની શોધ.',
+      },
+      {
+        en: 'Bug fixes and performance improvements for smoother tracking.',
+        gu: 'સરળ ટ્રેકિંગ માટે બગ ફિક્સ અને પર્ફોર્મન્સ સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.26',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Streamlined 3x2 Quick Action grid for trip and tracking controls.',
+        gu: 'બસ અને મુસાફરી નિયંત્રણો માટે સરળ 3x2 ક્વિક એક્શન ગ્રીડ.',
+      },
+      {
+        en: 'High-speed single app bundle for faster startup and lower mobile data usage.',
+        gu: 'ઝડપી એપ લોડિંગ અને ઓછા ડેટા વપરાશ માટે સિંગલ હાઇ-સ્પીડ બંડલ.',
+      },
+      {
+        en: 'Refined UI chrome responsiveness and layout polish.',
+        gu: 'મોબાઇલ સ્ક્રીન પર આકર્ષક લેઆઉટ અને રિસ્પોન્સિવ સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.25',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Marquee text animation for long station and route names in route capsule.',
+        gu: 'લાંબા સ્ટેશન અને રૂટના નામ સરળતાથી વાંચવા માટે એનિમેટેડ માર્કી ડિસ્પ્લે.',
+      },
+      {
+        en: 'Bug fixes and rendering improvements.',
+        gu: 'બગ ફિક્સ અને ડિસ્પ્લે સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.22 - 2.7.24',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Smooth flight zoom animation when framing between your location and the tracked bus.',
+        gu: 'તમારા લોકેશન અને બસ વચ્ચે સ્મૂધ ફ્લાઇટ ઝૂમ એનિમેશન.',
+      },
+      {
+        en: 'Recenter radar button with active tracking target state and visual feedback.',
+        gu: 'બસને નકશા પર કેન્દ્રમાં રાખવા માટે એક્ટિવ રડાર રીસેન્ટર બટન.',
+      },
+      {
+        en: 'Refined route header and station typography.',
+        gu: 'રૂટ હેડર અને સ્ટેશન લખાણની સ્પષ્ટતામાં સુધારો.',
+      },
+    ],
+  },
+  {
+    version: '2.7.18 - 2.7.21',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Real-time journey corridor display in status header (Origin → Destination).',
+        gu: 'બસ સ્ટેટસ હેડરમાં પ્રારંભિક અને અંતિમ સ્ટેશન સાથે સંપૂર્ણ રૂટ પ્રદર્શન.',
+      },
+      {
+        en: 'Smart validation preventing duplicate same-station searches.',
+        gu: 'સમાન સ્ટેશન શોધ સુરક્ષા અને સરળ સર્ચ પ્રક્રિયા.',
+      },
+      {
+        en: 'Smoother sheet transitions and route capsule layout polish.',
+        gu: 'શીટ ટ્રાન્ઝિશન અને રૂટ કેપ્સ્યુલ લેઆઉટમાં સુધારો.',
+      },
+    ],
+  },
+  {
+    version: '2.7.16 - 2.7.17',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Battery Saver Mode: lightens map rendering and pauses heavy animations.',
+        gu: 'લાંબી મુસાફરી દરમિયાન બેટરી બચાવવા માટે બેટરી સેવર મોડ.',
+      },
+      {
+        en: 'Faster live bus tracking response times and optimized memory caching.',
+        gu: 'ઝડપી લાઈવ બસ ટ્રેકિંગ અને મેમરી વપરાશમાં ઘટાડો.',
+      },
+      {
+        en: 'General stability improvements.',
+        gu: 'સામાન્ય સ્થિરતા અને પર્ફોર્મન્સ સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.11 - 2.7.15',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Conductor Contact Finder: lookup live crew phone numbers directly by bus number plate.',
+        gu: 'કંડક્ટર કોન્ટેક્ટ ફાઇન્ડર: બસ નંબર પ્લેટથી સીધો લાઈવ કંડક્ટરનો ફોન નંબર મેળવો.',
+      },
+      {
+        en: 'Online Ticket Booking: direct booking access for advance seat reservation on official GSRTC portal.',
+        gu: 'ઓનલાઇન ટિકિટ બુકિંગ: GSRTC પોર્ટલ પર સીધા એડવાન્સ સીટ રિઝર્વેશનની સુવિધા.',
+      },
+      {
+        en: 'Compact action button symmetry and clean plate chip formatters.',
+        gu: 'એક્શન બટન્સની સપ્રમાણતા અને બસ નંબર પ્લેટ ફોર્મેટર સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.7 - 2.7.10',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Signature tactile micro-animations and subtle haptic feedback across touch controls.',
+        gu: 'બટન અને કંટ્રોલ્સ માટે આધુનિક ટેક્ટાઇલ એનિમેશન અને હેપ્ટિક ફીડબેક.',
+      },
+      {
+        en: 'Rocket locate flight animation to smoothly glide to your current location.',
+        gu: 'તમારા વર્તમાન લોકેશન પર સરળતાથી પહોંચવા માટે રોકેટ ફ્લાઇટ એનિમેશન.',
+      },
+      {
+        en: 'GSRTC PNR auto-detection and 9-digit booking search.',
+        gu: 'GSRTC PNR ઓટો-ડિટેક્શન અને 9-અંકનું બુકિંગ સર્ચ.',
+      },
+      {
+        en: 'Dynamic route progress indicator adapted for alternate highway corridors.',
+        gu: 'વૈકલ્પિક હાઇવે રૂટ માટે અનુકૂળ ડાયનેમિક રૂટ પ્રોગ્રેસ ઇન્ડિકેટર.',
+      },
+    ],
+  },
+  {
+    version: '2.7.0 - 2.7.6',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Modern typography upgrade with Apple SF Pro and Inter font options (Default, Crisp, Warm).',
+        gu: 'Apple SF Pro અને Inter ફોન્ટ વિકલ્પો સાથે આધુનિક ટાઇપોગ્રાફી (ડિફોલ્ટ, ક્રિસ્પ, વૉર્મ).',
+      },
+      {
+        en: 'Polished route & stops timeline sheet with comfortable spacing and safe-area support.',
+        gu: 'સ્ટેશન સમયરેખા અને સ્ટોપ્સ શીટ માટે આરામદાયક સ્પેસિંગ અને લેઆઉટ.',
+      },
+      {
+        en: 'Manual update check control in Settings.',
+        gu: 'સેટિંગ્સમાં મેન્યુઅલ અપડેટ ચેક કરવાની સુવિધા.',
+      },
+    ],
+  },
+  {
+    version: '2.6.4 - 2.6.11',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Swiss Transit Line visual redesign for bus status card.',
+        gu: 'બસ સ્ટેટસ કાર્ડ માટે સ્વિસ ટ્રાન્ઝિટ લાઇન ડિઝાઇનમાં આધુનિક ફેરફાર.',
+      },
+      {
+        en: 'Origin → Destination banner and corridor route highlights.',
+        gu: 'પ્રારંભિક → અંતિમ સ્ટેશન બેનર અને રૂટ કોરિડોર હાઇલાઇટ્સ.',
+      },
+      {
+        en: 'Anti-reversal bus heading algorithm and route progress indicator.',
+        gu: 'બસની દિશા માટે એન્ટી-રિવર્સલ અલ્ગોરિધમ અને પ્રોગ્રેસ ટ્રેકર.',
+      },
+      {
+        en: 'UI responsiveness improvements for compact mobile screens.',
+        gu: 'નાની મોબાઇલ સ્ક્રીન માટે યુઝર ઇન્ટરફેસ સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.5.4 - 2.5.9',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Real-time road snapping: live bus GPS trails snap accurately to actual highway geometry.',
+        gu: 'રોડ સ્નેપિંગ: બસના લાઈવ GPS રૂટ હાઇવે રસ્તાઓ પર ચોક્કસ રીતે ગોઠવાય છે.',
+      },
+      {
+        en: 'Cinematic smooth drone camera zoom when switching between buses.',
+        gu: 'બસો વચ્ચે સ્વિચ કરતી વખતે સિનેમેટિક સ્મૂધ ડ્રોન કેમેરા ઝૂમ.',
+      },
+      {
+        en: 'Squircle bus marker pins distinguishing moving vs stopped buses.',
+        gu: 'ચાલતી અને ઊભેલી બસોને સ્પષ્ટ ઓળખવા માટે સ્ક્વિર્કલ પિન માર્કર.',
+      },
+      {
+        en: 'Telemetry filtering to eliminate GPS jumps and reverse glitches.',
+        gu: 'ખોટા GPS જમ્પ અને ભૂલો દૂર કરવા માટે ફિલ્ટરિંગ સુધારાઓ.',
+      },
+    ],
+  },
+  {
+    version: '2.4.0 - 2.5.3',
+    date: { en: 'August 2026', gu: 'ઓગસ્ટ 2026' },
+    items: [
+      {
+        en: 'Directional squircle arrow bus marker showing true bearing and movement direction.',
+        gu: 'બસની સાચી દિશા અને ગતિ દર્શાવતું નેવિગેશન એરો માર્કર.',
+      },
+      {
+        en: 'Dark mode map contrast with Auto, Light, and Dark basemap modes.',
+        gu: 'ઓટો, લાઇટ અને ડાર્ક મોડ સાથે નકશાના રંગોનું અનુકૂલન.',
+      },
+      {
+        en: 'Offline snapshot recovery and compact polyline route rendering.',
+        gu: 'ઑફલાઇન સ્નેપશોટ પુનઃપ્રાપ્તિ અને કોમ્પેક્ટ પોલીલાઇન રૂટ.',
+      },
+    ],
+  },
+  {
+    version: '2.1.0 - 2.3.0',
+    date: { en: 'August 2026', gu: 'ઓગસ્ટ 2026' },
+    items: [
+      {
+        en: 'High-resolution map tiles with standard, detailed terrain, and satellite views.',
+        gu: 'સ્ટાન્ડર્ડ, ડિટેઇલ્ડ અને સેટેલાઇટ વ્યૂ સાથે હાઇ-રિઝોલ્યુશન નકશા.',
+      },
+      {
+        en: 'Calibrated delicate micro-haptic feedback controls in Settings.',
+        gu: 'સેટિંગ્સમાં માઇક્રો-હેપ્ટિક વાઇબ્રેશન નિયંત્રણ વિકલ્પો.',
+      },
+      {
+        en: 'In-app feedback and rating system.',
+        gu: 'એપમાં સીધો પ્રતિસાદ અને રેટિંગ આપવાની સુવિધા.',
+      },
+    ],
+  },
+  {
+    version: '2.0.0',
+    date: { en: 'August 2026', gu: 'ઓગસ્ટ 2026' },
+    items: [
+      {
+        en: 'GSRTC Depot Helplines & Services directory.',
+        gu: 'GSRTC ડેપો હેલ્પલાઇન અને સત્તાવાર સેવાઓ ડિરેક્ટરી.',
+      },
+      {
+        en: 'Faster timetable search and nearby bus station discovery.',
+        gu: 'ઝડપી સમયપત્રક શોધ અને નજીકના બસ સ્ટેશનોની માહિતી.',
+      },
+    ],
+  },
+];
+
+/** Renders the changelog sheet HTML body. */
+export function renderChangelog() {
+  const lang = getLang();
+
+  return `
+    <div class="changelog-sheet">
+      <div class="changelog-intro">
+        <p class="changelog-intro-lead">${esc(t('changelogSubtitle'))}</p>
+      </div>
+      <div class="changelog-timeline">
+        ${RELEASES.map((rel) => {
+          const dateStr = rel.date[lang] || rel.date.en;
+          const isLatest = rel.badge === 'latest';
+          return `
+            <article class="changelog-card${isLatest ? ' changelog-card-latest' : ''}">
+              <header class="changelog-card-header">
+                <div class="changelog-meta">
+                  <span class="changelog-version">v${esc(rel.version)}</span>
+                  ${isLatest ? `<span class="changelog-badge">${esc(t('changelogLatest'))}</span>` : ''}
+                </div>
+                <span class="changelog-date">${esc(dateStr)}</span>
+              </header>
+              <ul class="changelog-list">
+                ${rel.items.map((item) => {
+                  const text = item[lang] || item.en;
+                  return `
+                    <li class="changelog-item">
+                      <span class="changelog-dot" aria-hidden="true">${icon('check', 'i i-xs')}</span>
+                      <span class="changelog-text">${esc(text)}</span>
+                    </li>
+                  `;
+                }).join('')}
+              </ul>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+/** Opens the Changelog bottom sheet dialog. */
+export function open() {
+  openSheet({
+    title: t('changelogTitle'),
+    subtitle: t('changelogSubtitle'),
+    body: renderChangelog(),
+    tall: true,
+  });
+}

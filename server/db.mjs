@@ -1369,6 +1369,24 @@ export const stations = {
   },
 
 
+  /** Look up a station record by its ID. */
+  byId(id) {
+    if (!id) return null;
+    return stmt(`SELECT id, name, name_gu AS nameGu, lat, lng FROM stations WHERE id = ?`).get(String(id).trim()) || null;
+  },
+
+  /** Discovers if a station is a sub-stop (e.g. GIDC, X, Linear) and finds its parent primary station. */
+  parentOf(stationOrName) {
+    const raw = typeof stationOrName === 'string' ? stationOrName : stationOrName?.name;
+    if (!raw) return null;
+    const cleaned = raw.replace(/\b(GIDC|X|CROSS ROAD|LINEAR|STAND|DEPOT|NAKA|CHOKDI|CIRCLE|BYPASS|HIGHWAY|OCTROINAKA|OCTROI|OPP|NEAR|CHAR RASTA|RASTA)\b.*/i, '').trim();
+    if (cleaned && cleaned.toLowerCase() !== raw.toLowerCase()) {
+      const parent = stmt(`SELECT id, name, name_gu AS nameGu, lat, lng FROM stations WHERE lower(name) = ? LIMIT 1`).get(cleaned.toLowerCase());
+      if (parent && String(parent.id) !== String(stationOrName?.id)) return parent;
+    }
+    return null;
+  },
+
   /** id -> name for the ids given. Unknown ids are simply absent; callers fall back to the id. */
   names(ids = []) {
     const wanted = [...new Set(ids.map(String).filter(Boolean))];

@@ -3654,7 +3654,7 @@ body.tour-open { overflow: hidden; }
    the row rather than wrapping, which is the failure this rule exists to prevent. */
 @media (max-width: 520px) {
   .list-row.wraps .seg { flex: 1 0 100%; margin-top: var(--space-2); }
-  .list-row.wraps .seg button { flex: 1; text-align: center; }
+  .list-row.wraps .seg button { width: 100%; text-align: center; }
 }
 .row-glyph { color: var(--ink-3); display: grid; place-items: center; flex: none; }
 .row-glyph.danger, .lbl.danger { color: var(--danger); }
@@ -3726,7 +3726,8 @@ body.tour-open { overflow: hidden; }
    bordered list-row, e.g. Track's plate/PNR switch) a tinted-only box reads as a flat panel —
    or, once its buttons fill nearly the whole thing, as a text field — rather than a control. */
 .seg {
-  display: flex; gap: 3px; background: var(--surface-2); padding: 3px; border-radius: var(--r-sm);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  gap: 3px; background: var(--surface-2); padding: 3px; border-radius: var(--r-sm);
   border: 1px solid var(--line);
   position: relative;
   flex-shrink: 0;
@@ -3749,7 +3750,7 @@ body.tour-open { overflow: hidden; }
 .seg button {
   border: 0; background: transparent; color: var(--ink-2); border-radius: 7px;
   padding: 6px 9px; font-size: calc(12.5px * var(--step)); font-weight: 620;
-  flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap;
+  width: 100%; min-width: 0; text-align: center; white-space: nowrap;
   position: relative; z-index: 1;
   cursor: pointer;
   transition: color .2s cubic-bezier(0.32, 0.72, 0, 1),
@@ -4698,3 +4699,111 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 .fb-nudge-lead { color: var(--ink-2); line-height: 1.55; margin: 0; max-width: 38ch; }
 .fb-nudge .fb-stars { justify-content: center; }
 .fb-nudge .fb-star .i { width: 32px; height: 32px; }
+
+/* ------------------------------------------------------------------ changelog */
+.changelog-sheet {
+  padding: var(--space-3) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.changelog-intro {
+  margin-bottom: var(--space-1);
+}
+.changelog-intro-lead {
+  margin: 0;
+  font-size: calc(13px * var(--step));
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.changelog-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.changelog-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-card, 14px);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  transition: border-color .15s ease;
+}
+.changelog-card-latest {
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--border-subtle));
+  background: color-mix(in srgb, var(--brand-wash) 35%, var(--surface-2));
+}
+.changelog-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 60%, transparent);
+}
+.changelog-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.changelog-version {
+  font-weight: 700;
+  font-size: calc(14.5px * var(--step));
+  color: var(--ink-1);
+  letter-spacing: -0.2px;
+}
+.changelog-badge {
+  font-size: calc(10.5px * var(--step));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--brand);
+  color: #fff;
+}
+.changelog-date {
+  font-size: calc(12px * var(--step));
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.changelog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.changelog-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: calc(13px * var(--step));
+  line-height: 1.48;
+  color: var(--ink-2);
+}
+.changelog-dot {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand);
+}
+.changelog-dot .i {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.5;
+}
+.changelog-text {
+  flex: 1;
+  min-width: 0;
+}
+
