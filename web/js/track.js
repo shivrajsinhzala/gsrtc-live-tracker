@@ -105,6 +105,49 @@ const nudgeDismissed = new Set();   // plates the rider has waved the alert nudg
 let nudgeCounted = false;    // the suggestion is counted once, not once per 20s poll
 let isProgrammaticMove = false; // suppresses userMoved flags during programmatic flyTo / panTo
 
+const INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000; // 20 minutes without user interaction
+let lastUserActivity = Date.now();
+let isPausedForInactivity = false;
+let consecutive404 = 0;
+let lastCrowdFetchedAt = 0;
+const CROWD_REFRESH_MS = 60 * 1000; // 1 minute between crowd report polls
+
+function recordUserActivity() {
+  lastUserActivity = Date.now();
+  if (isPausedForInactivity) {
+    resumeTracking();
+  }
+}
+
+export function resumeTracking() {
+  isPausedForInactivity = false;
+  lastUserActivity = Date.now();
+  $('#inactivity-pause-banner')?.remove();
+  if (plate && screenActive && !document.hidden) {
+    poll();
+  }
+}
+
+function renderInactivityPauseBanner() {
+  if ($('#inactivity-pause-banner')) return;
+  const statusEl = $('#track-status');
+  if (!statusEl) return;
+  const banner = document.createElement('div');
+  banner.id = 'inactivity-pause-banner';
+  banner.className = 'note';
+  banner.style.cssText = 'margin: var(--space-2) var(--space-3); display: flex; align-items: center; justify-content: space-between; gap: 10px;';
+  banner.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+      ${icon('clock', 'i i-sm')}
+      <span style="font-size: calc(12.5px * var(--step)); color: var(--ink-2);">${esc(t('trackingPausedInactivity'))}</span>
+    </div>
+    <button class="btn sm quiet" data-act="resume-tracking" style="flex: none; padding: 0 10px; min-height: 32px; font-size: calc(12.5px * var(--step));">
+      ${esc(t('resume'))}
+    </button>
+  `;
+  statusEl.prepend(banner);
+}
+
 /* ------------------------------------------------------------------ setup */
 export function init() {
   map = createMap('map', { zoom: 7 });
@@ -245,8 +288,9 @@ export function init() {
     }
   });
 
-  ['pointerdown', 'keydown'].forEach((ev) => {
+  ['pointerdown', 'keydown', 'touchstart', 'scroll', 'click'].forEach((ev) => {
     window.addEventListener(ev, () => {
+      recordUserActivity();
       if (plate && screenActive && store.settings.get().keepAwake === true) {
         if (!wakeLock) requestWakeLock();
         else resetWakeLockTimer();
@@ -259,7 +303,14 @@ export function init() {
   // If it's been far longer than any legitimate poll interval, force one rather than leave
   // the rider staring at a bus that stopped moving.
   setInterval(() => {
-    if (!plate || document.hidden || !screenActive) return;
+    if (!plate || document.hidden || !screenActive || isPausedForInactivity) return;
+    if (Date.now() - lastUserActivity > INACTIVITY_TIMEOUT_MS) {
+      isPausedForInactivity = true;
+      stopPolling();
+      renderInactivityPauseBanner();
+      return;
+    }
+    if (consecutive404 >= 3) return;
     if (Date.now() - lastPollAt > 45000) poll();
   }, 15000);
 
@@ -499,12 +550,13 @@ async function openTicketSheet(pnrNo) {
 
 export function onShow() {
   screenActive = true;
+  recordUserActivity();
   setTimeout(() => map?.invalidateSize(), 60);
   renderChips();
   if (!plate) {
     renderIdle();
   } else {
-    if (!timer && !document.hidden) poll();
+    if (!timer && !document.hidden && !isPausedForInactivity) poll();
     requestWakeLock();
   }
   ensureMyLocation();
@@ -661,6 +713,11 @@ export async function start(nextPlate, context = null) {
     emit('nav', 'track');
     requestWakeLock();
     ensureMyLocation();
+    lastUserActivity = Date.now();
+    isPausedForInactivity = false;
+    consecutive404 = 0;
+    lastCrowdFetchedAt = 0;
+    $('#inactivity-pause-banner')?.remove();
     if (!watchingSince) watchingSince = Date.now();
     poll();
     fetchConductorInfo(next);
@@ -744,9 +801,13 @@ function stopPolling() {
 }
 
 /** Automatic pacing: the interval follows what the bus is doing, not a fixed clock. */
-function schedule() {
+function schedule(forceSeconds = null) {
   clearTimeout(timer);
-  if (document.hidden || !screenActive) return;
+  if (document.hidden || !screenActive || isPausedForInactivity) return;
+  if (forceSeconds) {
+    timer = setTimeout(poll, forceSeconds * 1000);
+    return;
+  }
   const s = store.settings.get();
   const isBatterySaver = document.body.classList.contains('battery-saver') || s.batterySaver;
   const base = Math.max(10, isBatterySaver ? Math.max(30, s.refresh) : s.refresh);
@@ -761,14 +822,24 @@ function schedule() {
 
 async function poll() {
   if (!plate || !screenActive) return;
+  if (Date.now() - lastUserActivity > INACTIVITY_TIMEOUT_MS) {
+    isPausedForInactivity = true;
+    stopPolling();
+    renderInactivityPauseBanner();
+    return;
+  }
   lastPollAt = Date.now();
   const mine = plate;
   controller?.abort();
   controller = new AbortController();
   try {
-    refreshCrowd(mine);
+    if (Date.now() - lastCrowdFetchedAt > CROWD_REFRESH_MS) {
+      lastCrowdFetchedAt = Date.now();
+      refreshCrowd(mine);
+    }
     const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
     if (mine !== plate || !screenActive) return;
+    consecutive404 = 0;
     lastTrack = track || null;
     if (track?.fixes?.length) adoptServerFixes(track.fixes, track.trail);
     handleRow(vehicle, track);
@@ -782,12 +853,20 @@ async function poll() {
     );
     clarity.event(clarity.SmartEvents.TRACK_BUS_ERROR);
     renderOfflineOrError(e);
+    if (e instanceof ApiError && (e.status === 404 || e.kind === 'http-404' || e.status === 400)) {
+      consecutive404++;
+    }
   } finally {
     // schedule() reasons about route geometry to pick the next interval — if that ever throws
     // on a malformed fix, the timer must still get set, or this was the last poll of the trip.
-    if (mine === plate && screenActive && !document.hidden) {
-      try { schedule(); } catch { timer = setTimeout(poll, 20000); }
-      ensureMyLocation();
+    if (mine === plate && screenActive && !document.hidden && !isPausedForInactivity) {
+      if (consecutive404 >= 3) {
+        stopPolling();
+      } else {
+        const backoffSec = consecutive404 > 0 ? 45 : null;
+        try { schedule(backoffSec); } catch { timer = setTimeout(poll, 20000); }
+        ensureMyLocation();
+      }
     }
   }
 }
@@ -3060,6 +3139,7 @@ function renderOfflineOrError(err) {
     $('#track-status').innerHTML = `
       <div class="pad-3 flow">
         ${note('info', t('busParkedTitle', { plate }), t('busParkedDesc'))}
+        <button class="btn ghost block" data-act="refresh-track">${icon('refresh', 'i i-sm')}${esc(t('refreshTrack'))}</button>
         <button class="btn ghost block" data-act="search-routes-depot">${icon('route', 'i i-sm')}${esc(t('searchRoutesInstead'))}</button>
       </div>` + plateFormatHint();
     return;
@@ -3131,6 +3211,14 @@ function onStatusClick(e) {
       }
       break;
     }
+    case 'refresh-track':
+      clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
+      consecutive404 = 0;
+      poll();
+      break;
+    case 'resume-tracking':
+      resumeTracking();
+      break;
     case 'retry':
       clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
       poll();

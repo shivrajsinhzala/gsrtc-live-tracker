@@ -535,6 +535,14 @@ const DIVISION_CENTERS = [
 ];
 
 
+const vehiclePollHistory = new Map(); // `${ip}:${plate}` -> { count, firstAt, lastAt }
+setInterval(() => {
+  const cutoff = Date.now() - 30 * 60 * 1000;
+  for (const [key, record] of vehiclePollHistory) {
+    if (record.lastAt < cutoff) vehiclePollHistory.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
 const routes = {
   'GET /health': async () => ({ body: healthBody(), ttl: 0 }),
 
@@ -545,14 +553,46 @@ const routes = {
    * `track` is what lets a client show speed and movement on the very first render instead
    * of waiting out two of its own polls.
    */
-  'GET /api/vehicle': async (segments, query) => {
+  'GET /api/vehicle': async (segments, query, _body, req) => {
     const plate = plateParam(segments[0]);
     const date = dateParam(query.get('date'));
     const focused = query.get('focus') === '1';
     const today = date === ymd();
+    const ip = req ? clientIp(req) : '';
+
+    let allowWatch = true;
+    if (ip && plate && today) {
+      const key = `${ip}:${plate}`;
+      const now = Date.now();
+      let record = vehiclePollHistory.get(key);
+      if (!record || now - record.lastAt > 3 * 60 * 1000) {
+        // More than 3 minutes gap: fresh tracking session
+        record = { count: 1, firstAt: now, lastAt: now };
+      } else {
+        record.count++;
+        record.lastAt = now;
+      }
+      vehiclePollHistory.set(key, record);
+
+      // If this IP has polled the exact same plate continuously > 180 times (~60 mins) without a break:
+      // Stop registering watch interest to allow server tracker to evict the plate from upstream polling.
+      if (record.count > 180) {
+        allowWatch = false;
+      }
+
+      // If this IP has polled > 360 times continuously (2 hours without pause — zombie territory):
+      // Throttle upstream request and serve only from memory/cache or return 429
+      if (record.count > 360) {
+        const tracked = tracker.get(plate);
+        if (tracked?.row) {
+          return { body: { vehicle: tracked.row, track: await trackPayload(tracked) }, ttl: 30 };
+        }
+        throw new BadRequest('Tracking paused due to continuous polling. Please refresh.', 429);
+      }
+    }
 
     // Only today's buses are worth tracking continuously; a past date never changes.
-    if (today) tracker.watch(plate, { focused });
+    if (today && allowWatch) tracker.watch(plate, { focused });
 
     const tracked = today ? tracker.get(plate) : null;
     if (tracked?.row && Date.now() - tracked.updatedAt < TTL.vehicle) {
@@ -1128,19 +1168,32 @@ const routes = {
     const type = String(intParam(query.get('type'), { min: 0, max: 999, fallback: 0 }));
     const page = intParam(query.get('page'), { min: 1, max: 100, fallback: 1 });
     const pageSize = intParam(query.get('pageSize'), { min: 1, max: 300, fallback: 80 });
+    const fromName = String(query.get('fromName') || '').slice(0, 80);
+    const toName = String(query.get('toName') || '').slice(0, 80);
+
     const key = `tt:${from}:${to}:${date}:${type}:${page}:${pageSize}`;
     const { data } = await cached(key, TTL.timetable,
       () => gsrtc.timetable({ from, to, date, type, page, pageSize }),
       { staleMs: STALE.timetable });
 
-    const totalBuses = Array.isArray(data) ? data.length : 0;
+    let rows = Array.isArray(data) ? [...data] : [];
+
+    // Discover parent primary stations if searching sub-stations
+    const stFrom = db.stations.byId(from);
+    const stTo = db.stations.byId(to);
+    const parentFrom = db.stations.parentOf(stFrom || fromName);
+    const parentTo = db.stations.parentOf(stTo || toName);
+
+
+
+    const totalBuses = rows.length;
     const ip = req ? clientIp(req) : '';
     db.timetableSearches.record({
       fromId: from,
       toId: to,
       date,
       totalBuses,
-      resultsJson: JSON.stringify(data || []).slice(0, 65000),
+      resultsJson: JSON.stringify(rows).slice(0, 65000),
       ip,
     });
     if (totalBuses === 0) {
@@ -1151,7 +1204,16 @@ const routes = {
       });
     }
 
-    return { body: data, ttl: 60 };
+    return { body: rows, ttl: 30 };
+  },
+
+  'GET /api/station/parent': async (_segments, query) => {
+    const id = query.get('id') ? idParam(query.get('id'), 'id') : '';
+    const name = String(query.get('name') || '').slice(0, 80);
+    let st = id ? db.stations.byId(id) : null;
+    if (!st && name) st = { id: '', name };
+    const parent = st ? db.stations.parentOf(st) : null;
+    return { body: { parent: parent || null }, ttl: 3600 };
   },
 
   'GET /api/trip': async (_segments, query) => {
@@ -2755,9 +2817,10 @@ const server = http.createServer(async (req, res) => {
     if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
     const nested = Boolean(routes[twoPart]);
-    const { body, ttl } = await handler(segments.slice(nested ? 3 : 2), url.searchParams, null, req);
+    const { body, ttl, headers = {} } = await handler(segments.slice(nested ? 3 : 2), url.searchParams, null, req);
     return send(req, res, 200, body, {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
+      ...headers,
     });
   } catch (e) {
     if (e instanceof BadRequest) return send(req, res, e.status || 400, { error: e.message });
