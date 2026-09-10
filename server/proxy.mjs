@@ -1210,10 +1210,12 @@ const routes = {
   'GET /api/station/parent': async (_segments, query) => {
     const id = query.get('id') ? idParam(query.get('id'), 'id') : '';
     const name = String(query.get('name') || '').slice(0, 80);
+    const exclude = String(query.get('exclude') || '').split(',').map((s) => s.trim()).filter(Boolean);
     let st = id ? db.stations.byId(id) : null;
     if (!st && name) st = { id: '', name };
     const parent = st ? db.stations.parentOf(st) : null;
-    return { body: { parent: parent || null }, ttl: 3600 };
+    const hub = id ? db.stations.nearestHub(id, exclude) : null;
+    return { body: { parent: parent || null, hub: hub || null }, ttl: 3600 };
   },
 
   'GET /api/trip': async (_segments, query) => {

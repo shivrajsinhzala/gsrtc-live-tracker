@@ -27,6 +27,7 @@ let busy = false;
 let view = 'list';   // 'list' | 'map'
 let crowd = {};      // plate -> what riders have said, for the rows on screen
 let suggestedParent = null;
+let suggestedHub = null;    // { side, hub: {id,name,nameGu,distanceKm}, originalName }
 
 export function init() {
   stationField('#from', '#from-ac');
@@ -67,7 +68,7 @@ export function onHide() { routemap.onHide(); }
  */
 export function relabel() {
   renderFilters();
-  if (results.length) renderResults();
+  if (results.length || lastQuery) renderResults();
   else renderIdle();
 }
 
@@ -176,7 +177,7 @@ async function search({ reset = false } = {}) {
   if (from === to) return toast(t('sameStationAlert'), 'alert');
   if (busy) return;
 
-  if (reset) { page = 1; results = []; crowd = {}; suggestedParent = null; }
+  if (reset) { page = 1; results = []; crowd = {}; suggestedParent = null; suggestedHub = null; }
   busy = true;
   const container = $('#routes-results');
   if (reset) container.innerHTML = skeletons(4);
@@ -202,8 +203,8 @@ async function search({ reset = false } = {}) {
     if (page === 1 && rows.length <= 2) {
       try {
         const [pTo, pFrom] = await Promise.all([
-          to ? api.stationParent(to, toName) : null,
-          from ? api.stationParent(from, fromName) : null,
+          to ? api.stationParent(to, toName, { exclude: from }) : null,
+          from ? api.stationParent(from, fromName, { exclude: to }) : null,
         ]);
         const pToId = pTo?.parent?.id || pTo?.parent?.StationID || pTo?.parent?.StationId;
         const pFromId = pFrom?.parent?.id || pFrom?.parent?.StationID || pFrom?.parent?.StationId;
@@ -212,8 +213,26 @@ async function search({ reset = false } = {}) {
         } else if (pFrom?.parent && String(pFromId) !== String(from)) {
           suggestedParent = { side: 'from', station: pFrom.parent, originalName: fromName };
         }
+        // Hub suggestion: when 0 results and no direct parent station was found.
+        // If both endpoints have hubs, choose the one with the closer distance.
+        if (!rows.length && !suggestedParent) {
+          const hubFrom = pFrom?.hub;
+          const hubTo   = pTo?.hub;
+          if (hubFrom && hubTo) {
+            if (hubFrom.distanceKm <= hubTo.distanceKm) {
+              suggestedHub = { side: 'from', hub: hubFrom, originalName: fromName };
+            } else {
+              suggestedHub = { side: 'to', hub: hubTo, originalName: toName };
+            }
+          } else if (hubFrom && String(hubFrom.id) !== String(from) && String(hubFrom.id) !== String(to)) {
+            suggestedHub = { side: 'from', hub: hubFrom, originalName: fromName };
+          } else if (hubTo && String(hubTo.id) !== String(to) && String(hubTo.id) !== String(from)) {
+            suggestedHub = { side: 'to', hub: hubTo, originalName: toName };
+          }
+        }
       } catch {
         suggestedParent = null;
+        suggestedHub = null;
       }
     }
     // Both scripts, because this row is redrawn long after the search: a recent search stored
@@ -345,6 +364,74 @@ function parentNoteHtml() {
     </div>`;
 }
 
+function hubBoxHtml() {
+  if (!suggestedHub || suggestedParent) return '';
+  const { side, hub, originalName } = suggestedHub;
+  const hubLocal = localName(clean(hub.name), clean(hub.nameGu));
+  const origLocal = clean(originalName);
+
+  const fromVal = $('#from').dataset.val, fromEn = $('#from').dataset.en || $('#from').value, fromGu = $('#from').dataset.gu || '';
+  const toVal = $('#to').dataset.val, toEn = $('#to').dataset.en || $('#to').value, toGu = $('#to').dataset.gu || '';
+  const fromLocal = localName(fromEn, fromGu);
+  const toLocal = localName(toEn, toGu);
+
+  let primaryLeg, secondaryLeg;
+  if (side === 'from') {
+    // Rider is at a small stop (e.g. Hardmatia -> Ahmedabad)
+    // Primary: Search Rajkot -> Ahmedabad
+    // Secondary: Search Hardmatia -> Rajkot
+    primaryLeg = {
+      fromId: hub.id, fromName: hub.name, fromGu: hub.nameGu,
+      toId: toVal, toName: toEn, toGu,
+      label: t('searchInstead', { from: hubLocal, to: toLocal }),
+    };
+    secondaryLeg = {
+      fromId: fromVal, fromName: fromEn, fromGu,
+      toId: hub.id, toName: hub.name, toGu: hub.nameGu,
+      label: t('searchConnector', { from: fromLocal, to: hubLocal }),
+    };
+  } else {
+    // Destination is a small stop (e.g. Morbi -> Bangavadi)
+    // Primary: Search Morbi -> Tankara
+    // Secondary: Search Tankara -> Bangavadi
+    primaryLeg = {
+      fromId: fromVal, fromName: fromEn, fromGu,
+      toId: hub.id, toName: hub.name, toGu: hub.nameGu,
+      label: t('searchInstead', { from: fromLocal, to: hubLocal }),
+    };
+    secondaryLeg = {
+      fromId: hub.id, fromName: hub.name, fromGu: hub.nameGu,
+      toId: toVal, toName: toEn, toGu,
+      label: t('searchConnector', { from: hubLocal, to: toLocal }),
+    };
+  }
+
+  return `
+    <div class="note hub-suggestion-box" style="flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: var(--space-3); border: 1px solid var(--line-2);">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        ${icon('signpost', 'i i-sm')}
+        <span style="font-weight: 650; color: var(--ink); font-size: calc(13.5px * var(--step));">
+          ${esc(t('hubBoxTitle', { hub: hubLocal }))}
+        </span>
+      </div>
+      <p style="font-size: calc(12.5px * var(--step)); color: var(--ink-2); line-height: 1.45; margin: 0;">
+        ${esc(t('hubBoxDesc', { station: origLocal, hub: hubLocal, km: hub.distanceKm }))}
+      </p>
+      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
+        <button class="btn sm block" data-act="search-leg"
+          data-from-id="${esc(primaryLeg.fromId)}" data-from-name="${esc(primaryLeg.fromName)}" data-from-gu="${esc(primaryLeg.fromGu)}"
+          data-to-id="${esc(primaryLeg.toId)}" data-to-name="${esc(primaryLeg.toName)}" data-to-gu="${esc(primaryLeg.toGu)}">
+          ${icon('search', 'i i-xs')}${esc(primaryLeg.label)}
+        </button>
+        <button class="btn sm ghost block" data-act="search-leg"
+          data-from-id="${esc(secondaryLeg.fromId)}" data-from-name="${esc(secondaryLeg.fromName)}" data-from-gu="${esc(secondaryLeg.fromGu)}"
+          data-to-id="${esc(secondaryLeg.toId)}" data-to-name="${esc(secondaryLeg.toName)}" data-to-gu="${esc(secondaryLeg.toGu)}">
+          ${icon('arrowRight', 'i i-xs')}${esc(secondaryLeg.label)}
+        </button>
+      </div>
+    </div>`;
+}
+
 function renderResults() {
   const rows = visibleRows();
   if (rows.length) install.markEngaged();
@@ -372,7 +459,8 @@ function renderResults() {
         title: t('noBusesFiltered', { type: localName(clean(type.ServiceTypeName), clean(type.ServiceTypeNameGuj)) }),
         body: t('noBusesFilteredB'),
       })
-      : emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') })
+      : `${hubBoxHtml()}`
+        + emptyState({ glyph: 'bus', title: t('noBuses'), body: t('noBusesB') })
         + `<div class="flow pad-3" style="padding-top:0">
           ${parentBtn}
           ${isToday($('#date').value)
@@ -567,6 +655,14 @@ function onResultClick(e) {
     Object.assign(target.dataset, { val: id, en: name, gu });
     suggestedParent = null;
     return search({ reset: true });
+  }
+  if (act === 'search-leg') {
+    const btn = e.target.closest('[data-act="search-leg"]');
+    if (!btn) return;
+    const { fromId, fromName, fromGu, toId, toName, toGu } = btn.dataset;
+    suggestedHub = null;
+    stats.track('act:search-hub-leg', `${fromId}>${toId}`);
+    return setStations({ fromId, fromName, fromGu, toId, toName, toGu }, true);
   }
   if (act === 'search') return search({ reset: true });
   if (act === 'swap-stations') {

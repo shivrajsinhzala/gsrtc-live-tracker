@@ -1387,6 +1387,72 @@ export const stations = {
     return null;
   },
 
+  /**
+   * Finds the nearest major GSRTC district depot or taluka hub to a given station using Haversine distance.
+   * Returns null if the station has no geocoded coordinates.
+   * Excludes any IDs passed in `excludeIds` (e.g. the other search endpoint).
+   */
+  nearestHub(stationId, excludeIds = []) {
+    if (!stationId) return null;
+    const st = stmt(`SELECT id, lat, lng FROM stations WHERE id = ?`).get(String(stationId).trim());
+    if (!st?.lat || !st?.lng) return null;
+
+    // Major GSRTC depots and taluka headquarters with known coords
+    const HUBS = [
+      { id: '464',   name: 'Ahmedabad',     nameGu: 'અમદાવાદ',       lat: 23.01379, lng: 72.59263 },
+      { id: '470',   name: 'Rajkot',        nameGu: 'રાજકોટ',         lat: 22.29098, lng: 70.80225 },
+      { id: '15004', name: 'Vadodara',      nameGu: 'વડોદરા',         lat: 22.29941, lng: 73.20812 },
+      { id: '505',   name: 'Surat',         nameGu: 'સુરત',           lat: 21.20349, lng: 72.84198 },
+      { id: '595',   name: 'Bhavnagar',     nameGu: 'ભાવનગર',         lat: 21.77009, lng: 72.13669 },
+      { id: '497',   name: 'Jamnagar',      nameGu: 'જામનગર',         lat: 22.46931, lng: 70.06133 },
+      { id: '462',   name: 'Morbi',         nameGu: 'મોરબી',          lat: 22.80814, lng: 70.82290 },
+      { id: '705',   name: 'Surendranagar', nameGu: 'સુરેન્દ્રનગર',  lat: 22.72062, lng: 71.64808 },
+      { id: '594',   name: 'Bhuj',          nameGu: 'ભુજ',            lat: 23.25017, lng: 69.67070 },
+      { id: '650',   name: 'Gandhidham',    nameGu: 'ગાંધીધામ',       lat: 23.07155, lng: 70.14615 },
+      { id: '438',   name: 'Gandhinagar',   nameGu: 'ગાંધીનગર',       lat: 23.21620, lng: 72.64310 },
+      { id: '1052',  name: 'Junagadh',      nameGu: 'જૂનાગઢ',         lat: 21.52273, lng: 70.45536 },
+      { id: '525',   name: 'Nadiad',        nameGu: 'નડિયાદ',         lat: 22.69345, lng: 72.85894 },
+      { id: '517',   name: 'Anand',         nameGu: 'આણંદ',           lat: 22.55771, lng: 72.95496 },
+      { id: '532',   name: 'Mehsana',       nameGu: 'મહેસાણા',        lat: 23.60096, lng: 72.39525 },
+      { id: '491',   name: 'Palanpur',      nameGu: 'પાલનપુર',        lat: 24.17387, lng: 72.43735 },
+      { id: '1053',  name: 'Amreli',        nameGu: 'અમરેલી',         lat: 21.60215, lng: 71.21814 },
+      { id: '488',   name: 'Porbandar',     nameGu: 'પોરબંદર',        lat: 21.63986, lng: 69.60886 },
+      { id: '1088',  name: 'Botad',         nameGu: 'બોટાદ',          lat: 22.16880, lng: 71.66740 },
+      { id: '543',   name: 'Navsari',       nameGu: 'નવસારી',         lat: 20.95054, lng: 72.92228 },
+      { id: '707',   name: 'Wankaner',      nameGu: 'વાંકાનેર',       lat: 22.60415, lng: 70.94342 },
+      { id: '1702',  name: 'Tankara',       nameGu: 'ટંકારા',         lat: 22.65498, lng: 70.74613 },
+      { id: '463',   name: 'Halvad',        nameGu: 'હળવદ',           lat: 23.01380, lng: 71.18495 },
+      { id: '657',   name: 'Chotila',       nameGu: 'ચોટિલા',         lat: 22.42283, lng: 71.19227 },
+      { id: '640',   name: 'Limbdi',        nameGu: 'લીંબડી',         lat: 22.57046, lng: 71.80842 },
+      { id: '1057',  name: 'Gondal',        nameGu: 'ગોંડલ',          lat: 21.96029, lng: 70.79310 },
+      { id: '1077',  name: 'Jetpur',        nameGu: 'જેતપુર',         lat: 21.75529, lng: 70.61933 },
+      { id: '536',   name: 'Viramgam',      nameGu: 'વિરમગામ',        lat: 23.12676, lng: 72.05107 },
+    ];
+
+    const excludes = new Set(excludeIds.map(String));
+    excludes.add(String(st.id));
+
+    const toRad = (d) => d * Math.PI / 180;
+    const haversine = (lat1, lng1, lat2, lng2) => {
+      const R = 6371; // Earth radius km
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2
+        + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    let best = null;
+    let bestDist = Infinity;
+    for (const hub of HUBS) {
+      if (excludes.has(String(hub.id))) continue;
+      const dist = haversine(st.lat, st.lng, hub.lat, hub.lng);
+      if (dist < bestDist) { bestDist = dist; best = hub; }
+    }
+    if (!best) return null;
+    return { ...best, distanceKm: Math.round(bestDist) };
+  },
+
   /** id -> name for the ids given. Unknown ids are simply absent; callers fall back to the id. */
   names(ids = []) {
     const wanted = [...new Set(ids.map(String).filter(Boolean))];

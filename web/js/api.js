@@ -264,9 +264,9 @@ export const api = {
       + (fromName ? `&fromName=${q(fromName)}` : '')
       + (toName ? `&toName=${q(toName)}` : ''), { timeout: 20000, ...opts })),
 
-  /** Check if a station is a sub-stop and has a parent central station. */
+  /** Check if a station is a sub-stop and has a parent central station or nearby hub. */
   stationParent: async (id, name, opts) =>
-    get(`/api/station/parent?id=${q(id || '')}&name=${q(name || '')}`, opts),
+    get(`/api/station/parent?id=${q(id || '')}&name=${q(name || '')}${opts?.exclude ? `&exclude=${q(opts.exclude)}` : ''}`, opts),
 
   serviceTypes: async (opts) => arr(await get('/api/servicetypes', opts)),
 
