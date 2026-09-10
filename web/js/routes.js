@@ -171,7 +171,7 @@ function isToday(value) {
   return !value || value === ymd();
 }
 
-async function search({ reset = false } = {}) {
+async function search({ reset = false, forceReference = false } = {}) {
   const from = $('#from').dataset.val, to = $('#to').dataset.val;
   if (!from || !to) return toast(t('pickBoth'), 'alert');
   if (from === to) return toast(t('sameStationAlert'), 'alert');
@@ -190,7 +190,7 @@ async function search({ reset = false } = {}) {
   stats.track('act:search-route', `${from}>${to}`);
   clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
   try {
-    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE, fromName, toName });
+    const rows = await api.timetable({ ...lastQuery, page, pageSize: PAGE_SIZE, fromName, toName, reference: forceReference ? 1 : 0 });
     totalPages = Math.max(1, parseInt(rows[0]?.TotalPage, 10) || 1);
     results = page === 1 ? rows : results.concat(rows);
     if (!rows.length && page === 1) {
@@ -432,6 +432,40 @@ function hubBoxHtml() {
     </div>`;
 }
 
+function referenceNoteHtml() {
+  if (!results[0]?.isReferenceSchedule) return '';
+  return `
+    <div class="note" style="margin-bottom: var(--space-3); border-color: var(--line-2); align-items: flex-start; gap: 10px;">
+      <span style="color: var(--brand); flex: none; margin-top: 2px;">${icon('clock', 'i i-sm')}</span>
+      <div style="flex: 1; min-width: 0;">
+        <div style="font-weight: 650; color: var(--ink); font-size: calc(13px * var(--step));">
+          ${esc(t('regularTimetableTitle'))}
+        </div>
+        <div style="font-size: calc(12px * var(--step)); color: var(--ink-2); margin-top: 2px; line-height: 1.45;">
+          ${esc(t('regularTimetableDesc'))}
+        </div>
+      </div>
+    </div>`;
+}
+
+function advanceWarningHtml() {
+  if (results[0]?.isReferenceSchedule) return '';
+  if (lastQuery?.date === ymd()) return '';
+  if (!results.length || results.length > 3) return '';
+  return `
+    <div class="note" style="margin-bottom: var(--space-3); justify-content: space-between; align-items: center; gap: 10px; border-color: var(--line-2);">
+      <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+        ${icon('info', 'i i-sm')}
+        <span style="font-size: calc(12.5px * var(--step)); color: var(--ink-2);">
+          ${esc(t('fewAdvanceBuses', { n: results.length }))}
+        </span>
+      </div>
+      <button class="btn sm quiet" data-act="view-standard-schedule" style="flex: none; padding: 0 10px; min-height: 32px; font-size: calc(12.5px * var(--step));">
+        ${esc(t('viewStandardSchedule'))} ${icon('right', 'i i-xs')}
+      </button>
+    </div>`;
+}
+
 function renderResults() {
   const rows = visibleRows();
   if (rows.length) install.markEngaged();
@@ -480,6 +514,8 @@ function renderResults() {
   const saved = store.commutes.has($('#from').dataset.val, $('#to').dataset.val);
 
   container.innerHTML = `
+    ${referenceNoteHtml()}
+    ${advanceWarningHtml()}
     ${parentNoteHtml()}
     <h2 class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
       <span class="sec-title-actions">
@@ -563,19 +599,24 @@ async function loadCrowd() {
 }
 
 function rowHtml(row, i) {
-  const running = isRunning(row);
+  const isFuture = lastQuery?.date !== ymd();
+  const running = !isFuture && isRunning(row);
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
   const facts = duration(row.SchDuration);
-  const when = untilDeparture(row.ArrivalTime);
+  const when = !isFuture ? untilDeparture(row.ArrivalTime) : null;
+  const plateText = row.isReferenceSchedule
+    ? (clean(row.BusNo) || service || t('dailyService'))
+    : (clean(row.BusNo) || '—');
 
   return `<div class="tile bus-tile" data-i="${i}" tabindex="0" role="button">
     <span class="glyph${running ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
     <span class="body">
       <span class="line1">
-        <span class="t1 num">${esc(clean(row.BusNo) || '—')}</span>
+        <span class="t1 num">${esc(plateText)}</span>
         ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
       </span>
       <span class="meta">
+        ${row.isReferenceSchedule ? `<span class="badge" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-weight: 600;">${esc(t('dailyBusBadge'))}</span> · ` : ''}
         ${crowdChip(clean(row.BusNo))}
         ${running ? `<span class="meta-live">${esc(t('running'))}</span> · ` : ''}
         ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
@@ -664,6 +705,9 @@ function onResultClick(e) {
     stats.track('act:search-hub-leg', `${fromId}>${toId}`);
     return setStations({ fromId, fromName, fromGu, toId, toName, toGu }, true);
   }
+  if (act === 'view-standard-schedule') {
+    return search({ reset: true, forceReference: true });
+  }
   if (act === 'search') return search({ reset: true });
   if (act === 'swap-stations') {
     swap();
@@ -694,6 +738,14 @@ function onResultClick(e) {
   if (!tile) return;
   const row = visibleRows()[+tile.dataset.i];
   if (!row) return;
+
+  if (lastQuery?.date && lastQuery.date !== ymd()) {
+    return toast(t('futureBusTrackingHint', {
+      date: lastQuery.date,
+      time: clean(row.ArrivalTime) || '',
+    }), 'info');
+  }
+
   const plate = clean(row.BusNo);
   if (!plate) return toast(t('noDataToday'), 'alert');
   clarity.event(clarity.SmartEvents.TRACK_FROM_ROUTE_LIST);

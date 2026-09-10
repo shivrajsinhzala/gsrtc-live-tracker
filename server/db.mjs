@@ -2263,6 +2263,22 @@ export const timetableSearches = {
       return [];
     }
   },
+  /** Returns the most recent successful timetable results for a given route pair. */
+  findLatest(fromId, toId) {
+    try {
+      const row = stmt(`
+        SELECT results_json, total_buses, date
+        FROM timetable_searches
+        WHERE from_id = ? AND to_id = ? AND total_buses > 0 AND results_json != '' AND results_json != '[]'
+        ORDER BY id DESC LIMIT 1
+      `).get(String(fromId || ''), String(toId || ''));
+      if (!row?.results_json) return null;
+      const parsed = JSON.parse(row.results_json);
+      return Array.isArray(parsed) && parsed.length > 0 ? { rows: parsed, date: row.date } : null;
+    } catch {
+      return null;
+    }
+  },
   /**
    * Paged timetable searches, keeping the station-name joins so cities stay readable.
    *
