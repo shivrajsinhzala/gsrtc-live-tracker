@@ -10,6 +10,7 @@ import * as stats from './stats.js';
 import * as install from './install.js';
 import * as routemap from './routemap.js';
 import * as clarity from './clarity.js';
+import { calcDestinationTime } from './insight.js';
 import {
   $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
   toast, autocomplete, emptyState, errorState, skeletons,
@@ -277,6 +278,30 @@ function renderIdle(keep = false) {
     : emptyState({ glyph: 'route', title: t('navRoutes'), body: t('routesIntroB') });
 }
 
+const isRunning = (row) => /run|progress|depart|track/i.test(clean(row.BusRunningStatus));
+const isPremium = (row) => /volvo|sleeper|luxur|a\/?c|deluxe|intercity|super/i.test(
+  clean(row.ServiceType) || clean(row.BusServiceType));
+const hasDeparted = (row) => {
+  if (row.dayStatus && row.dayStatus !== 'today') return false;
+  const when = untilDeparture(row.ArrivalTime);
+  return Boolean(when) && when.minutes < 0;
+};
+
+/**
+ * For today, "sort by departure" has to mean *how soon*, not what the clock reads. Sorting on
+ * the raw time puts the 12:30 AM service at the top of a list opened at two in the afternoon,
+ * when it is really the last bus of the night — ten hours away, above buses leaving in minutes.
+ * Non-today services (tomorrow / daily) sort by clock time after today's departures.
+ */
+function departureRank(row) {
+  const isTodayRow = !row.dayStatus || row.dayStatus === 'today';
+  if (!isTodayRow) return 200000 + timeToMinutes(row.ArrivalTime);
+  const when = untilDeparture(row.ArrivalTime);
+  if (!when) return Number.MAX_SAFE_INTEGER;
+  if (filter.departedOnly) return -when.minutes;
+  return when.minutes >= -10 ? when.minutes : 100000 - when.minutes;
+}
+
 function renderFilters() {
   const hasSearched = Boolean(lastQuery);
   const sorts = hasSearched ? [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']] : [];
@@ -288,6 +313,13 @@ function renderFilters() {
   const tmrwCount = results.filter((r) => r.dayStatus === 'tomorrow').length;
   const dailyCount = results.filter((r) => r.dayStatus === 'daily').length;
   const hasMultipleDays = hasSearched && (tmrwCount > 0 || dailyCount > 0);
+
+  const runningCount = results.filter(isRunning).length;
+  const isSearchToday = isToday(lastQuery?.date);
+  const departedCount = isSearchToday ? results.filter(hasDeparted).length : 0;
+
+  if (filter.runningOnly && runningCount === 0) filter.runningOnly = false;
+  if (filter.departedOnly && departedCount === 0) filter.departedOnly = false;
 
   const dayChips = hasMultipleDays ? `
     <button class="chip${filter.day === 'all' ? ' on' : ''}" data-day="all">
@@ -304,41 +336,16 @@ function renderFilters() {
     <button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
       ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
     ${dayChips}
-    ${hasSearched ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
-      ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))}</button>` : ''}
-    ${hasSearched ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
-      ${icon('clock', 'i i-sm')}${esc(t('filterDeparted'))}</button>` : ''}
+    ${hasSearched && runningCount > 0 ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
+      ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))} <span class="chip-count">${runningCount}</span></button>` : ''}
+    ${hasSearched && departedCount > 0 ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
+      ${icon('clock', 'i i-sm')}${esc(t('filterDeparted'))} <span class="chip-count">${departedCount}</span></button>` : ''}
     ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
       ${esc(t(label))}</button>`).join('')}
     ${types.slice(0, 10).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"
       data-type="${esc(s.ServiceTypeID)}">${esc(getLang() === 'gu' && clean(s.ServiceTypeNameGuj)
         ? s.ServiceTypeNameGuj : s.ServiceTypeName)}</button>`).join('')}`;
 }
-
-const isRunning = (row) => /run|progress|depart|track/i.test(clean(row.BusRunningStatus));
-const isPremium = (row) => /volvo|sleeper|luxur|a\/?c|deluxe|intercity|super/i.test(
-  clean(row.ServiceType) || clean(row.BusServiceType));
-
-/**
- * For today, "sort by departure" has to mean *how soon*, not what the clock reads. Sorting on
- * the raw time puts the 12:30 AM service at the top of a list opened at two in the afternoon,
- * when it is really the last bus of the night — ten hours away, above buses leaving in minutes.
- * Non-today services (tomorrow / daily) sort by clock time after today's departures.
- */
-function departureRank(row) {
-  const isToday = !row.dayStatus || row.dayStatus === 'today';
-  if (!isToday) return 200000 + timeToMinutes(row.ArrivalTime);
-  const when = untilDeparture(row.ArrivalTime);
-  if (!when) return Number.MAX_SAFE_INTEGER;
-  if (filter.departedOnly) return -when.minutes;
-  return when.minutes >= -10 ? when.minutes : 100000 - when.minutes;
-}
-
-const hasDeparted = (row) => {
-  if (row.dayStatus && row.dayStatus !== 'today') return false;
-  const when = untilDeparture(row.ArrivalTime);
-  return Boolean(when) && when.minutes < 0;
-};
 
 function visibleRows() {
   let rows = results.slice();
@@ -450,7 +457,10 @@ function hubBoxHtml() {
 }
 
 function referenceNoteHtml() {
-  if (!results[0]?.isReferenceSchedule) return '';
+  const hasToday = results.some((r) => !r.dayStatus || r.dayStatus === 'today');
+  if (hasToday) return '';
+  const isRef = results[0]?.isReferenceSchedule || results.some((r) => r.dayStatus === 'daily');
+  if (!isRef) return '';
   return `
     <div class="note" style="margin-bottom: var(--space-3); border-color: var(--line-2); align-items: flex-start; gap: 10px;">
       <span style="color: var(--brand); flex: none; margin-top: 2px;">${icon('clock', 'i i-sm')}</span>
@@ -534,13 +544,16 @@ function renderResults() {
     ${referenceNoteHtml()}
     ${advanceWarningHtml()}
     ${parentNoteHtml()}
-    <h2 class="sec-title">${esc(t('servicesFound', { n: rows.length }))}
+    <h2 class="sec-title">
+      <span class="sec-title-count">${esc(t('servicesFound', { n: rows.length }))}</span>
       <span class="sec-title-actions">
         ${saved
-          ? `<span class="state">${icon('check', 'i i-sm')}${esc(t('commuteSaved'))}</span>`
-          : `<button class="act" data-act="save-commute">${icon('plus', 'i i-sm')}${esc(t('saveThisCommute'))}</button>`}
-        <a class="act sec-booking-act" href="https://gsrtc.in/site/" target="_blank" rel="noopener">
-          ${icon('ticket', 'i i-xs')}${esc(t('bookOnline'))}
+          ? `<span class="state">${icon('check', 'i i-sm')}<span class="act-text-full">${esc(t('commuteSaved'))}</span></span>`
+          : `<button class="act" data-act="save-commute" aria-label="${esc(t('saveThisCommute'))}">
+              ${icon('plus', 'i i-xs')}<span class="act-text-full">${esc(t('saveThisCommute'))}</span><span class="act-text-short">${esc(t('saveCommuteShort'))}</span>
+            </button>`}
+        <a class="act sec-booking-act" href="https://gsrtc.in/site/" target="_blank" rel="noopener" aria-label="${esc(t('bookOnline'))}">
+          ${icon('ticket', 'i i-xs')}<span class="act-text-full">${esc(t('bookOnline'))}</span><span class="act-text-short">${esc(t('bookOnlineShort'))}</span>
         </a>
       </span>
     </h2>
@@ -616,14 +629,19 @@ async function loadCrowd() {
 }
 
 function rowHtml(row, i) {
-  const isToday = !row.dayStatus || row.dayStatus === 'today';
-  const running = isToday && isRunning(row);
+  const isTodayRow = !row.dayStatus || row.dayStatus === 'today';
+  const running = isTodayRow && isRunning(row);
   const service = clean(row.ServiceType) || clean(row.BusServiceType);
   const facts = duration(row.SchDuration);
-  const when = isToday ? untilDeparture(row.ArrivalTime) : null;
-  const plateText = (row.dayStatus === 'daily' || row.isReferenceSchedule)
-    ? (clean(row.BusNo) || service || t('dailyService'))
-    : (clean(row.BusNo) || '—');
+  const when = isTodayRow ? untilDeparture(row.ArrivalTime) : null;
+  const destTime = calcDestinationTime(row.ArrivalTime, row.SchDuration);
+
+  const rawRoute = localName(clean(row.RouteName), clean(row.RouteNameGuj));
+  const routeDisplay = rawRoute ? rawRoute.replace(/\s+to\s+/i, ' → ') : '';
+  const fromToFallback = (clean(row.FromStationName) && clean(row.ToStationName))
+    ? `${clean(row.FromStationName)} → ${clean(row.ToStationName)}`
+    : '';
+  const routeTitle = routeDisplay || fromToFallback;
 
   let dayBadge = '';
   if (row.dayStatus === 'tomorrow') {
@@ -632,28 +650,58 @@ function rowHtml(row, i) {
     dayBadge = `<span class="badge badge-daily" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-weight: 600;">${esc(t('badgeDaily'))}</span> · `;
   }
 
-  return `<div class="tile bus-tile" data-i="${i}" tabindex="0" role="button">
-    <span class="glyph${running ? ' live' : ''}">${icon('bus', 'i i-sm')}</span>
+  if (running) {
+    const plate = clean(row.BusNo) || '—';
+    return `<div class="tile bus-tile live" data-i="${i}" tabindex="0" role="button">
+      <span class="glyph live">${icon('bus', 'i i-sm')}</span>
+      <span class="body">
+        <span class="line1">
+          <span class="t1 num">${esc(plate)}</span>
+          <span class="live-dot pulse" aria-hidden="true"></span>
+        </span>
+        <span class="meta">
+          ${crowdChip(plate)}
+          <span class="meta-live">${esc(t('running'))}</span>
+          ${service ? ` · <span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
+          ${facts ? ` · ${esc(facts)}` : ''}
+        </span>
+        ${routeTitle ? `<span class="t2">${esc(routeTitle)}</span>` : ''}
+      </span>
+      <span class="end">
+        <span>
+          <span class="big num">${esc(clean(row.ArrivalTime) || t('live'))}</span>
+          ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : ''}
+        </span>
+        ${icon('right', 'i i-sm')}
+      </span>
+    </div>`;
+  }
+
+  const plate = clean(row.BusNo);
+  const title = routeTitle || plate || service || t('dailyService');
+  const showPlateTag = Boolean(plate && title !== plate);
+
+  return `<div class="tile bus-tile scheduled" data-i="${i}" tabindex="0" role="button">
+    <span class="glyph">${icon('bus', 'i i-sm')}</span>
     <span class="body">
       <span class="line1">
-        <span class="t1 num">${esc(plateText)}</span>
-        ${running ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+        <span class="t1 route-title">${esc(title)}</span>
       </span>
       <span class="meta">
         ${dayBadge}
-        ${crowdChip(clean(row.BusNo))}
-        ${running ? `<span class="meta-live">${esc(t('running'))}</span> · ` : ''}
+        ${crowdChip(plate)}
         ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
         ${facts ? ` · ${esc(facts)}` : ''}
+        ${showPlateTag ? ` · <span class="plate-ref">${esc(plate)}</span>` : ''}
       </span>
-      <span class="t2">${esc(localName(clean(row.RouteName), clean(row.RouteNameGuj)))}</span>
+      ${(routeTitle && plate && title !== routeTitle) ? `<span class="t2">${esc(routeTitle)}</span>` : ''}
     </span>
-    <span class="end">
+    <span class="end scheduled-end">
       <span>
-        <span class="big num">${esc(clean(row.ArrivalTime) || t('live'))}</span>
-        ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : ''}
+        <span class="big num">${esc(clean(row.ArrivalTime) || '—')}</span>
+        ${destTime ? `<span class="small num dest-time" title="${esc(t('scheduledArrival', { time: destTime }))}">→ ${esc(destTime)}</span>` : (when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : '')}
       </span>
-      ${icon('right', 'i i-sm')}
+      ${isTodayRow ? icon('right', 'i i-sm') : ''}
     </span>
   </div>`;
 }

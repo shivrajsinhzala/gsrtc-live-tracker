@@ -98,7 +98,7 @@ const en = {
   conductorNotFoundB: 'Conductor details update when the crew reports for duty before departure.',
   recentBuses: 'Recent buses', copyPhone: 'Copy Number', phoneCopied: 'Phone number copied',
   bookTicket: 'Book Bus Ticket', bookTicketHint: 'Advance online seat reservation on official GSRTC portal',
-  bookOnline: 'Book on GSRTC', depot: 'Depot', serviceType: 'Service Type',
+  bookOnline: 'Book on GSRTC', bookOnlineShort: 'Book', depot: 'Depot', serviceType: 'Service Type',
   speed: 'Speed', movement: 'Movement', fromYou: 'From you',
   moving: 'Moving', stopped: 'Stopped', unknown: 'Unknown',
   kmh: 'km/h', km: 'km', min: 'min',
@@ -149,7 +149,7 @@ const en = {
   noBusesFilteredB: 'There may still be other services on this route. Tap All to see every bus.',
   sortBy: 'Sort', sortTime: 'Departure', sortRunning: 'Running first', sortFast: 'Fastest', sortDist: 'Shortest',
   running: 'Running', scheduled: 'Scheduled', completed: 'Completed',
-  saveThisCommute: 'Save this commute', commuteSaved: 'Commute saved',
+  saveThisCommute: 'Save this commute', saveCommuteShort: 'Save', commuteSaved: 'Commute saved',
   seats: 'seats', duration: 'Duration', departs: 'Departs',
   onlyRunning: 'Running now',
   viewList: 'List', viewMap: 'Map',
@@ -158,6 +158,7 @@ const en = {
   tapBusToTrack: 'Tap a bus to track it',
   inMinutes: 'in {n} min', inHours: 'in {h}h {m}m', dueNow: 'due now', alreadyLeft: 'left {n} min ago',
   departsIn: 'Departs in',
+  scheduledArrival: 'Scheduled arrival at ~{time}',
   fewBusesForSubstation: 'Few buses listed for {name}',
   substationNote: 'Local shuttles and direct buses operate via the main central bus station.',
   tryParentStation: 'Search {station} (Main Station)',
@@ -485,6 +486,37 @@ const en = {
   feedback: 'GSRTC passenger feedback',
   searchDepot: 'Search depot, division, or pincode',
 
+  // Target stop & destination
+  chooseMyStop: 'Choose destination stop',
+  chooseMyStopShort: 'Set stop',
+  yourDestination: 'Your Destination',
+  stopsRemaining: '{n} stops away',
+  stopsRemainingOne: '1 stop away',
+  changeDestStop: 'Change',
+  clearMyStop: 'Clear',
+
+  // Alert presets
+  alertPresetKm: '{n} km',
+  alertPreset2km: '2 km',
+  alertPreset5km: '5 km',
+  alertPreset10km: '10 km',
+
+  // Discounts
+  fareSavings: 'Official GSRTC Booking Discounts',
+  fareSavingsHint: 'Save on your tickets through gsrtc.in & official booking counters',
+  discountOnline: '1% instant discount on digital transactions (gsrtc.in & mobile)',
+  discountReturn: '10% discount on return journey tickets booked together',
+  discountGroup: '5% group discount for 4 or more passengers (booked 6h+ prior)',
+
+  // Helplines & quick dial
+  tollFreeSubtitle: 'GSRTC 24x7 Customer Support',
+  refundDeskSubtitle: 'Central Office eTicket & Refund Helpdesk',
+  callAction: 'Call',
+
+  // Semantics & error recovery
+  unrecognizedPlate: 'Bus not found in GSRTC fleet',
+  unrecognizedPlateB: 'Please check the registration number (e.g. GJ-18-Z-1234). Non-GSRTC buses cannot be tracked.',
+
   // system
   updateReady: 'A new version is ready — updating automatically',
   offline: 'You are offline — showing the last known data',
@@ -587,7 +619,7 @@ const gu = {
   conductorNotFoundB: 'બસ ઉપડતા પહેલા કંડક્ટર ડ્યુટી રિપોર્ટ કરે ત્યારે વિગતો અપડેટ થાય છે.',
   recentBuses: 'તાજેતરની બસો', copyPhone: 'નંબર કોપી કરો', phoneCopied: 'ફોન નંબર કોપી થયો',
   bookTicket: 'બસ ટિકિટ બુક કરો', bookTicketHint: 'સત્તાવાર GSRTC પોર્ટલ પર એડવાન્સ ઓનલાઇન સીટ બુકિંગ',
-  bookOnline: 'GSRTC પર બુક કરો', depot: 'ડેપો', serviceType: 'બસનો પ્રકાર',
+  bookOnline: 'GSRTC પર બુક કરો', bookOnlineShort: 'બુક કરો', depot: 'ડેપો', serviceType: 'બસનો પ્રકાર',
   speed: 'ઝડપ', movement: 'હલનચલન', fromYou: 'તમારાથી',
   moving: 'ચાલુ છે', stopped: 'ઊભી છે', unknown: 'ખબર નથી',
   kmh: 'કિમી/કલાક', km: 'કિમી', min: 'મિનિટ',
@@ -637,7 +669,7 @@ const gu = {
   noBusesFilteredB: 'આ રૂટ પર બીજી બસ હોઈ શકે છે. બધી બસ જોવા માટે "બધા" દબાવો.',
   sortBy: 'ક્રમ', sortTime: 'સમય', sortRunning: 'ચાલુ પહેલાં', sortFast: 'ઝડપી', sortDist: 'ટૂંકું',
   running: 'ચાલુ', scheduled: 'નિર્ધારિત', completed: 'પૂર્ણ',
-  saveThisCommute: 'આ મુસાફરી સાચવો', commuteSaved: 'મુસાફરી સાચવી',
+  saveThisCommute: 'આ મુસાફરી સાચવો', saveCommuteShort: 'સાચવો', commuteSaved: 'મુસાફરી સાચવી',
   seats: 'સીટ', duration: 'સમયગાળો', departs: 'ઉપડે',
   onlyRunning: 'હમણાં ચાલુ',
   viewList: 'યાદી', viewMap: 'નકશો',
@@ -646,6 +678,7 @@ const gu = {
   tapBusToTrack: 'ટ્રેક કરવા બસ પર ટેપ કરો',
   inMinutes: '{n} મિનિટમાં', inHours: '{h} કલાક {m} મિનિટમાં', dueNow: 'હમણાં આવે છે',
   alreadyLeft: '{n} મિનિટ પહેલાં ગઈ', departsIn: 'ઉપડવામાં',
+  scheduledArrival: '~{time} વાગ્યે પહોંચશે',
   fewBusesForSubstation: '{name} માટે ઓછી બસો નોંધાયેલ છે',
   substationNote: 'મોટાભાગની લોકલ અને ડાયરેક્ટ બસો મુખ્ય સેન્ટ્રલ બસ સ્ટેશન પરથી દોડે છે.',
   tryParentStation: '{station} (મુખ્ય સ્ટેશન) શોધો',
@@ -962,6 +995,37 @@ const gu = {
   pickupPoints: 'પિકઅપ પોઇન્ટ્સ લિસ્ટ',
   feedback: 'મુસાફર પ્રતિસાદ',
   searchDepot: 'ડેપો, ડિવિઝન કે પિનકોડ શોધો',
+
+  // Target stop & destination
+  chooseMyStop: 'ગંતવ્ય સ્ટોપ પસંદ કરો',
+  chooseMyStopShort: 'સ્ટોપ સેટ કરો',
+  yourDestination: 'તમારું ગંતવ્ય',
+  stopsRemaining: '{n} સ્ટોપ દૂર',
+  stopsRemainingOne: '1 સ્ટોપ દૂર',
+  changeDestStop: 'બદલો',
+  clearMyStop: 'હટાવો',
+
+  // Alert presets
+  alertPresetKm: '{n} કિ.મી.',
+  alertPreset2km: '2 કિ.મી.',
+  alertPreset5km: '5 કિ.મી.',
+  alertPreset10km: '10 કિ.મી.',
+
+  // Discounts
+  fareSavings: 'જીએસઆરટીસી સત્તાવાર બુકિંગ છૂટ',
+  fareSavingsHint: 'gsrtc.in અને સત્તાવાર બુકિંગ કાઉન્ટર દ્વારા ટિકિટ પર બચત મેળવો',
+  discountOnline: 'ડિજિટલ વ્યવહારો (gsrtc.in અને મોબાઇલ) પર 1% તાત્કાલિક છૂટ',
+  discountReturn: 'સાથે બુક કરેલ રીટર્ન (રાઉન્ડ ટ્રિપ) મુસાફરી પર 10% છૂટ',
+  discountGroup: '4 કે તેથી વધુ મુસાફરો માટે 5% ગ્રુપ ડિસ્કાઉન્ટ (6 કલાક પહેલાં બુકિંગ)',
+
+  // Helplines & quick dial
+  tollFreeSubtitle: 'GSRTC 24x7 ગ્રાહક સહાય',
+  refundDeskSubtitle: 'સેન્ટ્રલ ઓફિસ ઇ-ટિકિટ અને રિફંડ હેલ્પડેસ્ક',
+  callAction: 'કૉલ કરો',
+
+  // Semantics & error recovery
+  unrecognizedPlate: 'જીએસઆરટીસી કાફલામાં આ બસ મળી નથી',
+  unrecognizedPlateB: 'કૃપા કરીને બસ નંબર ચકાસો (દા.ત. GJ-18-Z-1234). બિન-એસટી બસ ટ્રેક થઈ શકતી નથી.',
 
   // system
   updateReady: 'નવી આવૃત્તિ તૈયાર છે — આપમેળે અપડેટ થઈ રહ્યું છે',

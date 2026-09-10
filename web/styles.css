@@ -631,8 +631,7 @@ button[data-act="me"].flying svg {
   }
 }
 
-/* ---------------------------------------------------------------- layout */
-.wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) 104px; }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) calc(112px + env(safe-area-inset-bottom, 16px)); }
 
 /**
  * Vertical rhythm.
@@ -672,10 +671,14 @@ button[data-act="me"].flying svg {
 }
 
 .sec-title {
-  display: flex; align-items: center; gap: 8px; min-height: 26px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px;
   font-size: calc(11.5px * var(--step)); font-weight: 700; letter-spacing: .7px;
   text-transform: uppercase; color: var(--ink-3);
   margin: 0 2px;
+}
+.sec-title-count {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 /* A caption under a heading. This class was already referenced all over settings.js and
    status.js with no top-level rule behind it — only the scoped `.list-row .lbl .hint` existed,
@@ -709,14 +712,21 @@ button[data-act="me"].flying svg {
   gap: 6px;
   text-transform: none;
   letter-spacing: 0;
+  flex-shrink: 0;
 }
 .sec-title-actions .act {
   margin-left: 0;
+  white-space: nowrap;
+  font-size: calc(11.5px * var(--step));
+  padding: 3px 6px;
+}
+.sec-title-actions .act-text-short {
+  display: none;
 }
 .sec-booking-act {
   color: var(--brand);
   text-decoration: none;
-  font-size: calc(12px * var(--step));
+  font-size: calc(11.5px * var(--step));
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -724,10 +734,24 @@ button[data-act="me"].flying svg {
   padding: 3px 8px;
   border-radius: var(--r-full);
   background: var(--brand-soft);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: opacity .15s ease;
 }
 .sec-booking-act:hover {
   opacity: .85;
+}
+
+@media (max-width: 480px) {
+  .sec-title-actions .act-text-full {
+    display: none;
+  }
+  .sec-title-actions .act-text-short {
+    display: inline;
+  }
+  .sec-title-actions {
+    gap: 4px;
+  }
 }
 
 .stack > * + * { margin-top: var(--space-2); }
@@ -966,6 +990,14 @@ select.input {
 .tile .end { flex: none; text-align: right; display: flex; align-items: center; gap: 8px; color: var(--ink-3); }
 .tile .end .big { font-weight: 700; font-size: calc(15px * var(--step)); color: var(--ink); }
 .tile .end .small { font-size: calc(11px * var(--step)); color: var(--ink-3); }
+.tile .t1.route-title { font-weight: 700; font-size: calc(14.5px * var(--step)); letter-spacing: -.2px; color: var(--ink); }
+.tile .meta .plate-ref { font-family: var(--font-mono, monospace); font-size: calc(11.5px * var(--step)); color: var(--ink-3); letter-spacing: .2px; }
+.tile .end .dest-time { font-size: calc(11.5px * var(--step)); font-weight: 650; color: var(--ink-2); margin-top: 3px; }
+.tile .end.scheduled-end { padding-right: 2px; }
+
+#routes-results {
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 16px));
+}
 
 /* ---------------------------------------------------------------- commute card */
 .commute-head {
@@ -4818,5 +4850,165 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 .changelog-text {
   flex: 1;
   min-width: 0;
+}
+
+/* ==========================================================================
+   Services Helpline Hero Cards
+   ========================================================================== */
+.helpline-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-2, 8px);
+  margin-bottom: var(--space-3, 14px);
+}
+.helpline-hero-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+  padding: 12px 14px;
+  border-radius: var(--r-md, 12px);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-sm);
+}
+.helpline-hero-card .hh-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.helpline-hero-card .hh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(11.5px * var(--step));
+  font-weight: 700;
+  color: var(--brand);
+}
+.helpline-hero-card .hh-title {
+  font-size: calc(14px * var(--step));
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.helpline-hero-card .hh-sub {
+  font-size: calc(12px * var(--step));
+  color: var(--ink-3);
+  line-height: 1.3;
+}
+
+/* ==========================================================================
+   Alert Presets (2km, 5km, 10km)
+   ========================================================================== */
+.alert-preset-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.alert-preset-chips .chip {
+  flex: 1;
+  justify-content: center;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+
+/* ==========================================================================
+   Destination Stop & Arrival Selector
+   ========================================================================== */
+.destination-pill-wrap {
+  margin: var(--space-2) 0;
+  padding: 0 var(--space-3);
+}
+.destination-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md, 10px);
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--line-2));
+}
+.destination-pill.no-stop {
+  background: var(--surface-2);
+  border: 1px dashed var(--line-2);
+}
+.destination-pill .dp-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.destination-pill .dp-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.destination-pill .dp-label {
+  font-size: calc(11px * var(--step));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--brand);
+}
+.destination-pill .dp-name {
+  font-size: calc(13.5px * var(--step));
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.destination-pill .dp-sub {
+  font-size: calc(12px * var(--step));
+  color: var(--ink-2);
+}
+
+/* ==========================================================================
+   Routes Fare & Discounts Box
+   ========================================================================== */
+.fare-discounts-box {
+  margin-bottom: var(--space-3);
+  padding: 12px 14px;
+  border-radius: var(--r-md, 10px);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+}
+.fare-discounts-box summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: calc(13px * var(--step));
+  color: var(--ink);
+  list-style: none;
+}
+.fare-discounts-box summary::-webkit-details-marker {
+  display: none;
+}
+.fare-discounts-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fare-discounts-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: calc(12.5px * var(--step));
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+.fare-discounts-item .i {
+  color: var(--brand);
+  margin-top: 2px;
+  flex-shrink: 0;
 }
 

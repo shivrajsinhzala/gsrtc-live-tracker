@@ -101,6 +101,40 @@ export function parseStopTime(value) {
   return h * 60 + Number(m[2]);
 }
 
+/** Parses duration string ("02:05:00", "1:15", "2h 5m", "45m") into integer minutes. */
+export function parseDurationMinutes(value) {
+  if (!value) return 0;
+  const str = String(value).trim();
+  const hmMatch = /(?:(\d+)\s*h(?:rs?)?)?\s*(?:(\d+)\s*m(?:in)?)?/i.exec(str);
+  if (hmMatch && (hmMatch[1] != null || hmMatch[2] != null) && /[hm]/i.test(str)) {
+    const h = Number(hmMatch[1] || 0);
+    const m = Number(hmMatch[2] || 0);
+    return h * 60 + m;
+  }
+  const parts = str.split(':').map(Number);
+  if (parts.length >= 2 && !parts.some(Number.isNaN)) {
+    return parts[0] * 60 + parts[1];
+  }
+  return 0;
+}
+
+/**
+ * Calculates destination arrival time given departure time ("7:10 AM") and duration ("02:05:00").
+ * Returns e.g. "9:15 AM", or empty string if inputs cannot be parsed.
+ */
+export function calcDestinationTime(departureTime, duration) {
+  const depM = parseStopTime(departureTime);
+  if (depM == null) return '';
+  const durM = parseDurationMinutes(duration);
+  if (durM <= 0) return '';
+  const totalM = (depM + durM) % 1440;
+  const h24 = Math.floor(totalM / 60);
+  const min = totalM % 60;
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return `${h12}:${String(min).padStart(2, '0')} ${ampm}`;
+}
+
 /**
  * Normalises the stop list into something arithmetic can be done on: cumulative km,
  * coordinates, and a *monotonic* schedule in minutes (an overnight run passes midnight,

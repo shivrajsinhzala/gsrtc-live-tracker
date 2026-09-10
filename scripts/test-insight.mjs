@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  speedFrom, movementFrom, parseStopTime, normaliseStops,
+  speedFrom, movementFrom, parseStopTime, parseDurationMinutes, calcDestinationTime, normaliseStops,
   locateOnRoute, delayMinutes, etaToStop, nextStopIndex, freshness, pollInterval,
   calculateBearing, isBackwardGlitch,
 } from '../web/js/insight.js';
@@ -45,6 +45,38 @@ test('parseStopTime reads both shapes the API returns', () => {
   assert.equal(parseStopTime(' 6:33:41 PM'), 18 * 60 + 33);
   assert.equal(parseStopTime('12:05 AM'), 5);
   assert.equal(parseStopTime('rubbish'), null);
+});
+
+test('parseDurationMinutes handles colon-separated and descriptive formats', () => {
+  assert.equal(parseDurationMinutes('02:05:00'), 125);
+  assert.equal(parseDurationMinutes('1:15'), 75);
+  assert.equal(parseDurationMinutes('2h 5m'), 125);
+  assert.equal(parseDurationMinutes('45m'), 45);
+  assert.equal(parseDurationMinutes('2h'), 120);
+  assert.equal(parseDurationMinutes(''), 0);
+  assert.equal(parseDurationMinutes(null), 0);
+  assert.equal(parseDurationMinutes('unknown'), 0);
+});
+
+test('calcDestinationTime calculates accurate arrival times including midnight rollovers', () => {
+  // Morning trip: 7:10 AM + 2h 5m = 9:15 AM
+  assert.equal(calcDestinationTime('7:10 AM', '02:05:00'), '9:15 AM');
+  assert.equal(calcDestinationTime('7:10 AM', '2h 5m'), '9:15 AM');
+
+  // Morning to afternoon: 10:45 AM + 1h 30m = 12:15 PM
+  assert.equal(calcDestinationTime('10:45 AM', '01:30:00'), '12:15 PM');
+
+  // Late night crossing midnight: 11:30 PM + 1h 15m = 12:45 AM
+  assert.equal(calcDestinationTime('11:30 PM', '01:15:00'), '12:45 AM');
+
+  // Overnight sleeper: 10:00 PM + 5h 00m = 3:00 AM
+  assert.equal(calcDestinationTime('10:00 PM', '05:00:00'), '3:00 AM');
+
+  // Invalid inputs return empty string
+  assert.equal(calcDestinationTime('', '01:00:00'), '');
+  assert.equal(calcDestinationTime('invalid', '01:00:00'), '');
+  assert.equal(calcDestinationTime('7:10 AM', ''), '');
+  assert.equal(calcDestinationTime('7:10 AM', '0'), '');
 });
 
 test('normaliseStops unwraps a schedule that crosses midnight', () => {

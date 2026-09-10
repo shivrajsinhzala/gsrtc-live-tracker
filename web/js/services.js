@@ -35,6 +35,30 @@ function render() {
   const body = $('#services-body');
   if (!body) return;
   body.innerHTML = `
+<h2 class="sec-title">${esc(t('tollFree'))}</h2>
+<div class="helpline-hero-grid">
+  <div class="helpline-hero-card">
+    <div class="hh-info">
+      <span class="hh-badge">${icon('phone', 'i i-xs')} <span class="num">1800 233 666666</span></span>
+      <strong class="hh-title">${esc(t('tollFree'))}</strong>
+      <span class="hh-sub">${esc(t('tollFreeSubtitle'))}</span>
+    </div>
+    <a href="tel:1800233666666" class="btn sm" aria-label="${esc(t('callAction'))} 1800 233 666666">
+      ${icon('phone', 'i i-xs')} <span>${esc(t('callAction'))}</span>
+    </a>
+  </div>
+  <div class="helpline-hero-card">
+    <div class="hh-info">
+      <span class="hh-badge">${icon('ticket', 'i i-xs')} <span class="num">079-22835000</span></span>
+      <strong class="hh-title">${esc(t('refundStatus'))}</strong>
+      <span class="hh-sub">${esc(t('refundDeskSubtitle'))}</span>
+    </div>
+    <a href="tel:07922835000" class="btn sm ghost" aria-label="${esc(t('callAction'))} 079-22835000">
+      ${icon('phone', 'i i-xs')} <span>${esc(t('callAction'))}</span>
+    </a>
+  </div>
+</div>
+
 <h2 class="sec-title">${esc(t('depotDirectory'))}</h2>
 <div class="list">
   <button class="list-row" data-act="conductor-finder">

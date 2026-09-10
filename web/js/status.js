@@ -48,6 +48,8 @@ export function init() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop(); else { refresh(); start(); }
   });
+  window.addEventListener('online', () => { refresh(); });
+  window.addEventListener('offline', () => { paint(); });
   start();
 }
 
