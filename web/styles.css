@@ -5107,22 +5107,42 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 /* ==========================================================================
    Routes Custom Date Selector & Calendar Picker
    ========================================================================== */
+.row-search-date {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: var(--space-2);
+}
+.row-search-date .date-selector-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.row-search-date #find {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  height: var(--tap);
+  padding: 0 18px;
+  white-space: nowrap;
+}
+
 .date-selector-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 42px;
+  min-height: var(--tap);
+  height: var(--tap);
   padding: 0 12px;
-  background: var(--surface-2);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-md, 10px);
+  border-radius: var(--r);
   cursor: pointer;
   text-align: left;
   transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+  box-sizing: border-box;
 }
 .date-selector-btn:hover {
-  background: var(--surface-3, var(--surface-2));
+  background: var(--surface-2);
   border-color: var(--line-focus, var(--line));
 }
 .date-selector-btn:focus-visible {
@@ -5133,15 +5153,16 @@ body.has-anchor .wrap { padding-bottom: 188px; }
   display: flex;
   align-items: center;
   color: var(--brand);
-  margin-right: 10px;
+  margin-right: 8px;
   flex: none;
 }
 .date-selector-btn .ds-body {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 .date-selector-btn .ds-label {
   font-size: calc(13.5px * var(--step));
@@ -5152,30 +5173,40 @@ body.has-anchor .wrap { padding-bottom: 188px; }
   text-overflow: ellipsis;
 }
 .date-selector-btn .ds-badge {
-  font-size: calc(10.5px * var(--step));
+  font-size: calc(10px * var(--step));
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: var(--r-pill);
   background: var(--brand-soft);
   color: var(--brand);
   letter-spacing: 0.2px;
+  white-space: nowrap;
+  flex: none;
 }
 .date-selector-btn .ds-caret {
   color: var(--ink-3);
-  margin-left: 6px;
+  margin-left: 4px;
   display: flex;
   align-items: center;
+  flex: none;
 }
 
 /* Custom Date Picker Sheet */
 .custom-date-picker {
-  padding: 4px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 4px 16px 16px;
+  box-sizing: border-box;
 }
 .cdp-quick-pills {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -5185,17 +5216,18 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 .cdp-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
+  gap: 5px;
+  padding: 5px 12px;
   border-radius: var(--r-pill);
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--ink-2);
-  font-size: calc(12.5px * var(--step));
+  font-size: calc(12px * var(--step));
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition: all .15s ease;
+  flex: none;
 }
 .cdp-pill:hover {
   background: var(--surface-3, var(--surface-2));
@@ -5213,44 +5245,56 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 
 /* Calendar Card */
 .cdp-calendar {
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg, 14px);
-  padding: 14px 12px;
-  margin-top: var(--space-2);
+  border-radius: var(--r, 14px);
+  padding: 10px 8px 12px;
 }
 .cdp-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   padding: 0 4px;
 }
 .cdp-month-title {
-  font-size: calc(14.5px * var(--step));
+  font-size: calc(14px * var(--step));
   font-weight: 700;
   color: var(--ink);
+  letter-spacing: 0.2px;
 }
 .cdp-nav {
   width: 32px;
   height: 32px;
+  min-height: 32px;
   display: grid;
   place-items: center;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm, 8px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.cdp-nav:hover:not(:disabled) {
+  background: var(--surface-3, var(--surface));
+  border-color: var(--line-2);
 }
 .cdp-nav:disabled {
-  opacity: 0.3;
+  opacity: 0.25;
   pointer-events: none;
 }
 .cdp-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   text-align: center;
-  font-size: calc(11px * var(--step));
+  font-size: calc(10.5px * var(--step));
   font-weight: 700;
   color: var(--ink-3);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   text-transform: uppercase;
+  letter-spacing: 0.4px;
 }
 .cdp-th {
   padding: 4px 0;
@@ -5258,27 +5302,34 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 .cdp-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  row-gap: 4px;
+  column-gap: 0;
+  place-items: center;
 }
 .cdp-day {
-  aspect-ratio: 1;
+  width: 36px;
+  height: 36px;
+  max-width: 36px;
+  max-height: 36px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   position: relative;
-  border-radius: var(--r-md, 8px);
+  border-radius: 50%;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink);
   font-size: calc(13px * var(--step));
   font-weight: 600;
   cursor: pointer;
-  transition: background-color .12s ease, border-color .12s ease;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   padding: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
 }
 .cdp-day:hover:not(:disabled) {
-  background: var(--surface-2);
+  background: var(--surface-3, var(--surface));
   border-color: var(--line-2);
 }
 .cdp-day.cdp-today {
@@ -5297,8 +5348,9 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 }
 .cdp-day:disabled,
 .cdp-day.cdp-disabled {
-  opacity: 0.24;
+  opacity: 0.22;
   cursor: not-allowed;
+  pointer-events: none;
 }
 .cdp-today-dot {
   width: 4px;
@@ -5306,27 +5358,27 @@ body.has-anchor .wrap { padding-bottom: 188px; }
   border-radius: 50%;
   background: var(--brand);
   position: absolute;
-  bottom: 4px;
+  bottom: 3px;
 }
 .cdp-day.cdp-empty {
   pointer-events: none;
+  visibility: hidden;
 }
 
 /* Advance Schedule Notice Box */
 .cal-advance-notice {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--r-md, 10px);
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm, 8px);
   background: color-mix(in srgb, var(--brand) 6%, var(--surface-2));
-  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--line));
-  margin-top: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--line));
 }
 .cal-notice-icon {
   color: var(--brand);
   flex: none;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 .cal-notice-body {
   flex: 1;
@@ -5334,15 +5386,16 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 }
 .cal-notice-title {
   display: block;
-  font-size: calc(13px * var(--step));
+  font-size: calc(12px * var(--step));
   font-weight: 700;
   color: var(--ink);
-  margin-bottom: 3px;
+  margin-bottom: 2px;
+  line-height: 1.25;
 }
 .cal-notice-text {
-  font-size: calc(12px * var(--step));
+  font-size: calc(11px * var(--step));
   color: var(--ink-2);
-  line-height: 1.45;
+  line-height: 1.35;
   margin: 0;
 }
 

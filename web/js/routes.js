@@ -91,7 +91,7 @@ function openDatePickerSheet() {
   const isGu = getLang() === 'gu';
 
   const container = document.createElement('div');
-  container.className = 'custom-date-picker flow';
+  container.className = 'custom-date-picker';
 
   function renderPicker() {
     const firstDay = new Date(viewYear, viewMonth, 1).getDay();

@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.34',
+    version: '2.7.35',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Single-line route search layout pairing date selector and search button side-by-side.',
+        gu: 'રૂટ શોધ સ્ક્રીન પર તારીખ સિલેક્ટર અને બસ શોધો બટનને એક જ લાઇનમાં સુવ્યવસ્થિત ગોઠવ્યા.',
+      },
+      {
+        en: 'Refined compact calendar spacing and circular date layout for fast, comfortable date picking.',
+        gu: 'તારીખ પસંદગી માટે વધુ સુંદર, સુવ્યવસ્થિત અને કોમ્પેક્ટ કેલેન્ડર ડિઝાઇન.',
+      },
+    ],
+  },
+  {
+    version: '2.7.34',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Custom journey date selector with quick date chips and interactive 30-day calendar.',

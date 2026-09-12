@@ -114,11 +114,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.7.34" as="style" />
+<link rel="preload" href="styles.css?v=2.7.35" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="modulepreload" href="bundle.js?v=2.7.34" />
+<link rel="modulepreload" href="bundle.js?v=2.7.35" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.7.34" />
+<link rel="stylesheet" href="styles.css?v=2.7.35" />
 </head>
 <body>
 
@@ -406,8 +406,8 @@
           </svg>
         </button>
       </div>
-      <div class="row row-date-picker" style="margin-top: var(--space-2);">
-        <button type="button" class="date-selector-btn" id="routes-date-btn" aria-haspopup="dialog" aria-label="Select journey date">
+      <div class="row row-search-date">
+        <button type="button" class="date-selector-btn grow" id="routes-date-btn" aria-haspopup="dialog" aria-label="Select journey date">
           <span class="ds-icon">
             <svg class="i i-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 6.5h16v14H4z"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M4 10.5h16"/>
@@ -423,11 +423,9 @@
             </svg>
           </span>
         </button>
+        <button class="btn" id="find">Find buses</button>
       </div>
       <input id="date" type="hidden" />
-      <div class="row row-search" style="margin-top: var(--space-2);">
-        <button class="btn block" id="find">Find buses</button>
-      </div>
     </div>
     <section class="ad-slot-wrap ad-top routes-ad-top" aria-label="Advertisement"
              data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="90" >
@@ -623,6 +621,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="bundle.js?v=2.7.34"></script>
+<script type="module" src="bundle.js?v=2.7.35"></script>
 </body>
 </html>
