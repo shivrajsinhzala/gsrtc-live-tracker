@@ -4891,46 +4891,103 @@ body.has-anchor .wrap { padding-bottom: 188px; }
    Services Helpline Hero Cards
    ========================================================================== */
 .helpline-hero-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2, 8px);
   margin-bottom: var(--space-3, 14px);
+  width: 100%;
 }
 .helpline-hero-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2, 8px);
-  padding: 12px 14px;
-  border-radius: var(--r-md, 12px);
+  gap: 12px;
+  width: 100%;
+  padding: 12px var(--space-3, 14px);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  border: 1px solid var(--line-2);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  transition: box-shadow .15s ease, border-color .15s ease;
 }
-.helpline-hero-card .hh-info {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+.helpline-hero-card:hover {
+  box-shadow: var(--shadow-2);
+  border-color: var(--line-focus, var(--surface-3));
 }
-.helpline-hero-card .hh-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: calc(11.5px * var(--step));
-  font-weight: 700;
+.helpline-hero-card .hh-glyph {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--brand-soft);
   color: var(--brand);
 }
+.helpline-hero-card .hh-glyph.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.helpline-hero-card .hh-glyph .i {
+  width: 20px;
+  height: 20px;
+}
+.helpline-hero-card .hh-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .helpline-hero-card .hh-title {
-  font-size: calc(14px * var(--step));
-  font-weight: 600;
+  font-size: calc(14.5px * var(--step));
+  font-weight: 650;
   color: var(--ink);
   line-height: 1.25;
 }
+.helpline-hero-card .hh-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: calc(12.5px * var(--step));
+  line-height: 1.35;
+}
+.helpline-hero-card .hh-num {
+  font-weight: 600;
+  color: var(--brand);
+  letter-spacing: 0.02em;
+}
+.helpline-hero-card:has(.hh-glyph.accent) .hh-num {
+  color: var(--accent);
+}
+.helpline-hero-card .hh-dot {
+  color: var(--ink-4, var(--line-2));
+  font-size: 11px;
+}
 .helpline-hero-card .hh-sub {
-  font-size: calc(12px * var(--step));
   color: var(--ink-3);
-  line-height: 1.3;
+  font-size: calc(12px * var(--step));
+}
+.helpline-hero-card .btn {
+  flex-shrink: 0;
+}
+.helpline-hero-card .btn.ghost {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.helpline-hero-card .btn.ghost:hover {
+  background: var(--surface-3);
+  border-color: var(--line-focus);
+}
+@media (max-width: 480px) {
+  .helpline-hero-card .hh-dot {
+    display: none;
+  }
+  .helpline-hero-card .hh-meta {
+    flex-direction: column;
+    gap: 1px;
+    align-items: flex-start;
+  }
 }
 
 /* ==========================================================================
@@ -5046,4 +5103,257 @@ body.has-anchor .wrap { padding-bottom: 188px; }
   margin-top: 2px;
   flex-shrink: 0;
 }
+
+/* ==========================================================================
+   Routes Custom Date Selector & Calendar Picker
+   ========================================================================== */
+.date-selector-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 10px);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.date-selector-btn:hover {
+  background: var(--surface-3, var(--surface-2));
+  border-color: var(--line-focus, var(--line));
+}
+.date-selector-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.date-selector-btn .ds-icon {
+  display: flex;
+  align-items: center;
+  color: var(--brand);
+  margin-right: 10px;
+  flex: none;
+}
+.date-selector-btn .ds-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.date-selector-btn .ds-label {
+  font-size: calc(13.5px * var(--step));
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.date-selector-btn .ds-badge {
+  font-size: calc(10.5px * var(--step));
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  letter-spacing: 0.2px;
+}
+.date-selector-btn .ds-caret {
+  color: var(--ink-3);
+  margin-left: 6px;
+  display: flex;
+  align-items: center;
+}
+
+/* Custom Date Picker Sheet */
+.custom-date-picker {
+  padding: 4px 0 12px;
+}
+.cdp-quick-pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.cdp-quick-pills::-webkit-scrollbar {
+  display: none;
+}
+.cdp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: calc(12.5px * var(--step));
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s ease;
+}
+.cdp-pill:hover {
+  background: var(--surface-3, var(--surface-2));
+  color: var(--ink);
+}
+.cdp-pill.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.cdp-pill-lead {
+  display: flex;
+  align-items: center;
+}
+
+/* Calendar Card */
+.cdp-calendar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg, 14px);
+  padding: 14px 12px;
+  margin-top: var(--space-2);
+}
+.cdp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 0 4px;
+}
+.cdp-month-title {
+  font-size: calc(14.5px * var(--step));
+  font-weight: 700;
+  color: var(--ink);
+}
+.cdp-nav {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+}
+.cdp-nav:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.cdp-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: calc(11px * var(--step));
+  font-weight: 700;
+  color: var(--ink-3);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+.cdp-th {
+  padding: 4px 0;
+}
+.cdp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.cdp-day {
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: var(--r-md, 8px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(13px * var(--step));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .12s ease, border-color .12s ease;
+  padding: 0;
+}
+.cdp-day:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+}
+.cdp-day.cdp-today {
+  border-color: var(--brand);
+  font-weight: 700;
+  color: var(--brand);
+}
+.cdp-day.cdp-selected {
+  background: var(--brand) !important;
+  color: #fff !important;
+  font-weight: 700;
+  border-color: var(--brand) !important;
+}
+.cdp-day.cdp-selected .cdp-today-dot {
+  background: #fff;
+}
+.cdp-day:disabled,
+.cdp-day.cdp-disabled {
+  opacity: 0.24;
+  cursor: not-allowed;
+}
+.cdp-today-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+  position: absolute;
+  bottom: 4px;
+}
+.cdp-day.cdp-empty {
+  pointer-events: none;
+}
+
+/* Advance Schedule Notice Box */
+.cal-advance-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md, 10px);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--line));
+  margin-top: var(--space-3);
+}
+.cal-notice-icon {
+  color: var(--brand);
+  flex: none;
+  margin-top: 2px;
+}
+.cal-notice-body {
+  flex: 1;
+  min-width: 0;
+}
+.cal-notice-title {
+  display: block;
+  font-size: calc(13px * var(--step));
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+.cal-notice-text {
+  font-size: calc(12px * var(--step));
+  color: var(--ink-2);
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* Advance search results banner */
+.advance-results-banner {
+  box-shadow: var(--shadow-sm);
+}
+.advance-results-banner .arb-today-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 

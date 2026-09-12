@@ -38,20 +38,28 @@ function render() {
 <h2 class="sec-title">${esc(t('tollFree'))}</h2>
 <div class="helpline-hero-grid">
   <div class="helpline-hero-card">
-    <div class="hh-info">
-      <span class="hh-badge">${icon('phone', 'i i-xs')} <span class="num">1800 233 666666</span></span>
+    <span class="hh-glyph">${icon('phone')}</span>
+    <div class="hh-body">
       <strong class="hh-title">${esc(t('tollFree'))}</strong>
-      <span class="hh-sub">${esc(t('tollFreeSubtitle'))}</span>
+      <div class="hh-meta">
+        <span class="hh-num num">1800 233 666666</span>
+        <span class="hh-dot" aria-hidden="true">·</span>
+        <span class="hh-sub">${esc(t('tollFreeSubtitle'))}</span>
+      </div>
     </div>
     <a href="tel:1800233666666" class="btn sm" aria-label="${esc(t('callAction'))} 1800 233 666666">
       ${icon('phone', 'i i-xs')} <span>${esc(t('callAction'))}</span>
     </a>
   </div>
   <div class="helpline-hero-card">
-    <div class="hh-info">
-      <span class="hh-badge">${icon('ticket', 'i i-xs')} <span class="num">079-22835000</span></span>
+    <span class="hh-glyph accent">${icon('ticket')}</span>
+    <div class="hh-body">
       <strong class="hh-title">${esc(t('refundStatus'))}</strong>
-      <span class="hh-sub">${esc(t('refundDeskSubtitle'))}</span>
+      <div class="hh-meta">
+        <span class="hh-num num">079-22835000</span>
+        <span class="hh-dot" aria-hidden="true">·</span>
+        <span class="hh-sub">${esc(t('refundDeskSubtitle'))}</span>
+      </div>
     </div>
     <a href="tel:07922835000" class="btn sm ghost" aria-label="${esc(t('callAction'))} 079-22835000">
       ${icon('phone', 'i i-xs')} <span>${esc(t('callAction'))}</span>

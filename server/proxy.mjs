@@ -1485,6 +1485,9 @@ const postRoutes = {
   'POST /api/error': async (_segments, _query, body, req) => {
     const message = String(body?.message || '').slice(0, 500);
     if (!message) return { body: { ok: true } };
+    if (/(__firefox__|ethereum|ResizeObserver loop|adsbygoogle)/i.test(message)) {
+      return { body: { ok: true } };
+    }
     db.clientErrors.record({
       message,
       stack: String(body?.stack || '').slice(0, 2000),

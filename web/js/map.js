@@ -405,11 +405,9 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
     centre = GUJARAT_CENTRE;
   }
   if (!isFinite(zoom)) zoom = 7;
-  // scrollWheelZoom off on purpose: this map sits inline in a scrolling page, not as a
-  // full-page app, so a stray wheel pass over it used to zoom the map instead of moving the
-  // page — a scroll trap with no warning. The on-screen +/- control (zoomControl below) and
-  // touch pinch-zoom (unaffected by this option) are still there for anyone who wants to zoom.
-  const map = L.map(elId, { zoomControl: true, attributionControl: true, tap: false, scrollWheelZoom: false })
+  // Trackpad pinch-to-zoom and double-tap drag zoom enabled, with scroll trap protection.
+  // zoomSnap: 0 allows continuous, fractional zoom levels for fluid gestures.
+  const map = L.map(elId, { zoomControl: true, attributionControl: true, tap: false, scrollWheelZoom: false, zoomSnap: 0 })
     .setView(centre, zoom);
   map.attributionControl.setPrefix('');
   maps.add(map);
@@ -434,6 +432,9 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
       const mo = new MutationObserver(disarmMapControls);
       mo.observe(mapEl, { childList: true, subtree: true });
     }
+
+    setupTrackpadZoom(map, mapEl);
+    setupDoubleTapDragZoom(map, mapEl);
   }
 
   let prewarmTimer = null;
@@ -453,6 +454,229 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
   });
 
   return paint(guardMoves(map));
+}
+
+/**
+ * Enables smooth trackpad pinch zooming, Ctrl/Cmd + wheel zooming, and Safari gesture zooming.
+ * Prevents accidental page-scroll traps while delivering fluid, 60fps/120fps trackpad zoom.
+ */
+function setupTrackpadZoom(map, mapEl) {
+  if (!mapEl || !map) return;
+  const ac = new AbortController();
+  const { signal } = ac;
+  map.on('unload remove', () => ac.abort());
+
+  // 1. Safari macOS native trackpad pinch gestures (gesturestart / gesturechange / gestureend)
+  let gestureStartZoom = 0;
+  let gestureCenter = null;
+
+  mapEl.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    gestureStartZoom = map.getZoom();
+    gestureCenter = map.mouseEventToContainerPoint(e);
+  }, { passive: false, signal });
+
+  mapEl.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!gestureCenter) return;
+    const newZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), gestureStartZoom + Math.log2(e.scale)));
+    map.setZoomAround(gestureCenter, newZoom, { animate: false });
+  }, { passive: false, signal });
+
+  mapEl.addEventListener('gestureend', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    gestureCenter = null;
+    map.fire('zoomend');
+  }, { passive: false, signal });
+
+  // 2. Chrome / Firefox / Edge trackpad pinch gesture & Ctrl/Cmd wheel
+  let wheelEndTimer = null;
+
+  mapEl.addEventListener('wheel', (e) => {
+    // When e.ctrlKey or e.metaKey is true, this is a trackpad pinch gesture or deliberate Ctrl/Cmd+scroll
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const mousePos = map.mouseEventToContainerPoint(e);
+      // deltaY is negative when zooming in (pinch outward), positive when zooming out (pinch inward)
+      const delta = -e.deltaY * 0.01;
+      const currentZoom = map.getZoom();
+      const newZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), currentZoom + delta));
+
+      map.setZoomAround(mousePos, newZoom, { animate: false });
+
+      clearTimeout(wheelEndTimer);
+      wheelEndTimer = setTimeout(() => {
+        map.fire('zoomend');
+      }, 150);
+    }
+  }, { passive: false, signal });
+}
+
+/**
+ * Enables double-tap and drag zoom (Google Maps style one-handed zoom).
+ * Double-tap and hold on the second tap, then drag down to zoom in, drag up to zoom out.
+ * Supports both touch devices (smartphones/tablets) and mouse/trackpad.
+ */
+function setupDoubleTapDragZoom(map, mapEl) {
+  if (!mapEl || !map) return;
+  const ac = new AbortController();
+  const { signal } = ac;
+  map.on('unload remove', () => ac.abort());
+
+  const DOUBLE_TAP_MAX_DELAY = 350; // ms
+  const DOUBLE_TAP_MAX_DIST = 32;   // px
+  const DRAG_THRESHOLD = 5;         // px
+
+  let lastTapTime = 0;
+  let lastTapPos = null;
+  let isCandidate = false;
+  let isDraggingZoom = false;
+  let wasDraggingEnabled = false;
+  let startY = 0;
+  let startX = 0;
+  let startZoom = 0;
+  let zoomCenter = null;
+  let suppressClick = false;
+  let suppressClickTimer = null;
+
+  // Prevent phantom clicks on markers/buttons immediately after a drag-zoom
+  mapEl.addEventListener('click', (e) => {
+    if (suppressClick) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, { capture: true, signal });
+
+  const getPos = (e) => {
+    if (e.touches && e.touches.length > 0) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    if (e.changedTouches && e.changedTouches.length > 0) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+    return { x: e.clientX, y: e.clientY };
+  };
+
+  const onDown = (e) => {
+    // Guard against clicks on map controls (+/- buttons, recenter fab, etc.)
+    if (e.target && e.target.closest && e.target.closest('.leaflet-control, .map-fabs, .map-maps-btn')) {
+      return;
+    }
+
+    // Multi-touch: 2+ fingers means pinch zoom, not double-tap drag
+    if (e.touches && e.touches.length > 1) {
+      cleanupDragZoom(false);
+      lastTapTime = 0;
+      lastTapPos = null;
+      return;
+    }
+
+    if (e.type === 'mousedown' && e.button !== 0) return;
+
+    const now = Date.now();
+    const pos = getPos(e);
+
+    const timeDiff = now - lastTapTime;
+    const isDoubleTap = lastTapPos && timeDiff < DOUBLE_TAP_MAX_DELAY && (
+      Math.hypot(pos.x - lastTapPos.x, pos.y - lastTapPos.y) < DOUBLE_TAP_MAX_DIST
+    );
+
+    if (isDoubleTap) {
+      isCandidate = true;
+      isDraggingZoom = false;
+      startY = pos.y;
+      startX = pos.x;
+      startZoom = map.getZoom();
+      zoomCenter = map.mouseEventToContainerPoint(e);
+    } else {
+      isCandidate = false;
+    }
+  };
+
+  const onMove = (e) => {
+    if (!isCandidate) return;
+
+    if (e.touches && e.touches.length > 1) {
+      cleanupDragZoom(false);
+      return;
+    }
+
+    const pos = getPos(e);
+    const dy = pos.y - startY;
+    const dx = pos.x - startX;
+
+    if (!isDraggingZoom) {
+      if (Math.hypot(dx, dy) >= DRAG_THRESHOLD) {
+        isDraggingZoom = true;
+        wasDraggingEnabled = map.dragging && map.dragging.enabled();
+        if (wasDraggingEnabled) {
+          map.dragging.disable();
+        }
+      }
+    }
+
+    if (isDraggingZoom) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      // Dragging DOWN (dy > 0) zooms IN (+), dragging UP (dy < 0) zooms OUT (-)
+      const zoomDelta = dy / 130;
+      const targetZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), startZoom + zoomDelta));
+
+      map.setZoomAround(zoomCenter, targetZoom, { animate: false });
+    }
+  };
+
+  const onUp = (e) => {
+    const now = Date.now();
+    const pos = getPos(e);
+
+    if (isDraggingZoom) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      suppressClick = true;
+      clearTimeout(suppressClickTimer);
+      suppressClickTimer = setTimeout(() => { suppressClick = false; }, 300);
+
+      cleanupDragZoom(true);
+      lastTapTime = 0;
+      lastTapPos = null;
+      return;
+    }
+
+    if (isCandidate) {
+      cleanupDragZoom(false);
+      lastTapTime = 0;
+      lastTapPos = null;
+      return;
+    }
+
+    lastTapTime = now;
+    lastTapPos = pos;
+  };
+
+  const cleanupDragZoom = (fireEnd) => {
+    isCandidate = false;
+    if (isDraggingZoom) {
+      isDraggingZoom = false;
+      if (fireEnd) map.fire('zoomend');
+    }
+    if (wasDraggingEnabled && map.dragging && !map.dragging.enabled()) {
+      map.dragging.enable();
+    }
+    wasDraggingEnabled = false;
+  };
+
+  mapEl.addEventListener('touchstart', onDown, { passive: true, signal });
+  window.addEventListener('touchmove', onMove, { passive: false, signal });
+  window.addEventListener('touchend', onUp, { passive: false, signal });
+  window.addEventListener('touchcancel', () => cleanupDragZoom(false), { passive: true, signal });
+
+  mapEl.addEventListener('mousedown', onDown, { passive: true, signal });
+  window.addEventListener('mousemove', onMove, { passive: false, signal });
+  window.addEventListener('mouseup', onUp, { passive: false, signal });
 }
 
 export function destroyMap(map) {

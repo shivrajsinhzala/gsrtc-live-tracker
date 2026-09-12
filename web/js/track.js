@@ -2170,6 +2170,43 @@ function metrics(row) {
   return out;
 }
 
+function destinationPill(row) {
+  if (!stops || stops.length === 0) return '';
+  const chosen = targetIndex >= 0 ? stops[targetIndex] : null;
+  if (!chosen) {
+    return `
+      <div class="destination-pill-wrap">
+        <div class="destination-pill no-stop">
+          <div class="dp-info">
+            ${icon('pin', 'i i-sm')}
+            <div class="dp-text">
+              <span class="dp-label">${esc(t('yourStop'))}</span>
+              <span class="dp-name">${esc(t('setYourStop'))}</span>
+            </div>
+          </div>
+          <button class="btn sm ghost" data-act="route">${icon('plus', 'i i-xs')}<span>${esc(t('setYourStop'))}</span></button>
+        </div>
+      </div>`;
+  }
+  const stopName = localName(clean(chosen.StationName), clean(chosen.StationNameGuj)) || chosen.StationName;
+  const etaObj = currentEta();
+  const etaText = etaObj?.time ? `${t('arrivesIn')} ${etaObj.time}` : '';
+  return `
+    <div class="destination-pill-wrap">
+      <div class="destination-pill">
+        <div class="dp-info">
+          ${icon('pin', 'i i-sm')}
+          <div class="dp-text">
+            <span class="dp-label">${esc(t('yourStop'))}</span>
+            <span class="dp-name">${esc(stopName)}</span>
+            ${etaText ? `<span class="dp-sub">${esc(etaText)}</span>` : ''}
+          </div>
+        </div>
+        <button class="btn sm ghost" data-act="route">${icon('swap', 'i i-xs')}<span>${esc(t('changeStop'))}</span></button>
+      </div>
+    </div>`;
+}
+
 function render(row, pos) {
   lastRow = row;
   const el = $('#track-status');
@@ -2219,6 +2256,7 @@ function render(row, pos) {
 
   const html = head(fresh, row)
     + routeCapsule(row, eta)
+    + destinationPill(row)
     + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
     + (metricList.length ? `<div class="metrics">${metricList.map((m) => `
         <div class="metric">
@@ -2295,12 +2333,25 @@ function render(row, pos) {
         oldCapsule.remove();
       }
 
+      // Reconcile destination pill
+      const oldDest = el.querySelector('.destination-pill-wrap');
+      const newDest = tpl.querySelector('.destination-pill-wrap');
+      if (oldDest && newDest) {
+        if (oldDest.innerHTML !== newDest.innerHTML) oldDest.replaceWith(newDest);
+      } else if (!oldDest && newDest) {
+        const anchor = el.querySelector('.route-capsule') || el.querySelector('.status-head');
+        if (anchor) anchor.after(newDest);
+        else el.prepend(newDest);
+      } else if (oldDest && !newDest) {
+        oldDest.remove();
+      }
+
       const oldMetrics = el.querySelector('.metrics');
       const newMetrics = tpl.querySelector('.metrics');
       if (oldMetrics && newMetrics) {
         if (oldMetrics.innerHTML !== newMetrics.innerHTML) oldMetrics.replaceWith(newMetrics);
       } else if (!oldMetrics && newMetrics) {
-        const capEl = el.querySelector('.route-capsule') || el.querySelector('.status-head');
+        const capEl = el.querySelector('.destination-pill-wrap') || el.querySelector('.route-capsule') || el.querySelector('.status-head');
         if (capEl) capEl.after(newMetrics);
       } else if (oldMetrics && !newMetrics) {
         oldMetrics.remove();

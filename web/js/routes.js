@@ -14,9 +14,214 @@ import { calcDestinationTime } from './insight.js';
 import {
   $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
   toast, autocomplete, emptyState, errorState, skeletons,
+  openSheet, closeSheet,
 } from './ui.js';
 
 const PAGE_SIZE = 80;
+
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_GU = ['જાન્યુ', 'ફેબ્રુ', 'માર્ચ', 'એપ્રિલ', 'મે', 'જૂન', 'જુલાઈ', 'ઓગસ્ટ', 'સપ્ટે', 'ઓક્ટો', 'નવે', 'ડિસે'];
+const FULL_MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const FULL_MONTHS_GU = ['જાન્યુઆરી', 'ફેબ્રુઆરી', 'માર્ચ', 'એપ્રિલ', 'મે', 'જૂન', 'જુલાઈ', 'ઓગસ્ટ', 'સપ્ટેમ્બર', 'ઓક્ટોબર', 'નવેમ્બર', 'ડિસેમ્બર'];
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS_GU = ['રવિ', 'સોમ', 'મંગળ', 'બુધ', 'ગુરુ', 'શુક્ર', 'શનિ'];
+const WEEKDAY_INITIALS_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEKDAY_INITIALS_GU = ['ર', 'સો', 'મં', 'બુ', 'ગુ', 'શુ', 'શ'];
+
+const toGuDigits = (n) => {
+  const guDigits = ['૦', '૧', '૨', '૩', '૪', '૫', '૬', '૭', '૮', '૯'];
+  return String(n).replace(/\d/g, (d) => guDigits[+d]);
+};
+
+function formatDateLabel(isoDate) {
+  if (!isoDate) isoDate = ymd();
+  const parts = isoDate.split('-').map(Number);
+  const y = parts[0];
+  const m = parts[1];
+  const d = parts[2];
+  const dt = new Date(y, m - 1, d);
+  const isGu = getLang() === 'gu';
+  const todayStr = ymd();
+  const tmrwStr = ymd(new Date(Date.now() + 86400000));
+  const dayAfterStr = ymd(new Date(Date.now() + 172800000));
+
+  const dayNum = isGu ? toGuDigits(d) : d;
+  const monthName = isGu ? MONTHS_GU[m - 1] : MONTHS_EN[m - 1];
+  const weekday = isGu ? WEEKDAYS_GU[dt.getDay()] : WEEKDAYS_EN[dt.getDay()];
+
+  if (isoDate === todayStr) {
+    return `${t('today')} · ${dayNum} ${monthName}`;
+  }
+  if (isoDate === tmrwStr) {
+    return `${t('tomorrow')} · ${dayNum} ${monthName}`;
+  }
+  if (isoDate === dayAfterStr) {
+    return `${t('dayAfterTomorrow')} · ${dayNum} ${monthName}`;
+  }
+  return `${weekday}, ${dayNum} ${monthName}`;
+}
+
+export function updateDateButtonDisplay() {
+  const val = $('#date')?.value || ymd();
+  const labelEl = $('#routes-date-label');
+  const badgeEl = $('#routes-date-badge');
+  if (labelEl) labelEl.textContent = formatDateLabel(val);
+  if (badgeEl) {
+    const isAdv = val !== ymd();
+    badgeEl.textContent = t('advanceBadge');
+    badgeEl.style.display = isAdv ? 'inline-flex' : 'none';
+  }
+}
+
+function openDatePickerSheet() {
+  const todayYmd = ymd();
+  const selectedYmd = $('#date')?.value || todayYmd;
+  const tmrwYmd = ymd(new Date(Date.now() + 86400000));
+  const dayAfterYmd = ymd(new Date(Date.now() + 172800000));
+
+  const minDt = new Date();
+  minDt.setHours(0, 0, 0, 0);
+  const maxDt = new Date(minDt.getTime() + 30 * 86400000);
+  maxDt.setHours(23, 59, 59, 999);
+
+  const selParts = selectedYmd.split('-').map(Number);
+  let viewYear = selParts[0];
+  let viewMonth = selParts[1] - 1;
+
+  const isGu = getLang() === 'gu';
+
+  const container = document.createElement('div');
+  container.className = 'custom-date-picker flow';
+
+  function renderPicker() {
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const monthTitle = isGu
+      ? `${FULL_MONTHS_GU[viewMonth]} ${toGuDigits(viewYear)}`
+      : `${FULL_MONTHS_EN[viewMonth]} ${viewYear}`;
+
+    const prevMonthDate = new Date(viewYear, viewMonth, 0);
+    const canPrev = prevMonthDate >= new Date(minDt.getFullYear(), minDt.getMonth(), 1);
+    const nextMonthDate = new Date(viewYear, viewMonth + 1, 1);
+    const canNext = nextMonthDate <= maxDt;
+
+    const weekdayHeaders = (isGu ? WEEKDAY_INITIALS_GU : WEEKDAY_INITIALS_EN)
+      .map((w) => `<span class="cdp-th">${esc(w)}</span>`).join('');
+
+    let daysHtml = '';
+    for (let i = 0; i < firstDay; i++) {
+      daysHtml += '<span class="cdp-day cdp-empty"></span>';
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cellDt = new Date(viewYear, viewMonth, day);
+      cellDt.setHours(12, 0, 0, 0);
+      const cellYmd = ymd(cellDt);
+      const isPast = cellDt < minDt;
+      const isTooFar = cellDt > maxDt;
+      const isDisabled = isPast || isTooFar;
+      const isTodayCell = cellYmd === todayYmd;
+      const isSelectedCell = cellYmd === selectedYmd;
+
+      const classes = ['cdp-day'];
+      if (isDisabled) classes.push('cdp-disabled');
+      if (isTodayCell) classes.push('cdp-today');
+      if (isSelectedCell) classes.push('cdp-selected');
+
+      const dayText = isGu ? toGuDigits(day) : day;
+      daysHtml += `
+        <button type="button" class="${classes.join(' ')}"
+          data-ymd="${esc(cellYmd)}"
+          ${isDisabled ? 'disabled' : ''}
+          aria-label="${esc(cellYmd)}">
+          <span class="cdp-num">${dayText}</span>
+          ${isTodayCell ? '<span class="cdp-today-dot"></span>' : ''}
+        </button>`;
+    }
+
+    container.innerHTML = `
+      <div class="cdp-quick-pills">
+        <button type="button" class="cdp-pill${selectedYmd === todayYmd ? ' on' : ''}" data-ymd="${esc(todayYmd)}">
+          <span class="cdp-pill-lead">${icon('play', 'i i-xs')}</span>
+          <span class="cdp-pill-text">${esc(t('today'))}</span>
+        </button>
+        <button type="button" class="cdp-pill${selectedYmd === tmrwYmd ? ' on' : ''}" data-ymd="${esc(tmrwYmd)}">
+          <span class="cdp-pill-lead">${icon('calendar', 'i i-xs')}</span>
+          <span class="cdp-pill-text">${esc(t('tomorrow'))}</span>
+        </button>
+        <button type="button" class="cdp-pill${selectedYmd === dayAfterYmd ? ' on' : ''}" data-ymd="${esc(dayAfterYmd)}">
+          <span class="cdp-pill-lead">${icon('calendar', 'i i-xs')}</span>
+          <span class="cdp-pill-text">${esc(t('dayAfterTomorrow'))}</span>
+        </button>
+      </div>
+
+      <div class="cdp-calendar">
+        <div class="cdp-header">
+          <button type="button" class="iconbtn sm bordered cdp-nav" data-nav="prev" ${!canPrev ? 'disabled' : ''} aria-label="Previous month">
+            ${icon('left', 'i i-sm')}
+          </button>
+          <strong class="cdp-month-title">${esc(monthTitle)}</strong>
+          <button type="button" class="iconbtn sm bordered cdp-nav" data-nav="next" ${!canNext ? 'disabled' : ''} aria-label="Next month">
+            ${icon('right', 'i i-sm')}
+          </button>
+        </div>
+        <div class="cdp-weekdays">
+          ${weekdayHeaders}
+        </div>
+        <div class="cdp-grid">
+          ${daysHtml}
+        </div>
+      </div>
+
+      <div class="note cal-advance-notice">
+        <span class="cal-notice-icon">${icon('info', 'i i-sm')}</span>
+        <div class="cal-notice-body">
+          <strong class="cal-notice-title">${esc(t('advanceNoticeTitle'))}</strong>
+          <p class="cal-notice-text">${esc(t('advanceNoticeBody'))}</p>
+        </div>
+      </div>
+    `;
+  }
+
+  renderPicker();
+
+  container.addEventListener('click', (e) => {
+    const navBtn = e.target.closest('[data-nav]');
+    if (navBtn) {
+      if (navBtn.dataset.nav === 'prev') {
+        viewMonth -= 1;
+        if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+      } else {
+        viewMonth += 1;
+        if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+      }
+      renderPicker();
+      return;
+    }
+
+    const dayBtn = e.target.closest('[data-ymd]');
+    if (dayBtn && !dayBtn.disabled) {
+      const chosen = dayBtn.dataset.ymd;
+      if (!chosen) return;
+      if ($('#date')) $('#date').value = chosen;
+      updateDateButtonDisplay();
+      closeSheet();
+
+      const from = $('#from')?.dataset.val;
+      const to = $('#to')?.dataset.val;
+      if (from && to) {
+        search({ reset: true });
+      }
+    }
+  });
+
+  openSheet({
+    title: t('selectJourneyDate'),
+    subtitle: t('journeyDate'),
+    body: container,
+    compact: true,
+  });
+}
 
 let serviceTypes = [];
 let filter = { type: '0', runningOnly: false, departedOnly: false, sort: 'time', day: 'all' };
@@ -36,8 +241,9 @@ export function init() {
 
   if ($('#date')) {
     $('#date').value = ymd();
-    $('#date').min = ymd(new Date(Date.now() - 86400000));
   }
+  $('#routes-date-btn')?.addEventListener('click', openDatePickerSheet);
+  updateDateButtonDisplay();
 
   $('#route-swap').addEventListener('click', swap);
   $('#find').addEventListener('click', () => search({ reset: true }));
@@ -55,6 +261,7 @@ export function init() {
 
 export function onShow() {
   if (view === 'map') return routemap.onShow();
+  updateDateButtonDisplay();
   renderIdle(true);
 }
 
@@ -70,6 +277,7 @@ export function onHide() { routemap.onHide(); }
  * whichever language they were first drawn in.
  */
 export function relabel() {
+  updateDateButtonDisplay();
   renderFilters();
   if (results.length || lastQuery) renderResults();
   else renderIdle();
@@ -476,20 +684,24 @@ function referenceNoteHtml() {
 }
 
 function advanceWarningHtml() {
-  if (results[0]?.isReferenceSchedule) return '';
-  if (lastQuery?.date === ymd()) return '';
-  if (!results.length || results.length > 3) return '';
+  if (!lastQuery?.date || lastQuery.date === ymd()) return '';
+  const dateFormatted = formatDateLabel(lastQuery.date);
   return `
-    <div class="note" style="margin-bottom: var(--space-3); justify-content: space-between; align-items: center; gap: 10px; border-color: var(--line-2);">
-      <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-        ${icon('info', 'i i-sm')}
-        <span style="font-size: calc(12.5px * var(--step)); color: var(--ink-2);">
-          ${esc(t('fewAdvanceBuses', { n: results.length }))}
-        </span>
+    <div class="note info advance-results-banner" style="margin-bottom: var(--space-3); border-color: var(--line-2); align-items: flex-start; gap: 10px;">
+      <span style="color: var(--brand); flex: none; margin-top: 2px;">${icon('calendar', 'i i-sm')}</span>
+      <div style="flex: 1; min-width: 0;">
+        <div style="font-weight: 650; color: var(--ink); font-size: calc(13px * var(--step));">
+          ${esc(t('advanceSearchBanner', { date: dateFormatted }))}
+        </div>
+        <div style="font-size: calc(12px * var(--step)); color: var(--ink-2); margin-top: 2px; line-height: 1.45;">
+          ${esc(t('advanceNoticeBody'))}
+        </div>
+        <div style="margin-top: 8px;">
+          <button type="button" class="btn sm ghost" data-act="search-today" style="min-height: 28px; padding: 0 10px; font-size: calc(12px * var(--step));">
+            ${icon('clock', 'i i-xs')}${esc(t('searchTodayInstead'))}
+          </button>
+        </div>
       </div>
-      <button class="btn sm quiet" data-act="view-standard-schedule" style="flex: none; padding: 0 10px; min-height: 32px; font-size: calc(12.5px * var(--step));">
-        ${esc(t('viewStandardSchedule'))} ${icon('right', 'i i-xs')}
-      </button>
     </div>`;
 }
 
@@ -514,7 +726,7 @@ function renderResults() {
       </button>`;
     }
 
-    container.innerHTML = type
+    container.innerHTML = advanceWarningHtml() + (type
       ? emptyState({
         glyph: 'bus',
         title: t('noBusesFiltered', { type: localName(clean(type.ServiceTypeName), clean(type.ServiceTypeNameGuj)) }),
@@ -526,14 +738,14 @@ function renderResults() {
           ${parentBtn}
           ${isToday($('#date').value)
             ? `<button class="btn ghost block" data-act="try-tomorrow">${icon('calendar', 'i i-sm')}${esc(t('tryTomorrow'))}</button>`
-            : ''}
+            : `<button class="btn ghost block" data-act="search-today">${icon('clock', 'i i-sm')}${esc(t('searchTodayInstead'))}</button>`}
           <button class="btn ghost block" data-act="swap-stations">${icon('refresh', 'i i-sm')}${esc(t('swapStations'))}</button>
           <a class="btn ghost block" href="https://gsrtc.in/site/" target="_blank" rel="noopener">
             ${icon('ticket', 'i i-sm')}${esc(t('bookTicket'))}
           </a>
           <p class="hint center" style="margin-top:0.6rem">${esc(t('hubTransferHint'))}</p>
           <p class="hint center">${esc(t('routeIntermediateTip'))}</p>
-        </div>`;
+        </div>`);
     return;
   }
 
@@ -791,9 +1003,16 @@ function onResultClick(e) {
     stats.track('act:swap-stations');
     return search({ reset: true });
   }
+  if (act === 'search-today') {
+    if ($('#date')) $('#date').value = ymd();
+    updateDateButtonDisplay();
+    stats.track('act:search-today');
+    return search({ reset: true });
+  }
   if (act === 'try-tomorrow') {
     const next = new Date(Date.now() + 86400000);
-    $('#date').value = ymd(next);
+    if ($('#date')) $('#date').value = ymd(next);
+    updateDateButtonDisplay();
     stats.track('act:try-tomorrow');
     clarity.event(clarity.SmartEvents.ROUTES_TRY_TOMORROW);
     return search({ reset: true });

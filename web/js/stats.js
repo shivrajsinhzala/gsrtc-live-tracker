@@ -115,6 +115,8 @@ export function reportError(err, context = '') {
     if (message === 'Script error.' && (!stack || stack === 'line:0:0')) return;
     // Filter out third-party Google AdSense TagErrors (e.g. availableWidth=0) caused by external ad SDK races
     if (message.includes('adsbygoogle') || message.includes('availableWidth=0')) return;
+    // Filter out injected browser extension scripts (Brave/Firefox iOS reader, Web3 wallets, ResizeObserver loop)
+    if (message.includes('__firefox__') || message.includes('ethereum') || message.includes('ResizeObserver')) return;
     const payload = {
       message,
       stack,

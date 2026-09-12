@@ -130,6 +130,8 @@ function paintStaticText() {
   $('#to').setAttribute('aria-label', t('to'));
   $('#find').textContent = t('findBuses');
   $('#date').setAttribute('aria-label', t('date'));
+  $('#routes-date-btn')?.setAttribute('aria-label', t('selectJourneyDate'));
+  routes.updateDateButtonDisplay?.();
   $('#route-swap').setAttribute('aria-label', t('swap'));
   $('#locate').innerHTML = icon('crosshair', 'i i-sm') + esc(t('useLocation'));
   $('#nearby-title').textContent = t('nearbyT');

@@ -186,6 +186,18 @@ const en = {
   scheduledServices: 'Scheduled timetable',
   routeIntermediateTip: 'Intermediate stage stops may have unlisted local shuttles. You can also track passing buses directly by number plate in the Track tab.',
 
+  selectJourneyDate: 'Select journey date',
+  journeyDate: 'Journey date',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  dayAfterTomorrow: 'Day after tomorrow',
+  advanceNoticeTitle: 'Notice regarding advance dates',
+  advanceNoticeBody: 'GSRTC schedules and operates full rosters primarily for today. Advance dates have limited reserved buses or reference schedules. Regular unreserved buses appear on the departure day. Please bear this in mind before reporting missing buses.',
+  advanceSearchBanner: 'Viewing schedule for {date}. GSRTC only publishes a subset of routes in advance. Regular unreserved buses will appear on the day of departure.',
+  searchTodayInstead: 'Search today instead',
+  advanceBadge: 'Advance',
+  resetToToday: 'Reset to today',
+
   // trip sheet
   tripRoute: 'Route & stops', stopsLabel: 'Stops', fare: 'Fare',
   stopsCovered: '{a} of {b} stops',
@@ -705,6 +717,18 @@ const gu = {
   liveOnRoute: 'રૂટ પર લાઇવ',
   scheduledServices: 'સમયપત્રક મુજબની બસો',
   routeIntermediateTip: 'વચ્ચેના સ્ટેજ સ્ટોપ પર લોકલ બસો સમયપત્રકમાં ન હોઈ શકે. તમે ટ્રેક ટેબમાં નંબર પ્લેટ દાખલ કરીને પણ બસ સીધી ટ્રેક કરી શકો છો.',
+
+  selectJourneyDate: 'મુસાફરીની તારીખ પસંદ કરો',
+  journeyDate: 'મુસાફરીની તારીખ',
+  today: 'આજે',
+  tomorrow: 'આવતીકાલે',
+  dayAfterTomorrow: 'પરમદિવસે',
+  advanceNoticeTitle: 'એડવાન્સ તારીખો અંગે ખાસ નોંધ',
+  advanceNoticeBody: 'GSRTC મુખ્યત્વે આજના દિવસ માટે જ સંપૂર્ણ સમયપત્રક અને લાઈવ રૂટ ઉપલબ્ધ રાખે છે. આગળની તારીખો માટે GSRTC દ્વારા માત્ર મર્યાદિત અગાઉથી બુકિંગવાળી બસો જ દર્શાવવામાં આવે છે. જો કોઈ નિયમિત લોકલ/એક્સપ્રેસ બસ આગળની તારીખે ન દેખાય, તો તે GSRTC ની સિસ્ટમ મુજબ છે — કૃપા કરીને આ બાબત ધ્યાને રાખશો અને રિપોર્ટ ન કરવા વિનંતી.',
+  advanceSearchBanner: '{date} નું સમયપત્રક દર્શાવેલ છે. GSRTC આગળની તારીખો માટે મર્યાદિત બસો જ ઉપલબ્ધ રાખે છે — નિયમિત બસો ઉપડવાના દિવસે જ દેખાશે.',
+  searchTodayInstead: 'આજનું સમયપત્રક જુઓ',
+  advanceBadge: 'એડવાન્સ',
+  resetToToday: 'આજની તારીખ કરો',
 
   tripRoute: 'રૂટ અને સ્ટોપ', stopsLabel: 'સ્ટોપ', fare: 'ભાડું',
   stopsCovered: '{b} માંથી {a} સ્ટોપ',

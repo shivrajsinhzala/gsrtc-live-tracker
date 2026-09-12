@@ -8,9 +8,45 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.32',
+    version: '2.7.34',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Custom journey date selector with quick date chips and interactive 30-day calendar.',
+        gu: 'ઝડપી તારીખ વિકલ્પો અને ૩૦ દિવસના ઇન્ટરેક્ટિવ કેલેન્ડર સાથે કસ્ટમ મુસાફરી તારીખ સિલેક્ટર.',
+      },
+      {
+        en: 'Clear advance timetable guidance explaining GSRTC departure-day scheduling.',
+        gu: 'GSRTC ના સમયપત્રક મુજબ એડવાન્સ તારીખોની મર્યાદિત બસો અંગે સ્પષ્ટ માર્ગદર્શન.',
+      },
+      {
+        en: 'Destination stop selection and arrival time tracking indicator on live status.',
+        gu: 'લાઇવ બસ ટ્રેકિંગ દરમિયાન મુસાફરીનું ડેસ્ટિનેશન સ્ટોપ પસંદ કરવાની નવી સુવિધા.',
+      },
+    ],
+  },
+  {
+    version: '2.7.33',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Buttery-smooth trackpad pinch zooming and Safari gesture zooming for interactive maps.',
+        gu: 'ટ્રેકપેડ પિંચ ઝૂમ અને સફારી જેસ્ચર ઝૂમિંગથી નકશાને વધુ સરળતાથી મોટો-નાનો કરી શકાય છે.',
+      },
+      {
+        en: 'One-handed double-tap and drag zoom (drag down to zoom in, up to zoom out) on mobile and desktop.',
+        gu: 'મોબાઇલ અને કમ્પ્યુટર પર ડબલ-ટેપ કરી ડ્રેગ કરીને એક હાથે નકશો ઝૂમ કરવાની નવી સુવિધા.',
+      },
+      {
+        en: 'Vertically stacked official helpline hero cards with phone icons and unified site styling.',
+        gu: 'ટોલ-ફ્રી હેલ્પલાઇન અને રિફંડ ડેસ્કના કાર્ડ્સને વર્ટિકલ સ્ટેક અને સાઇટ ડિઝાઇન મુજબ સુવ્યવસ્થિત બનાવ્યા.',
+      },
+    ],
+  },
+  {
+    version: '2.7.32',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Fully readable multi-line route titles on mobile without text truncation or clipped destinations.',
