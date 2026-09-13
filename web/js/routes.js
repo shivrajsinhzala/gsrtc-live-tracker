@@ -135,33 +135,32 @@ function openDatePickerSheet() {
           ${isDisabled ? 'disabled' : ''}
           aria-label="${esc(cellYmd)}">
           <span class="cdp-num">${dayText}</span>
-          ${isTodayCell ? '<span class="cdp-today-dot"></span>' : ''}
+          ${isTodayCell && !isSelectedCell ? '<span class="cdp-today-dot"></span>' : ''}
         </button>`;
     }
 
+    const isAdvanceSelected = selectedYmd !== todayYmd;
+
     container.innerHTML = `
-      <div class="cdp-quick-pills">
-        <button type="button" class="cdp-pill${selectedYmd === todayYmd ? ' on' : ''}" data-ymd="${esc(todayYmd)}">
-          <span class="cdp-pill-lead">${icon('play', 'i i-xs')}</span>
+      <div class="cdp-quick-pills" role="radiogroup" aria-label="${esc(t('selectJourneyDate'))}">
+        <button type="button" class="cdp-pill${selectedYmd === todayYmd ? ' on' : ''}" data-ymd="${esc(todayYmd)}" role="radio" aria-checked="${selectedYmd === todayYmd}">
           <span class="cdp-pill-text">${esc(t('today'))}</span>
         </button>
-        <button type="button" class="cdp-pill${selectedYmd === tmrwYmd ? ' on' : ''}" data-ymd="${esc(tmrwYmd)}">
-          <span class="cdp-pill-lead">${icon('calendar', 'i i-xs')}</span>
+        <button type="button" class="cdp-pill${selectedYmd === tmrwYmd ? ' on' : ''}" data-ymd="${esc(tmrwYmd)}" role="radio" aria-checked="${selectedYmd === tmrwYmd}">
           <span class="cdp-pill-text">${esc(t('tomorrow'))}</span>
         </button>
-        <button type="button" class="cdp-pill${selectedYmd === dayAfterYmd ? ' on' : ''}" data-ymd="${esc(dayAfterYmd)}">
-          <span class="cdp-pill-lead">${icon('calendar', 'i i-xs')}</span>
+        <button type="button" class="cdp-pill${selectedYmd === dayAfterYmd ? ' on' : ''}" data-ymd="${esc(dayAfterYmd)}" role="radio" aria-checked="${selectedYmd === dayAfterYmd}">
           <span class="cdp-pill-text">${esc(t('dayAfterTomorrow'))}</span>
         </button>
       </div>
 
       <div class="cdp-calendar">
         <div class="cdp-header">
-          <button type="button" class="iconbtn sm bordered cdp-nav" data-nav="prev" ${!canPrev ? 'disabled' : ''} aria-label="Previous month">
+          <button type="button" class="iconbtn sm ghost cdp-nav" data-nav="prev" ${!canPrev ? 'disabled' : ''} aria-label="Previous month">
             ${icon('left', 'i i-sm')}
           </button>
           <strong class="cdp-month-title">${esc(monthTitle)}</strong>
-          <button type="button" class="iconbtn sm bordered cdp-nav" data-nav="next" ${!canNext ? 'disabled' : ''} aria-label="Next month">
+          <button type="button" class="iconbtn sm ghost cdp-nav" data-nav="next" ${!canNext ? 'disabled' : ''} aria-label="Next month">
             ${icon('right', 'i i-sm')}
           </button>
         </div>
@@ -173,13 +172,15 @@ function openDatePickerSheet() {
         </div>
       </div>
 
-      <div class="note cal-advance-notice">
-        <span class="cal-notice-icon">${icon('info', 'i i-sm')}</span>
-        <div class="cal-notice-body">
-          <strong class="cal-notice-title">${esc(t('advanceNoticeTitle'))}</strong>
-          <p class="cal-notice-text">${esc(t('advanceNoticeBody'))}</p>
+      ${isAdvanceSelected ? `
+        <div class="note cal-advance-notice">
+          <span class="cal-notice-icon">${icon('info', 'i i-sm')}</span>
+          <div class="cal-notice-body">
+            <strong class="cal-notice-title">${esc(t('advanceNoticeTitle'))}</strong>
+            <p class="cal-notice-text">${esc(t('advanceNoticeBody'))}</p>
+          </div>
         </div>
-      </div>
+      ` : ''}
     `;
   }
 
@@ -217,9 +218,10 @@ function openDatePickerSheet() {
 
   openSheet({
     title: t('selectJourneyDate'),
-    subtitle: t('journeyDate'),
+    subtitle: formatDateLabel(selectedYmd),
     body: container,
     compact: true,
+    sheetClass: 'sheet-date-picker',
   });
 }
 
@@ -855,64 +857,46 @@ function rowHtml(row, i) {
     : '';
   const routeTitle = routeDisplay || fromToFallback;
 
-  let dayBadge = '';
-  if (row.dayStatus === 'tomorrow') {
-    dayBadge = `<span class="badge badge-tomorrow" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--brand); font-weight: 600;">${esc(t('badgeTomorrow'))}</span> · `;
-  } else if (row.dayStatus === 'daily' || row.isReferenceSchedule) {
-    dayBadge = `<span class="badge badge-daily" style="font-size: calc(11px * var(--step)); padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); font-weight: 600;">${esc(t('badgeDaily'))}</span> · `;
-  }
-
-  if (running) {
-    const plate = clean(row.BusNo) || '—';
-    return `<div class="tile bus-tile live" data-i="${i}" tabindex="0" role="button">
-      <span class="glyph live">${icon('bus', 'i i-sm')}</span>
-      <span class="body">
-        <span class="line1">
-          <span class="t1 num">${esc(plate)}</span>
-          <span class="live-dot pulse" aria-hidden="true"></span>
-        </span>
-        <span class="meta">
-          ${crowdChip(plate)}
-          <span class="meta-live">${esc(t('running'))}</span>
-          ${service ? ` · <span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
-          ${facts ? ` · ${esc(facts)}` : ''}
-        </span>
-        ${routeTitle ? `<span class="t2">${esc(routeTitle)}</span>` : ''}
-      </span>
-      <span class="end">
-        <span>
-          <span class="big num">${esc(clean(row.ArrivalTime) || t('live'))}</span>
-          ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : ''}
-        </span>
-        ${icon('right', 'i i-sm')}
-      </span>
-    </div>`;
-  }
-
   const plate = clean(row.BusNo);
   const title = routeTitle || plate || service || t('dailyService');
-  const showPlateTag = Boolean(plate && title !== plate);
 
-  return `<div class="tile bus-tile scheduled" data-i="${i}" tabindex="0" role="button">
-    <span class="glyph">${icon('bus', 'i i-sm')}</span>
+  let statusBadge = '';
+  if (running) {
+    statusBadge = `<span class="badge live"><span class="dot pulse" aria-hidden="true"></span>${esc(t('running'))}</span>`;
+  } else if (row.dayStatus === 'tomorrow') {
+    statusBadge = `<span class="badge brand">${esc(t('badgeTomorrow'))}</span>`;
+  } else if (row.dayStatus === 'daily' || row.isReferenceSchedule) {
+    statusBadge = `<span class="badge badge-daily">${esc(t('badgeDaily'))}</span>`;
+  }
+
+  const metaParts = [];
+  const crowd = crowdChip(plate);
+  if (crowd) metaParts.push(crowd);
+  if (service) metaParts.push(`<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>`);
+  if (facts) metaParts.push(`<span>${esc(facts)}</span>`);
+  if (destTime && when) metaParts.push(`<span class="meta-dest" title="${esc(t('scheduledArrival', { time: destTime }))}">→ ${esc(destTime)}</span>`);
+  if (plate) metaParts.push(`<span class="plate-ref">${esc(plate)}</span>`);
+
+  return `<div class="tile bus-tile ${running ? 'live' : 'scheduled'}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(title)}">
+    <span class="glyph ${running ? 'live' : ''}">
+      ${icon('bus', 'i i-sm')}
+      ${running ? '<span class="live-dot pulse" aria-hidden="true"></span>' : ''}
+    </span>
     <span class="body">
       <span class="line1">
         <span class="t1 route-title">${esc(title)}</span>
+        ${statusBadge}
       </span>
       <span class="meta">
-        ${dayBadge}
-        ${crowdChip(plate)}
-        ${service ? `<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>` : ''}
-        ${facts ? ` · ${esc(facts)}` : ''}
-        ${showPlateTag ? ` · <span class="plate-ref">${esc(plate)}</span>` : ''}
+        ${metaParts.join(' · ')}
       </span>
-      ${(routeTitle && plate && title !== routeTitle) ? `<span class="t2">${esc(routeTitle)}</span>` : ''}
     </span>
-    <span class="end scheduled-end">
-      <span>
-        <span class="big num">${esc(clean(row.ArrivalTime) || '—')}</span>
-        ${destTime ? `<span class="small num dest-time" title="${esc(t('scheduledArrival', { time: destTime }))}">→ ${esc(destTime)}</span>` : (when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : '')}
+    <span class="end">
+      <span class="time-col">
+        <span class="big num">${esc(clean(row.ArrivalTime) || (running ? t('live') : '—'))}</span>
+        ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : (destTime ? `<span class="small num dest-time">→ ${esc(destTime)}</span>` : '')}
       </span>
+      ${icon('right', 'i i-sm')}
     </span>
   </div>`;
 }

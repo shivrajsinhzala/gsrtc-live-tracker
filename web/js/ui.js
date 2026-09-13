@@ -219,6 +219,8 @@ function onSheetKeyDown(e) {
   }
 }
 
+let currentCustomSheetClass = '';
+
 /**
  * `compact` sizes the sheet to its content instead of the standing 640px.
  *
@@ -226,7 +228,7 @@ function onSheetKeyDown(e) {
  * three-element form it leaves most of the screen as empty panel below the last control, which
  * reads as something failing to load rather than as a short form.
  */
-export function openSheet({ title, subtitle, body, onClose, compact = false, tall = false }) {
+export function openSheet({ title, subtitle, body, onClose, compact = false, tall = false, sheetClass = '' }) {
   const backdrop = $('#sheet-backdrop');
   const sheet = $('#sheet');
   previousActiveElement = document.activeElement;
@@ -240,6 +242,15 @@ export function openSheet({ title, subtitle, body, onClose, compact = false, tal
   // For a sheet whose own content is the control — the alert sheet's zone map — where the
   // default 640px cap pushes the thing being adjusted below the fold.
   sheet.classList.toggle('tall', tall);
+
+  if (currentCustomSheetClass) {
+    sheet.classList.remove(currentCustomSheetClass);
+    currentCustomSheetClass = '';
+  }
+  if (sheetClass) {
+    sheet.classList.add(sheetClass);
+    currentCustomSheetClass = sheetClass;
+  }
 
   const titleEl = $('#sheet-title');
   const subEl = $('#sheet-subtitle');
@@ -271,8 +282,13 @@ export function closeSheet() {
   const backdrop = $('#sheet-backdrop');
   if (!backdrop.classList.contains('on')) return;
   backdrop.classList.remove('on');
-  $('#sheet').classList.remove('on');
-  $('#sheet').setAttribute('aria-hidden', 'true');
+  const sheet = $('#sheet');
+  sheet.classList.remove('on');
+  sheet.setAttribute('aria-hidden', 'true');
+  if (currentCustomSheetClass) {
+    sheet.classList.remove(currentCustomSheetClass);
+    currentCustomSheetClass = '';
+  }
   document.body.style.overflow = '';
 
   const main = $('#main');

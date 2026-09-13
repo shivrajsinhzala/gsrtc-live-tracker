@@ -724,15 +724,30 @@ const routes = {
     const ids = String(query.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean);
     if (ids.length) return { body: db.stations.positions(ids), ttl: 3600 };
 
-    const num = (k, min, max) => {
-      const v = parseFloat(query.get(k));
-      return Number.isFinite(v) && v >= min && v <= max ? v : null;
-    };
-    const south = num('south', -90, 90); const north = num('north', -90, 90);
-    const west = num('west', -180, 180); const east = num('east', -180, 180);
-    if (south === null || north === null || west === null || east === null || north < south) {
+    let south = parseFloat(query.get('south'));
+    let north = parseFloat(query.get('north'));
+    let west = parseFloat(query.get('west'));
+    let east = parseFloat(query.get('east'));
+
+    if (!Number.isFinite(south) || !Number.isFinite(north) || !Number.isFinite(west) || !Number.isFinite(east)) {
       throw new BadRequest('south, west, north and east are required');
     }
+
+    south = Math.max(-90, Math.min(90, south));
+    north = Math.max(-90, Math.min(90, north));
+    if (north < south) {
+      const temp = south; south = north; north = temp;
+    }
+
+    const wrapLng = (l) => (((l + 180) % 360 + 360) % 360) - 180;
+    if (Math.abs(east - west) >= 360) {
+      west = -180;
+      east = 180;
+    } else {
+      west = wrapLng(west);
+      east = wrapLng(east);
+    }
+
     // An hour: a bus stand does not move, and the only thing that changes is us learning a new
     // one. The client re-asks whenever the map is panned anyway.
     return { body: db.stations.inBox({ south, west, north, east }), ttl: 3600 };
@@ -1484,8 +1499,10 @@ const postRoutes = {
 
   'POST /api/error': async (_segments, _query, body, req) => {
     const message = String(body?.message || '').slice(0, 500);
+    const stack = String(body?.stack || '').slice(0, 2000);
     if (!message) return { body: { ok: true } };
-    if (/(__firefox__|ethereum|ResizeObserver loop|adsbygoogle)/i.test(message)) {
+    if (/(__firefox__|ethereum|ResizeObserver loop|adsbygoogle|iabjs:\/\/|postMessage.*Java|Java object is gone)/i.test(message)
+        || /iabjs:\/\//i.test(stack)) {
       return { body: { ok: true } };
     }
     db.clientErrors.record({

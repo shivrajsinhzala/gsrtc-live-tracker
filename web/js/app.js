@@ -400,7 +400,9 @@ function handleDeepLink() {
       stats.init('entry:share-target');
       history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
       go('track', { push: false });
-      track.lookupPnr(parsed.pnr);
+      if (typeof track?.lookupPnr === 'function') {
+        track.lookupPnr(parsed.pnr);
+      }
       return;
     }
     if (parsed?.type === 'route' && parsed.from && parsed.to) {
@@ -435,7 +437,9 @@ function handleDeepLink() {
     clarity?.event?.(clarity.SmartEvents?.DEEPLINK_PNR || 'deeplink_pnr');
     history.replaceState({ screen: 'track' }, '', `${location.pathname}#track`);
     go('track', { push: false });
-    track.lookupPnr(pnr);
+    if (typeof track?.lookupPnr === 'function') {
+      track.lookupPnr(pnr);
+    }
     return;
   }
 

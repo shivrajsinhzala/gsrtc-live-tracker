@@ -334,6 +334,10 @@ export async function lookupPnr(rawPnr) {
   if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
   if (!pnr) return;
   if ($('#pnr')) $('#pnr').value = pnr;
+  if (!/^[A-Z0-9]{7,14}$/i.test(pnr)) {
+    toast(t('invalidPnr'), 'alert');
+    return;
+  }
   const btn = $('#pnr-go');
   const card = $('#pnr-card');
   if (btn) { btn.disabled = true; btn.textContent = t('loading'); }

@@ -734,6 +734,10 @@ async function lookupPnrFromHome(rawPnr) {
   let pnr = (rawPnr || '').trim().toUpperCase().replace(/[\s-]/g, '');
   if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
   if (!pnr) return;
+  if (!/^[A-Z0-9]{7,14}$/i.test(pnr)) {
+    toast(t('invalidPnr'), 'alert');
+    return;
+  }
   const btn = $('#home-pnr-go');
   if (btn) { btn.disabled = true; btn.textContent = t('loading'); }
   try {

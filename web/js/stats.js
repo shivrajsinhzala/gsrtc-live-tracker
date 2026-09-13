@@ -117,6 +117,8 @@ export function reportError(err, context = '') {
     if (message.includes('adsbygoogle') || message.includes('availableWidth=0')) return;
     // Filter out injected browser extension scripts (Brave/Firefox iOS reader, Web3 wallets, ResizeObserver loop)
     if (message.includes('__firefox__') || message.includes('ethereum') || message.includes('ResizeObserver')) return;
+    // Filter out in-app browser internal errors (Instagram Android IAB logger, Java postMessage bridge)
+    if (message.includes('postMessage') || message.includes('Java object') || message.includes('iabjs://') || stack.includes('iabjs://')) return;
     const payload = {
       message,
       stack,

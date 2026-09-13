@@ -456,6 +456,41 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
   return paint(guardMoves(map));
 }
 
+function safeSetZoomAround(map, point, zoom, options) {
+  if (!map || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(zoom)) {
+    return;
+  }
+  try {
+    const size = map.getSize?.();
+    if (!size || size.x <= 0 || size.y <= 0) return;
+    map.setZoomAround(point, zoom, options);
+  } catch {}
+}
+
+function getEventContainerPoint(mapEl, e) {
+  if (!mapEl) return null;
+  const rect = mapEl.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+
+  let clientX = null;
+  let clientY = null;
+  if (e.touches && e.touches.length > 0) {
+    clientX = e.touches[0].clientX;
+    clientY = e.touches[0].clientY;
+  } else if (e.changedTouches && e.changedTouches.length > 0) {
+    clientX = e.changedTouches[0].clientX;
+    clientY = e.changedTouches[0].clientY;
+  } else if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+    clientX = e.clientX;
+    clientY = e.clientY;
+  }
+
+  if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+    return L.point(clientX - rect.left, clientY - rect.top);
+  }
+  return null;
+}
+
 /**
  * Enables smooth trackpad pinch zooming, Ctrl/Cmd + wheel zooming, and Safari gesture zooming.
  * Prevents accidental page-scroll traps while delivering fluid, 60fps/120fps trackpad zoom.
@@ -474,15 +509,16 @@ function setupTrackpadZoom(map, mapEl) {
     e.preventDefault();
     e.stopPropagation();
     gestureStartZoom = map.getZoom();
-    gestureCenter = map.mouseEventToContainerPoint(e);
+    const rect = mapEl.getBoundingClientRect();
+    gestureCenter = getEventContainerPoint(mapEl, e) || L.point(rect.width / 2, rect.height / 2);
   }, { passive: false, signal });
 
   mapEl.addEventListener('gesturechange', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!gestureCenter) return;
+    if (!gestureCenter || !Number.isFinite(e.scale) || e.scale <= 0) return;
     const newZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), gestureStartZoom + Math.log2(e.scale)));
-    map.setZoomAround(gestureCenter, newZoom, { animate: false });
+    safeSetZoomAround(map, gestureCenter, newZoom, { animate: false });
   }, { passive: false, signal });
 
   mapEl.addEventListener('gestureend', (e) => {
@@ -501,13 +537,15 @@ function setupTrackpadZoom(map, mapEl) {
       e.preventDefault();
       e.stopPropagation();
 
-      const mousePos = map.mouseEventToContainerPoint(e);
+      const mousePos = getEventContainerPoint(mapEl, e);
+      if (!mousePos) return;
+
       // deltaY is negative when zooming in (pinch outward), positive when zooming out (pinch inward)
       const delta = -e.deltaY * 0.01;
       const currentZoom = map.getZoom();
       const newZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), currentZoom + delta));
 
-      map.setZoomAround(mousePos, newZoom, { animate: false });
+      safeSetZoomAround(map, mousePos, newZoom, { animate: false });
 
       clearTimeout(wheelEndTimer);
       wheelEndTimer = setTimeout(() => {
@@ -588,14 +626,14 @@ function setupDoubleTapDragZoom(map, mapEl) {
       startY = pos.y;
       startX = pos.x;
       startZoom = map.getZoom();
-      zoomCenter = map.mouseEventToContainerPoint(e);
+      zoomCenter = getEventContainerPoint(mapEl, e);
     } else {
       isCandidate = false;
     }
   };
 
   const onMove = (e) => {
-    if (!isCandidate) return;
+    if (!isCandidate || !zoomCenter) return;
 
     if (e.touches && e.touches.length > 1) {
       cleanupDragZoom(false);
@@ -603,6 +641,7 @@ function setupDoubleTapDragZoom(map, mapEl) {
     }
 
     const pos = getPos(e);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
     const dy = pos.y - startY;
     const dx = pos.x - startX;
 
@@ -624,7 +663,7 @@ function setupDoubleTapDragZoom(map, mapEl) {
       const zoomDelta = dy / 130;
       const targetZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), startZoom + zoomDelta));
 
-      map.setZoomAround(zoomCenter, targetZoom, { animate: false });
+      safeSetZoomAround(map, zoomCenter, targetZoom, { animate: false });
     }
   };
 
@@ -838,9 +877,16 @@ export function showBusStands(map) {
       // Fetched a little wider than the screen, so a short pan is already covered.
       const b = map.getBounds().pad(0.4);
       covered = b;
-      const stops = await api.stops({
-        south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(),
-      });
+      const wrapLng = (l) => (((l + 180) % 360 + 360) % 360) - 180;
+      const south = Math.max(-85, Math.min(85, b.getSouth()));
+      const north = Math.max(-85, Math.min(85, b.getNorth()));
+      let west = wrapLng(b.getWest());
+      let east = wrapLng(b.getEast());
+      if (b.getEast() - b.getWest() >= 360) {
+        west = -180;
+        east = 180;
+      }
+      const stops = await api.stops({ south, west, north, east });
       for (const stop of stops || []) {
         if (drawn.has(stop.id)) continue;
         // The route's own stops are drawn by the track screen, with context this layer does not
