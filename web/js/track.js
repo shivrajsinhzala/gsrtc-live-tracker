@@ -135,13 +135,13 @@ function renderInactivityPauseBanner() {
   const banner = document.createElement('div');
   banner.id = 'inactivity-pause-banner';
   banner.className = 'note';
-  banner.style.cssText = 'margin: var(--space-2) var(--space-3); display: flex; align-items: center; justify-content: space-between; gap: 10px;';
+  banner.style.cssText = 'margin: var(--space-2) var(--space-3); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);';
   banner.innerHTML = `
-    <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+    <div style="display: flex; align-items: center; gap: var(--space-2); min-width: 0;">
       ${icon('clock', 'i i-sm')}
       <span style="font-size: calc(12.5px * var(--step)); color: var(--ink-2);">${esc(t('trackingPausedInactivity'))}</span>
     </div>
-    <button class="btn sm quiet" data-act="resume-tracking" style="flex: none; padding: 0 10px; min-height: 32px; font-size: calc(12.5px * var(--step));">
+    <button class="btn sm quiet" data-act="resume-tracking" style="flex: none; padding: 0 var(--space-2); min-height: 32px; font-size: calc(12.5px * var(--step));">
       ${esc(t('resume'))}
     </button>
   `;
@@ -523,7 +523,7 @@ async function openTicketSheet(pnrNo) {
             `).join('');
             resEl.innerHTML += `
               <div class="card pad flow" style="margin-top:var(--space-2);">
-                <h2 class="sec-title" style="margin:0 0 6px 0;">${esc(t('pickupPoints'))}</h2>
+                <h2 class="sec-title" style="margin: 0 0 var(--space-1) 0;">${esc(t('pickupPoints'))}</h2>
                 ${stopsHtml}
               </div>
             `;

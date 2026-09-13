@@ -79,8 +79,9 @@ const en = {
 
   // track
   plateLabel: 'Bus number plate or station',
-  platePlaceholder: 'Bus number or station name',
+  platePlaceholder: 'Bus number or station',
   platePlaceholderEg: 'e.g. GJ-18-ZT-1028',
+  skipToContent: 'Skip to content',
   track: 'Track',
   trackEmptyT: 'Track any ST bus',
   trackEmptyB: 'Type a number plate, or pick a bus from a timetable, and watch it move on the map.',
@@ -522,6 +523,7 @@ const en = {
   discountGroup: '5% group discount for 4 or more passengers (booked 6h+ prior)',
 
   // Helplines & quick dial
+  officialHelplines: 'Official Helplines',
   tollFreeSubtitle: 'GSRTC 24x7 Customer Support',
   refundDeskSubtitle: 'Central Office eTicket & Refund Helpdesk',
   callAction: 'Call',
@@ -613,8 +615,9 @@ const gu = {
   autoFlipped: 'તમારી પરતની મુસાફરી બતાવીએ છીએ',
 
   plateLabel: 'બસ નંબર પ્લેટ અથવા સ્ટેશન',
-  platePlaceholder: 'બસ નંબર અથવા સ્ટેશનનું નામ',
+  platePlaceholder: 'બસ નંબર અથવા સ્ટેશન',
   platePlaceholderEg: 'દા.ત. GJ-18-ZT-1028',
+  skipToContent: 'મુખ્ય સામગ્રી પર જાઓ',
   track: 'ટ્રેક કરો',
   trackEmptyT: 'કોઈપણ એસટી બસ ટ્રેક કરો',
   trackEmptyB: 'નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેને નકશા પર ચાલતી જુઓ.',
@@ -1045,6 +1048,7 @@ const gu = {
   discountGroup: '4 કે તેથી વધુ મુસાફરો માટે 5% ગ્રુપ ડિસ્કાઉન્ટ (6 કલાક પહેલાં બુકિંગ)',
 
   // Helplines & quick dial
+  officialHelplines: 'સત્તાવાર હેલ્પલાઇન',
   tollFreeSubtitle: 'GSRTC 24x7 ગ્રાહક સહાય',
   refundDeskSubtitle: 'સેન્ટ્રલ ઓફિસ ઇ-ટિકિટ અને રિફંડ હેલ્પડેસ્ક',
   callAction: 'કૉલ કરો',

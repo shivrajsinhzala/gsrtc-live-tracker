@@ -330,7 +330,7 @@ function commuteSection(commutes) {
     ];
     return header + miniEmpty('route', t('noCommutesT'), t('noCommutesB'),
       'add-commute', t('addCommute'), 'plus')
-      + `<h2 class="sec-title" style="margin-top: 14px;">${esc(t('popularCorridors'))}</h2>
+      + `<h2 class="sec-title" style="margin-top: var(--space-3);">${esc(t('popularCorridors'))}</h2>
          <div class="chips">${popular.map((c) => `
            <button class="chip strong" data-act="quick-route" data-from="${esc(c.from)}" data-to="${esc(c.to)}">
              ${icon('route', 'i i-sm')}${esc(localName(c.from, c.fromGu))} ${icon('arrowRight', 'i i-xs')} ${esc(localName(c.to, c.toGu))}

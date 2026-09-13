@@ -148,7 +148,7 @@ function popupHtml(bus) {
   return `<div class="bus-pop">
     <div class="bp-plate num">${esc(bus.plate)}</div>
     ${facts ? `<div class="bp-meta">${esc(facts)}</div>` : ''}
-    <div style="display: flex; gap: 8px; margin-top: 14px;">
+    <div style="display: flex; gap: var(--space-2); margin-top: var(--space-3);">
       <button class="btn brand sm grow" data-track-plate="${esc(bus.plate)}" style="margin-top: 0; flex: 1;">
         ${icon('navigation', 'i i-xs')} ${esc(t('track'))}</button>
       <button class="btn ghost sm" data-maps-lat="${bus.lat}" data-maps-lng="${bus.lng}" title="${esc(t('openInMaps'))}">

@@ -35,7 +35,7 @@ function render() {
   const body = $('#services-body');
   if (!body) return;
   body.innerHTML = `
-<h2 class="sec-title">${esc(t('tollFree'))}</h2>
+<h2 class="sec-title">${esc(t('officialHelplines'))}</h2>
 <div class="helpline-hero-grid">
   <div class="helpline-hero-card">
     <span class="hh-glyph">${icon('phone')}</span>

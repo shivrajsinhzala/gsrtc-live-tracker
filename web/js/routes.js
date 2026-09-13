@@ -641,8 +641,8 @@ function hubBoxHtml() {
   }
 
   return `
-    <div class="note hub-suggestion-box" style="flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: var(--space-3); border: 1px solid var(--line-2);">
-      <div style="display: flex; align-items: center; gap: 8px;">
+    <div class="note hub-suggestion-box" style="flex-direction: column; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-3); border: 1px solid var(--line-2);">
+      <div style="display: flex; align-items: center; gap: var(--space-2);">
         ${icon('signpost', 'i i-sm')}
         <span style="font-weight: 650; color: var(--ink); font-size: calc(13.5px * var(--step));">
           ${esc(t('hubBoxTitle', { hub: hubLocal }))}
@@ -651,7 +651,7 @@ function hubBoxHtml() {
       <p style="font-size: calc(12.5px * var(--step)); color: var(--ink-2); line-height: 1.45; margin: 0;">
         ${esc(t('hubBoxDesc', { station: origLocal, hub: hubLocal, km: hub.distanceKm }))}
       </p>
-      <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
+      <div style="display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1);">
         <button class="btn sm block" data-act="search-leg"
           data-from-id="${esc(primaryLeg.fromId)}" data-from-name="${esc(primaryLeg.fromName)}" data-from-gu="${esc(primaryLeg.fromGu)}"
           data-to-id="${esc(primaryLeg.toId)}" data-to-name="${esc(primaryLeg.toName)}" data-to-gu="${esc(primaryLeg.toGu)}">
@@ -698,8 +698,8 @@ function advanceWarningHtml() {
         <div style="font-size: calc(12px * var(--step)); color: var(--ink-2); margin-top: 2px; line-height: 1.45;">
           ${esc(t('advanceNoticeBody'))}
         </div>
-        <div style="margin-top: 8px;">
-          <button type="button" class="btn sm ghost" data-act="search-today" style="min-height: 28px; padding: 0 10px; font-size: calc(12px * var(--step));">
+        <div style="margin-top: var(--space-2);">
+          <button type="button" class="btn sm ghost" data-act="search-today" style="min-height: 28px; padding: 0 var(--space-2); font-size: calc(12px * var(--step));">
             ${icon('clock', 'i i-xs')}${esc(t('searchTodayInstead'))}
           </button>
         </div>
@@ -745,7 +745,7 @@ function renderResults() {
           <a class="btn ghost block" href="https://gsrtc.in/site/" target="_blank" rel="noopener">
             ${icon('ticket', 'i i-sm')}${esc(t('bookTicket'))}
           </a>
-          <p class="hint center" style="margin-top:0.6rem">${esc(t('hubTransferHint'))}</p>
+          <p class="hint center" style="margin-top: var(--space-2);">${esc(t('hubTransferHint'))}</p>
           <p class="hint center">${esc(t('routeIntermediateTip'))}</p>
         </div>`);
     return;
@@ -774,7 +774,7 @@ function renderResults() {
     ${rows.map((r, i) => rowHtml(r, i)).join('')}
     ${page < totalPages ? `<button class="btn ghost block" data-act="more">
       ${icon('down', 'i i-sm')}${esc(t('nextDepartures'))}</button>` : ''}
-    <p class="hint center" style="margin: 1.2rem 0.5rem 0.5rem;">${esc(t('routeIntermediateTip'))}</p>`;
+    <p class="hint center" style="margin: var(--space-3) var(--space-1) var(--space-1);">${esc(t('routeIntermediateTip'))}</p>`;
 
   container.dataset.from = fromName;
   container.dataset.to = toName;

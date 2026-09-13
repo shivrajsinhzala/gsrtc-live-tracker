@@ -11,7 +11,7 @@
   --surface-3: #e6eaf2;
   --ink: #0f172a;
   --ink-2: #4a5568;
-  --ink-3: #78839a;
+  --ink-3: #5f6c86;
   --line: #e2e7f0;
   --line-2: #edf0f6;
 
@@ -113,7 +113,7 @@
   --surface-3: #2a2e34;
   --ink: #edeef0;
   --ink-2: #a8abb2;
-  --ink-3: #7a7e86;
+  --ink-3: #9499a6;
   --line: #2b2f36;
   --line-2: #212429;
 
@@ -625,7 +625,13 @@ button[data-act="me"].flying svg {
   .btn-share.lifting svg,
   .btn-wa.lifting svg,
   [data-act="retry"].spinning svg,
-  [data-act="check-update"].spinning svg {
+  [data-act="check-update"].spinning svg,
+  .live-dot.pulse::after,
+  .tile .live-dot.pulse::after,
+  .list-row .live-dot.pulse::after,
+  .status-head .status-chip.live .chip-dot,
+  .alert-pin-icon .ap-pulse,
+  .pulse-badge {
     animation: none !important;
     transition: none !important;
   }
@@ -657,6 +663,32 @@ button[data-act="me"].flying svg {
 .screen.on {
   display: block;
   animation: apple-view-enter .32s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@media (min-width: 768px) {
+  .screen.on {
+    min-height: max(560px, calc(100vh - 280px));
+  }
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  font-weight: 700;
+  font-size: calc(13px * var(--step));
+  z-index: calc(var(--z-header) + 20);
+  text-decoration: none;
+  box-shadow: var(--shadow-2);
+  transition: top .15s ease-out;
+}
+.skip-link:focus {
+  top: 12px;
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
 }
 @keyframes apple-view-enter {
   from { opacity: 0; transform: translateY(8px) scale(0.992); }
@@ -872,6 +904,14 @@ select.input {
 .chips.has-more {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+}
+.chips.has-more.has-scrolled-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+.chips:not(.has-more).has-scrolled-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 28px, #000 100%);
 }
 .chips::-webkit-scrollbar { display: none; }
 .chips:empty { display: none; }
@@ -2791,6 +2831,11 @@ body.tour-open { overflow: hidden; }
   box-shadow: var(--shadow-3); max-height: 290px; overflow: auto; padding: 4px;
 }
 .ac:empty { display: none; }
+@media (max-width: 599px) {
+  #home-plate-row .ac {
+    right: -82px;
+  }
+}
 /* Inside a sheet sized to its own content there is nothing below the field for an overlay to
    hang into, so an absolutely-positioned list is clipped by the sheet's scroll box and the
    matches are simply unreachable. In here the results join the layout instead, and the sheet
@@ -4832,7 +4877,7 @@ body.has-anchor .wrap { padding-bottom: 188px; }
 }
 .fb-card .fbc-of { font-size: calc(13px * var(--step)); color: var(--ink-3); font-weight: 600; }
 .fb-card .fbc-stars { display: flex; gap: 3px; }
-.fb-card .fbc-star { color: var(--surface-3); display: inline-flex; }
+.fb-card .fbc-star { color: color-mix(in srgb, var(--ink) 25%, transparent); display: inline-flex; }
 .fb-card .fbc-star .i { width: 18px; height: 18px; }
 .fb-card .fbc-star.on { color: var(--warn, #e8912f); fill: currentColor; }
 .fb-card .fbc-empty-mark {

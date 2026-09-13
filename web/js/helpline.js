@@ -947,9 +947,9 @@ export async function open() {
   body.style.gap = 'var(--space-2)';
 
   body.innerHTML = `
-    <div class="card pad" style="border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-      <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
-        <span class="row-glyph" style="color: var(--brand); font-size: 20px; flex: none;">${icon('phone')}</span>
+    <div class="card pad" style="border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: var(--space-3); min-width: 0;">
+        <span class="row-glyph" style="color: var(--brand); font-size: 1.25rem; flex: none;">${icon('phone')}</span>
         <div style="min-width: 0;">
           <div style="font-weight: 700; font-size: calc(14.5px * var(--step));">${esc(t('centralHelpline'))}</div>
           <div style="font-size: calc(12px * var(--step)); color: var(--ink-3);">${esc(t('tollFree'))} (24x7)</div>

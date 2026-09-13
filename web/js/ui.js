@@ -472,6 +472,7 @@ export function initChipFades() {
     // 1px of slack: fractional layout widths leave scrollWidth a hair above clientWidth on a
     // row that visually fits exactly, which would fade every row on the screen.
     el.classList.toggle('has-more', el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    el.classList.toggle('has-scrolled-left', el.scrollLeft > 2);
   };
 
   // A chip row built inside a screen that is still display:none measures zero on every axis,

@@ -114,12 +114,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.7.36" as="style" />
+<link rel="preload" href="styles.css?v=2.7.37" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="preload" href="bundle.js?v=2.7.36" as="script" crossorigin />
-<link rel="modulepreload" href="bundle.js?v=2.7.36" />
+<link rel="preload" href="bundle.js?v=2.7.37" as="script" crossorigin />
+<link rel="modulepreload" href="bundle.js?v=2.7.37" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.7.36" />
+<link rel="stylesheet" href="styles.css?v=2.7.37" />
 </head>
 <body>
 
@@ -142,6 +142,7 @@
      with a z-index above the header, so going offline painted it straight over the app title,
      the install button and the settings gear — the notice covered the controls someone would
      use to react to it. In the group it sits under the header and pushes the page down. -->
+<a href="#main" class="skip-link">Skip to content</a>
 <div class="topbar">
 <div class="offline-bar" id="offline-bar" role="status">You are offline</div>
 
@@ -222,9 +223,9 @@
          the Track tab first just to look it up. -->
     <div class="seg" id="home-mode" role="group" aria-label="Look up by">
       <span class="seg-indicator"></span>
-      <button class="on" data-mode="plate" id="home-mode-plate"></button>
-      <button data-mode="route" id="home-mode-route"></button>
-      <button data-mode="pnr" id="home-mode-pnr"></button>
+      <button class="on" data-mode="plate" id="home-mode-plate" aria-label="Bus number">Bus number</button>
+      <button data-mode="route" id="home-mode-route" aria-label="Route">Route</button>
+      <button data-mode="pnr" id="home-mode-pnr" aria-label="PNR">PNR</button>
     </div>
     <div class="row" id="home-plate-row">
       <div class="field grow">
@@ -235,7 +236,7 @@
           </svg>
         </span>
         <input id="home-plate" class="input universal-search" type="text" autocomplete="off"
-          spellcheck="false" placeholder="Bus number or station name"
+          spellcheck="false" placeholder="Bus number or station"
           aria-label="Bus number or station search" role="combobox" aria-expanded="false"
           aria-controls="home-plate-ac" aria-autocomplete="list" />
         <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
@@ -273,7 +274,7 @@
           aria-controls="home-route-to-ac" aria-autocomplete="list" />
         <div id="home-route-to-ac" class="ac" role="listbox" aria-label="Matching stations"></div>
       </div>
-      <button class="btn" id="home-route-go"></button>
+      <button class="btn" id="home-route-go" aria-label="Search route">Search</button>
     </div>
     <div class="row" id="home-pnr-row" hidden>
       <div class="field grow">
@@ -317,9 +318,9 @@
     -->
     <div class="seg" id="track-mode" role="group" aria-label="Look up by">
       <span class="seg-indicator"></span>
-      <button class="on" data-mode="plate" id="track-mode-plate"></button>
-      <button data-mode="route" id="track-mode-route"></button>
-      <button data-mode="pnr" id="track-mode-pnr"></button>
+      <button class="on" data-mode="plate" id="track-mode-plate" aria-label="Bus number">Bus number</button>
+      <button data-mode="route" id="track-mode-route" aria-label="Route">Route</button>
+      <button data-mode="pnr" id="track-mode-pnr" aria-label="PNR">PNR</button>
     </div>
     <div class="row" id="plate-row">
       <div class="field grow">
@@ -330,7 +331,7 @@
           </svg>
         </span>
         <input id="plate" class="input universal-search" type="text" autocomplete="off"
-          spellcheck="false" placeholder="Bus number, station, or Morbi to Rajkot" aria-label="Bus number plate or route" />
+          spellcheck="false" placeholder="Bus number or station" aria-label="Bus number or station" />
         <div class="ac" id="plate-ac"></div>
       </div>
       <button class="btn" id="track-go">Track</button>
@@ -353,7 +354,7 @@
     <div class="chips" id="track-chips"></div>
     <div class="map-wrap">
       <div id="map" class="map"></div>
-      <button class="map-maps-btn" id="map-maps-btn" data-act="google-maps" hidden></button>
+      <button class="map-maps-btn" id="map-maps-btn" data-act="google-maps" aria-label="Open in Google Maps" hidden></button>
       <div class="map-fabs" id="map-fabs"></div>
     </div>
     <!-- Below the map, not above it. Track is where riders spend the most time, so it is the
@@ -622,6 +623,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="bundle.js?v=2.7.36"></script>
+<script type="module" src="bundle.js?v=2.7.37"></script>
 </body>
 </html>
