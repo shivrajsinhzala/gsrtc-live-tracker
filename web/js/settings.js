@@ -204,6 +204,7 @@ function render() {
         <span class="row-glyph">${icon('shield')}</span>
         <span class="lbl">${esc(t('permManage'))}
           <span class="hint">${esc(t('permManageHint'))}</span></span>
+        <span class="badge" id="settings-perm-badge" style="font-size:11px;font-weight:700;margin-right:4px;display:none;"></span>
         <span class="row-tail">${icon('right')}</span>
       </button>
       ${/* Only when a notification could actually arrive — a button that cannot work is worse
@@ -264,12 +265,35 @@ function render() {
     </div>`;
 
   updateMapCacheStat();
+  updatePermBadge();
 
   // After the markup, and after every re-render — the badge lives inside the HTML this
   // function replaces, so painting it only on first show loses it to the next render.
   feedback.paintRating();
 
   document.querySelectorAll('#settings-body .seg').forEach((s) => positionSegIndicator(s, { animate: false }));
+}
+
+async function updatePermBadge() {
+  const badgeEl = $('#settings-perm-badge');
+  if (!badgeEl) return;
+  try {
+    const notif = permissions.notificationState();
+    const loc = await permissions.locationState();
+    if (notif === 'granted' && loc === 'granted') {
+      badgeEl.textContent = t('permGranted');
+      badgeEl.className = 'badge live';
+      badgeEl.style.display = '';
+    } else if (notif === 'denied' || loc === 'denied') {
+      badgeEl.textContent = t('permBlocked');
+      badgeEl.className = 'badge warn';
+      badgeEl.style.display = '';
+    } else {
+      badgeEl.style.display = 'none';
+    }
+  } catch (_) {
+    badgeEl.style.display = 'none';
+  }
 }
 
 async function updateMapCacheStat() {
@@ -406,7 +430,7 @@ function onClick(e) {
   if (act === 'changelog') changelog.open();
   if (act === 'feedback') feedback.open();
   if (act === 'helpline') helpline.open();
-  if (act === 'permissions') permissions.openPrimer();
+  if (act === 'permissions') permissions.openPrimer({ force: true }).then(() => updatePermBadge());
   if (act === 'tour') tour.start();
   if (act === 'install') install.promptNow().finally(render);
   if (act === 'push-test') {

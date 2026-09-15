@@ -179,12 +179,27 @@ async function run() {
 
 function locationProblem(e) {
   if (e?.message === 'denied' || e?.code === 1) {
-    return emptyState({ glyph: 'alert', title: t('locDenied'), body: t('locDeniedB') });
+    return emptyState({
+      glyph: 'alert',
+      title: t('locDenied'),
+      body: t('locDeniedB'),
+      action: { act: 'fix-location', icon: 'shield', label: t('permBlocked') },
+    });
   }
   if (e?.code === 3) {
-    return emptyState({ glyph: 'clock', title: t('locSlow'), body: t('locSlowB') });
+    return emptyState({
+      glyph: 'clock',
+      title: t('locSlow'),
+      body: t('locSlowB'),
+      action: { act: 'retry', icon: 'refresh', label: t('retry') },
+    });
   }
-  return emptyState({ glyph: 'compass', title: t('locOff'), body: t('locOffB') });
+  return emptyState({
+    glyph: 'compass',
+    title: t('locOff'),
+    body: t('locOffB'),
+    action: { act: 'retry', icon: 'refresh', label: t('retry') },
+  });
 }
 
 function wireSearch() {
@@ -788,6 +803,10 @@ function onClick(e) {
   const btn = e.target.closest('[data-act]');
   const act = btn?.dataset.act;
   if (act === 'locate' || act === 'retry') return run();
+  if (act === 'fix-location') {
+    import('./permissions.js').then((p) => p.openPrimer({ want: ['location'], force: true }));
+    return;
+  }
 
   if (act === 'filter-radar') {
     radarFilter = btn.dataset.filter || 'all';

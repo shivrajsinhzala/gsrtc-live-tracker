@@ -116,29 +116,67 @@ export function recoverySteps(name) {
  * Explains both permissions, then asks — one at a time, only for what is still missing.
  * Resolves once the sheet closes, with the final state of each.
  */
-export async function openPrimer({ want = ['location', 'notifications'] } = {}) {
+export async function openPrimer({ want = ['location', 'notifications'], force = false } = {}) {
   const states = {
     location: await locationState(),
     notifications: notificationState(),
   };
 
-  // Nothing to ask for: everything is granted, unsupported, or blocked beyond our reach.
-  const actionable = want.filter((n) => states[n] === 'prompt');
-  if (!actionable.length && !want.some((n) => states[n] === 'denied')) return states;
+  // Nothing to ask for in automated flow: everything is granted, unsupported, or blocked beyond our reach.
+  // When explicitly opened by the user (force: true), we always display the sheet so they can see status.
+  if (!force) {
+    const actionable = want.filter((n) => states[n] === 'prompt');
+    if (!actionable.length && !want.some((n) => states[n] === 'denied')) return states;
+  }
+
+  // If location is granted in browser, verify that phone system GPS is actually switched on
+  if (states.location === 'granted' && typeof navigator !== 'undefined' && navigator.geolocation) {
+    try {
+      const isSystemOff = await new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          () => resolve(false),
+          (err) => resolve(err.code === 2), // 2 = POSITION_UNAVAILABLE (GPS off at OS level)
+          { timeout: 2000, maximumAge: 600000, enableHighAccuracy: false },
+        );
+      });
+      if (isSystemOff) states.location = 'system-off';
+    } catch (_) {}
+  }
 
   const body = document.createElement('div');
   body.className = 'perm-sheet';
   const render = () => {
+    const allOk = want.every((n) => states[n] === 'granted');
     body.innerHTML = `
       <p class="perm-intro">${esc(t('permIntro'))}</p>
       ${want.map((name) => card(name, states[name])).join('')}
-      <button class="btn ghost block" data-perm-skip>${esc(t('permLater'))}</button>`;
+      <button class="btn ghost block" data-perm-skip>${esc(allOk ? t('done') : t('permLater'))}</button>`;
   };
 
   body.addEventListener('click', async (e) => {
     if (e.target.closest('[data-perm-skip]')) {
       clarity.event(clarity.SmartEvents.PERMISSIONS_PRIMER_SKIPPED);
       return closeSheet();
+    }
+
+    const retestBtn = e.target.closest('[data-perm-retest]');
+    if (retestBtn) {
+      retestBtn.disabled = true;
+      retestBtn.textContent = '…';
+      try {
+        const isSystemOff = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            () => resolve(false),
+            (err) => resolve(err.code === 2),
+            { timeout: 3000, maximumAge: 0, enableHighAccuracy: false },
+          );
+        });
+        states.location = isSystemOff ? 'system-off' : 'granted';
+      } catch {
+        states.location = 'granted';
+      }
+      render();
+      return;
     }
 
     const ask = e.target.closest('[data-perm-ask]');
@@ -151,7 +189,8 @@ export async function openPrimer({ want = ['location', 'notifications'] } = {}) 
 
     states[name] = name === 'location' ? await requestLocation() : await requestNotifications();
     render();
-    if (want.every((n) => states[n] !== 'prompt')) setTimeout(closeSheet, 900);
+    // Only auto-dismiss if all permissions were successfully granted; if blocked, let them read recovery instructions
+    if (want.every((n) => states[n] === 'granted')) setTimeout(closeSheet, 900);
   });
 
   render();
@@ -170,6 +209,10 @@ function card(name, state) {
     granted: `<span class="perm-ok">${icon('check', 'i i-sm')}${esc(t('permGranted'))}</span>`,
     denied: `<div class="note warn perm-fix">${icon('alert', 'i i-sm')}<div>
         <strong>${esc(t('permBlocked'))}</strong><br>${esc(recoverySteps(name))}</div></div>`,
+    'system-off': `<div class="note warn perm-fix">${icon('compass', 'i i-sm')}<div>
+        <strong>${esc(t('locOff'))}</strong><br>${esc(t('locOffB'))}
+        <div style="margin-top:8px"><button class="btn sm ghost" data-perm-retest="1">${icon('refresh', 'i i-sm')}${esc(t('retry'))}</button></div>
+      </div></div>`,
     'needs-install': `<div class="note perm-fix">${icon('download', 'i i-sm')}<div>${
       esc(t('permNeedsInstall'))}</div></div>`,
     unsupported: `<span class="perm-muted">${esc(t('permUnsupported'))}</span>`,

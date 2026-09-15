@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.41',
+    version: '2.7.46',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Enhanced permissions management with system GPS detection, clear unblock guides, and live status indicators in Settings.',
+        gu: 'સેટિંગ્સમાં લાઇવ સ્ટેટસ ઇન્ડિકેટર, સિસ્ટમ GPS ડિટેક્શન અને લોકેશન/નોટિફિકેશન મંજૂરી માટે સ્પષ્ટ માર્ગદર્શન.',
+      },
+      {
+        en: 'Actionable retry and unblock buttons for nearby stations and live radar tracking when location is turned off.',
+        gu: 'જ્યારે લોકેશન બંધ હોય ત્યારે નજીકના સ્ટેશન અને લાઇવ રડાર ટ્રેકિંગ માટે ત્વરિત રીટ્રાય અને અનબ્લૉક બટનો.',
+      },
+    ],
+  },
+  {
+    version: '2.7.41',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Decluttered interface: removed all ads above search inputs, filters, and mode selectors across every screen.',
