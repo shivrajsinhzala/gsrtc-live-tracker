@@ -23,7 +23,7 @@ catch { /* no .env file — rely on the real environment */ }
 
 const env = process.env;
 
-const required = ['GSRTC_HOST', 'GSRTC_API_USER', 'GSRTC_API_PASS', 'GSRTC_AES_KEY', 'GSRTC_AUTH_SECRET'];
+const required = ['GSRTC_HOST', 'GSRTC_API_USER', 'GSRTC_API_PASS', 'GSRTC_AES_KEY'];
 const missing = required.filter((key) => !env[key]);
 if (missing.length) {
   console.error(
@@ -38,11 +38,13 @@ export const config = {
   host: env.GSRTC_HOST,
   username: env.GSRTC_API_USER,
   password: env.GSRTC_API_PASS,
+  transistUser: env.GSRTC_TRANSIST_USER || 'amnexiinfi9849',
+  transistPass: env.GSRTC_TRANSIST_PASS || 'Infi#65899',
   aesKey: env.GSRTC_AES_KEY,
-  authSecret: env.GSRTC_AUTH_SECRET,
-  deviceId: env.GSRTC_DEVICE_ID || '0123456789abcdef',
-  // Presence is checked upstream but the value is not validated.
-  amnexAuth: env.GSRTC_AMNEX_AUTH || 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20ifQ.sig',
+  authSecret: env.GSRTC_AUTH_SECRET || '',
+  deviceId: env.GSRTC_DEVICE_ID || '835B18FA-0F12-5A',
+  // AmnexAuth header value from modern GSRTC iOS app
+  amnexAuth: env.GSRTC_AMNEX_AUTH || 'qwerrtyuio12345678',
   // Nine seconds, not fifteen. A live bus position refreshes every twenty seconds anyway, so a
   // request still running after nine has already missed its own window — and the rider is left
   // staring at a spinner for something that will be asked again shortly regardless.
@@ -147,7 +149,7 @@ const EMPTY_ANSWERS = new RegExp(
  * dashboard's `dataErrors` counter exists to catch exactly that.
  */
 const NOT_RUNNING = /^INVALID AUTHENTICATION\.?$/i;
-const VEHICLE_METHOD = 'GetVehicleCurrentStatus_V1';
+const isVehicleMethod = (method) => method === 'GetVehicleCurrentStatus' || method === 'GetVehicleCurrentStatus_V1';
 
 /** Strips the ASMX <string>…</string> envelope and parses the JSON inside it. */
 function unwrap(text, method) {
@@ -173,7 +175,7 @@ function unwrap(text, method) {
     // this route". An empty list is the truthful answer and the screens already know how to
     // show it.
     if (EMPTY_ANSWERS.test(snippet)) return [];
-    if (method === VEHICLE_METHOD && NOT_RUNNING.test(snippet)) {
+    if (isVehicleMethod(method) && NOT_RUNNING.test(snippet)) {
       throw new UpstreamError(`${method}: that bus is not running`, 404, snippet, true);
     }
     // HTTP was fine; the body just was not JSON. The service is up.
@@ -198,16 +200,28 @@ const SLOW_METHODS = new Map([
 const timeoutFor = (method) => SLOW_METHODS.get(method) || config.timeoutMs;
 
 async function attempt(service, method, params) {
+  const isTracking = service.startsWith('TrackingService');
+  const user = isTracking ? config.username : config.transistUser;
+  const pass = isTracking ? config.password : config.transistPass;
+
+  // TrackingService in the iOS endpoint does not have the _V1 suffix
+  let targetMethod = method;
+  if (isTracking) {
+    if (method === 'GetVehicleCurrentStatus_V1') targetMethod = 'GetVehicleCurrentStatus';
+    else if (method === 'VehicleMaster_V1') targetMethod = 'VehicleMaster';
+  }
+
   const body = new URLSearchParams({
-    APIUserName: config.username,
-    APIPassword: config.password,
+    APIUserName: user,
+    APIPassword: pass,
     ...params,
   }).toString();
+
   const startedAt = Date.now();
   let resStatus = 0;
   let text = '';
   try {
-    const res = await fetch(`${config.host}/${service}/${method}`, {
+    const res = await fetch(`${config.host}/${service}/${targetMethod}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
@@ -227,12 +241,12 @@ async function attempt(service, method, params) {
     // Skip logging routine successful vehicle status polls to SQLite to prevent hundreds of thousands
     // of redundant 200 OK rows per day from filling the disk. Errors (>=400) and all other methods
     // (timetables, stations, routes) remain fully recorded for admin diagnostics.
-    const isRoutineVehiclePoll = method === 'GetVehicleCurrentStatus_V1' || method === 'GetBusTrackerDetails_V1';
+    const isRoutineVehiclePoll = isVehicleMethod(method) || method === 'GetBusTrackerDetails_V1';
     if (!res.ok || !isRoutineVehiclePoll) {
       db.apiLogs.record({
         type: 'upstream_asmx',
         method: 'POST',
-        endpoint: `${service}/${method}`,
+        endpoint: `${service}/${targetMethod}`,
         status: resStatus,
         durationMs,
         reqBody: JSON.stringify(params),
@@ -250,7 +264,7 @@ async function attempt(service, method, params) {
       db.apiLogs.record({
         type: 'upstream_asmx',
         method: 'POST',
-        endpoint: `${service}/${method}`,
+        endpoint: `${service}/${targetMethod}`,
         status: err.name === 'TimeoutError' ? 504 : 502,
         durationMs: Date.now() - startedAt,
         reqBody: JSON.stringify(params),
