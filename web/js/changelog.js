@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.51',
+    version: '2.7.52',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Ultra-small screen improvements: Track, Route, and Home views are now fully optimized for 320px–360px devices (iPhone SE, compact Android).',
+        gu: 'ઊન્ઝ-નાના સ્ક્રીન ઑપ્ટિમાઇઝેશન: ટ્રૅક, રૂટ, અને હોમ સ્ક્રીન 320px–360px ડિવાઇસ (iPhone SE, compact Android) પર સ્વચ્છ અને ઉપયોગ-સ્નેહી.',
+      },
+      {
+        en: 'Transit capsule, conductor card, timetable results, date picker, and header fit cleanly with no horizontal scroll on the narrowest phones.',
+        gu: 'ટ્રાન્ઝિટ કેપ્સ્યૂલ, કન્ડક્ટર કાર્ડ, ટાઈમટેબલ, ડેટ પિકર, અને હેડર – નાનામાં નાના ફ઼ોન પર પણ હૉરિઝૉન્ટલ સ્ક્રોલ વિના.',
+      },
+    ],
+  },
+  {
+    version: '2.7.51',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Zero-leak local station search: answers autocomplete purely from local database with zero upstream queries.',

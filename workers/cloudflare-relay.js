@@ -42,11 +42,17 @@ export default {
     headers.delete('cf-visitor');
     headers.delete('x-forwarded-proto');
 
+    let body = undefined;
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength > 0) body = buf;
+    }
+
     try {
       const upstreamResponse = await fetch(targetUrl, {
         method: request.method,
         headers,
-        body: request.method !== 'GET' && request.method !== 'HEAD' ? request.body : undefined,
+        body,
         redirect: 'follow',
       });
 

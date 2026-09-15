@@ -352,7 +352,7 @@ svg.i-lg { width: 24px; height: 24px; }
 .header-install .i { width: 15px; height: 15px; }
 /* Below this the title and two controls start competing; the glyph alone still says enough
    once it has been seen with its label on a wider screen. */
-@media (max-width: 359px) { .header-install .hi-label { display: none; } }
+@media (max-width: 380px) { .header-install .hi-label { display: none; } }
 /* In the header the dot is a chip among icon buttons, so it loses the page version's roomier
    padding and drops its label below the width where the title would start being squeezed. */
 .status-dot.compact { padding: 4px 9px 4px 8px; font-size: calc(11.5px * var(--step)); }
@@ -2230,68 +2230,362 @@ button.kv:hover,
   }
 }
 
-/* Small mobile responsiveness (320px - 360px) */
+/* ==========================================================================
+   Ultra-small mobile responsiveness (<= 360px: iPhone SE, compact Android, split view)
+   ========================================================================== */
 @media (max-width: 360px) {
+  /* 1. Global Shell Tokens & Spacing */
+  :root {
+    --gut: 11px;
+  }
+  .wrap {
+    padding-top: var(--space-2);
+  }
+  .app-header {
+    gap: 8px;
+    padding-top: calc(env(safe-area-inset-top) + 8px);
+    padding-bottom: 8px;
+  }
+  .app-header h1 {
+    font-size: calc(15px * var(--step));
+  }
+  .app-header .sub {
+    font-size: calc(10.5px * var(--step));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .iconbtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* 2. Mode Switchers, Search Bars & Inputs */
+  .seg {
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    padding: 5px 3px;
+    font-size: calc(11.5px * var(--step));
+    letter-spacing: -0.2px;
+  }
+  .row {
+    gap: 6px;
+  }
+  #plate-row .btn,
+  #home-plate-row .btn,
+  #pnr-row .btn,
+  #home-pnr-row .btn {
+    padding: 0 12px;
+    font-size: calc(14px * var(--step));
+    min-width: 64px;
+  }
+  .input {
+    padding: 10px 10px 10px 34px;
+  }
+  .field > .lead {
+    left: 10px;
+  }
+  .chips {
+    gap: 6px;
+  }
+  .chip {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: calc(11.5px * var(--step));
+  }
+  .chip.strong {
+    min-height: 32px;
+  }
+
+  /* 3. Track View: Status Header, Transit Capsule, Metrics, Pill & Actions */
+  .status-head {
+    padding: 10px var(--space-2);
+  }
+  .status-head-top {
+    gap: 6px;
+  }
+  .status-head .plate {
+    font-size: calc(15px * var(--step));
+  }
+  .status-head .status-chip {
+    padding: 1px 6px;
+    font-size: calc(10px * var(--step));
+  }
+  .status-head .head-meta .when {
+    font-size: calc(10px * var(--step));
+  }
   .route-capsule {
     margin: var(--space-2) var(--space-2) var(--space-1);
-    padding: 10px 11px;
-    gap: 9px;
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  .rc-endpoints {
+    gap: 4px;
+  }
+  .rc-ep {
+    gap: 4px;
   }
   .rc-ep-name {
-    font-size: calc(12px * var(--step));
+    font-size: calc(11.5px * var(--step));
+  }
+  .rc-hero {
+    gap: 8px;
   }
   .rc-next-val {
-    font-size: calc(15.5px * var(--step));
+    font-size: calc(14.5px * var(--step));
+  }
+  .rc-next-val .rc-marquee-text {
+    font-size: calc(14.5px * var(--step));
   }
   .rc-eta-val {
-    font-size: calc(17px * var(--step));
+    font-size: calc(16px * var(--step));
+  }
+  .rc-eta-val.arriving {
+    font-size: calc(13px * var(--step));
   }
   .rc-context-sub {
-    font-size: calc(10.5px * var(--step));
+    font-size: calc(10px * var(--step));
   }
   .metrics {
     padding: 0 var(--space-2) var(--space-1);
     gap: 5px;
-    grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
   }
   .metric {
-    padding: 7px 8px;
-    min-height: 50px;
+    padding: 6px 7px;
+    min-height: 48px;
   }
   .metric .m-v {
-    font-size: calc(14px * var(--step));
+    font-size: calc(13.5px * var(--step));
+  }
+  .metric .m-v.sm {
+    font-size: calc(11px * var(--step));
   }
   .metric .m-k {
     font-size: calc(9.5px * var(--step));
   }
-  .kv {
-    padding: 8px var(--space-2);
-    font-size: calc(12.5px * var(--step));
+  .destination-pill-wrap {
+    padding: 0 var(--space-2);
+    margin: var(--space-1) 0;
+  }
+  .destination-pill {
+    padding: 8px 10px;
     gap: 8px;
+  }
+  .destination-pill .btn.sm {
+    padding: 0 8px;
+    font-size: calc(11.5px * var(--step));
+    min-height: 32px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+  .destination-pill .dp-name {
+    font-size: calc(12.5px * var(--step));
+  }
+  .kv {
+    padding: 7px var(--space-2);
+    font-size: calc(12px * var(--step));
+    gap: 6px;
   }
   .actions-modern {
     padding: 2px var(--space-2) var(--space-2);
     gap: 6px;
   }
   .btn-primary-hero {
-    height: 40px;
-    min-height: 40px;
-    font-size: calc(13px * var(--step));
+    height: 38px;
+    min-height: 38px;
+    font-size: calc(12.5px * var(--step));
   }
-  .actions-subrow {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 5px;
-  }
+  .actions-subrow,
   .actions-subrow.has-route {
     grid-template-columns: repeat(2, 1fr);
     gap: 5px;
   }
   .actions-subrow .icon-pill {
-    height: 36px;
-    min-height: 36px;
-    font-size: calc(11px * var(--step));
+    height: 35px;
+    min-height: 35px;
+    font-size: calc(10.5px * var(--step));
     padding: 0 4px;
     gap: 4px;
+  }
+  .map-maps-btn {
+    height: 32px;
+    padding: 0 9px;
+    font-size: calc(11px * var(--step));
+  }
+
+  /* 4. Conductor Row Wrap & Inline Actions */
+  .conductor-row {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .conductor-row-actions {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+  }
+  .conductor-row .conductor-call-btn {
+    flex: 1;
+    min-width: 0;
+    margin-top: 2px;
+  }
+
+  /* 5. Route Search Screen & Date Picker */
+  .card.pad {
+    padding: 10px;
+  }
+  .od .swap {
+    width: 34px;
+    height: 34px;
+    right: 6px;
+  }
+  .od .input {
+    padding-right: 42px;
+    padding-left: 34px;
+  }
+  .row-search-date {
+    gap: 6px;
+  }
+  .row-search-date #find {
+    padding: 0 12px;
+    font-size: calc(13px * var(--step));
+  }
+  .date-selector-btn {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .date-selector-btn .ds-icon {
+    margin-right: 4px;
+  }
+  .date-selector-btn .ds-label {
+    font-size: calc(12px * var(--step));
+  }
+  .date-selector-btn .ds-badge {
+    font-size: calc(9px * var(--step));
+    padding: 1px 4px;
+  }
+  .custom-date-picker {
+    padding: 4px 8px 16px;
+    gap: 8px;
+  }
+  .cdp-pill {
+    padding: 5px 5px;
+    min-height: 32px;
+    font-size: calc(11px * var(--step));
+  }
+  .cdp-calendar {
+    padding: 8px 4px 10px;
+  }
+  .cdp-month-title {
+    font-size: calc(13px * var(--step));
+  }
+  .cdp-day {
+    width: 34px;
+    height: 34px;
+    max-width: 34px;
+    max-height: 34px;
+    font-size: calc(12px * var(--step));
+  }
+
+  /* 6. Route Timetable Results Cards */
+  .sec-title {
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: auto;
+  }
+  .sec-title-count {
+    font-size: calc(11px * var(--step));
+  }
+  .sec-title-actions {
+    gap: 3px;
+  }
+  .sec-title-actions .act {
+    padding: 2px 4px;
+    font-size: calc(10.5px * var(--step));
+  }
+  .tile {
+    padding: 8px 9px;
+    gap: 8px;
+  }
+  .tile .glyph {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  .tile .glyph svg {
+    width: 15px;
+    height: 15px;
+  }
+  .tile .line1 {
+    gap: 5px;
+  }
+  .tile .t1.route-title {
+    font-size: calc(13px * var(--step));
+  }
+  .tile .line1 .badge {
+    padding: 1px 5px;
+    font-size: calc(9.5px * var(--step));
+  }
+  .tile .meta {
+    font-size: calc(11px * var(--step));
+    line-height: 1.3;
+  }
+  .tile .meta .plate-ref {
+    font-size: calc(10px * var(--step));
+    padding: 0 4px;
+  }
+  .tile .end {
+    gap: 4px;
+  }
+  .tile .end svg {
+    display: none;
+  }
+  .tile .end .big {
+    font-size: calc(13.5px * var(--step));
+  }
+  .tile .end .small {
+    font-size: calc(10px * var(--step));
+  }
+
+  /* 7. Homepage Components */
+  .home-route-row {
+    gap: 6px;
+  }
+  .home-route-swap {
+    width: 34px;
+    height: 34px;
+    margin: -4px auto;
+  }
+  .commute-head {
+    padding: 9px 9px 7px;
+    gap: 4px;
+  }
+  .commute-title .legs {
+    font-size: calc(13.5px * var(--step));
+  }
+  .commute-head .iconbtn {
+    width: 36px;
+    height: 36px;
+  }
+  .kv.kv-btn {
+    padding: 7px 9px;
+  }
+  .dep-bus .plate-sm {
+    font-size: calc(12px * var(--step));
+  }
+  .dep-when .num {
+    font-size: calc(12.5px * var(--step));
+  }
+
+  /* 8. Bottom Sheet Modals */
+  .sheet-head {
+    padding: var(--space-2) var(--space-2);
+  }
+  .sheet-pad {
+    padding: var(--space-2);
   }
 }
 
@@ -2350,16 +2644,6 @@ button.kv:hover,
   background: var(--brand-soft);
   color: var(--brand);
   border-color: color-mix(in srgb, var(--brand) 40%, transparent);
-}
-@media (max-width: 360px) {
-  .conductor-row {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .conductor-row .conductor-call-btn {
-    width: 100%;
-    margin-top: 4px;
-  }
 }
 .conductor-row-actions {
   display: flex;
@@ -2859,6 +3143,7 @@ body.tour-open { overflow: hidden; }
 
 /* ---------------------------------------------------------------- swap control */
 .od { position: relative; }
+.od .input { padding-right: 48px; }
 .od .swap {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
   width: 38px; height: 38px; border-radius: 50%; z-index: var(--z-swap);
@@ -3485,13 +3770,22 @@ body.tour-open { overflow: hidden; }
   animation: tab-bounce .36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 /* Five captions across a small phone leaves limited room; shrink font slightly if needed */
-@media (max-width: 359px) {
+@media (max-width: 360px) {
   .tabbar {
-    width: calc(100% - 16px);
-    padding: 2px 4px;
+    width: calc(100% - 12px);
+    padding: 2px 2px;
   }
-  .tabbar button { font-size: calc(9.5px * var(--step)); }
-  .tabbar button::before { width: 38px; }
+  .tabbar button {
+    font-size: calc(9px * var(--step));
+    letter-spacing: -0.2px;
+  }
+  .tabbar button .cap {
+    max-width: 58px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabbar button::before { width: 36px; }
 }
 @media (min-width: 768px) {
   .tabbar {
