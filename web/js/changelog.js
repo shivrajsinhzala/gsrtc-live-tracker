@@ -8,9 +8,41 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.35',
+    version: '2.7.41',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Decluttered interface: removed all ads above search inputs, filters, and mode selectors across every screen.',
+        gu: 'તમામ સ્ક્રીન પરથી શોધ બાર, ફિલ્ટર અને સિલેક્ટર ઉપરની જાહેરાતો હટાવીને એકદમ સ્વચ્છ ઇન્ટરફેસ બનાવ્યું.',
+      },
+      {
+        en: 'Removed floating anchor banners above bottom navigation tabs for smooth, unobstructed browsing.',
+        gu: 'નીચેના નેવિગેશન ટેબ બાર પર આવતા ફ્લોટિંગ બેનર હટાવ્યા જેથી સરળતાથી એપ વાપરી શકાય.',
+      },
+      {
+        en: 'Zero ads on the Settings page for a completely clean, distraction-free experience.',
+        gu: 'સેટિંગ્સ પેજ પરથી તમામ જાહેરાતો સંપૂર્ણપણે હટાવીને એકદમ સ્વચ્છ અનુભવ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.39',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'High-speed tracking backend restoration for instant live bus location and accurate timetables.',
+        gu: 'લાઇવ બસ લોકેશન અને સચોટ સમયપત્રક માટે હાઇ-સ્પીડ ટ્રેકિંગ કનેક્ટિવિટી પુનઃસ્થાપિત.',
+      },
+      {
+        en: 'Optimized network synchronization and smart caching for sub-second timetable results.',
+        gu: 'વીજળીક ગતિએ સમયપત્રક પરિણામો મેળવવા માટે સુધારેલું સ્માર્ટ નેટવર્ક કેશિંગ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.35',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Single-line route search layout pairing date selector and search button side-by-side.',
