@@ -21,7 +21,6 @@
  */
 
 import { t } from './i18n.js';
-import { $ } from './ui.js';
 
 /** How long to wait for an iframe before assuming a blocker or a no-fill and collapsing. */
 const FILL_TIMEOUT_MS = 3500;
@@ -31,8 +30,6 @@ const SIZE_ATTEMPTS = 8;
 const MIN_SLOT_WIDTH = 120;
 /** How long a slot ahead of us may sit unprocessed before we treat it as stuck and drop it. */
 const STUCK_MS = 4000;
-/** Remembered for the session only: a dismissal should not outlive the visit it was made in. */
-const ANCHOR_DISMISSED = 'st.anchor.dismissed';
 
 const CLIENT = 'ca-pub-7164999486301748';
 
@@ -72,7 +69,7 @@ function pushInOrder(ins, wrap, attemptsLeft) {
     // and because binding is by document order it would block this slot and every later one
     // for the rest of the visit. Evict the blocker rather than sacrificing ourselves to it.
     if (next && Date.now() - Number(next.dataset.stBuiltAt || 0) > STUCK_MS) {
-      const stuckWrap = next.closest('.ad-slot-wrap') || next.closest('#anchor-ad');
+      const stuckWrap = next.closest('.ad-slot-wrap');
       next.remove();
       collapse(stuckWrap);
       return pushInOrder(ins, wrap, attemptsLeft);
@@ -89,8 +86,7 @@ function pushInOrder(ins, wrap, attemptsLeft) {
   // If the rider already navigated to another screen before this slot could be pushed,
   // abort cleanly rather than pushing an offscreen slot that AdSense measures at 0 width.
   const activeScreen = document.querySelector('.screen.on');
-  const isAnchor = Boolean(wrap.closest('#anchor-ad'));
-  if (!isAnchor && (!activeScreen || !wrap.closest(`#${activeScreen.id}`))) {
+  if (!activeScreen || !wrap.closest(`#${activeScreen.id}`)) {
     ins.remove();
     collapse(wrap);
     return;
@@ -170,57 +166,12 @@ export function initAds(screen) {
   root.querySelectorAll('.ad-slot-wrap[data-ad-slot]').forEach(fillPosition);
 }
 
-/* ------------------------------------------------------------------ anchor */
+/* ------------------------------------------------------------------ anchor (retired) */
 
-const anchorDismissed = () => {
-  try { return sessionStorage.getItem(ANCHOR_DISMISSED) === '1'; } catch { return false; }
-};
+/** Floating anchor ad retired to keep bottom navigation and content completely unobstructed. */
+export function initAnchor() {}
 
-const currentScreen = () =>
-  (document.querySelector('.screen.on')?.id || '').replace(/^s-/, '');
-
-/**
- * The pinned unit above the tab bar.
- *
- * Requested once and kept, rather than torn down per screen — re-requesting on every tab tap
- * would burn a fresh impression each time and drag the fill rate down.
- */
-export function initAnchor() {
-  const el = $('#anchor-ad');
-  if (!el || anchorDismissed()) return;
-  // Someone can land straight on Settings from a deep link or a notification, in which case
-  // boot must not put an ad there — setAnchorScreen picks it up when they navigate away.
-  if (currentScreen() === 'settings') return;
-
-  $('#anchor-x')?.addEventListener('click', () => {
-    try { sessionStorage.setItem(ANCHOR_DISMISSED, '1'); } catch { /* private mode */ }
-    el.hidden = true;
-    document.body.classList.remove('has-anchor');
-  }, { once: true });
-
-  if (el.dataset.adBuilt === '1') return;
-  // Shown before the <ins> is built, because AdSense cannot measure a slot inside a `hidden`
-  // element — that is the "availableWidth=0" failure. `has-anchor` reserves the page's bottom
-  // padding at the same moment, so a fill does not shove content under the bar.
-  el.hidden = false;
-  document.body.classList.add('has-anchor');
-  fillPosition(el);
-}
-
-/** Settings is the one screen it must not appear on. */
-export function setAnchorScreen(screen) {
-  const el = $('#anchor-ad');
-  if (!el || anchorDismissed()) return;
-
-  if (screen !== 'settings' && el.dataset.adBuilt !== '1') return initAnchor();
-
-  const ins = el.querySelector('ins.adsbygoogle');
-  const live = !!ins && ins.getAttribute('data-ad-status') !== 'unfilled'
-    && !el.classList.contains('ad-unfilled');
-  const show = live && screen !== 'settings';
-  el.hidden = !show;
-  document.body.classList.toggle('has-anchor', show);
-}
+export function setAnchorScreen() {}
 
 /* -------------------------------------------------- vignette disarm */
 

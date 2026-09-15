@@ -114,12 +114,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.7.39" as="style" />
+<link rel="preload" href="styles.css?v=2.7.40" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
 <link rel="preload" href="bundle.js?v=2.7.39" as="script" crossorigin />
 <link rel="modulepreload" href="bundle.js?v=2.7.39" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.7.39" />
+<link rel="stylesheet" href="styles.css?v=2.7.40" />
 </head>
 <body>
 
@@ -291,11 +291,6 @@
       <button class="btn ghost" id="home-pnr-go">Lookup</button>
     </div>
 
-
-    <section class="ad-slot-wrap ad-top home-ad-top" aria-label="Advertisement"
-             data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="90" >
-      <p class="ad-label">Advertisement</p>
-    </section>
     <div id="home-body" class="flow"></div>
     <section class="ad-slot-wrap home-ad-wrap" aria-label="Advertisement"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
@@ -357,15 +352,6 @@
       <button class="map-maps-btn" id="map-maps-btn" data-act="google-maps" aria-label="Open in Google Maps" hidden></button>
       <div class="map-fabs" id="map-fabs"></div>
     </div>
-    <!-- Below the map, not above it. Track is where riders spend the most time, so it is the
-         wrong screen to leave unmonetised — but the map is what they are actually watching,
-         and an ad above it would push the moving bus off the first screenful. Here it sits in
-         the natural break between the map and the detail card, in the part of the screen the
-         eye is already on. -->
-    <section class="ad-slot-wrap ad-top track-ad-top" aria-label="Advertisement"
-             data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="90" >
-      <p class="ad-label">Advertisement</p>
-    </section>
     <div class="card" id="track-status"></div>
     <section class="ad-slot-wrap track-ad-wrap" aria-label="Advertisement"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
@@ -429,10 +415,6 @@
       </div>
       <input id="date" type="hidden" />
     </div>
-    <section class="ad-slot-wrap ad-top routes-ad-top" aria-label="Advertisement"
-             data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="90" >
-      <p class="ad-label">Advertisement</p>
-    </section>
     <div class="chips" id="routes-filters"></div>
     <div id="routes-results" class="flow"></div>
     <section class="ad-slot-wrap routes-ad-wrap" aria-label="Advertisement"
@@ -463,10 +445,6 @@
       <div class="ac" id="nearby-ac"></div>
     </div>
     <button class="btn block" id="locate">Use my location</button>
-    <section class="ad-slot-wrap ad-top nearby-ad-top" aria-label="Advertisement"
-             data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="90" >
-      <p class="ad-label">Advertisement</p>
-    </section>
     <div id="nearby-body" class="flow"></div>
     <section class="ad-slot-wrap nearby-ad-wrap" aria-label="Advertisement"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
@@ -500,10 +478,6 @@
       <div id="services-sub">Depot phone numbers, and the official GSRTC counters for tickets,
         passes and refunds.</div>
     </div>
-    <section class="ad-slot-wrap ad-top services-ad-top" aria-label="Advertisement"
-             data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="90" >
-      <p class="ad-label">Advertisement</p>
-    </section>
     <div id="services-body" class="flow"></div>
     <section class="ad-slot-wrap services-ad-wrap" aria-label="Advertisement"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
@@ -530,23 +504,6 @@
   </div>
 
 </main>
-
-<!-- The anchor unit: pinned above the tab bar so it stays viewable while the page scrolls,
-     which is where the revenue difference over an in-content slot comes from.
-
-     Two things about it are deliberate. It clears the tab bar by a real gap rather than
-     sitting flush against it — the bar is the app's primary navigation and is tapped
-     constantly, so an ad pressed right up to it is the single highest misclick risk in the
-     app, and AdSense charges accidental clicks back as invalid traffic. And it can be
-     dismissed, for the rest of the session, because a banner someone cannot get rid of on a
-     phone is the kind of thing that gets an app deleted. -->
-<div class="anchor-ad" id="anchor-ad" hidden
-     data-ad-slot="2791501592" data-ad-format="horizontal" data-ad-height="60">
-  <button class="anchor-x" id="anchor-x" type="button" aria-label="Close">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-      stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-  </button>
-</div>
 
 <nav class="tabbar" aria-label="Main">
   <!--

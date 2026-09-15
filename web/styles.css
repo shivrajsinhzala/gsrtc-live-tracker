@@ -4578,15 +4578,11 @@ body.battery-saver .ac-item:active {
 
 .ad-slot-wrap.ad-filled {
   height: auto !important;
-  max-height: none !important;
+  max-height: 250px !important;
   margin: var(--space-3) auto !important;
   opacity: 1 !important;
   pointer-events: auto !important;
   visibility: visible !important;
-}
-
-.ad-slot-wrap.ad-top.ad-filled {
-  margin-top: var(--space-2) !important;
 }
 
 /* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing */
@@ -4627,6 +4623,18 @@ ins.adsbygoogle {
   overflow: hidden !important;
   text-align: center !important;
   border-radius: var(--r-card, 12px) !important;
+}
+
+/* Suppress Google Auto Ads anchor overlays & sticky floaters that block bottom nav or break UX */
+ins.adsbygoogle[data-anchor-status],
+[id^="aswift_"][id$="_anchor__container"],
+.adsbygoogle-anchor,
+.adsbygoogle-anchor-container {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  max-height: 0 !important;
+  pointer-events: none !important;
 }
 
 /* UX Protection: prevent Auto-Ads from breaking interactive controls, map canvas, and navigation */
@@ -4709,89 +4717,6 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 .services-seal img { width: 34px; height: 34px; object-fit: contain; }
 
 
-
-/*
- * The above-the-fold banner. Its height is declared on the <ins> itself, not capped here: a
- * CSS max-height does not constrain AdSense, which sizes its own iframe, so the first attempt
- * at this served a 640px rectangle that swallowed the whole first screenful. A fixed height
- * on the element is what Google actually reads.
- */
-.ad-slot-wrap.ad-top { margin-top: var(--space-2); }
-
-/* ------------------------------------------------------------------ anchor ad */
-/*
- * Pinned above the tab bar, not against it. The 10px gap and the surface change are the
- * whole point: the bar underneath is tapped dozens of times a session, and an ad flush with
- * it collects misclicks that AdSense counts as invalid traffic and claws back.
- *
- * Below the tab bar in the stack so the bar always wins, and below the sheet and toast so a
- * dialog or a message is never competing with an advert.
- */
-.anchor-ad {
-  position: fixed;
-  left: max(12px, env(safe-area-inset-left, 12px));
-  right: max(12px, env(safe-area-inset-right, 12px));
-  bottom: calc(55px + env(safe-area-inset-bottom) + 18px);
-  z-index: calc(var(--z-tabbar) - 1);
-  margin: 0 auto;
-  max-width: min(calc(100vw - 24px), var(--maxw));
-  padding: 6px 12px;
-  background: var(--surface);
-  border: 1.5px solid var(--line);
-  border-radius: var(--r-lg, 16px);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
-  overflow: visible;
-}
-.anchor-ad .anchor-slot {
-  max-height: 60px;
-  overflow: hidden;
-  border-radius: 10px;
-}
-.anchor-x {
-  position: absolute;
-  top: -12px;
-  right: -8px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-  z-index: 3;
-}
-/* Extended tap area so mobile riders can easily close it */
-.anchor-x::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
-  border-radius: 50%;
-}
-.anchor-x:hover,
-.anchor-x:focus-visible {
-  background: var(--surface-2);
-  border-color: var(--accent);
-  color: var(--ink);
-  transform: scale(1.1);
-}
-.anchor-x:active {
-  transform: scale(0.92);
-}
-.anchor-x svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.8;
-  display: block;
-}
-/* The page has to give back the height the anchor takes, or it covers the last row of
-   whatever screen is open — the bottom of a timetable is exactly where someone is reading. */
-body.has-anchor .wrap { padding-bottom: 188px; }
 
 /* ------------------------------------------------------------------ feedback */
 .fb-block { display: flex; flex-direction: column; gap: 8px; }

@@ -3,7 +3,7 @@
 ST Tracker is a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
 Track a bus by plate on a live map, see the route stop-by-stop, search timetables between stations, and find nearby stops. English + Gujarati, light/dark themes, installable PWA, no accounts required.
 
-- **Current version**: **2.7.39**
+- **Current version**: **2.7.40**
 - **Live URL**: https://tracker.shivrajsinh.in
 - **Repository**: `shivrajsinhzala/gsrtc-live-tracker` (private)
 - **Marketing/SEO site**: `~/gsrtc-landing` (separate repo `shivrajsinhzala/gsrtc-landing`, deployed on Cloudflare Pages)
