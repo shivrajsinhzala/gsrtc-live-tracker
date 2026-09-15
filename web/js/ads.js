@@ -161,6 +161,7 @@ function fillPosition(wrap) {
  *   laid out.
  */
 export function initAds(screen) {
+  if (screen === 'settings') return;
   const root = screen ? document.getElementById(`s-${screen}`) : document;
   if (!root) return;
   root.querySelectorAll('.ad-slot-wrap[data-ad-slot]').forEach(fillPosition);
@@ -172,6 +173,62 @@ export function initAds(screen) {
 export function initAnchor() {}
 
 export function setAnchorScreen() {}
+
+/* -------------------------------------------------- auto-ads runtime shield */
+
+// Evict any auto-injected ad elements, anchor banners, or ads inside settings / above selectors
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const isAutoAd = (el) => {
+    if (!el || el.nodeType !== 1) return false;
+    // Anything explicitly inside our bottom-of-screen ad wrapper is legitimate
+    if (el.closest?.('.ad-slot-wrap')) return false;
+    if (el.classList?.contains('google-auto-placed')) return true;
+    if (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot) return true;
+    if (typeof el.id === 'string' && (el.id.includes('anchor') || el.id.includes('aswift'))) return true;
+    if (el.classList?.contains('adsbygoogle-anchor') || el.classList?.contains('adsbygoogle-anchor-container')) return true;
+    if (el.closest?.('#s-settings')) return true;
+    if (el.closest?.('.screen') || el.closest?.('.wrap') || el.closest?.('.topbar') || el.closest?.('.tabbar')) return true;
+    return false;
+  };
+
+  const purge = (root = document) => {
+    root.querySelectorAll?.(
+      '.google-auto-placed, ins.adsbygoogle:not([data-st-slot]), [id*="anchor"], [id*="aswift"]:not(.ad-slot-wrap *), .adsbygoogle-anchor, .adsbygoogle-anchor-container, #s-settings ins, #s-settings iframe, #s-settings .ad-slot-wrap'
+    ).forEach((node) => {
+      if (!node.closest?.('.ad-slot-wrap')) {
+        try { node.remove(); } catch { node.style.display = 'none'; }
+      }
+    });
+    document.querySelectorAll?.('.screen > *:not(.ad-slot-wrap), .wrap > *:not(.screen):not(.brandmark):not(#status-dot)').forEach((parent) => {
+      parent.querySelectorAll?.('ins.adsbygoogle:not([data-st-slot]), .google-auto-placed, iframe[id*="aswift"]').forEach((node) => {
+        if (!node.closest?.('.ad-slot-wrap')) {
+          try { node.remove(); } catch { node.style.display = 'none'; }
+        }
+      });
+    });
+  };
+
+  if (window.MutationObserver) {
+    const autoObserver = new window.MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (isAutoAd(node)) {
+            try { node.remove(); } catch { node.style.display = 'none'; }
+          } else if (node.querySelectorAll) {
+            purge(node);
+          }
+        }
+      }
+    });
+    autoObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => purge());
+  } else {
+    purge();
+  }
+}
 
 /* -------------------------------------------------- vignette disarm */
 

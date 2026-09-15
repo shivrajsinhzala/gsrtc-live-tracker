@@ -4614,8 +4614,34 @@ ins.adsbygoogle[data-ad-status="unfilled"],
   display: block;
 }
 
-.google-auto-placed,
-ins.adsbygoogle {
+/* -------------------------------------------------- AdSense Auto-Ads Suppression */
+
+/* Instruct Google Auto-Ads to ignore all functional surfaces, search bars, selectors, and settings */
+html,
+body,
+.app-header,
+.tabbar,
+.wrap,
+.screen,
+.screen > *:not(.ad-slot-wrap),
+.card,
+.row,
+.field,
+.seg,
+.chips,
+.map-wrap,
+#s-home,
+#s-track,
+#s-routes,
+#s-nearby,
+#s-services,
+#s-settings,
+.adsense-auto-ads-ignore {
+  google-auto-ads: ignore !important;
+}
+
+/* Strictly format ONLY our intentionally placed, bottom-of-screen manual ad unit */
+ins.adsbygoogle[data-st-slot="1"] {
   display: block !important;
   width: 100% !important;
   max-width: var(--maxw) !important;
@@ -4625,42 +4651,33 @@ ins.adsbygoogle {
   border-radius: var(--r-card, 12px) !important;
 }
 
-/* Suppress Google Auto Ads anchor overlays & sticky floaters that block bottom nav or break UX */
+/* Completely suppress ANY auto-injected ad container, anchor pill, or non-slotted ins */
+.google-auto-placed,
+div[class*="google-auto-placed"],
+div[id*="google-auto-placed"],
+ins.adsbygoogle:not([data-st-slot]),
 ins.adsbygoogle[data-anchor-status],
-[id^="aswift_"][id$="_anchor__container"],
+[id*="anchor__container"],
 .adsbygoogle-anchor,
-.adsbygoogle-anchor-container {
+.adsbygoogle-anchor-container,
+[id^="aswift_"][id$="_host"]:not(.ad-slot-wrap *),
+iframe[id^="aswift_"][name^="aswift_"]:not(.ad-slot-wrap iframe),
+#s-settings .ad-slot-wrap,
+#s-settings ins.adsbygoogle,
+#s-settings .google-auto-placed,
+#s-settings iframe {
   display: none !important;
   visibility: hidden !important;
+  opacity: 0 !important;
   height: 0 !important;
   max-height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
   pointer-events: none !important;
-}
-
-/* UX Protection: prevent Auto-Ads from breaking interactive controls, map canvas, and navigation */
-.map-wrap .google-auto-placed,
-.map .google-auto-placed,
-#map .google-auto-placed,
-.leaflet-container .google-auto-placed,
-.leaflet-control-container .google-auto-placed,
-.map-fabs .google-auto-placed,
-.ac .google-auto-placed,
-.field .google-auto-placed,
-.row .google-auto-placed,
-.seg .google-auto-placed,
-.chips .google-auto-placed,
-.tabbar .google-auto-placed,
-.app-header .google-auto-placed,
-.sheet .google-auto-placed,
-.sheet-body .google-auto-placed,
-.sheet-head .google-auto-placed,
-.sheet-backdrop .google-auto-placed,
-.toast .google-auto-placed,
-.offline-bar .google-auto-placed,
-.broadcast .google-auto-placed,
-pwa-install .google-auto-placed,
-#splash .google-auto-placed {
-  display: none !important;
+  position: absolute !important;
+  clip: rect(0, 0, 0, 0) !important;
 }
 
 
