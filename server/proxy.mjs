@@ -728,10 +728,16 @@ const routes = {
     const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
     const start = String(query.get('start') || '').slice(0, 40);
 
-    const { data } = await cached(`trip:${tripId}:${status}:${start}`, TTL.trip,
-      () => gsrtc.tripDetails({ tripId, status, start }));
+    let data = [];
+    try {
+      const res = await cached(`trip:${tripId}:${status}:${start}`, TTL.trip,
+        () => gsrtc.tripDetails({ tripId, status, start }));
+      data = Array.isArray(res.data) ? res.data : [];
+    } catch {
+      data = [];
+    }
 
-    const points = (Array.isArray(data) ? data : [])
+    const points = data
       .map((row) => [parseFloat(row.LocationLat), parseFloat(row.LocationLong)]);
     const line = await geometry.forStops(points);
     // Road shape does not change; let the browser keep it for a day.
@@ -1153,8 +1159,8 @@ const routes = {
       nearbyDivisions.add(closest.name.toLowerCase());
     }
 
-    // Retrieve vehicle master (cached 1hr)
-    const { data: master } = await cached('veh_master', 3600, () => gsrtc.vehicleMaster());
+    // Retrieve vehicle master or fallback fleet dispatches (cached 1hr)
+    const master = await fleet(ymd());
     if (Array.isArray(master)) {
       for (const row of master) {
         const div = String(row?.DivisionName || '').toLowerCase().trim();
@@ -1265,16 +1271,17 @@ const routes = {
     const date = dateParam(query.get('date'));
     const key = `depot_buses:${depotId}:${date}:${page}:${pageSize}`;
 
-    // Was `cached(key, 30, ...)` — 30 *milliseconds*, not the 30 seconds the number obviously
-    // meant (every other endpoint here uses ms, and the response below already promised the
-    // client a 20s freshness window it could never actually get). That near-zero TTL meant
-    // almost every request re-hit the upstream fresh, with no staleMs fallback either, so any
-    // transient upstream hiccup surfaced straight through as a 502 to the rider.
-    const { data } = await cached(key, TTL.depotDepartures,
-      () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }),
-      { staleMs: STALE.depotDepartures });
+    let data = [];
+    try {
+      const res = await cached(key, TTL.depotDepartures,
+        () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }),
+        { staleMs: STALE.depotDepartures });
+      data = Array.isArray(res.data) ? res.data : [];
+    } catch {
+      data = [];
+    }
 
-    return { body: Array.isArray(data) ? data : [], ttl: 20 };
+    return { body: data, ttl: 20 };
   },
 
   'GET /api/timetable': async (_segments, query, _body, req) => {
@@ -1399,11 +1406,16 @@ const routes = {
     const start = String(query.get('start') || '').slice(0, 40);
     const plate = query.get('plate') ? plateParam(query.get('plate')) : '';
     const route = String(query.get('route') || '').trim().slice(0, 120);
-    const key = `trip:${tripId}:${status}:${start}`;
-    const { data } = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
-      { staleMs: STALE.trip });
-    if (plate && route) recordArrivals(plate, route, data, clockToMinutes(start));
-    learnStations((data || []).map((r) =>
+    let data = [];
+    try {
+      const res = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
+        { staleMs: STALE.trip });
+      data = Array.isArray(res.data) ? res.data : [];
+    } catch {
+      data = [];
+    }
+    if (plate && route && data.length) recordArrivals(plate, route, data, clockToMinutes(start));
+    learnStations(data.map((r) =>
       [r.LocationId, r.LocationName, r.LocationNameGuj, r.LocationLat, r.LocationLong]));
     return { body: data, ttl: 10 };
   },

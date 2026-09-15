@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.47',
+    version: '2.7.48',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Resolved tracking card render error and restored smooth live bus status display.',
+        gu: 'ટ્રેકિંગ કાર્ડ રેન્ડરિંગમાં આવતી સમસ્યા સુધારી અને બસ સ્ટેટસ ડિસ્પ્લે વધુ સરળ બનાવ્યું.',
+      },
+      {
+        en: 'Hardened live radar and depot departure endpoints against upstream downtime.',
+        gu: 'લાઈવ રડાર અને ડેપો ડિપાર્ચર સેવાઓને વધુ મજબૂત અને વિશ્વસનીય બનાવી.',
+      },
+    ],
+  },
+  {
+    version: '2.7.47',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Self-healing upstream resilience engine: automatic failover to official GSRTC live dispatch feeds when GPS tracking is interrupted.',

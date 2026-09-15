@@ -2266,6 +2266,8 @@ function render(row, pos) {
     };
   }
 
+  const metricList = metrics(row);
+
   const html = head(fresh, row)
     + routeCapsule(row, eta)
     + destinationPill(row)
