@@ -23,6 +23,7 @@ import * as status from './status.js';
 import * as services from './services.js';
 import * as feedback from './feedback.js';
 import * as haptics from './haptics.js';
+import * as changelog from './changelog.js';
 
 const SCREENS = { home, track, routes, nearby, settings, services };
 const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
@@ -227,6 +228,12 @@ window.addEventListener('popstate', (e) => {
 
   const stateScreen = e.state?.screen;
   const hash = location.hash.slice(1);
+
+  if (hash === 'changelog') {
+    go('settings', { push: false });
+    changelog.open();
+    return;
+  }
 
   // A history entry this app did not create, carrying a hash that is not one of our screens.
   //
@@ -451,6 +458,13 @@ function handleDeepLink() {
       fromId: from, fromName: params.get('fromName') || from,
       toId: to, toName: params.get('toName') || to,
     }, true);
+    return;
+  }
+
+  if (hash === 'changelog') {
+    history.replaceState({ screen: 'settings' }, '', `${location.pathname}#settings`);
+    go('settings', { push: false });
+    changelog.open();
     return;
   }
 

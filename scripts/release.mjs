@@ -56,6 +56,7 @@ for (const file of ['web/index.html', 'web/privacy.html', 'web/404.html']) {
   const before = read(file);
   const after = before
     .replace(/styles\.css\?v=[\d.]+/g, `styles.css?v=${next}`)
+    .replace(/(?<![.\w])bundle\.js\?v=[\d.]+/g, `bundle.js?v=${next}`)
     .replace(/js\/app\.js\?v=[\d.]+/g, `js/app.js?v=${next}`);
   if (after !== before) { write(file, after); touched.push(file); }
 }

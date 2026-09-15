@@ -20,7 +20,7 @@ import * as clarity from './clarity.js';
 import * as changelog from './changelog.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
-const SCRIPT_V = document.querySelector('script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '';
+const SCRIPT_V = document.querySelector('script[src*="bundle.js?v="], script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '';
 let version = SCRIPT_V;
 let updateStatusText = '';
 
@@ -84,6 +84,7 @@ function render() {
         <span class="lbl">${esc(t('changelog'))}
           <span class="hint">${esc(t('changelogHint'))}</span>
         </span>
+        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${esc(version || '2.7.42')}</span>
         <span class="row-tail">${icon('right')}</span>
       </button>
     </div>
