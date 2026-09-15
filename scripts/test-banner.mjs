@@ -71,15 +71,15 @@ test('a real banner comes through with its message and type', () => {
   assert.equal(got.updatedAt, 42);
 });
 
-test('the type is one of the three the stylesheet knows', () => {
+test('the type is one of the valid types the stylesheet knows', () => {
   // An unknown type used to travel through untouched and would land as a CSS class, so a typo
   // in the dashboard produced an unstyled bar rather than an obvious mistake.
   for (const bad of ['danger', 'critical', '', null, 42, 'info warn', '"><script>']) {
     const { readBanner } = build(JSON.stringify({ enabled: true, message: 'x', type: bad }));
-    assert.ok(['info', 'warn', 'alert'].includes(readBanner().type),
+    assert.ok(['info', 'warn', 'alert', 'success', 'ok'].includes(readBanner().type),
       `type ${JSON.stringify(bad)} survived as ${JSON.stringify(readBanner().type)}`);
   }
-  for (const good of ['info', 'warn', 'alert']) {
+  for (const good of ['info', 'warn', 'alert', 'success', 'ok']) {
     const { readBanner } = build(JSON.stringify({ enabled: true, message: 'x', type: good }));
     assert.equal(readBanner().type, good);
   }

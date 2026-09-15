@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.48',
+    version: '2.7.49',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Fully restored live bus plate tracking with high-precision real-time GPS telemetry.',
+        gu: 'હાઈ-પ્રિસિઝન રીયલ-ટાઇમ GPS ટેલિમેટ્રી સાથે લાઈવ બસ પ્લેટ ટ્રેકિંગ સંપૂર્ણપણે પુનઃસ્થાપિત.',
+      },
+      {
+        en: 'Added success announcement banners and verified all upstream telemetry feeds.',
+        gu: 'સફળતા ઘોષણા બેનર્સ ઉમેર્યા અને તમામ અપસ્ટ્રીમ ટેલિમેટ્રી ફીડ્સ ચકાસ્યા.',
+      },
+    ],
+  },
+  {
+    version: '2.7.48',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Resolved tracking card render error and restored smooth live bus status display.',

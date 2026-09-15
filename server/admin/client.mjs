@@ -1458,7 +1458,7 @@ Object.assign(VIEWS, {
       html += '</div>';
       html += '<div class="grid one">' + card('Broadcast Announcement Banner', '<div class="card-sub" style="margin-bottom:10px">Rides on /api/status, which the app already polls every 60s &mdash; no extra cost. Shown to every rider until turned off.</div>' +
         '<div class="field-row"><label class="field-label" style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="banner-enabled"> Enabled</label>' +
-        '<select class="field-select" id="banner-type"><option value="info">Info</option><option value="warn">Warning</option><option value="alert">Alert</option></select></div>' +
+        '<select class="field-select" id="banner-type"><option value="info">Info</option><option value="warn">Warning</option><option value="alert">Alert</option><option value="success">Success</option></select></div>' +
         '<textarea class="field-input" id="banner-msg" maxlength="280" rows="2" style="width:100%;margin-top:8px;resize:vertical" placeholder="Message shown to every rider' + String.fromCharCode(8230) + '"></textarea>' +
         '<div class="table-actions" style="margin-top:8px"><button class="btn-sm primary" type="button" id="banner-save">Save Banner</button><span class="card-sub" id="banner-chars">0 / 280</span></div>') + '</div>';
       return html;

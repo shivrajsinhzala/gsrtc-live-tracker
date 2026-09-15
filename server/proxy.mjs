@@ -330,7 +330,7 @@ function endpointParam(value) {
  * polls for the health dot.
  */
 const BANNER_MAX = 280;
-const BANNER_TYPES = ['info', 'warn', 'alert'];
+const BANNER_TYPES = ['info', 'warn', 'alert', 'success', 'ok'];
 
 function storedBanner() {
   const fallback = { enabled: false, message: '', type: 'info' };

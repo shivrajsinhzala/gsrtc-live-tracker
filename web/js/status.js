@@ -153,7 +153,7 @@ function paintBanner() {
   // textContent, not innerHTML: this is operator-authored free text and the only string in the
   // app that arrives already written by a person rather than chosen from the dictionary.
   $('#broadcast-msg').textContent = b.message;
-  el.className = `broadcast ${b.type === 'alert' || b.type === 'warn' ? b.type : 'info'}`;
+  el.className = `broadcast ${['alert', 'warn', 'success', 'ok'].includes(b.type) ? b.type : 'info'}`;
   el.hidden = false;
 }
 
