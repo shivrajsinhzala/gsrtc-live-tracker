@@ -38,3 +38,9 @@ test('Background harvesters, gazetteer crawlers, and sync workers default to dis
   assert.equal(conductors.stats().enabled, false, 'Conductor background sync must default to disabled');
   assert.equal(probe.config.enabled, false, 'Synthetic probes must default to disabled');
 });
+
+test('Upstream supports optional relay URL and proxy configuration', async () => {
+  const { config } = await import('../server/upstream.mjs');
+  assert.ok(typeof config.host === 'string' && config.host.length > 0, 'Host must be resolved');
+  assert.equal(typeof config.proxyUrl, 'string', 'ProxyUrl config property must be defined');
+});

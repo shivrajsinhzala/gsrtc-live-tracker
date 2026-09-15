@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as uptime from './uptime.mjs';
 import * as db from './db.mjs';
+import { ProxyAgent } from 'undici';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -35,7 +36,7 @@ if (missing.length) {
 }
 
 export const config = {
-  host: env.GSRTC_HOST,
+  host: env.GSRTC_RELAY_URL || env.GSRTC_HOST,
   username: env.GSRTC_API_USER,
   password: env.GSRTC_API_PASS,
   transistUser: env.GSRTC_TRANSIST_USER || 'amnexiinfi9849',
@@ -47,12 +48,15 @@ export const config = {
   // AmnexAuth header value from modern GSRTC iOS app
   amnexAuth: env.GSRTC_AMNEX_AUTH || 'qwerrtyuio12345678',
   userAgent: env.GSRTC_USER_AGENT || '',
+  proxyUrl: env.UPSTREAM_PROXY || '',
   // Nine seconds, not fifteen. A live bus position refreshes every twenty seconds anyway, so a
   // request still running after nine has already missed its own window — and the rider is left
   // staring at a spinner for something that will be asked again shortly regardless.
   timeoutMs: Number(env.UPSTREAM_TIMEOUT_MS || 9000),
   retries: Number(env.UPSTREAM_RETRIES || 1),
 };
+
+const proxyDispatcher = config.proxyUrl ? new ProxyAgent(config.proxyUrl) : undefined;
 
 /**
  * Realistic contemporary iOS User-Agent rotation.
@@ -266,7 +270,7 @@ async function attempt(service, method, params) {
   const devId = getDeviceId();
   const ua = randomUserAgent();
   try {
-    const res = await fetch(`${config.host}/${service}/${targetMethod}`, {
+    const fetchOpts = {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
@@ -279,7 +283,10 @@ async function attempt(service, method, params) {
       },
       body,
       signal: AbortSignal.timeout(timeoutFor(method)),
-    });
+    };
+    if (proxyDispatcher) fetchOpts.dispatcher = proxyDispatcher;
+
+    const res = await fetch(`${config.host}/${service}/${targetMethod}`, fetchOpts);
 
     resStatus = res.status;
     text = await res.text();

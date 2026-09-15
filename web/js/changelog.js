@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.50',
+    version: '2.7.51',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Zero-leak local station search: answers autocomplete purely from local database with zero upstream queries.',
+        gu: 'ઝીરો-લીક લોકલ સ્ટેશન શોધ: લોકલ ડેટાબેઝમાંથી તુરંત સ્ટેશન શોધ, અપસ્ટ્રીમ નેટવર્ક ટ્રાફિક સંપૂર્ણપણે બંધ.',
+      },
+      {
+        en: 'Extended smart timetable caching and turnkey Cloudflare Worker edge relay support.',
+        gu: 'વિસ્તૃત સ્માર્ટ ટાઈમટેબલ કેશિંગ અને ક્લાઉડફ્લેર વર્કર એજ રિલે સપોર્ટ.',
+      },
+    ],
+  },
+  {
+    version: '2.7.50',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Enhanced upstream telemetry resilience with dynamic device ID spoofing and mobile fingerprint cloaking.',

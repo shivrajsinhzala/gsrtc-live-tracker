@@ -481,14 +481,14 @@ async function fleet(date) {
 const TTL = {
   vehicle: 10000,       // live position — short, but enough to absorb a burst of clients
   trip: 30000,
-  timetable: 5 * 60 * 1000, // 5 minutes — timetables don't change every minute
-  stations: 12 * 3600 * 1000,
-  nearby: 15 * 60 * 1000,
-  serviceTypes: 12 * 3600 * 1000,
+  timetable: 30 * 60 * 1000, // 30 minutes — timetables don't change every minute
+  stations: 24 * 3600 * 1000,
+  nearby: 30 * 60 * 1000,
+  serviceTypes: 24 * 3600 * 1000,
   pnr: 60000,
   ticket: 60000,
-  conductor: 15 * 60 * 1000,
-  depotDepartures: 60 * 1000,
+  conductor: 30 * 60 * 1000,
+  depotDepartures: 5 * 60 * 1000,
 };
 
 // How long past the TTL a cached copy may still be served while it refreshes behind the
@@ -498,12 +498,12 @@ const STALE = {
   // wait — especially since the client polls again shortly and the map already animates
   // between fixes. Without this every caller queued behind a slow upstream call.
   vehicle: 60 * 1000,
-  trip: 3 * 60 * 1000,
-  timetable: 20 * 60 * 1000,
-  nearby: 60 * 60 * 1000,
-  stations: 24 * 3600 * 1000,
-  serviceTypes: 24 * 3600 * 1000,
-  depotDepartures: 5 * 60 * 1000,
+  trip: 5 * 60 * 1000,
+  timetable: 2 * 3600 * 1000,
+  nearby: 2 * 3600 * 1000,
+  stations: 48 * 3600 * 1000,
+  serviceTypes: 48 * 3600 * 1000,
+  depotDepartures: 15 * 60 * 1000,
 };
 
 /** endpoint -> last test push, so the test button cannot be used as a relay. */
@@ -899,16 +899,19 @@ const routes = {
     // 1. Search our local DB immediately — covers all 18,912 seeded stations, instant.
     const dbRows = db.stations.search(q, 50);
 
-    // 2. Also try the GSRTC upstream API (fire-and-forget; ignore failures gracefully).
+    // 2. Zero-Leak Protection: If local DB already returns matches, answer immediately
+    // without hitting GSRTC upstream. Only query upstream as a fallback if local DB has 0 matches.
     let upstreamRows = [];
-    try {
-      const { data } = await cached(`sta:${q}`, TTL.stations,
-        () => gsrtc.stations(name), { staleMs: STALE.stations });
-      upstreamRows = Array.isArray(data) ? data : [];
-      // Learn anything new the upstream taught us
-      learnStations(upstreamRows.map((r) =>
-        [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
-    } catch { /* upstream unavailable — DB results are still returned */ }
+    if (dbRows.length === 0) {
+      try {
+        const { data } = await cached(`sta:${q}`, TTL.stations,
+          () => gsrtc.stations(name), { staleMs: STALE.stations });
+        upstreamRows = Array.isArray(data) ? data : [];
+        // Learn anything new the upstream taught us
+        learnStations(upstreamRows.map((r) =>
+          [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
+      } catch { /* upstream unavailable — DB results are still returned */ }
+    }
 
     // 3. Deduplicate by StationId.
     // Pick canonical/shortest name for each StationId; keep DB coordinates if upstream lacks them.
