@@ -3076,26 +3076,10 @@ function housekeeping() {
 setTimeout(housekeeping, 60000).unref();
 setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
-probe.start();
-harvest.start(db);
-geocode.start(db);
-conductors.start();
-// One-off, well after boot so a deploy is never a burst.
-// Wrapped, not just `.catch()`: a missing export throws *synchronously* inside the timer
-// callback, where there is no promise to catch it — which is how a refactor that dropped this
-// function turned into an uncaught exception firing every 45 seconds in production.
-setTimeout(() => {
-  try { probe.warmStations(db)?.catch?.(() => {}); }
-  catch (e) { log('warn', 'station warm failed to start', { message: e.message }); }
-}, 45000).unref();
-
-// Coordinates, after the names — the name sweep is 26 quick calls and this one is a few
-// thousand slow ones, so letting it start first keeps the gazetteer usable sooner. Same
-// synchronous-throw guard, for the same reason.
-setTimeout(() => {
-  try { probe.warmStandCoordinates(db)?.catch?.(() => {}); }
-  catch (e) { log('warn', 'stand coordinate warm failed to start', { message: e.message }); }
-}, 60000).unref();
+if (probe.config?.enabled) probe.start();
+if (harvest.config?.enabled) harvest.start(db);
+if (geocode.config?.enabled) geocode.start(db);
+if (conductors.stats().enabled) conductors.start();
 
 const restored = tracker.restore();
 

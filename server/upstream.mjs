@@ -42,16 +42,54 @@ export const config = {
   transistPass: env.GSRTC_TRANSIST_PASS || 'Infi#65899',
   aesKey: env.GSRTC_AES_KEY,
   authSecret: env.GSRTC_AUTH_SECRET || '',
-  deviceId: env.GSRTC_DEVICE_ID || '835B18FA-0F12-5A',
+  rotateDeviceIds: env.ROTATE_DEVICE_IDS !== '0',
+  deviceId: env.GSRTC_DEVICE_ID || '',
   // AmnexAuth header value from modern GSRTC iOS app
   amnexAuth: env.GSRTC_AMNEX_AUTH || 'qwerrtyuio12345678',
-  userAgent: env.GSRTC_USER_AGENT || 'GSRTC%20Live/2 CFNetwork/3826.400.120 Darwin/24.3.0',
+  userAgent: env.GSRTC_USER_AGENT || '',
   // Nine seconds, not fifteen. A live bus position refreshes every twenty seconds anyway, so a
   // request still running after nine has already missed its own window — and the rider is left
   // staring at a spinner for something that will be asked again shortly regardless.
   timeoutMs: Number(env.UPSTREAM_TIMEOUT_MS || 9000),
   retries: Number(env.UPSTREAM_RETRIES || 1),
 };
+
+/**
+ * Realistic contemporary iOS User-Agent rotation.
+ * Emulates various genuine Apple devices running iOS 17.5 through 18.3.
+ */
+const IOS_USER_AGENTS = [
+  'GSRTC%20Live/2 CFNetwork/3826.400.120 Darwin/24.3.0',
+  'GSRTC%20Live/2 CFNetwork/3826.300.87 Darwin/24.2.0',
+  'GSRTC%20Live/2 CFNetwork/3826.0.0 Darwin/24.0.0',
+  'GSRTC%20Live/2 CFNetwork/1498.700.2 Darwin/23.6.0',
+  'GSRTC%20Live/2 CFNetwork/1496.0.7 Darwin/23.5.0',
+  'GSRTC%20Live/2 CFNetwork/1494.0.7 Darwin/23.4.0',
+  'GSRTC%20Live/2 CFNetwork/1492.0.1 Darwin/23.3.0',
+  'GSRTC%20Live/2 CFNetwork/1490.0.4 Darwin/23.2.0',
+];
+
+export function randomUserAgent() {
+  if (config.userAgent) return config.userAgent;
+  return IOS_USER_AGENTS[Math.floor(Math.random() * IOS_USER_AGENTS.length)];
+}
+
+/** Generates standard uppercase UUIDv4 matching iOS identifierForVendor format. */
+export function randomDeviceId() {
+  return crypto.randomUUID().toUpperCase();
+}
+
+/**
+ * Resolves device identifier for the request.
+ * Automatically generates a fresh unique iOS UUID by default so each request
+ * appears as an independent genuine mobile device without static fingerprinting.
+ */
+export function getDeviceId() {
+  if (!config.rotateDeviceIds && config.deviceId && config.deviceId !== '835B18FA-0F12-5A') {
+    return config.deviceId;
+  }
+  return randomDeviceId();
+}
 
 /**
  * Everything time-related here is computed in **India time, explicitly** — never in the host's
@@ -83,10 +121,14 @@ export const ymd = (d = new Date()) => {
   return `${p.year}-${p.month}-${p.day}`;
 };
 
-/** Per-minute AES-192-ECB token, exactly as the reference app builds it. */
-export function authToken(now = new Date()) {
+/**
+ * Per-minute AES-192-ECB token, exactly as the reference iOS app builds it.
+ * Dynamically signs with a fresh iOS device UUID per request.
+ */
+export function authToken(now = new Date(), deviceId = null) {
+  const devId = deviceId || getDeviceId();
   const value = String(BigInt(stamp(now)) * 6n);
-  const plain = `${config.deviceId}&${value}&${config.deviceId}${config.authSecret}`;
+  const plain = `${devId}&${value}&${devId}${config.authSecret}`;
   const cipher = crypto.createCipheriv('aes-192-ecb', Buffer.from(config.aesKey, 'utf8'), null);
   return Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]).toString('base64');
 }
@@ -221,6 +263,8 @@ async function attempt(service, method, params) {
   const startedAt = Date.now();
   let resStatus = 0;
   let text = '';
+  const devId = getDeviceId();
+  const ua = randomUserAgent();
   try {
     const res = await fetch(`${config.host}/${service}/${targetMethod}`, {
       method: 'POST',
@@ -228,9 +272,10 @@ async function attempt(service, method, params) {
         'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
         'cache-control': 'no-cache',
         accept: '*/*',
-        Authorization: authToken(),
+        'accept-language': 'en-IN,en-GB;q=0.9,en;q=0.8',
+        Authorization: authToken(new Date(), devId),
         AmnexAuth: config.amnexAuth,
-        'User-Agent': config.userAgent,
+        'User-Agent': ua,
       },
       body,
       signal: AbortSignal.timeout(timeoutFor(method)),
@@ -371,4 +416,4 @@ export const gsrtc = {
  * distinction is the difference between an empty screen and a false outage banner, and it is
  * made by a regex — so it is worth being able to test directly rather than through the network.
  */
-export const _internals = { stamp, istParts, unwrap };
+export const _internals = { stamp, istParts, unwrap, randomDeviceId, randomUserAgent, getDeviceId };

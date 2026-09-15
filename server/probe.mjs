@@ -23,7 +23,7 @@ import * as uptime from './uptime.mjs';
 const env = process.env;
 
 export const config = {
-  enabled: env.PROBE_ENABLED !== '0',
+  enabled: env.PROBE_ENABLED === '1',
   everyMs: Math.max(30000, Number(env.PROBE_INTERVAL_MS) || (15 * 60000)),
   spacingMs: Number(env.PROBE_SPACING_MS || 2500),
 };
@@ -123,7 +123,7 @@ setInterval(() => { liveTrip = null; }, 10 * 60 * 1000).unref();
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('');
 
 export async function warmStations(db, { minKnown = 15000 } = {}) {
-  if (!config.enabled) return;
+  if (!config.enabled || env.STATIONS_WARM_ENABLED !== '1') return;
   try {
     if (db.stations.count() >= minKnown) return;
   } catch { return; }
@@ -176,7 +176,7 @@ function gridCells() {
 }
 
 export async function warmStandCoordinates(db, { minLocated = 4000 } = {}) {
-  if (!config.enabled || env.STANDS_WARM_ENABLED === '0') return;
+  if (!config.enabled || env.STANDS_WARM_ENABLED !== '1') return;
   try {
     if (db.stations.located() >= minLocated) return;
   } catch { return; }

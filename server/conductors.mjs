@@ -16,7 +16,7 @@ import { findPlaceId } from './reservation-places.mjs';
 import * as db from './db.mjs';
 
 const env = process.env;
-const SYNC_ENABLED = env.CONDUCTORS_SYNC_ENABLED !== '0';
+const SYNC_ENABLED = env.CONDUCTORS_SYNC_ENABLED === '1';
 const SYNC_INTERVAL_MS = Math.max(60000, Number(env.CONDUCTORS_SYNC_INTERVAL_MS) || (10 * 60 * 1000));
 const ENTRY_MAX_AGE_MS = 6 * 60 * 60 * 1000; // retain observed conductors for 6 hours
 const CONCURRENCY = Math.max(2, Number(env.CONDUCTORS_CONCURRENCY) || 12);

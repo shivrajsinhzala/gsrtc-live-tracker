@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.49',
+    version: '2.7.50',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Enhanced upstream telemetry resilience with dynamic device ID spoofing and mobile fingerprint cloaking.',
+        gu: 'ડાયનેમિક ડિવાઇસ આઈડી અને મોબાઇલ ફિંગરપ્રિન્ટ ક્લોકિંગ સાથે અપસ્ટ્રીમ ટેલિમેટ્રી સુરક્ષા મજબૂત બનાવી.',
+      },
+      {
+        en: 'Optimized on-demand data fetching: eliminated unneeded background harvesting to prevent upstream rate limits.',
+        gu: 'ઓન-ડિમાન્ડ ડેટા ફેચિંગ ઑપ્ટિમાઇઝ કર્યું: અપસ્ટ્રીમ રેટ લિમિટ અટકાવવા બિનજરૂરી બેકગ્રાઉન્ડ હાર્વેસ્ટિંગ બંધ કર્યું.',
+      },
+    ],
+  },
+  {
+    version: '2.7.49',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Fully restored live bus plate tracking with high-precision real-time GPS telemetry.',

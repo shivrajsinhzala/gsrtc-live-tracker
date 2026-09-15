@@ -22,7 +22,7 @@ import * as tracker from './tracker.mjs';
 const env = process.env;
 
 export const config = {
-  enabled: env.HARVEST_ENABLED !== '0',
+  enabled: env.HARVEST_ENABLED === '1',
   // Running more often does not multiply the work: a service already harvested is refused by
   // the unique index, so the day's total is bounded by how many *distinct* services run on the
   // chosen routes — a few hundred — however frequently the loop wakes up. A shorter interval
@@ -39,7 +39,7 @@ export const config = {
    * Capped, because the tracker is a budget against somebody else's API and an unbounded watch
    * list is exactly the fleet-wide polling the rest of this codebase refuses to do.
    */
-  trackPinned: env.HARVEST_TRACK_PINNED !== '0',
+  trackPinned: env.HARVEST_TRACK_PINNED === '1',
   trackMax: Math.max(0, Number(env.HARVEST_TRACK_MAX) || 40),
   /**
    * Routes that earn a permanent seat next to the pinned corridor, not because an owner typed
@@ -63,7 +63,7 @@ export const config = {
   regularPlates: Math.max(0, Number(env.HARVEST_REGULAR_PLATES) || 8),
   // Exploring costs one timetable query per pair plus the trips it finds. Kept small: it runs
   // every two minutes for ever, so it does not need to be fast to get everywhere.
-  explore: env.HARVEST_EXPLORE !== '0',
+  explore: env.HARVEST_EXPLORE === '1',
   // Six pairs, both directions, two trips each: about thirty requests a cycle on top of the
   // timekeeping routes, which mostly skip once they have been read. Walking the geocoded list
   // two at a time would have taken most of a day to get round it.
