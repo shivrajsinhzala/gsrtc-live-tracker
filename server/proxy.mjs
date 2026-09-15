@@ -457,11 +457,24 @@ export function scorePlateMatch(candidatePlate, rawQuery) {
 }
 
 async function fleet(date) {
-  const { data } = await cached(`fleet:${date}`, FLEET_TTL, async () => {
-    const rows = await gsrtc.vehicleMaster(date);
-    return Array.isArray(rows) ? rows : [];
-  });
-  return data;
+  let rows = [];
+  try {
+    const { data } = await cached(`fleet:${date}`, FLEET_TTL, async () => {
+      const r = await gsrtc.vehicleMaster(date);
+      return Array.isArray(r) ? r : [];
+    });
+    if (Array.isArray(data) && data.length) rows = data;
+  } catch {}
+
+  if (!rows.length) {
+    try {
+      const all = db.liveDispatches.allPlates();
+      if (all && all.length) {
+        rows = all;
+      }
+    } catch {}
+  }
+  return rows;
 }
 
 /* ------------------------------------------------------------------ API routes */
@@ -805,9 +818,20 @@ const routes = {
     const date = dateParam(query.get('date'));
     const limit = intParam(query.get('limit'), { min: 1, max: 40, fallback: 25 });
 
-    const { data } = await cached(`tt:${from}:${to}:${date}:0:1:80`, TTL.timetable,
-      () => gsrtc.timetable({ from, to, date, type: '0', page: 1, pageSize: 80 }),
-      { staleMs: STALE.timetable });
+    let data;
+    try {
+      const res = await cached(`tt:${from}:${to}:${date}:0:1:80`, TTL.timetable,
+        () => gsrtc.timetable({ from, to, date, type: '0', page: 1, pageSize: 80 }),
+        { staleMs: STALE.timetable });
+      data = res.data;
+    } catch {
+      const stored = db.timetableSearches.findLatest(from, to);
+      data = stored?.rows || [];
+    }
+    if (!Array.isArray(data) || !data.length) {
+      const stored = db.timetableSearches.findLatest(from, to);
+      data = stored?.rows || [];
+    }
 
     const services = (Array.isArray(data) ? data : [])
       .filter((row) => /run|progress|depart|track/i.test(String(row.BusRunningStatus || '')))

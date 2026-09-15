@@ -2546,6 +2546,14 @@ export const liveDispatches = {
     }
   },
 
+  allPlates() {
+    try {
+      return stmt('SELECT plate_fmt AS VehicleRegisteredNo, depot AS DepotName, division AS DivisionName FROM live_dispatches').all();
+    } catch {
+      return [];
+    }
+  },
+
   prune(maxAgeMs = 12 * 60 * 60 * 1000) {
     try {
       const cutoff = Date.now() - maxAgeMs;
