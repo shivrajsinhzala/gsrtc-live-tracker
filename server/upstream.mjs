@@ -45,6 +45,7 @@ export const config = {
   deviceId: env.GSRTC_DEVICE_ID || '835B18FA-0F12-5A',
   // AmnexAuth header value from modern GSRTC iOS app
   amnexAuth: env.GSRTC_AMNEX_AUTH || 'qwerrtyuio12345678',
+  userAgent: env.GSRTC_USER_AGENT || 'GSRTC%20Live/2 CFNetwork/3826.400.120 Darwin/24.3.0',
   // Nine seconds, not fifteen. A live bus position refreshes every twenty seconds anyway, so a
   // request still running after nine has already missed its own window — and the rider is left
   // staring at a spinner for something that will be asked again shortly regardless.
@@ -229,6 +230,7 @@ async function attempt(service, method, params) {
         accept: '*/*',
         Authorization: authToken(),
         AmnexAuth: config.amnexAuth,
+        'User-Agent': config.userAgent,
       },
       body,
       signal: AbortSignal.timeout(timeoutFor(method)),
