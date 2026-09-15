@@ -2041,18 +2041,19 @@ function baseHeaders(req) {
       // never execute and CSP therefore never blocks. A nonce is not an option here because
       // the service worker caches index.html, so a per-response nonce would go stale in the
       // cached shell and block the app's own scripts on the next launch.
-      "script-src 'self' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://*.adtrafficquality.google https://www.clarity.ms https://*.clarity.ms https://static.cloudflareinsights.com",
-      "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google",
+      "script-src 'self' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com https://*.adtrafficquality.google https://www.clarity.ms https://*.clarity.ms https://static.cloudflareinsights.com https://quge5.com https://*.quge5.com https://3nbf4.com https://*.3nbf4.com",
+      "frame-src 'self' https://googleads.g.doubleclick.net https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google https://quge5.com https://*.quge5.com https://3nbf4.com https://*.3nbf4.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       // Tile hosts, app assets, and Google AdSense creative images
-      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com",
+      "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.google-analytics.com https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com https://quge5.com https://*.quge5.com https://3nbf4.com https://*.3nbf4.com",
       // Wildcard rather than the ep2 host alone: AdSense's traffic-quality beacon rotates
       // across ep1/ep2, and pinning one of them meant the other was blocked on every single
       // page load — two console errors a visit, and Google's invalid-traffic signal never
       // arriving.
-      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com",
+      "connect-src 'self' https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.clarity.ms https://*.bing.com https://quge5.com https://*.quge5.com https://3nbf4.com https://*.3nbf4.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "manifest-src 'self'",
+      "worker-src 'self' blob: https://quge5.com https://*.quge5.com https://3nbf4.com https://*.3nbf4.com",
     ].join('; '),
   };
   // Without this a rider's very first request of the day — the one they make by typing the
