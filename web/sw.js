@@ -5,19 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-// Monetag Push Service Worker
-self.options = {
-  domain: '3nbf4.com',
-  zoneId: 11804795,
-};
-self.lary = '';
-try {
-  importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
-} catch (e) {
-  // Gracefully continue offline caching if Monetag worker fails
-}
-
-const VERSION = 'v2.7.44';
+const VERSION = 'v2.7.45';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.
@@ -200,10 +188,6 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { /* fall through to defaults */ }
 
-  // If this push event is not an ST Tracker bus alert, skip displaying our alert
-  // (Monetag or other push services handle their own notifications)
-  if (!data.plate && !data.kind && !data.nextStop) return;
-
   const title = data.title || 'Your bus is approaching';
   const options = {
     body: data.body || '',
@@ -222,7 +206,6 @@ self.addEventListener('push', (event) => {
 
 /** Focus an already-open tab rather than piling up new ones. */
 self.addEventListener('notificationclick', (event) => {
-  if (event.notification.tag && !event.notification.tag.startsWith('st-')) return;
   event.notification.close();
   const target = event.notification.data?.url || './';
   event.waitUntil((async () => {

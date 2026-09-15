@@ -1224,7 +1224,7 @@ ${t}`,F("act:share-whatsapp",D),C(T.TRACK_BUS_SHARE_WHATSAPP);let i=`https://api
         <span class="lbl">${l(o("changelog"))}
           <span class="hint">${l(o("changelogHint"))}</span>
         </span>
-        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${l(De||"2.7.44")}</span>
+        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${l(De||"2.7.45")}</span>
         <span class="row-tail">${h("right")}</span>
       </button>
     </div>
