@@ -2256,12 +2256,22 @@ function render(row, pos) {
     ...(upstreamEta ? [[t('eta'), upstreamEta]] : []),
   ];
 
-  const metricList = metrics(row);
+  if (row.ConductorMobile && (!conductorData || !conductorData.conductorMobile)) {
+    conductorData = {
+      conductorMobile: row.ConductorMobile,
+      depot: row.DepotName || null,
+      division: row.DivisionName || null,
+      serviceClass: row.ServiceType || null,
+      source: 'live_dispatch',
+    };
+  }
 
   const html = head(fresh, row)
     + routeCapsule(row, eta)
     + destinationPill(row)
-    + (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : '')
+    + (row.gpsPaused || row.isDispatchFallback
+      ? `<div class="pad-3">${note('info', t('gpsPausedTitle'), t('gpsPausedDesc'))}</div>`
+      : (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : ''))
     + (metricList.length ? `<div class="metrics">${metricList.map((m) => `
         <div class="metric">
           <div class="m-k">${m.icon ? icon(m.icon, 'i i-xs') : ''}<span>${esc(m.k)}</span></div>

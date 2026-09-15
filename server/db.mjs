@@ -341,6 +341,20 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS client_errors_at ON client_errors (at DESC);
     CREATE INDEX IF NOT EXISTS client_errors_message ON client_errors (message);
+
+    CREATE TABLE IF NOT EXISTS live_dispatches (
+      plate       TEXT PRIMARY KEY,
+      plate_fmt   TEXT NOT NULL DEFAULT '',
+      phone       TEXT NOT NULL DEFAULT '',
+      depot       TEXT NOT NULL DEFAULT '',
+      division    TEXT NOT NULL DEFAULT '',
+      class       TEXT NOT NULL DEFAULT '',
+      start_place TEXT NOT NULL DEFAULT '',
+      end_place   TEXT NOT NULL DEFAULT '',
+      trip_code   TEXT NOT NULL DEFAULT '',
+      at          INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS live_dispatches_at ON live_dispatches (at DESC);
   `);
 
   // Which build a crash came from. Added after a release where confirming a fix meant reading
@@ -1373,6 +1387,31 @@ export const stations = {
   byId(id) {
     if (!id) return null;
     return stmt(`SELECT id, name, name_gu AS nameGu, lat, lng FROM stations WHERE id = ?`).get(String(id).trim()) || null;
+  },
+
+  /** Finds nearest stations by GPS coordinates using local SQLite database gazetteer. */
+  nearest(lat, lng, limit = 10) {
+    if (!lat || !lng) return [];
+    const degDelta = 0.6;
+    const candidates = stmt(`
+      SELECT id AS StationId, name AS StationName, name_gu AS StationNameGuj, lat AS Center_Lat, lng AS Center_Lon
+      FROM stations
+      WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+    `).all(lat - degDelta, lat + degDelta, lng - degDelta, lng + degDelta);
+
+    const R = 6371;
+    const toRad = (v) => v * Math.PI / 180;
+    const dist = (s) => {
+      const d1 = toRad(Number(s.Center_Lat) - lat);
+      const d2 = toRad(Number(s.Center_Lon) - lng);
+      const x = Math.sin(d1 / 2) ** 2 + Math.cos(toRad(lat)) * Math.cos(toRad(Number(s.Center_Lat))) * Math.sin(d2 / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    };
+
+    return candidates
+      .map((s) => ({ ...s, Distance: dist(s).toFixed(2) }))
+      .sort((a, b) => Number(a.Distance) - Number(b.Distance))
+      .slice(0, limit);
   },
 
   /** Discovers if a station is a sub-stop (e.g. GIDC, X, Linear) and finds its parent primary station. */
@@ -2424,6 +2463,101 @@ export const pnrLookups = {
   count() {
     try {
       return stmt('SELECT COUNT(*) AS c FROM pnr_lookups').get()?.c || 0;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+export const liveDispatches = {
+  upsert(r) {
+    if (!r?.plate) return;
+    try {
+      stmt(`INSERT INTO live_dispatches (plate, plate_fmt, phone, depot, division, class, start_place, end_place, trip_code, at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(plate) DO UPDATE SET
+              plate_fmt = excluded.plate_fmt,
+              phone = excluded.phone,
+              depot = excluded.depot,
+              division = excluded.division,
+              class = excluded.class,
+              start_place = excluded.start_place,
+              end_place = excluded.end_place,
+              trip_code = excluded.trip_code,
+              at = excluded.at`).run(
+        r.plate,
+        r.plateFormatted || '',
+        r.conductorMobile || '',
+        r.depot || '',
+        r.division || '',
+        r.serviceClass || '',
+        r.startPlace || '',
+        r.endPlace || '',
+        r.tripCode || '',
+        r.updatedAt || Date.now()
+      );
+    } catch {}
+  },
+
+  get(plate) {
+    if (!plate) return null;
+    try {
+      const norm = String(plate).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      const row = stmt('SELECT * FROM live_dispatches WHERE plate = ?').get(norm);
+      if (!row) return null;
+      return {
+        plate: row.plate,
+        plateFormatted: row.plate_fmt,
+        conductorMobile: row.phone,
+        depot: row.depot,
+        division: row.division,
+        serviceClass: row.class,
+        startPlace: row.start_place,
+        endPlace: row.end_place,
+        tripCode: row.trip_code,
+        updatedAt: row.at,
+        source: 'live_dispatch_db',
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  searchRoute(from, to) {
+    try {
+      const fromPattern = `%${from || ''}%`;
+      const toPattern = `%${to || ''}%`;
+      return stmt('SELECT * FROM live_dispatches WHERE start_place LIKE ? AND end_place LIKE ? ORDER BY at DESC LIMIT 20')
+        .all(fromPattern, toPattern)
+        .map((row) => ({
+          plate: row.plate,
+          plateFormatted: row.plate_fmt,
+          conductorMobile: row.phone,
+          depot: row.depot,
+          division: row.division,
+          serviceClass: row.class,
+          startPlace: row.start_place,
+          endPlace: row.end_place,
+          tripCode: row.trip_code,
+          updatedAt: row.at,
+        }));
+    } catch {
+      return [];
+    }
+  },
+
+  prune(maxAgeMs = 12 * 60 * 60 * 1000) {
+    try {
+      const cutoff = Date.now() - maxAgeMs;
+      return stmt('DELETE FROM live_dispatches WHERE at < ?').run(cutoff).changes;
+    } catch {
+      return 0;
+    }
+  },
+
+  count() {
+    try {
+      return stmt('SELECT COUNT(*) AS c FROM live_dispatches').get()?.c || 0;
     } catch {
       return 0;
     }

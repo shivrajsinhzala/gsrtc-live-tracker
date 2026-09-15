@@ -6,6 +6,8 @@ dist/
 # secrets and runtime state
 .env
 .env.local
+.dev.vars
+worker/**/.dev.vars
 .data/
 
 # TWA build output and signing key — never commit these

@@ -614,9 +614,44 @@ const routes = {
       return { body: { vehicle: tracked.row, track: await trackPayload(tracked) }, ttl: 5 };
     }
 
-    const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle,
-      () => gsrtc.vehicleStatus(plate, date), { staleMs: STALE.vehicle });
-    const row = Array.isArray(data) ? data[0] || null : null;
+    let row = null;
+    try {
+      const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle,
+        () => gsrtc.vehicleStatus(plate, date), { staleMs: STALE.vehicle });
+      row = Array.isArray(data) ? data[0] || null : null;
+    } catch (err) {
+      if (tracked?.row) {
+        row = { ...tracked.row, isStale: true };
+      } else {
+        const dispatch = conductors.lookupDispatch(plate);
+        if (dispatch) {
+          row = {
+            VehicleNo: dispatch.plateFormatted || plate,
+            Status: 'Running (Dispatch Tracked)',
+            RouteName: `${dispatch.startPlace || 'Origin'} to ${dispatch.endPlace || 'Destination'}`,
+            DepartureDateTime: dispatch.actualdate || '',
+            LastBusStation: dispatch.startPlace || '',
+            NextLocation: dispatch.endPlace || '',
+            DepotName: dispatch.depot || '',
+            DivisionName: dispatch.division || '',
+            ServiceType: dispatch.serviceClass || '',
+            ConductorMobile: dispatch.conductorMobile || '',
+            TripCode: dispatch.tripCode || '',
+            isDispatchFallback: true,
+            gpsPaused: true,
+          };
+        } else if (err.status === 404 || /not running/i.test(err.message)) {
+          row = null;
+        } else {
+          row = {
+            VehicleNo: plate,
+            Status: 'Scheduled',
+            gpsPaused: true,
+            isOutage: true,
+          };
+        }
+      }
+    }
     return { body: { vehicle: row, track: tracked ? await trackPayload(tracked) : null }, ttl: 5 };
   },
 
@@ -983,8 +1018,26 @@ const routes = {
   },
 
   'GET /api/servicetypes': async () => {
-    const { data } = await cached('svc', TTL.serviceTypes, () => gsrtc.serviceTypes(),
-      { staleMs: STALE.serviceTypes });
+    const FALLBACK_SERVICE_TYPES = [
+      { ServiceTypeID: '0', ServiceTypeName: 'All' },
+      { ServiceTypeID: '1', ServiceTypeName: 'Gurjar Nagari' },
+      { ServiceTypeID: '2', ServiceTypeName: 'Volvo 2x2' },
+      { ServiceTypeID: '3', ServiceTypeName: 'Express' },
+      { ServiceTypeID: '4', ServiceTypeName: 'Ordinary' },
+      { ServiceTypeID: '5', ServiceTypeName: 'Deluxe' },
+      { ServiceTypeID: '6', ServiceTypeName: 'Sleeper' },
+      { ServiceTypeID: '7', ServiceTypeName: 'AC Sleeper' },
+      { ServiceTypeID: '8', ServiceTypeName: 'Intercity' },
+    ];
+    let data;
+    try {
+      const res = await cached('svc', TTL.serviceTypes, () => gsrtc.serviceTypes(),
+        { staleMs: STALE.serviceTypes });
+      data = res.data;
+    } catch {
+      data = FALLBACK_SERVICE_TYPES;
+    }
+    if (!Array.isArray(data) || data.length === 0) data = FALLBACK_SERVICE_TYPES;
     return { body: data, ttl: 3600 };
   },
 
@@ -997,8 +1050,17 @@ const routes = {
     // landed a fresh cache key and hit a flaky upstream method with no stale fallback to lean
     // on — that upstream call was failing with 502 more than any other endpoint in the logs.
     const key = `near:${lat.toFixed(2)}:${lng.toFixed(2)}`;
-    const { data } = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
-      { staleMs: STALE.nearby });
+    let data;
+    try {
+      const res = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
+        { staleMs: STALE.nearby });
+      data = res.data;
+    } catch {
+      data = db.stations.nearest(lat, lng, 10);
+    }
+    if (!Array.isArray(data) || data.length === 0) {
+      data = db.stations.nearest(lat, lng, 10);
+    }
     learnStations((data || []).map((r) =>
       [r.StationId, r.StationName, r.StationNameGuj, r.Center_Lat, r.Center_Lon]));
 

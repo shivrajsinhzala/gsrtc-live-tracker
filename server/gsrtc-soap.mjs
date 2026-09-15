@@ -379,4 +379,30 @@ export function currentServicePickupPoints(pickServiceId) {
   return call('GetCurrentServicePickupPoints', body);
 }
 
+/**
+ * Dynamically queries active tracking credentials from the official GSRTC reservation SOAP service.
+ * Returns { username, password } (e.g. { username: 'Amnex', password: 'AmnEX@0402!!#' }).
+ */
+export async function trackmyBusCredentials() {
+  const res = await call('GetTrackmyBusCredentials', '');
+  const item = Array.isArray(res) ? res[0] : res;
+  const raw = typeof item === 'string' ? item : (item?.GetTrackmyBusCredentials || item?.getTrackmyBusCredentials || '');
+  const [username, password] = String(raw).split(',').map((s) => s.trim());
+  if (username && password) {
+    return { username, password };
+  }
+  return null;
+}
+
+/**
+ * Fetches stop-by-stop schedule and pickup points for a specific trip code.
+ * @param {string} tripCode
+ * @returns {Promise<Array<{placeName, pickPointName, pickupPointTime, className, depotName, serviceID}>>}
+ */
+export function serviceDetailsByTripCode(tripCode) {
+  const body = `      <arg0>${tripCode}</arg0>`;
+  return call('GetServiceDetailsByTripCode', body);
+}
+
+
 

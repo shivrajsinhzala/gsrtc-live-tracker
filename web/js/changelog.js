@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.46',
+    version: '2.7.47',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Self-healing upstream resilience engine: automatic failover to official GSRTC live dispatch feeds when GPS tracking is interrupted.',
+        gu: 'સ્વયંસંચાલિત વિશ્વસનીયતા એન્જિન: જ્યારે GPS ટ્રેકિંગ ઉપલબ્ધ ન હોય ત્યારે સત્તાવાર GSRTC લાઇવ ડિસ્પેચ ફીડ પર આપમેળે સ્વિચ થાય છે.',
+      },
+      {
+        en: 'Active trip & crew fallback: view confirmed route, destination, scheduled timetable, and 1-tap conductor call even during operator GPS downtime.',
+        gu: 'કન્ફર્મ થયેલ રૂટ, સ્ટેશનો, સમયપત્રક અને ૧-ટેપ કંડક્ટર કૉલ મેળવો ભલે ઓપરેટરનું GPS અસ્થાયી રૂપે બંધ હોય.',
+      },
+    ],
+  },
+  {
+    version: '2.7.46',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Enhanced permissions management with system GPS detection, clear unblock guides, and live status indicators in Settings.',

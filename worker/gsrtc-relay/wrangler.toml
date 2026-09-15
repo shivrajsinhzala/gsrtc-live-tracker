@@ -1,0 +1,17 @@
+name = "gsrtc-relay"
+main = "index.js"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# RELAY_SECRET is set via: wrangler secret put RELAY_SECRET
+# Do NOT put the actual secret here — this file is committed to git.
+
+[[routes]]
+# Bound to a clean path under our own domain rather than workers.dev
+# wrangler will use the zone for tracker.shivrajsinh.in automatically
+pattern = "relay.tracker.shivrajsinh.in/*"
+zone_name = "shivrajsinh.in"
+
+[observability]
+enabled = true

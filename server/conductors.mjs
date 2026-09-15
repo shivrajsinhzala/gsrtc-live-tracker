@@ -13,12 +13,13 @@
 
 import { liveTripCodesList, liveTripCodeDetails, vehicleNosByPlaceId, currentServiceDetails } from './gsrtc-soap.mjs';
 import { findPlaceId } from './reservation-places.mjs';
+import * as db from './db.mjs';
 
 const env = process.env;
-const SYNC_ENABLED = env.CONDUCTORS_SYNC_ENABLED === '1'; // Paused by default to reduce upstream load
-const SYNC_INTERVAL_MS = Math.max(60000, Number(env.CONDUCTORS_SYNC_INTERVAL_MS) || (15 * 60 * 1000));
+const SYNC_ENABLED = env.CONDUCTORS_SYNC_ENABLED !== '0';
+const SYNC_INTERVAL_MS = Math.max(60000, Number(env.CONDUCTORS_SYNC_INTERVAL_MS) || (10 * 60 * 1000));
 const ENTRY_MAX_AGE_MS = 6 * 60 * 60 * 1000; // retain observed conductors for 6 hours
-const CONCURRENCY = Number(env.CONDUCTORS_CONCURRENCY || 2);
+const CONCURRENCY = Math.max(2, Number(env.CONDUCTORS_CONCURRENCY) || 12);
 
 // normalizedPlate (e.g. 'GJ18ZT2586') -> ConductorRecord
 const conductors = new Map();
@@ -71,20 +72,23 @@ export async function syncLiveTrips() {
           const plateRaw = cleanText(detail.VehicleNo || detail.vehicleNo);
           const phoneRaw = cleanText(detail.ConductorNo || detail.conductorNo);
           const norm = normalizePlate(plateRaw);
-          if (norm && isValidPhone(phoneRaw)) {
-            conductors.set(norm, {
+          if (norm) {
+            const record = {
               plate: norm,
               plateFormatted: plateRaw,
-              conductorMobile: phoneRaw,
+              conductorMobile: isValidPhone(phoneRaw) ? phoneRaw : '',
               depot: cleanText(detail.DepotName || detail.depotName),
               division: cleanText(detail.DivisonName || detail.divisonName),
               serviceClass: cleanText(detail.ClassName || detail.className),
               startPlace: cleanText(detail.StartPlaceName || detail.startPlaceName),
               endPlace: cleanText(detail.EndPlaceName || detail.endPlaceName),
               tripCode: tc,
+              actualdate: cleanText(detail.Actualdate || detail.actualdate),
               updatedAt: Date.now(),
               source: 'live_trip',
-            });
+            };
+            conductors.set(norm, record);
+            db.liveDispatches.upsert(record);
           }
         } catch {
           // Individual trip failure is silent; best-effort
@@ -97,6 +101,7 @@ export async function syncLiveTrips() {
     for (const [key, val] of conductors.entries()) {
       if (val.updatedAt < cutoff) conductors.delete(key);
     }
+    db.liveDispatches.prune(ENTRY_MAX_AGE_MS);
 
     lastSyncAt = Date.now();
     lastSyncDurationMs = Date.now() - start;
@@ -110,6 +115,25 @@ export async function syncLiveTrips() {
 }
 
 /**
+ * Fast lookup for live dispatch state (route, destination, service class, conductor phone).
+ * Checks memory first, then SQLite.
+ * @param {string} plate
+ * @returns {object|null}
+ */
+export function lookupDispatch(plate) {
+  const norm = normalizePlate(plate);
+  if (!norm) return null;
+  const mem = conductors.get(norm);
+  if (mem) return mem;
+  const fromDb = db.liveDispatches.get(norm);
+  if (fromDb) {
+    conductors.set(norm, fromDb);
+    return fromDb;
+  }
+  return null;
+}
+
+/**
  * Looks up conductor details for a bus plate.
  * Checks in-memory live index first, falling back to on-demand corridor lookups if needed.
  * @param {object} params { plate, from, to }
@@ -120,8 +144,8 @@ export async function getConductor({ plate, from = '', to = '' }) {
   const norm = normalizePlate(plate);
   if (!norm) return null;
 
-  // 1. Direct hit in the global live trip cache
-  const cached = conductors.get(norm);
+  // 1. Direct hit in the global live trip cache or database
+  const cached = lookupDispatch(norm);
   if (cached && isValidPhone(cached.conductorMobile)) {
     hitLookups += 1;
     return {
