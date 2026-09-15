@@ -84,7 +84,7 @@ function render() {
         <span class="lbl">${esc(t('changelog'))}
           <span class="hint">${esc(t('changelogHint'))}</span>
         </span>
-        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${esc(version || '2.7.42')}</span>
+        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${esc(version || '2.7.43')}</span>
         <span class="row-tail">${icon('right')}</span>
       </button>
     </div>

@@ -178,44 +178,46 @@ export function setAnchorScreen() {}
 
 // Evict any auto-injected ad elements, anchor banners, or ads inside settings / above selectors
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  const isAutoAd = (el) => {
+  const isGoogleAutoAd = (el) => {
     if (!el || el.nodeType !== 1) return false;
     // Anything explicitly inside our bottom-of-screen ad wrapper is legitimate
     if (el.closest?.('.ad-slot-wrap')) return false;
+
+    // Google Auto-Ads inserted containers or banners
     if (el.classList?.contains('google-auto-placed')) return true;
-    if (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot) return true;
-    if (typeof el.id === 'string' && (el.id.includes('anchor') || el.id.includes('aswift'))) return true;
     if (el.classList?.contains('adsbygoogle-anchor') || el.classList?.contains('adsbygoogle-anchor-container')) return true;
-    if (el.closest?.('#s-settings')) return true;
-    if (el.closest?.('.screen') || el.closest?.('.wrap') || el.closest?.('.topbar') || el.closest?.('.tabbar')) return true;
+    if (typeof el.id === 'string' && (el.id.includes('anchor__container') || el.id.includes('google-auto-placed'))) return true;
+
+    // Any adsbygoogle ins tag that was NOT created by our manual fillPosition (missing data-st-slot)
+    if (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot) return true;
+
+    // Google ad iframes injected outside our deliberate slot wrappers
+    if (el.tagName === 'IFRAME' && typeof el.id === 'string' && el.id.startsWith('aswift_')) return true;
+
     return false;
   };
 
-  const purge = (root = document) => {
-    root.querySelectorAll?.(
-      '.google-auto-placed, ins.adsbygoogle:not([data-st-slot]), [id*="anchor"], [id*="aswift"]:not(.ad-slot-wrap *), .adsbygoogle-anchor, .adsbygoogle-anchor-container, #s-settings ins, #s-settings iframe, #s-settings .ad-slot-wrap'
-    ).forEach((node) => {
-      if (!node.closest?.('.ad-slot-wrap')) {
-        try { node.remove(); } catch { node.style.display = 'none'; }
-      }
-    });
-    document.querySelectorAll?.('.screen > *:not(.ad-slot-wrap), .wrap > *:not(.screen):not(.brandmark):not(#status-dot)').forEach((parent) => {
-      parent.querySelectorAll?.('ins.adsbygoogle:not([data-st-slot]), .google-auto-placed, iframe[id*="aswift"]').forEach((node) => {
+  const purgeAutoAds = (root = document) => {
+    if (!root || !root.querySelectorAll) return;
+    try {
+      root.querySelectorAll(
+        '.google-auto-placed, .adsbygoogle-anchor, .adsbygoogle-anchor-container, [id*="anchor__container"], ins.adsbygoogle:not([data-st-slot]), iframe[id^="aswift_"]:not(.ad-slot-wrap iframe)'
+      ).forEach((node) => {
         if (!node.closest?.('.ad-slot-wrap')) {
           try { node.remove(); } catch { node.style.display = 'none'; }
         }
       });
-    });
+    } catch (_) {}
   };
 
   if (window.MutationObserver) {
     const autoObserver = new window.MutationObserver((mutations) => {
       for (const m of mutations) {
         for (const node of m.addedNodes) {
-          if (isAutoAd(node)) {
+          if (isGoogleAutoAd(node)) {
             try { node.remove(); } catch { node.style.display = 'none'; }
-          } else if (node.querySelectorAll) {
-            purge(node);
+          } else if (node.nodeType === 1 && node.querySelectorAll) {
+            purgeAutoAds(node);
           }
         }
       }
@@ -224,9 +226,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => purge());
+    document.addEventListener('DOMContentLoaded', () => purgeAutoAds());
   } else {
-    purge();
+    purgeAutoAds();
   }
 }
 

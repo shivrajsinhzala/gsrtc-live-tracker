@@ -4616,30 +4616,6 @@ ins.adsbygoogle[data-ad-status="unfilled"],
 
 /* -------------------------------------------------- AdSense Auto-Ads Suppression */
 
-/* Instruct Google Auto-Ads to ignore all functional surfaces, search bars, selectors, and settings */
-html,
-body,
-.app-header,
-.tabbar,
-.wrap,
-.screen,
-.screen > *:not(.ad-slot-wrap),
-.card,
-.row,
-.field,
-.seg,
-.chips,
-.map-wrap,
-#s-home,
-#s-track,
-#s-routes,
-#s-nearby,
-#s-services,
-#s-settings,
-.adsense-auto-ads-ignore {
-  google-auto-ads: ignore !important;
-}
-
 /* Strictly format ONLY our intentionally placed, bottom-of-screen manual ad unit */
 ins.adsbygoogle[data-st-slot="1"] {
   display: block !important;
@@ -4662,10 +4638,9 @@ ins.adsbygoogle[data-anchor-status],
 .adsbygoogle-anchor-container,
 [id^="aswift_"][id$="_host"]:not(.ad-slot-wrap *),
 iframe[id^="aswift_"][name^="aswift_"]:not(.ad-slot-wrap iframe),
-#s-settings .ad-slot-wrap,
 #s-settings ins.adsbygoogle,
 #s-settings .google-auto-placed,
-#s-settings iframe {
+#s-settings iframe[id^="aswift_"] {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
