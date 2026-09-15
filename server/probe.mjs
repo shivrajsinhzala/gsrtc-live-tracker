@@ -24,8 +24,8 @@ const env = process.env;
 
 export const config = {
   enabled: env.PROBE_ENABLED !== '0',
-  everyMs: Math.max(30000, Number(env.PROBE_INTERVAL_MS) || 60000),
-  spacingMs: 1200,
+  everyMs: Math.max(30000, Number(env.PROBE_INTERVAL_MS) || (15 * 60000)),
+  spacingMs: Number(env.PROBE_SPACING_MS || 2500),
 };
 
 /**

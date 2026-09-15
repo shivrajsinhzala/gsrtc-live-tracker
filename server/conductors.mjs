@@ -14,9 +14,11 @@
 import { liveTripCodesList, liveTripCodeDetails, vehicleNosByPlaceId, currentServiceDetails } from './gsrtc-soap.mjs';
 import { findPlaceId } from './reservation-places.mjs';
 
-const SYNC_INTERVAL_MS = 2.5 * 60 * 1000; // sync every 2.5 minutes
+const env = process.env;
+const SYNC_ENABLED = env.CONDUCTORS_SYNC_ENABLED === '1'; // Paused by default to reduce upstream load
+const SYNC_INTERVAL_MS = Math.max(60000, Number(env.CONDUCTORS_SYNC_INTERVAL_MS) || (15 * 60 * 1000));
 const ENTRY_MAX_AGE_MS = 6 * 60 * 60 * 1000; // retain observed conductors for 6 hours
-const CONCURRENCY = 4;
+const CONCURRENCY = Number(env.CONDUCTORS_CONCURRENCY || 2);
 
 // normalizedPlate (e.g. 'GJ18ZT2586') -> ConductorRecord
 const conductors = new Map();
@@ -218,11 +220,11 @@ export async function getConductor({ plate, from = '', to = '' }) {
  * Starts background sync worker.
  */
 export function start() {
-  if (syncTimer) return;
+  if (syncTimer || !SYNC_ENABLED) return;
   // Delay first run slightly after process boot
   setTimeout(() => {
     syncLiveTrips();
-  }, 3000);
+  }, 15000);
   syncTimer = setInterval(syncLiveTrips, SYNC_INTERVAL_MS);
   if (syncTimer.unref) syncTimer.unref();
 }
@@ -242,6 +244,7 @@ export function stop() {
  */
 export function stats() {
   return {
+    enabled: SYNC_ENABLED,
     cachedConductors: conductors.size,
     lastSyncAt,
     lastSyncDurationMs,

@@ -466,16 +466,16 @@ async function fleet(date) {
 
 /* ------------------------------------------------------------------ API routes */
 const TTL = {
-  vehicle: 8000,        // live position — short, but enough to absorb a burst of clients
-  trip: 15000,
-  timetable: 90000,
+  vehicle: 10000,       // live position — short, but enough to absorb a burst of clients
+  trip: 30000,
+  timetable: 5 * 60 * 1000, // 5 minutes — timetables don't change every minute
   stations: 12 * 3600 * 1000,
-  nearby: 5 * 60 * 1000,
+  nearby: 15 * 60 * 1000,
   serviceTypes: 12 * 3600 * 1000,
-  pnr: 30000,
+  pnr: 60000,
   ticket: 60000,
-  conductor: 5 * 60 * 1000,
-  depotDepartures: 30 * 1000,
+  conductor: 15 * 60 * 1000,
+  depotDepartures: 60 * 1000,
 };
 
 // How long past the TTL a cached copy may still be served while it refreshes behind the
@@ -485,12 +485,12 @@ const STALE = {
   // wait — especially since the client polls again shortly and the map already animates
   // between fixes. Without this every caller queued behind a slow upstream call.
   vehicle: 60 * 1000,
-  trip: 2 * 60 * 1000,
-  timetable: 10 * 60 * 1000,
-  nearby: 30 * 60 * 1000,
+  trip: 3 * 60 * 1000,
+  timetable: 20 * 60 * 1000,
+  nearby: 60 * 60 * 1000,
   stations: 24 * 3600 * 1000,
   serviceTypes: 24 * 3600 * 1000,
-  depotDepartures: 3 * 60 * 1000,
+  depotDepartures: 5 * 60 * 1000,
 };
 
 /** endpoint -> last test push, so the test button cannot be used as a relay. */
