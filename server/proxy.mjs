@@ -890,8 +890,10 @@ const routes = {
    */
   'GET /api/ratings': async () => ({ body: db.feedback.summary() || { count: 0, average: null }, ttl: 300 }),
 
-  'GET /api/stations': async (segments) => {
-    const raw = segments[0] ? decodeURIComponent(segments[0]).trim() : '';
+  'GET /api/stations': async (segments, query) => {
+    const raw = segments[0]
+      ? decodeURIComponent(segments[0]).trim()
+      : (query?.get('q') ? query.get('q').trim() : '');
     if (!raw) return { body: [], ttl: 60 };
     const name = textParam(raw, 'station name');
     const q = name.toLowerCase();
@@ -1418,6 +1420,7 @@ const routes = {
     const start = String(query.get('start') || '').slice(0, 40);
     const plate = query.get('plate') ? plateParam(query.get('plate')) : '';
     const route = String(query.get('route') || '').trim().slice(0, 120);
+    const key = `trip:${tripId}:${status}:${start}`;
     let data = [];
     try {
       const res = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
@@ -1960,7 +1963,10 @@ const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearb
  * answering 404 several dozen times a day, which is noise in a log that should be quiet enough
  * for a real fault to stand out.
  */
-const STATIC_ALIASES = new Map([['/favicon.ico', '/icons/favicon.png']]);
+const STATIC_ALIASES = new Map([
+  ['/favicon.ico', '/icons/favicon.png'],
+  ['/manifest.json', '/manifest.webmanifest'],
+]);
 
 
 /**
