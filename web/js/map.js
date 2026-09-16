@@ -865,6 +865,10 @@ export function showBusStands(map) {
   let covered = null;   // the area already fetched, so following a bus does not refetch it
 
   const refresh = async () => {
+    // Bail out immediately if the map was destroyed while this callback was queued.
+    // A deferred moveend/zoomend can fire after destroyMap() removes _mapPane, causing
+    // getZoom()/getBounds() to crash with 'Cannot read properties of undefined (_leaflet_pos)'.
+    if (!isLive(map)) return;
     if (map.getZoom() < STANDS_MIN_ZOOM) {
       layer.clearLayers(); drawn.clear(); covered = null; return;
     }

@@ -85,13 +85,32 @@ async function tick() {
 let liveTrip = null;
 
 async function findLiveTrip() {
-  const rows = await gsrtc.timetable({ from: '470', to: '462', date: ymd(), pageSize: '40' });
-  const running_ = (rows || []).find((r) => /run/i.test(String(r.BusRunningStatus || '')));
-  liveTrip = running_
-    ? { tripId: running_.TripId, start: running_.ArrivalTimeAtBoarding }
-    : null;
-  return liveTrip;
+  // Try the busiest known routes in order; the first one that produces a usable trip wins.
+  const PROBE_ROUTES = [
+    { from: '470', to: '462' },   // Rajkot → Morbi (historically busiest pair)
+    { from: '502', to: '462' },   // Ahmedabad → Morbi
+    { from: '502', to: '470' },   // Ahmedabad → Rajkot
+  ];
+  for (const { from, to } of PROBE_ROUTES) {
+    let rows;
+    try {
+      rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '40' });
+    } catch { continue; }
+    if (!Array.isArray(rows) || !rows.length) continue;
+
+    // Prefer a trip the upstream already marks as Running. Fall back to any Scheduled trip
+    // so the probe fires even during off-peak hours when no bus has reported in yet.
+    const running_ = rows.find((r) => /run/i.test(String(r.BusRunningStatus || '')));
+    const candidate = running_ || rows[0];
+    if (candidate?.TripId) {
+      liveTrip = { tripId: candidate.TripId, start: candidate.ArrivalTimeAtBoarding };
+      return liveTrip;
+    }
+  }
+  liveTrip = null;
+  return null;
 }
+
 
 /**
  * Runs a cycle now, without making the caller wait.
