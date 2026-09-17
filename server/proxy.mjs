@@ -2032,7 +2032,7 @@ function withRating(html, { count, average }) {
  */
 const FOUNDERS_HOSTS = new Set(
   (process.env.FOUNDERS_HOSTS
-    || 'dev.tracker.shivrajsinh.in,dev-tracker.shivrajsinh.in,founders.shivrajsinh.in')
+    || 'dev-tracker.shivrajsinh.in,dev.tracker.shivrajsinh.in,founders.shivrajsinh.in')
     .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
 );
 

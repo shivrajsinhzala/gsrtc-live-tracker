@@ -31,7 +31,7 @@ const SCRIPT_V = stats.appVersion();
  * interrupting anyone with. Settings, under the build number, is where the people who go
  * looking already are. The link hides itself when the app is already running that edition.
  */
-const FOUNDERS_URL = 'https://dev.tracker.shivrajsinh.in';
+const FOUNDERS_URL = 'https://dev-tracker.shivrajsinh.in';
 const isFoundersEdition = () => document.documentElement.dataset.edition === 'founders';
 let version = SCRIPT_V;
 let updateStatusText = '';
