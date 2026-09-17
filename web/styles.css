@@ -4959,6 +4959,29 @@ ins.adsbygoogle[data-ad-status="unfilled"],
   display: block;
 }
 
+/*
+ * Auto-inserted ad units may not be wider than the screen.
+ *
+ * Unblocking Auto Ads in 2.7.59 let Google insert its own containers, and on a 500px viewport
+ * one came back 606px wide — enough to make the whole page scroll sideways, which this app has
+ * gone to some lengths to avoid on narrow phones. Constraining the container rather than
+ * clipping the creative: the unit is told how much room it has and sizes itself to it, which
+ * is what a responsive unit does when its parent has a width.
+ */
+.google-auto-placed,
+ins.adsbygoogle:not([data-st-slot]),
+[id^="aswift_"][id$="_host"],
+.google-aiuf,
+.goog-rentries {
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+/* The iframe itself, for a unit that measured its parent before the rule above applied. */
+.google-auto-placed iframe,
+ins.adsbygoogle:not([data-st-slot]) iframe {
+  max-width: 100% !important;
+}
+
 /* The Founders Edition link, under the build number in Settings. Quiet by design. */
 .av-fe {
   display: grid;
