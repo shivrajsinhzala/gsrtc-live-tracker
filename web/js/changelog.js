@@ -8,9 +8,67 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.52',
+    version: '2.7.59',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Home now opens on your saved commute, above the search box, with the next departures already on screen — no waiting for them to load.',
+        gu: 'હોમ સ્ક્રીન હવે તમારી સેવ કરેલી મુસાફરી પહેલાં બતાવે છે, શોધ બૉક્સની ઉપર, અને આગળની બસો તરત જ દેખાય છે — રાહ જોવાની જરૂર નથી.',
+      },
+      {
+        en: 'Fixed a crash that could close the app if you touched the map while leaving the Track screen.',
+        gu: 'ટ્રૅક સ્ક્રીન છોડતી વખતે નકશાને સ્પર્શ કરવાથી થતી ક્રૅશ સમસ્યા ઠીક કરી.',
+      },
+      {
+        en: 'A star rating can now be taken back — tap Undo if the wrong star was tapped.',
+        gu: 'સ્ટાર રેટિંગ હવે પાછું લઈ શકાય છે — ખોટો સ્ટાર દબાઈ જાય તો "પાછું લો" દબાવો.',
+      },
+    ],
+  },
+  {
+    version: '2.7.58',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Navigation reordered to Home, Routes, Track, Nearby, Services — matching the order most journeys are actually planned in.',
+        gu: 'નેવિગેશન ક્રમ બદલ્યો: હોમ, રૂટ, ટ્રૅક, નજીકમાં, સેવાઓ — જે ક્રમમાં મોટાભાગની મુસાફરી ખરેખર ગોઠવાય છે.',
+      },
+      {
+        en: 'One search box everywhere, and it says so: a bus number, a PNR, or a route like "Rajkot to Morbi" all work in the same field.',
+        gu: 'બધે એક જ શોધ બૉક્સ: બસ નંબર, PNR, અથવા "રાજકોટ થી મોરબી" જેવો રૂટ — બધું એક જ જગ્યાએ.',
+      },
+      {
+        en: 'While a bus is being tracked, the search box collapses to a single line naming it, leaving the map and arrival details more room.',
+        gu: 'બસ ટ્રૅક થતી હોય ત્યારે શોધ બૉક્સ એક લાઇનમાં સંકોચાઈ જાય છે, જેથી નકશા અને આગમન વિગતો માટે વધુ જગ્યા મળે.',
+      },
+      {
+        en: 'Timetable filters cut back to the two that matter, with the day filter moved inside the date picker where the day is already chosen.',
+        gu: 'ટાઈમટેબલ ફિલ્ટર ઘટાડીને જરૂરી બે રાખ્યા; દિવસનું ફિલ્ટર હવે તારીખ પિકરની અંદર છે.',
+      },
+      {
+        en: 'Nearby now has a single search field that filters stations or buses depending on the mode, instead of two that looked alike.',
+        gu: '"નજીકમાં" સ્ક્રીન પર હવે એક જ શોધ ફીલ્ડ છે, જે મોડ પ્રમાણે સ્ટેશન કે બસ શોધે છે.',
+      },
+    ],
+  },
+  {
+    version: '2.7.53',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Fixed nearby buses failing to load, and a crash on the map when switching screens quickly.',
+        gu: 'નજીકની બસો લોડ ન થવાની અને ઝડપથી સ્ક્રીન બદલતાં નકશો ક્રૅશ થવાની સમસ્યા ઠીક કરી.',
+      },
+      {
+        en: 'Trip stop lists load reliably again, and station search accepts more ways of typing a name.',
+        gu: 'ટ્રિપના સ્ટોપની યાદી ફરીથી બરાબર લોડ થાય છે, અને સ્ટેશન શોધ વધુ રીતે લખેલાં નામ સ્વીકારે છે.',
+      },
+    ],
+  },
+  {
+    version: '2.7.52',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Ultra-small screen improvements: Track, Route, and Home views are now fully optimized for 320px–360px devices (iPhone SE, compact Android).',

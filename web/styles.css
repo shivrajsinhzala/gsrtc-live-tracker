@@ -4045,6 +4045,15 @@ body.tour-open { overflow: hidden; }
   max-width: min(88vw, 380px); width: max-content;
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* Only a toast offering an action takes taps; the rest stay click-through. */
+.toast.has-act.on { pointer-events: auto; }
+.toast-act {
+  appearance: none; border: 0; background: none; cursor: pointer;
+  color: var(--brand); font: inherit; font-weight: 750;
+  padding: 4px 2px 4px 10px; margin-left: 2px;
+  min-height: 32px; white-space: nowrap;
+}
+.toast-act:active { opacity: .6; }
 
 /* Shake animation for empty input validation (used by track.js) */
 @keyframes input-shake {

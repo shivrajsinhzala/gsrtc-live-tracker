@@ -65,6 +65,9 @@ function compressImage(file, maxDimension = 1200, quality = 0.75) {
  */
 const appVersion = () => stats.appVersion();
 
+/** How long a nudge rating is held before sending, so a mis-tap can be taken back. */
+const RATE_UNDO_MS = 6000;
+
 function stars(value) {
   return `<div class="fb-stars" role="radiogroup" aria-label="${esc(t('fbRateLabel'))}">${
     [1, 2, 3, 4, 5].map((n) => `
@@ -337,17 +340,46 @@ function show() {
     // who were willing. Anything they want to add comes after, on a screen they chose.
     const n = Number(star.dataset.star);
     body.querySelectorAll('.fb-star').forEach((b, i) => b.classList.toggle('on', i < n));
-    store.ratePrompt.markDone();
-    try {
-      await api.feedback({
-        kind: 'praise', rating: n, message: '',
-        appVersion: appVersion(), screen: location.hash.slice(1) || 'home',
-        device: stats.deviceId(), reporter: store.reporterId(),
+
+    /*
+     * The tap still is the rating — but it is now held for a few seconds first.
+     *
+     * Five 44px targets in a row, submitted on touch with no confirm and no way back, means a
+     * stray thumb is a permanent verdict: the score is published as part of an average other
+     * riders read, and the rater has no route to correcting it. Rather than adding the
+     * confirmation step this nudge deliberately avoids, the send simply waits, and the toast
+     * that would have said "thanks" offers the way out instead. Undo re-opens the nudge rather
+     * than swallowing the intent to rate.
+     */
+    let undone = false;
+    const send = async () => {
+      if (undone) return;
+      store.ratePrompt.markDone();
+      try {
+        await api.feedback({
+          kind: 'praise', rating: n, message: '',
+          appVersion: appVersion(), screen: location.hash.slice(1) || 'home',
+          device: stats.deviceId(), reporter: store.reporterId(),
+        });
+        stats.track('act:rate-nudge-rated');
+        clarity.event(clarity.SmartEvents.RATE_NUDGE_RATED);
+      } catch { /* the rating is a nicety; never bother them about it failing */ }
+    };
+    const timer = setTimeout(send, RATE_UNDO_MS);
+
+    setTimeout(() => {
+      closeSheet();
+      toast(t('fbThanks'), 'check', {
+        label: t('undoReport'),
+        ms: RATE_UNDO_MS,
+        onAction: () => {
+          undone = true;
+          clearTimeout(timer);
+          stats.track('act:rate-nudge-undone');
+          show();
+        },
       });
-      stats.track('act:rate-nudge-rated');
-      clarity.event(clarity.SmartEvents.RATE_NUDGE_RATED);
-    } catch { /* the rating is a nicety; never bother them about it failing */ }
-    setTimeout(() => { closeSheet(); toast(t('fbThanks'), 'check'); }, 260);
+    }, 260);
   });
 
   openSheet({ title: t('fbNudgeTitle'), body, compact: true });

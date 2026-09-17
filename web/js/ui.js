@@ -183,12 +183,26 @@ export async function locate({ timeout = 10000, highAccuracy = true, prime = tru
 
 /* ------------------------------------------------------------------ toast */
 let toastTimer;
-export function toast(message, iconName = null) {
+export function toast(message, iconName = null, action = null) {
   const el = $('#toast');
-  el.innerHTML = (iconName ? icon(iconName, 'i i-sm') : '') + `<span>${esc(message)}</span>`;
+  // `action` is for something the rider may want to take back. A toast carrying one stays up
+  // longer and accepts a tap, which the pointer-events:none default would otherwise swallow.
+  el.innerHTML = (iconName ? icon(iconName, 'i i-sm') : '') + `<span>${esc(message)}</span>`
+    + (action ? `<button type="button" class="toast-act">${esc(action.label)}</button>` : '');
+  el.classList.toggle('has-act', Boolean(action));
   el.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+
+  const dismiss = () => { el.classList.remove('on'); el.classList.remove('has-act'); };
+  if (action) {
+    el.querySelector('.toast-act')?.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      dismiss();
+      action.onAction?.();
+    }, { once: true });
+  }
+  toastTimer = setTimeout(dismiss, action ? (action.ms || 6000) : 2600);
+
   if (iconName === 'alert' || iconName === 'wifiOff') haptics.warning();
   else if (iconName === 'check' || iconName === 'star') haptics.success();
 }
