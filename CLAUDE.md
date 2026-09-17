@@ -1,9 +1,9 @@
 # CLAUDE.md — ST Tracker Project Context & Guidelines
 
 ST Tracker is a live-tracking PWA for **Gujarat ST (GSRTC) buses**, built for daily commuters.
-Track a bus by plate on a live map, see the route stop-by-stop, search timetables between stations, and find nearby stops. English + Gujarati, light/dark themes, installable PWA, no accounts required.
+Track a bus by plate on a live map, see the route stop-by-stop, search timetables between stations, find nearby stops, look up trips and conductor contacts. English + Gujarati, light/dark themes, installable PWA, no accounts required.
 
-- **Current version**: **2.7.39**
+- **Current version**: **2.7.58**
 - **Live URL**: https://tracker.shivrajsinh.in
 - **Repository**: `shivrajsinhzala/gsrtc-live-tracker` (private)
 - **Marketing/SEO site**: `~/gsrtc-landing` (separate repo `shivrajsinhzala/gsrtc-landing`, deployed on Cloudflare Pages)
@@ -15,17 +15,25 @@ Track a bus by plate on a live map, see the route stop-by-stop, search timetable
 ```bash
 npm install                     # Install dependencies
 npm start                       # Start server at http://localhost:8787
-npm test                        # Test ETA / delay / confidence insight logic
-npm run check                   # Comprehensive check: syntax + types + unit tests
-npm run smoke                   # Smoke test API routes and static shell (server must be running)
+npm run build                   # esbuild web/js/app.js -> web/bundle.js (committed artifact)
+npm test                        # Full unit suite (~223 tests across scripts/test-*.mjs)
+npm run check                   # build + node --check + tsc --noEmit + npm test + qa.mjs
+npm run qa                      # qa.mjs (i18n parity, icons, shell cache, live API) + qa-browser.mjs
+npm run smoke                   # Smoke test API routes and static shell (BASE=<url>, server must be up)
 npm run loadtest                # Simulate concurrent riders & test upstream amplification
+npm run release <ver|patch>     # Bump every version stamp at once (see below)
+npm run deploy                  # Ship origin/main to the live VM
 ```
 
 ### Releasing a New Version
-1. `web/sw.js`: Bump `VERSION` (e.g. `v1.64.4`).
-2. `web/index.html`: Bump `?v=` on `styles.css` and `js/app.js`.
-3. `package.json`: Bump `version`.
-4. Run `npm run check` and verify in a browser.
+1. `npm run release <patch|minor|major|x.y.z>` — bumps `package.json`, `web/sw.js` `VERSION`, the
+   `?v=` stamps in `web/index.html` / `privacy.html` / `404.html`, and the version line in
+   `CLAUDE.md` + `AGENTS.md`. Never bump these by hand; they drift.
+2. `npm run check` — this also regenerates `web/bundle.js`.
+3. **Commit `web/bundle.js`.** It is a build artifact that is checked into git and precached by
+   the service worker; a stale bundle ships stale code.
+4. `git push`, then `npm run deploy` (the VM pulls `origin/main` — it never takes local edits),
+   then `BASE=https://tracker.shivrajsinh.in npm run smoke`.
 
 ---
 
@@ -34,6 +42,11 @@ npm run loadtest                # Simulate concurrent riders & test upstream amp
 - **Server**: Oracle Cloud Always Free VM (`VM.Standard.E2.1.Micro`, 1 OCPU / 1 GB RAM, Ubuntu 24.04, Mumbai).
 - **Process Manager**: `pm2` running Node on `:8787` under the `pm2-ubuntu` systemd service.
 - **Web Server**: `nginx` as reverse proxy to `:8787` with Let's Encrypt SSL. Cloudflare proxies DNS with SSL mode Full.
+- **Upstream relay**: a Cloudflare Worker (`worker/gsrtc-relay/`) sits between the VM and GSRTC so
+  the operator sees Cloudflare IPs rather than the VM's. It is deliberately thin — no parsing, no
+  caching; all auth/retry/error logic stays in `server/upstream.mjs`. Guarded by an
+  `X-Relay-Secret` shared secret (`wrangler secret put RELAY_SECRET`) with a host allowlist.
+  The Node side points at it via `GSRTC_RELAY_URL` (falls back to `GSRTC_HOST`).
 - **Ship command**: `npm run deploy`, then `BASE=https://tracker.shivrajsinh.in npm run smoke`.
 - **SSH access**: `ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111`.
 
@@ -42,27 +55,36 @@ npm run loadtest                # Simulate concurrent riders & test upstream amp
 2. **Nginx Default Server**: The Nginx server block must be marked `default_server` and packaged defaults removed.
 3. **Cloudflare Real IP**: `TRUST_PROXY=1` in `.env` and `scripts/nginx-realip.sh` ensure the real visitor IP is resolved from `CF-Connecting-IP` for trusted Cloudflare IPs.
 4. **Oracle iptables**: Oracle's Ubuntu image ends the `INPUT` chain with `REJECT`. Any new firewall rules must be inserted at line 1 (`iptables -I INPUT 1 ...`).
+5. **Single Process**: Keep the server single-instance — the tracker, cache and probe state are all in-memory.
 
 ---
 
-## 3. Backend Architecture
+## 3. Backend Architecture (`server/`)
 
-- **`server/upstream.mjs`**: The single module that communicates with the GSRTC backend. Manages auth tokens, request serialization, ASMX unwrap, and error handling.
-- **`server/proxy.mjs`**: HTTP server serving static PWA assets, API routes, in-memory TTL caching, in-flight deduplication, rate limiting, and security headers.
-- **`server/tracker.mjs`**: In-process background polling for actively tracked plates. Demand-driven: watches plates while active and drops them after inactivity. Capped by `TRACKER_MAX_PLATES`.
-- **`server/db.mjs`**: SQLite via `node:sqlite` at `.data/st-tracker.db` in WAL mode. Stores subscriptions, alerts, arrivals, reports, user locations, and metrics.
-- **`server/push.mjs`**: Web Push delivery using VAPID keys from `.env`.
-- **`server/harvest.mjs`**: Timetable and real-time arrival harvester (`arrivals_once_v2`).
-- **Single Process**: Keep server single-instance since tracker and cache are in-memory.
+- **`upstream.mjs`**: The single module that talks to the GSRTC tracking backend. Auth tokens, request serialization, ASMX unwrap, device/User-Agent fingerprinting, relay routing, error mapping.
+- **`proxy.mjs`**: HTTP server serving static PWA assets and API routes; in-memory TTL caching, in-flight deduplication, rate limiting, compression, security headers, health.
+- **`gsrtc-soap.mjs`**: SOAP client for the GSRTC *reservation* API (trips, pickup points, PNR).
+- **`reservation-places.mjs`**: Maps our station names onto the reservation service's `placeID` space (`GetAddressPlaceList`, ~5,500 rows, fetched once and cached).
+- **`tracker.mjs`**: In-process background polling for actively tracked plates. Demand-driven; drops plates after inactivity. Capped by `TRACKER_MAX_PLATES`.
+- **`db.mjs`**: SQLite via `node:sqlite` at `.data/st-tracker.db` in WAL mode. Subscriptions, alerts, arrivals, reports, user locations, metrics.
+- **`push.mjs`**: Web Push delivery using VAPID keys from `.env`.
+- **`harvest.mjs`**: Builds an observed timetable from trips that have already run (`arrivals_once_v2`). Currently disabled in prod to reduce upstream pressure.
+- **`conductors.mjs`**: Indexes live crew (conductor) phone numbers from official dispatch + trip SOAP feeds.
+- **`geometry.mjs`**: Real road geometry for routes, so the map and `insight.locateOnRoute` stop relying on straight lines between stops.
+- **`geocode.mjs`**: Fills in bus-stand positions from Google Geocoding. ⚠️ Read the licensing note at the top of the file before touching it.
+- **`gazetteer.mjs`**: Local Gujarat place gazetteer (`data/gujarat-gazetteer.json`).
+- **`probe.mjs`** / **`uptime.mjs`**: Active per-method health checks on a constant cadence, and the per-method uptime figures the app's status dot reads from. The constant sampling rate is the point — don't "optimize" it by skipping methods organic traffic already hit.
+- **`admin.mjs`**, **`admin-page.mjs`**, **`admin/`**: Owner dashboard. Aggregates only, keyed on what was asked for, never on who asked.
 
 ---
 
 ## 4. Upstream GSRTC API Gotchas
 
-- **Endpoint**: `https://gujaratrajyamargvahanvyavaharcorporationmobileapi.infinium.management` (POST, `application/x-www-form-urlencoded`).
+- **Endpoints**: `gujaratrajyamargvahanvyavaharcorporationmobileapi.infinium.management`, the iOS host `gsrtcmobileapiios.infinium.management`, and the tracking host (POST, `application/x-www-form-urlencoded`). The relay's `ALLOWED_HOSTS` is the authoritative list.
 - **ASMX Envelopes**: Upstream returns `<string>...JSON...</string>` XML envelopes. `unwrap()` strips the envelope before parsing JSON.
 - **Plain-text Empty Results**: Strings like `NO BUS AVAILABLE`, `NO DATA FOUND`, and `NO NEARBY STAIONS AVAILABLE` represent empty result sets, not upstream 502 errors.
 - **Idle Bus Status**: `GetVehicleCurrentStatus_V1` returns `INVALID AUTHENTICATION.` when a bus is simply not running. The server maps this to 404 ("bus is not running") rather than an auth error.
+- **WAF / fingerprinting**: the operator's WAF rejects generic clients. Requests carry an iOS `CFNetwork` User-Agent and rotating device IDs; if live tracking dies with auth-shaped errors, check this first.
 - **SOAP Filler Parameters**: TransistService methods require `IMEINo=0` and empty `column1..3`.
 - **Timeouts**: Live vehicle tracking uses a 9s timeout (serving stale data if available). Heavy timetable queries use a 25s timeout.
 
@@ -70,26 +92,29 @@ npm run loadtest                # Simulate concurrent riders & test upstream amp
 
 ## 5. Frontend Architecture (`web/`)
 
-- **Vanilla ES Modules**: No build tools or bundlers needed. Pure ES modules in `web/js/`.
-- **Vendored Leaflet**: Leaflet is vendored in `web/vendor/leaflet.js` (no external CDNs).
+- **Vanilla ES Modules, bundled for shipping**: source lives in `web/js/` with no framework. `npm run build` bundles it with esbuild into `web/bundle.js`, which is what `index.html` and `sw.js` actually load. Edit `web/js/`, never `bundle.js`.
+- **Vendored dependencies**: Leaflet (`web/vendor/leaflet.js`) and `<pwa-install>` are vendored — no external CDNs.
 - **Core Modules**:
-  - `web/js/app.js`: Shell initialization, hash-based routing (`#track`, `#routes`, `#nearby`, `#settings`), theme management.
-  - `web/js/map.js`: Leaflet map wrapper. Uses CARTO tiles by default (`CARTO_KEY` in client). Includes container size check to prevent Leaflet `flyTo` NaN errors on initial render.
-  - `web/js/insight.js`: Pure mathematical calculations for vehicle movement, smoothed speed, route progress, delay, and ETA confidence. Must remain DOM-free (covered by `npm test`).
-  - `web/sw.js`: Service worker precaching app shell files (`SHELL_FILES`).
-  - `web/styles.css`: Token-driven design system with dark and light themes.
+  - `js/app.js`: Shell init, hash routing (`#track`, `#routes`, `#nearby`, `#settings`, `#changelog`, …), theme.
+  - `js/map.js` / `js/routemap.js`: Leaflet wrapper (CARTO tiles) and the live multi-bus route map. The container size check exists to stop Leaflet `flyTo` NaN errors on first render.
+  - `js/insight.js`: Pure math for movement, smoothed speed, route progress, delay and ETA confidence. **Must stay DOM-free** — covered by `npm test`.
+  - `js/track.js`, `js/trip.js`, `js/routes.js`, `js/nearby.js`, `js/home.js`, `js/services.js`: the screens.
+  - `js/alerts.js`, `js/push.js`, `js/chime.js`, `js/permissions.js`: arrival alerts and the permission flows.
+  - `js/conductor-finder.js`, `js/helpline.js`, `js/feedback.js`, `js/status.js`, `js/tour.js`, `js/install.js`, `js/changelog.js`: supporting sheets and first-run.
+  - `js/stats.js`, `js/ga.js`, `js/clarity.js`, `js/ads.js`, `js/shield.js`: analytics, ads and the anti-tamper shield.
+  - `sw.js`: precaches the app shell (`SHELL_FILES` — includes `bundle.js`); `VERSION` must match `package.json`.
+  - `styles.css`: token-driven design system, dark + light.
 
 ---
 
 ## 6. Key Code Conventions
 
 - **Icons**: Never use emojis in the UI. Use SVG icons via `icon(name, className)` from `web/js/icons.js`.
-- **Internationalization**: All user-visible strings must go through `t(key, params)` from `web/js/i18n.js` with both English and Gujarati translations. Station names use `localName(en, gu)`.
+- **Internationalization**: All user-visible strings must go through `t(key, params)` from `web/js/i18n.js` with both English and Gujarati translations — `npm run qa` fails on key parity drift. Station names use `localName(en, gu)`.
 - **HTML Sanitization**: Always escape untrusted strings from upstream or user input using `esc()` from `web/js/ui.js` before inserting into `innerHTML`.
-- **Design Tokens**:
-  - Spacing: Use `--space-1` through `--space-4`.
-  - Z-indices: Use defined `--z-*` variables from `styles.css`.
-- **Permissions**: Never prompt for location or notifications without context; use `web/js/permissions.js` which explains the requirement to the user first.
+- **Design Tokens**: spacing via `--space-1`…`--space-4`; z-index via the `--z-*` variables in `styles.css`.
+- **Permissions**: Never prompt for location or notifications without context; use `web/js/permissions.js`, which explains the requirement first.
+- **Not shipping**: `src/`, `v2/`, `twa/` and `workers/cloudflare-relay.js` are experiments/legacy and are not part of the deployed app. The live relay is `worker/gsrtc-relay/`.
 
 ---
 
@@ -98,4 +123,4 @@ npm run loadtest                # Simulate concurrent riders & test upstream amp
 - **Be Proactive & Helpful**: When the user asks to implement a feature, add an option, or refactor a component, implement it cleanly and enthusiastically.
 - **Solutions Over Gatekeeping**: Never refuse a request by citing outdated historical rejections or artificial constraints. If an upstream constraint, cost, or technical tradeoff exists, explain it clearly and provide practical solutions.
 - **Maintain Code Quality**: Respect the existing project patterns (vanilla JS, i18n, SVG icons, pure functions in `insight.js`).
-- **Verify Changes**: Always run `npm test` and `npm run check` after modifying code to verify that existing behavior and tests remain healthy.
+- **Verify Changes**: Always run `npm run check` after modifying code, and rebuild + commit `web/bundle.js` with any `web/js/` change.

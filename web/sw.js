@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.7.54';
+const VERSION = 'v2.7.58';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.
@@ -68,13 +68,25 @@ self.addEventListener('fetch', (event) => {
       event.respondWith((async () => {
         const cache = await caches.open(SHELL);
         const cached = await cache.match('index.html');
+        // Clone up front: the original `cached` is handed to the page below, and once the page
+        // has read its body it can no longer be cloned for the comparison.
+        const cachedCopy = cached ? cached.clone() : null;
         const revalidate = fetch('index.html', { cache: 'no-cache' })
           .then(async (net) => {
             if (net.ok) {
-              const oldEtag = cached?.headers?.get('etag');
-              const newEtag = net.headers.get('etag');
-              const changed = Boolean(cached && oldEtag && newEtag && oldEtag !== newEtag);
-              await cache.put('index.html', net.clone());
+              // This compared ETags, which sounds right and was dead in production: Cloudflare
+              // rewrites HTML responses (it injects its own speculation-rules tag) and drops the
+              // ETag when it does, so both sides read null, `changed` was always false, and
+              // SHELL_UPDATED never fired once. Compare the build stamp the shell points at
+              // instead — that is the thing that actually decides whether the app code changed,
+              // and it survives any amount of edge rewriting.
+              const forCache = net.clone();
+              const after = await net.clone().text().catch(() => '');
+              const before = cachedCopy ? await cachedCopy.text().catch(() => '') : '';
+              const stamp = (html) => (html.match(/bundle\.js\?v=([\d.]+)/) || [])[1] || '';
+              const changed = Boolean(before && after && stamp(before) && stamp(after)
+                && stamp(before) !== stamp(after));
+              await cache.put('index.html', forCache);
               if (changed) {
                 const clients = await self.clients.matchAll({ type: 'window' });
                 for (const client of clients) {

@@ -2137,6 +2137,23 @@ button.kv:hover,
 .actions-subrow:not(.has-route) .btn-share {
   grid-column: span 2;
 }
+
+/* Three primary actions across one row. The 2-column rules above are what the six-button
+   version needed; with three, an even split is the whole layout. */
+.actions-subrow.three-primary {
+  grid-template-columns: repeat(3, 1fr);
+}
+.actions-subrow.three-primary .icon-pill { grid-column: span 1; }
+.actions-subrow.three-primary .btn-route.is-muted {
+  opacity: .45;
+  pointer-events: none;
+}
+.more-actions-sheet .more-action-row {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 46px;
+}
 .actions-subrow .icon-pill {
   height: 40px;
   min-height: 40px;
@@ -3814,6 +3831,9 @@ body.tour-open { overflow: hidden; }
 .empty .t1 { font-weight: 650; font-size: calc(15px * var(--step)); }
 .empty .t2 { color: var(--ink-3); font-size: calc(13.5px * var(--step)); margin-top: 5px;
   max-width: 42ch; margin-inline: auto; }
+.empty .t3 { color: var(--ink-3); font-size: calc(12.5px * var(--step)); margin-top: 8px;
+  max-width: 42ch; margin-inline: auto; opacity: .85; }
+.empty .empty-hint { font-variant-numeric: tabular-nums; }
 .empty .btn { margin-top: 14px; }
 
 .note {
@@ -4861,22 +4881,40 @@ body.battery-saver .ac-item:active {
   transition: opacity .2s ease, margin .2s ease;
 }
 
-/* While waiting for AdSense auction to settle, preserve width for calculation but collapse height and hide visually */
-.ad-slot-wrap:not(.ad-filled) {
-  height: 0 !important;
-  min-height: 0 !important;
-  max-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
+/*
+ * The pending state is a real box, and that is the whole point.
+ *
+ * This used to be `height: 0; visibility: hidden` until the wrapper gained `.ad-filled` — but
+ * `.ad-filled` is only added when AdSense reports a fill, and AdSense does not fill a hidden,
+ * zero-height container: an impression served into one could never be viewed, so its own code
+ * declines. The slot therefore could not become fillable until it was filled. Measured on
+ * production: every wrapper carried `data-ad-built="1"` with no `data-adsbygoogle-status` at
+ * all, 0px tall, no iframe — built, pushed, never bound, on every screen.
+ *
+ * Reserving the space also fixes the layout shift the old rule caused, since a slot that
+ * collapses from 0 to 100px after the auction pushes everything under it down.
+ */
+.ad-slot-wrap:not(.ad-filled):not(.ad-unfilled):not([hidden]) {
+  min-height: var(--ad-reserve, 100px);
+  margin: var(--space-3) auto;
+  opacity: 1;
+  visibility: visible;
 }
 
+/*
+ * A filled slot is sized by its creative, not by us.
+ *
+ * This carried `max-height: 280px` (250px before that) against a wrapper with
+ * `overflow: hidden`, so anything taller than the clamp was silently cut off — a 300x250 plus
+ * its label already did not fit the old 250px. Clipping an ad loses the revenue it would have
+ * earned and is exactly what AdSense's policy on obscuring ads prohibits, so the height is left
+ * to the creative. The reserve on the pending state above is what stops the layout jumping.
+ */
 .ad-slot-wrap.ad-filled {
   height: auto !important;
-  max-height: 250px !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
   margin: var(--space-3) auto !important;
   opacity: 1 !important;
   pointer-events: auto !important;
@@ -4918,27 +4956,43 @@ ins.adsbygoogle[data-ad-status="unfilled"],
 ins.adsbygoogle[data-st-slot="1"] {
   display: block !important;
   width: 100% !important;
+  /* A responsive unit sizes itself from the width, but it still needs a non-zero box to be
+     measured into — without this the <ins> was 0px tall and never bound. */
+  min-height: var(--ad-reserve, 100px);
   max-width: var(--maxw) !important;
   margin: 0 auto !important;
   overflow: hidden !important;
   text-align: center !important;
   border-radius: var(--r-card, 12px) !important;
 }
+/* Once filled, the creative dictates the height. */
+ins.adsbygoogle[data-st-slot="1"][data-ad-status="filled"] { min-height: 0; }
 
-/* Completely suppress ANY auto-injected ad container, anchor pill, or non-slotted ins */
-.google-auto-placed,
-div[class*="google-auto-placed"],
-div[id*="google-auto-placed"],
-ins.adsbygoogle:not([data-st-slot]),
+/*
+ * Suppress the intrusive auto formats and the places an ad may never appear — not Auto Ads as
+ * a whole. This list used to include `.google-auto-placed` and every non-slotted `ins`, which
+ * with Auto Ads switched on upstream meant hiding the in-content units Google was placing and
+ * being paid nothing for them. In-content auto ads in the normal flow now render; anchors,
+ * vignettes, Settings, the map and the primary controls stay off-limits, as does anything
+ * overlapping the tab bar.
+ */
 ins.adsbygoogle[data-anchor-status],
 [id*="anchor__container"],
+[id*="vignette"],
 .adsbygoogle-anchor,
 .adsbygoogle-anchor-container,
-[id^="aswift_"][id$="_host"]:not(.ad-slot-wrap *),
-iframe[id^="aswift_"][name^="aswift_"]:not(.ad-slot-wrap iframe),
 #s-settings ins.adsbygoogle,
 #s-settings .google-auto-placed,
-#s-settings iframe[id^="aswift_"] {
+#s-settings iframe[id^="aswift_"],
+#map .google-auto-placed,
+#map ins.adsbygoogle:not([data-st-slot]),
+.leaflet-container .google-auto-placed,
+.map-wrap .google-auto-placed,
+.tabbar .google-auto-placed,
+.sheet .google-auto-placed,
+.seg .google-auto-placed,
+#home-priority .google-auto-placed,
+.commute .google-auto-placed {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
@@ -5758,4 +5812,28 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
   gap: 6px;
 }
 
+/* ---- track: active tracking header (replaces the search box while following a bus) ---- */
+.track-active-header {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--surface-2);
+}
+.track-active-header .tah-main {
+  display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1;
+}
+.track-active-header .tah-label {
+  color: var(--ink-3); font-size: calc(12px * var(--step)); flex: none;
+}
+.track-active-header .tah-plate {
+  font-size: calc(15px * var(--step)); font-weight: 700;
+  letter-spacing: .3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.track-active-header .btn { flex: none; }
 
+/* ---- routes: day filter, moved inside the date sheet ---- */
+.cdp-day-filter {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: var(--space-3); padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}

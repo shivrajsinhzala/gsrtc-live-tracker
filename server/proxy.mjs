@@ -1615,7 +1615,11 @@ const postRoutes = {
     const stack = String(body?.stack || '').slice(0, 2000);
     if (!message) return { body: { ok: true } };
     if (/(__firefox__|ethereum|ResizeObserver loop|adsbygoogle|iabjs:\/\/|postMessage.*Java|Java object is gone)/i.test(message)
-        || /iabjs:\/\//i.test(stack)) {
+        || /iabjs:\/\//i.test(stack)
+        // A throw inside an extension's own script is the extension's bug. Filtered here as well
+        // as in the client so that older cached builds, which are exactly the ones still sending
+        // this, stop filling the table too.
+        || /(?:chrome|moz|safari-web|ms-browser)-extension:\/\//i.test(stack)) {
       return { body: { ok: true } };
     }
     db.clientErrors.record({

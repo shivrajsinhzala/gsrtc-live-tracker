@@ -20,7 +20,9 @@ import * as clarity from './clarity.js';
 import * as changelog from './changelog.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
-const SCRIPT_V = document.querySelector('script[src*="bundle.js?v="], script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '';
+// Shared with the crash reporter (stats.js) so the version shown here and the version stamped
+// on a crash report can never disagree — they drifted once, and the crash log lost its stamp.
+const SCRIPT_V = stats.appVersion();
 let version = SCRIPT_V;
 let updateStatusText = '';
 

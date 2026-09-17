@@ -58,11 +58,12 @@ function compressImage(file, maxDimension = 1200, quality = 0.75) {
   });
 }
 
-/** The version stamp app.js was loaded with, so a report can be tied to a build. */
-function appVersion() {
-  const src = document.querySelector('script[src*="js/app.js"]')?.getAttribute('src') || '';
-  return new URLSearchParams(src.split('?')[1] || '').get('v') || '';
-}
+/**
+ * The version stamp the app was loaded with, so a report can be tied to a build.
+ * One definition, in stats.js — this file had its own copy that still looked for the old
+ * `js/app.js` entry point and so stamped every report with ''.
+ */
+const appVersion = () => stats.appVersion();
 
 function stars(value) {
   return `<div class="fb-stars" role="radiogroup" aria-label="${esc(t('fbRateLabel'))}">${

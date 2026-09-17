@@ -322,13 +322,18 @@ export function skeletons(n = 3) {
     Array.from({ length: n }, () => '<div class="skel tile-skel"></div>').join('')}</div>`;
 }
 
-export function emptyState({ glyph = 'info', title, body, action }) {
+/**
+ * `hint` is the example line: an empty screen that only says "no bus yet" tells someone what is
+ * missing but not what to type, and the search above it accepts three different kinds of query.
+ */
+export function emptyState({ glyph = 'info', title, body, hint, action }) {
   return `<div class="empty">
     <div class="glyph">${icon(glyph, 'i i-lg')}</div>
     <div class="t1">${esc(title)}</div>
     ${body ? `<div class="t2">${esc(body)}</div>` : ''}
+    ${hint ? `<div class="t3 empty-hint">${esc(hint)}</div>` : ''}
     ${action ? `<button class="btn ghost" data-act="${esc(action.act)}">${
-      action.icon ? icon(action.icon, 'i i-sm') : ''}${esc(action.label)}</button>` : ''}
+  action.icon ? icon(action.icon, 'i i-sm') : ''}${esc(action.label)}</button>` : ''}
   </div>`;
 }
 

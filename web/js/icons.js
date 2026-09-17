@@ -64,6 +64,9 @@ const P = {
   play: ['m7 4.5 12 7.5-12 7.5z'],
   pause: ['M8.5 4.5v15', 'M15.5 4.5v15'],
   minus: ['M5.5 12h13'],
+  // Three dots. Zero-length segments, drawn as dots by the round line cap every icon here
+  // already uses, so it stays a stroke like its neighbours and takes the same colour.
+  more: ['M6 12h.01', 'M12 12h.01', 'M18 12h.01'],
   phone: ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z'],
   ticket: ['M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z', 'M13 5v2', 'M13 11v2', 'M13 17v2'],
   coffee: ['M3 8.5h13v6.5a4.5 4.5 0 0 1-4.5 4.5h-4A4.5 4.5 0 0 1 3 15z',

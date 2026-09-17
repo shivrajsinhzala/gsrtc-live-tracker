@@ -63,7 +63,7 @@ for (const file of ['web/index.html', 'web/privacy.html', 'web/404.html']) {
 
 // AGENTS.md and CLAUDE.md carry the version as handoff context, so keep them in sync too.
 const md = read('CLAUDE.md');
-write('CLAUDE.md', md.replace(/Current version: \*\*[\d.]+\*\*/, `Current version: **${next}**`));
+write('CLAUDE.md', md.replace(/Current version\*\*: \*\*[\d.]+\*\*/, `Current version**: **${next}**`));
 
 try {
   const agentsMd = read('AGENTS.md');

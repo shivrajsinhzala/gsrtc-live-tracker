@@ -114,12 +114,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.7.54" as="style" />
+<link rel="preload" href="styles.css?v=2.7.58" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="preload" href="bundle.js?v=2.7.54" as="script" crossorigin />
-<link rel="modulepreload" href="bundle.js?v=2.7.54" />
+<link rel="preload" href="bundle.js?v=2.7.58" as="script" crossorigin />
+<link rel="modulepreload" href="bundle.js?v=2.7.58" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.7.54" />
+<link rel="stylesheet" href="styles.css?v=2.7.58" />
 </head>
 <body>
 
@@ -221,6 +221,15 @@
          came to do was a tab away. Plate and PNR are both first-class here too, mirroring the
          segmented switch on the Track screen, so a rider with a ticket doesn't have to find
          the Track tab first just to look it up. -->
+    <!--
+      Filled only for a rider who has saved a commute. Search is the tool for finding something
+      new; a saved commute is the answer to the question a daily rider actually opens the app
+      with, and it was sitting below the search box at roughly the middle of the screen. For
+      someone who has told us which bus they take every day, that is the wrong thing first.
+      A first-time rider has nothing here and still meets the search box at the top.
+    -->
+    <div id="home-priority" class="flow"></div>
+
     <div class="seg" id="home-mode" role="group" aria-label="Look up by">
       <span class="seg-indicator"></span>
       <button class="on" data-mode="plate" id="home-mode-plate" aria-label="Bus number">Bus number</button>
@@ -236,8 +245,8 @@
           </svg>
         </span>
         <input id="home-plate" class="input universal-search" type="text" autocomplete="off"
-          spellcheck="false" placeholder="Bus number or station"
-          aria-label="Bus number or station search" role="combobox" aria-expanded="false"
+          spellcheck="false" placeholder="GJ-18-ZT-1028, PNR, or Rajkot to Morbi"
+          aria-label="Search by bus number, PNR or route" role="combobox" aria-expanded="false"
           aria-controls="home-plate-ac" aria-autocomplete="list" />
         <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
       </div>
@@ -291,8 +300,21 @@
       <button class="btn ghost" id="home-pnr-go">Lookup</button>
     </div>
 
+    <!--
+      In-content, and deliberately here rather than higher or lower. Home's only unit sat at the
+      very bottom of the screen — measured at y=905 on a 812px phone, below the fold on a screen
+      most riders never scroll, which is a unit that is paid for nothing. This sits directly
+      under the search controls and above the secondary sections (saved buses, recents), so it
+      is visible without interrupting either of the two things anyone actually came to do:
+      read the commute card, or type in the search box.
+    -->
+    <section class="ad-slot-wrap home-ad-inline" aria-label="Advertisement" data-ad-name="home-inline"
+             data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
+      <p class="ad-label">Advertisement</p>
+    </section>
+
     <div id="home-body" class="flow"></div>
-    <section class="ad-slot-wrap home-ad-wrap" aria-label="Advertisement"
+    <section class="ad-slot-wrap home-ad-wrap" aria-label="Advertisement" data-ad-name="home-bottom"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
       <p class="ad-label" id="home-ad-label">Advertisement</p>
     </section>
@@ -311,6 +333,19 @@
       should be reachable the same way from either screen. It carries no field of its own here;
       picking it hands off to the Routes screen, which already owns that search.
     -->
+    <!--
+      While a bus is actually being tracked the search controls above are dead weight: Home
+      already owns the main search, and repeating a full search box under a live map is the
+      same field twice on a 390px screen. They collapse to this one row, which says what is
+      being tracked and gives one way back to the picker.
+    -->
+    <div class="track-active-header" id="track-active-header" hidden>
+      <div class="tah-main">
+        <span class="tah-label">Tracking</span>
+        <strong class="tah-plate num" id="track-active-plate"></strong>
+      </div>
+      <button class="btn ghost sm" id="track-change-btn" data-act="change-bus">Change bus</button>
+    </div>
     <div class="seg" id="track-mode" role="group" aria-label="Look up by">
       <span class="seg-indicator"></span>
       <button class="on" data-mode="plate" id="track-mode-plate" aria-label="Bus number">Bus number</button>
@@ -353,7 +388,7 @@
       <div class="map-fabs" id="map-fabs"></div>
     </div>
     <div class="card" id="track-status"></div>
-    <section class="ad-slot-wrap track-ad-wrap" aria-label="Advertisement"
+    <section class="ad-slot-wrap track-ad-wrap" aria-label="Advertisement" data-ad-name="track-bottom"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
       <p class="ad-label" id="track-ad-label">Advertisement</p>
     </section>
@@ -417,7 +452,7 @@
     </div>
     <div class="chips" id="routes-filters"></div>
     <div id="routes-results" class="flow"></div>
-    <section class="ad-slot-wrap routes-ad-wrap" aria-label="Advertisement"
+    <section class="ad-slot-wrap routes-ad-wrap" aria-label="Advertisement" data-ad-name="routes-bottom"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
       <p class="ad-label" id="routes-ad-label">Advertisement</p>
     </section>
@@ -446,7 +481,7 @@
     </div>
     <button class="btn block" id="locate">Use my location</button>
     <div id="nearby-body" class="flow"></div>
-    <section class="ad-slot-wrap nearby-ad-wrap" aria-label="Advertisement"
+    <section class="ad-slot-wrap nearby-ad-wrap" aria-label="Advertisement" data-ad-name="nearby-bottom"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
       <p class="ad-label" id="nearby-ad-label">Advertisement</p>
     </section>
@@ -479,7 +514,7 @@
         passes and refunds.</div>
     </div>
     <div id="services-body" class="flow"></div>
-    <section class="ad-slot-wrap services-ad-wrap" aria-label="Advertisement"
+    <section class="ad-slot-wrap services-ad-wrap" aria-label="Advertisement" data-ad-name="services-bottom"
              data-ad-slot="8460038937" data-ad-format="auto" data-ad-full-width="1" >
       <p class="ad-label" id="services-ad-label">Advertisement</p>
     </section>
@@ -506,6 +541,32 @@
 </main>
 
 <nav class="tabbar" aria-label="Main">
+  <button data-screen="home" class="on" aria-current="page">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 10.7 12 3.2l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9.5 21v-6.5h5V21"/>
+    </svg><span class="cap">Home</span>
+  </button>
+  <button data-screen="routes">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>
+      <path d="M6 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+    </svg><span class="cap">Routes</span>
+  </button>
+  <button data-screen="track">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 10.5c0 5.8-8 11.5-8 11.5s-8-5.7-8-11.5a8 8 0 1 1 16 0z"/>
+      <path d="M12 13a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z"/>
+    </svg><span class="cap">Track</span>
+  </button>
+  <button data-screen="nearby">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19z"/><path d="m16.2 7.8-2.1 6.4-6.4 2.1 2.1-6.4z"/>
+    </svg><span class="cap">Nearby</span>
+  </button>
   <!--
     The GSRTC seal reduced to the two things that survive 22px: the stamp's ring, and the
     silhouette of Gujarat at its centre. The rings of Gujarati lettering between them cannot
@@ -527,32 +588,6 @@
       <path d="M10.45 7.2 L14.71 7.62 L16.46 9.5 L16.94 11.58 L16.46 15.03 L15.14 16.76 L14.91 14.5 L14.56 13.04 L14.33 11.96 L13.71 13.29 L12.39 15.09 L11.23 15.44 L10.26 15.09 L8.71 13.57 L7.39 12.21 L7.74 11.67 L9.67 11.79 L11.26 10.64 L8.32 11.12 L7.06 8.97Z" fill="currentColor" stroke="none"
             transform="translate(12,12) scale(.82) translate(-12,-12)"/>
     </svg><span class="cap">Services</span>
-  </button>
-  <button data-screen="track">
-    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M20 10.5c0 5.8-8 11.5-8 11.5s-8-5.7-8-11.5a8 8 0 1 1 16 0z"/>
-      <path d="M12 13a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z"/>
-    </svg><span class="cap">Track</span>
-  </button>
-  <button data-screen="home" class="on" aria-current="page">
-    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M3 10.7 12 3.2l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9.5 21v-6.5h5V21"/>
-    </svg><span class="cap">Home</span>
-  </button>
-  <button data-screen="routes">
-    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>
-      <path d="M6 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
-    </svg><span class="cap">Routes</span>
-  </button>
-  <button data-screen="nearby">
-    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19z"/><path d="m16.2 7.8-2.1 6.4-6.4 2.1 2.1-6.4z"/>
-    </svg><span class="cap">Nearby</span>
   </button>
 </nav>
 
@@ -580,6 +615,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="bundle.js?v=2.7.54"></script>
+<script type="module" src="bundle.js?v=2.7.58"></script>
 </body>
 </html>

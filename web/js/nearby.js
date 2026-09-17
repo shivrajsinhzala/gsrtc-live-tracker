@@ -95,8 +95,23 @@ function setMode(mode) {
   $('#nearby-mode-stations')?.classList.toggle('on', mode === 'stations');
   $('#nearby-mode-buses')?.classList.toggle('on', mode === 'buses');
 
+  // One search field, not two. Hiding this one in buses mode and growing a second input
+  // inside the radar meant the screen had two search boxes that looked alike, did different
+  // things, and appeared and vanished depending on how many buses were around. This one stays
+  // put and re-labels itself.
   const searchField = $('#nearby-search-field');
-  if (searchField) searchField.hidden = mode === 'buses';
+  if (searchField) searchField.hidden = false;
+  const searchInput = $('#nearby-q');
+  if (searchInput) {
+    searchInput.placeholder = mode === 'buses' ? t('filterSearchPlate') : t('nearbySearchPh');
+    searchInput.setAttribute('aria-label', mode === 'buses' ? t('filterSearchPlate') : t('nearbySearchPh'));
+    if (mode === 'buses') {
+      searchInput.value = radarSearch;
+    } else if (radarSearch) {
+      radarSearch = '';
+      searchInput.value = '';
+    }
+  }
 
   const locateBtn = $('#locate');
   if (locateBtn) locateBtn.hidden = !!me;
@@ -208,9 +223,16 @@ function wireSearch() {
   if (!input || !pop || input._stWired) return;
   input._stWired = true;
   autocomplete(input, pop, {
-    fetcher: (q) => api.stations(q),
+    // In buses mode this field filters the radar by plate, so there is nothing to suggest.
+    fetcher: (q) => (currentMode === 'buses' ? [] : api.stations(q)),
     render: (r) => esc(localName(clean(r.StationName), clean(r.StationNameGuj))),
     onPick: (r) => showStation(r),
+  });
+
+  input.addEventListener('input', () => {
+    if (currentMode !== 'buses') return;
+    radarSearch = input.value;
+    renderRadar(true);
   });
 }
 
@@ -458,13 +480,6 @@ function renderRadar(isRefresh = false) {
           ${esc(t('filterStopped'))} (${stoppedCount})
         </button>
       </div>
-      ${nearbyBuses.length > 4 ? `
-        <div class="radar-search-wrap">
-          <span class="radar-search-icon">${icon('search', 'i i-xs')}</span>
-          <input type="text" id="radar-search-input" class="radar-search-input" placeholder="${esc(t('filterSearchPlate'))}" value="${esc(radarSearch)}" aria-label="${esc(t('filterSearchPlate'))}">
-          ${radarSearch ? `<button class="iconbtn radar-search-clear" data-act="clear-radar-search" aria-label="${esc(t('close'))}">${icon('x', 'i i-xs')}</button>` : ''}
-        </div>
-      ` : ''}
     </div>
 
     <div class="radar-bus-list">
@@ -689,14 +704,11 @@ function onPointerWarm(e) {
 }
 
 function onBodyInput(e) {
+  // The radar's own search input was removed in favour of the single field at the top of the
+  // screen; this stays only so an old cached build's markup cannot break the handler.
   if (e.target.id === 'radar-search-input') {
     radarSearch = e.target.value;
-    renderRadar();
-    const input = $('#radar-search-input');
-    if (input) {
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    }
+    renderRadar(true);
   }
 }
 
@@ -815,7 +827,9 @@ function onClick(e) {
 
   if (act === 'clear-radar-search') {
     radarSearch = '';
-    return renderRadar();
+    const input = $('#nearby-q');
+    if (input) input.value = '';
+    return renderRadar(true);
   }
 
   if (act === 'recenter') {

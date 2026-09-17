@@ -32,10 +32,24 @@ import * as store from './store.js';
  */
 const APP_VERSION = (() => {
   try {
-    const tag = document.querySelector('script[src*="js/app.js"]');
-    return tag ? new URL(tag.src, location.href).searchParams.get('v') || '' : '';
+    // The entry point has been renamed once already (js/app.js -> bundle.js when the esbuild
+    // bundle landed), and a selector that only knew the old name went on quietly returning ''
+    // for every crash report after it — which is precisely the blind spot this stamp exists to
+    // prevent. Match the cache-busting stamp rather than the filename, and keep the vendored
+    // bundles out of it: pwa-install.bundle.js carries a ?v= of its own.
+    const stamped = [...document.querySelectorAll('script[src*="?v="], link[href*="?v="]')]
+      .map((el) => el.getAttribute('src') || el.getAttribute('href') || '')
+      .filter((u) => /^(?:\.\/)?(?:bundle\.js|js\/app\.js|styles\.css)\?/.test(u));
+    for (const u of stamped) {
+      const v = new URLSearchParams(u.split('?')[1] || '').get('v');
+      if (v && /^\d+(?:\.\d+)+$/.test(v)) return v;
+    }
+    return '';
   } catch { return ''; }
 })();
+
+/** The build stamp the shipped entry point was loaded with, so a report can be tied to a build. */
+export function appVersion() { return APP_VERSION; }
 
 const DEVICE_KEY = 'st.analytics.device';
 const MAX_QUEUE = 40;
@@ -119,6 +133,11 @@ export function reportError(err, context = '') {
     if (message.includes('__firefox__') || message.includes('ethereum') || message.includes('ResizeObserver')) return;
     // Filter out in-app browser internal errors (Instagram Android IAB logger, Java postMessage bridge)
     if (message.includes('postMessage') || message.includes('Java object') || message.includes('iabjs://') || stack.includes('iabjs://')) return;
+    // Anything thrown inside an extension's own script is the extension's bug, not ours, and it
+    // is not filterable by message: one Chrome extension produced 343 reports — a quarter of the
+    // whole crash table — from a single device, all reading "Cannot read properties of undefined
+    // (reading 'M_ID')". The giveaway is the frame the throw came from.
+    if (/(?:chrome|moz|safari-web|ms-browser)-extension:\/\//.test(stack)) return;
     const payload = {
       message,
       stack,

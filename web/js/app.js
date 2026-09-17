@@ -81,6 +81,37 @@ export function paintOfflineBar() {
   }
 }
 
+/**
+ * The universal search hint, at whatever length actually fits the field.
+ *
+ * The full hint names all three things the field accepts and gives an example of each, which
+ * is the whole point of it — but it needs about 312px and the field has about 194px on a 375px
+ * phone, so it rendered as "GJ-18-ZT-1028, PNR, or". Measured rather than guessed from a
+ * breakpoint: Gujarati sets at a different width from English, and the field's width depends
+ * on the Track button beside it.
+ */
+function setUniversalPlaceholder(el) {
+  if (!el) return;
+  const full = t('universalSearchHint');
+  const compact = t('universalSearchHintCompact');
+  try {
+    const cs = getComputedStyle(el);
+    const avail = el.clientWidth
+      - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+    // paintStaticText runs on the first line of boot, before the first layout, so the width is
+    // 0 on that pass. Fall back to the short hint — an unmeasurable field is the case where
+    // truncation is most likely — and re-measure once layout and fonts have settled.
+    if (!(avail > 0)) { el.placeholder = compact; return; }
+    setUniversalPlaceholder._c = setUniversalPlaceholder._c
+      || document.createElement('canvas').getContext('2d');
+    const ctx = setUniversalPlaceholder._c;
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    el.placeholder = ctx.measureText(full).width <= avail ? full : compact;
+  } catch {
+    el.placeholder = full;
+  }
+}
+
 /** Text that lives in index.html rather than inside a screen's render function. */
 function paintStaticText() {
   /*
@@ -103,8 +134,11 @@ function paintStaticText() {
   document.title = `${t('appName')} — ${t('seoTagline')}`;
   $('#app-title').textContent = t('appName');
   $('#app-sub').textContent = t('tagline');
-  $('#plate').placeholder = t('platePlaceholder');
-  $('#plate').setAttribute('aria-label', t('plateLabel'));
+  // Both of these take a plate, a PNR or a route — parseUniversalQuery routes on what was
+  // typed — so the placeholder names all three. Relabel runs after the static markup and after
+  // setHomeMode, so this is the line that decides what a rider actually sees.
+  setUniversalPlaceholder($('#plate'));
+  $('#plate').setAttribute('aria-label', t('universalSearchHintLong'));
   $('#track-go').textContent = t('track');
   $('#track-mode-plate').textContent = t('trackByPlate');
   if ($('#track-mode-route')) $('#track-mode-route').textContent = t('trackByRoute');
@@ -112,8 +146,20 @@ function paintStaticText() {
   $('#pnr').placeholder = t('pnrPlaceholder');
   $('#pnr').setAttribute('aria-label', t('pnrLabel'));
   $('#pnr-go').textContent = t('lookup');
-  $('#home-plate').placeholder = t('platePlaceholder');
-  $('#home-plate').setAttribute('aria-label', t('plateLabel'));
+  setUniversalPlaceholder($('#home-plate'));
+  $('#home-plate').setAttribute('aria-label', t('universalSearchHintLong'));
+  // A rotate changes the field's width, so the choice between the two lengths is re-made — and
+  // so is the first pass above, which ran before there was a layout to measure.
+  const remeasure = () => {
+    setUniversalPlaceholder($('#plate'));
+    setUniversalPlaceholder($('#home-plate'));
+  };
+  requestAnimationFrame(() => requestAnimationFrame(remeasure));
+  document.fonts?.ready?.then(remeasure).catch(() => {});
+  if (!paintStaticText._resizeWired) {
+    paintStaticText._resizeWired = true;
+    window.addEventListener('resize', remeasure);
+  }
   $('#home-track-go').textContent = t('track');
   $('#home-mode-plate').textContent = t('trackByPlate');
   $('#home-mode-route').textContent = t('trackByRoute');
@@ -597,7 +643,10 @@ export async function checkForUpdateNow() {
     }
   } catch {}
 
-  const currentVersion = SW_VERSION || (document.querySelector('script[src*="js/app.js?v="]')?.src.match(/v=([\d.]+)/)?.[1] || '');
+  // Falls back to the shared detector rather than a second, hand-rolled selector: the copy
+  // that used to live here still looked for the pre-bundle `js/app.js` entry point, so it
+  // resolved to '' and the version comparison below could never fire.
+  const currentVersion = SW_VERSION || stats.appVersion();
 
   if (updated || (serverVersion && currentVersion && serverVersion !== currentVersion)) {
     scheduleApply();

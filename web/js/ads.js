@@ -24,6 +24,8 @@ import { t } from './i18n.js';
 
 /** How long to wait for an iframe before assuming a blocker or a no-fill and collapsing. */
 const FILL_TIMEOUT_MS = 3500;
+/** Hard ceiling on how long reserved-but-empty space may sit on screen, whatever went wrong. */
+const RESERVE_TIMEOUT_MS = 5000;
 /** rAFs to wait for a position to be laid out before giving up without marking it used. */
 const SIZE_ATTEMPTS = 8;
 /** Narrower than this and AdSense has no creative to fit; pushing anyway just burns the slot. */
@@ -32,6 +34,28 @@ const MIN_SLOT_WIDTH = 120;
 const STUCK_MS = 4000;
 
 const CLIENT = 'ca-pub-7164999486301748';
+
+/**
+ * One AdSense ad unit per placement.
+ *
+ * Every slot currently shares a single unit id, which works — a unit may be used in more than
+ * one place — but it makes the reporting useless: AdSense can only tell you what "the ad unit"
+ * earned, never which placement earned it, so there is no way to answer "is the in-content one
+ * on Home worth more than the one at the bottom" and therefore no way to decide anything.
+ *
+ * Create a Display → Responsive unit per row in the AdSense dashboard, paste its id here, and
+ * that placement starts reporting separately. Anything left blank keeps using DEFAULT_UNIT, so
+ * this can be filled in one row at a time with nothing breaking in between.
+ */
+const DEFAULT_UNIT = '8460038937';
+const AD_UNITS = {
+  'home-inline': '5213571252',      // Home — in-content, under the search controls (above the fold)
+  'home-bottom': '6237686340',      // Home — below the saved/recent sections
+  'track-bottom': '4042767848',     // Track — under the live status card
+  'routes-bottom': '1274326246',    // Routes — under the timetable results
+  'nearby-bottom': '4782326418',    // Nearby — under the stations/radar list
+  'services-bottom': '2729686170',  // Services — under the directory
+};
 
 /** Every position's "Advertisement" label, in the rider's language. */
 export function updateAdLabels() {
@@ -133,7 +157,7 @@ function watchOutcome(ins, wrap) {
 /** Builds the `<ins>` for a position from the configuration on its wrapper. */
 function fillPosition(wrap) {
   if (wrap.dataset.adBuilt === '1' || wrap.classList.contains('ad-unfilled')) return;
-  const slot = wrap.dataset.adSlot;
+  const slot = AD_UNITS[wrap.dataset.adName || ''] || wrap.dataset.adSlot || DEFAULT_UNIT;
   if (!slot) return;
   wrap.dataset.adBuilt = '1';
 
@@ -142,14 +166,27 @@ function fillPosition(wrap) {
   ins.dataset.stSlot = '1';                    // marks it ours, not one Google injected itself
   ins.dataset.stBuiltAt = String(Date.now());
   const height = wrap.dataset.adHeight;
+  // A reserved minimum matters: AdSense measures the element it is asked to fill, and a
+  // zero-height box is declined rather than filled.
   ins.style.cssText = height
     ? `display:block;width:100%;height:${parseInt(height, 10)}px`
-    : 'display:block';
+    : 'display:block;width:100%;min-height:100px';
   ins.setAttribute('data-ad-client', CLIENT);
   ins.setAttribute('data-ad-slot', slot);
   ins.setAttribute('data-ad-format', wrap.dataset.adFormat || 'auto');
   if (wrap.dataset.adFullWidth === '1') ins.setAttribute('data-full-width-responsive', 'true');
   wrap.appendChild(ins);
+
+  // A single safety net over the whole lifecycle, not just the part after a successful push.
+  // Reserving height means an unanswered slot is now a visible empty box rather than a 0px one,
+  // so every path that can end without an ad has to end with the space given back — including
+  // the ones that never reach `watchOutcome`: a blocked loader, a push that is silently ignored
+  // (AdSense does not answer at all on an unregistered origin), or retries that run out.
+  setTimeout(() => {
+    if (!wrap.isConnected || wrap.classList.contains('ad-filled')) return;
+    if (ins.querySelector('iframe') || ins.getAttribute('data-ad-status') === 'filled') return;
+    collapse(wrap);
+  }, RESERVE_TIMEOUT_MS);
 
   requestAnimationFrame(() => requestAnimationFrame(() => pushInOrder(ins, wrap, SIZE_ATTEMPTS)));
 }
@@ -176,59 +213,83 @@ export function setAnchorScreen() {}
 
 /* -------------------------------------------------- auto-ads runtime shield */
 
-// Evict any auto-injected ad elements, anchor banners, or ads inside settings / above selectors
+/*
+ * Auto Ads are ON for this account, and this shield used to delete every one of them.
+ *
+ * The rules that removed them were written against a real problem — anchor pills over the tab
+ * bar, ads wedged above the search selectors, ads on Settings — but they were written as "any
+ * ad Google places itself", which is far wider than the problem. With Auto Ads enabled upstream
+ * the result was that Google injected in-content units and a MutationObserver removed them a
+ * frame later: no revenue from them, and an injected-then-removed unit can still be counted as
+ * an impression nobody could see, which drags viewability down for every other unit too.
+ *
+ * So the block list is now the intrusive *formats* and the places ads must never appear, rather
+ * than the mechanism. In-content auto ads in the normal content flow are left alone; anchors,
+ * overlays, Settings, the map and the primary controls stay protected exactly as before.
+ */
+
+/** Formats that are intrusive wherever they appear. */
+const INTRUSIVE = [
+  '.adsbygoogle-anchor',
+  '.adsbygoogle-anchor-container',
+  'ins.adsbygoogle[data-anchor-status]',
+  '[id*="anchor__container"]',
+  '[id*="vignette"]',
+].join(',');
+
+/**
+ * Regions an ad may never be placed in or over: the tab bar and sheets it would cover, the map
+ * and its controls, the header, Settings, and the rows a rider is trying to type into or read
+ * their next departure from.
+ */
+const NO_AD_ZONES = [
+  '#s-settings', '#map', '.leaflet-container', '.tabbar', '.sheet', '.sheet-backdrop',
+  '.appbar', 'header', '.seg', '.row', '#home-priority', '.commute', '.map-wrap',
+].join(',');
+
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  const isGoogleAutoAd = (el) => {
-    if (!el || el.nodeType !== 1) return false;
-    // Anything explicitly inside our bottom-of-screen ad wrapper is legitimate
-    if (el.closest?.('.ad-slot-wrap')) return false;
+  const isOurs = (el) => Boolean(el?.closest?.('.ad-slot-wrap'));
 
-    // Google Auto-Ads inserted containers or banners
-    if (el.classList?.contains('google-auto-placed')) return true;
-    if (el.classList?.contains('adsbygoogle-anchor') || el.classList?.contains('adsbygoogle-anchor-container')) return true;
-    if (typeof el.id === 'string' && (el.id.includes('anchor__container') || el.id.includes('google-auto-placed'))) return true;
-
-    // Any adsbygoogle ins tag that was NOT created by our manual fillPosition (missing data-st-slot)
-    if (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot) return true;
-
-    // Google ad iframes injected outside our deliberate slot wrappers
-    if (el.tagName === 'IFRAME' && typeof el.id === 'string' && el.id.startsWith('aswift_')) return true;
-
-    return false;
+  const mustRemove = (el) => {
+    if (!el || el.nodeType !== 1 || isOurs(el)) return false;
+    if (el.matches?.(INTRUSIVE) || el.closest?.(INTRUSIVE)) return true;
+    // An auto-placed unit is only a problem where it does not belong.
+    const isAuto = el.classList?.contains('google-auto-placed')
+      || (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot)
+      || (el.tagName === 'IFRAME' && typeof el.id === 'string' && el.id.startsWith('aswift_'));
+    return isAuto ? Boolean(el.closest?.(NO_AD_ZONES)) : false;
   };
 
-  const purgeAutoAds = (root = document) => {
-    if (!root || !root.querySelectorAll) return;
+  const purge = (root = document) => {
+    if (!root?.querySelectorAll) return;
     try {
-      root.querySelectorAll(
-        '.google-auto-placed, .adsbygoogle-anchor, .adsbygoogle-anchor-container, [id*="anchor__container"], ins.adsbygoogle:not([data-st-slot]), iframe[id^="aswift_"]:not(.ad-slot-wrap iframe)'
-      ).forEach((node) => {
-        if (!node.closest?.('.ad-slot-wrap')) {
+      root.querySelectorAll(`${INTRUSIVE}, .google-auto-placed, ins.adsbygoogle:not([data-st-slot]), iframe[id^="aswift_"]`)
+        .forEach((node) => {
+          if (!mustRemove(node)) return;
           try { node.remove(); } catch { node.style.display = 'none'; }
-        }
-      });
-    } catch (_) {}
+        });
+    } catch { /* never let the shield break the app */ }
   };
 
   if (window.MutationObserver) {
-    const autoObserver = new window.MutationObserver((mutations) => {
+    const observer = new window.MutationObserver((mutations) => {
       for (const m of mutations) {
         for (const node of m.addedNodes) {
-          if (isGoogleAutoAd(node)) {
+          if (mustRemove(node)) {
             try { node.remove(); } catch { node.style.display = 'none'; }
           } else if (node.nodeType === 1 && node.querySelectorAll) {
-            purgeAutoAds(node);
+            purge(node);
           }
         }
       }
     });
-    autoObserver.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => purgeAutoAds());
+    document.addEventListener('DOMContentLoaded', () => purge());
   } else {
-    purgeAutoAds();
+    purge();
   }
 }
 

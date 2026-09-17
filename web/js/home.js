@@ -22,6 +22,63 @@ const AUTO_REFRESH_MS = 60000;
 const MAX_LIVE_LOOKUPS = 6;
 
 const departures = new Map();          // directionKey -> { at, rows, error }
+
+/**
+ * Last known departures, kept across launches.
+ *
+ * The countdown on a commute card is clock arithmetic over `row.ArrivalTime` — `nextThree` and
+ * `depRow` recompute it on every render, and a departure time is a published schedule that does
+ * not change between launches. Holding these rows only in memory therefore threw away something
+ * still perfectly good: a rider opening the app at the stand waited about four seconds on a
+ * timetable round trip to be told a time the phone already knew. Cached here, the card paints
+ * with correct minutes on the first frame and the live status refreshes in behind it.
+ *
+ * Kept deliberately small: only the fields the card renders, only today's rows, and dropped
+ * outright when the date turns over so yesterday's schedule can never be shown as today's.
+ */
+const DEP_CACHE_KEY = 'st.home.departures.v1';
+const DEP_FIELDS = ['BusNo', 'ServiceType', 'BusServiceType', 'BusRunningStatus',
+  'ArrivalTime', 'TripId', 'ArrivalTimeAtBoarding', 'RouteName'];
+
+function trimRow(row) {
+  const out = {};
+  for (const f of DEP_FIELDS) if (row[f] != null) out[f] = row[f];
+  return out;
+}
+
+function saveDepartureCache() {
+  try {
+    const today = ymd();
+    const out = {};
+    for (const [key, val] of departures) {
+      if (!val?.rows?.length || val.error) continue;
+      // Keep the rows that are still ahead, not the first 24 in the response. The timetable
+      // comes back ordered from midnight, so a plain slice cached 12:45 AM, 2:55 AM, 6:40 AM —
+      // every one of them already gone by evening, and the restored card read "No buses found".
+      const upcoming = val.rows
+        .map((row) => ({ row, when: untilDeparture(row.ArrivalTime) }))
+        .filter((e) => e.when && e.when.minutes >= -15)
+        .sort((a, b) => a.when.minutes - b.when.minutes)
+        .slice(0, 24)
+        .map((e) => trimRow(e.row));
+      if (upcoming.length) out[key] = { at: val.at, rows: upcoming };
+    }
+    localStorage.setItem(DEP_CACHE_KEY, JSON.stringify({ day: today, legs: out }));
+  } catch { /* quota or private mode — the cache is an optimisation, never a requirement */ }
+}
+
+function hydrateDepartureCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DEP_CACHE_KEY) || 'null');
+    if (!raw || raw.day !== ymd()) {
+      if (raw) localStorage.removeItem(DEP_CACHE_KEY);
+      return;
+    }
+    for (const [key, val] of Object.entries(raw.legs || {})) {
+      if (val?.rows?.length) departures.set(key, { at: val.at, rows: val.rows, stale: true });
+    }
+  } catch { /* ignored */ }
+}
 const statuses = new Map();            // plate -> { at, row }
 const directionOverrides = new Map();  // commuteId -> 'forward' | 'reverse'
 let loading = false;
@@ -31,6 +88,9 @@ let homeMode = 'plate';
 
 export function init() {
   $('#home-body').addEventListener('click', onClick);
+  // The commute card is rendered into the priority slot above the search box, outside
+  // #home-body, so it needs the same delegated handler or none of its buttons would respond.
+  $('#home-priority')?.addEventListener('click', onClick);
 
   // The universal search box on the Home screen.
   const plate = $('#home-plate');
@@ -152,6 +212,9 @@ export function init() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && visible) refresh(false);
   });
+  // Before the first render, so the commute card's first frame already carries real times
+  // rather than a skeleton waiting on the network.
+  hydrateDepartureCache();
   render();
 }
 
@@ -233,8 +296,13 @@ async function loadDepartures(leg) {
   try {
     const rows = await api.timetable({ from: leg.fromId, to: leg.toId, date: ymd(), pageSize: 60 });
     departures.set(leg.key, { at: Date.now(), rows });
+    saveDepartureCache();
   } catch (e) {
-    departures.set(leg.key, { at: Date.now(), rows: [], error: e });
+    // A failed refresh must not erase a good cached schedule — offline at the stand is exactly
+    // when the last known departures are worth the most.
+    const prev = departures.get(leg.key);
+    if (prev?.rows?.length) departures.set(leg.key, { ...prev, error: e });
+    else departures.set(leg.key, { at: Date.now(), rows: [], error: e });
   }
 }
 
@@ -267,10 +335,16 @@ function render() {
           <span class="fr-body">${esc(t('firstRunBody'))}</span>
         </div>` : '',
     frequentSection(frequent),
-    commuteSection(commutes),
+    // Only rendered down here when there is no commute to promote — the empty state and the
+    // popular-corridor chips belong with the other "you haven't done this yet" cards, not
+    // above the search box.
+    commutes.length ? '' : commuteSection(commutes),
     busSection(buses),
     recentSection(recents, buses),
   ].filter(Boolean).join('');
+
+  const priority = $('#home-priority');
+  if (priority) priority.innerHTML = commutes.length ? commuteSection(commutes) : '';
 }
 
 /**
@@ -482,7 +556,17 @@ function onClick(e) {
     clarity.event(clarity.SmartEvents.ROUTES_SEARCH_SUBMIT);
     return emit('set-stations', { fromName: from, toName: to }, true);
   }
-  if (act === 'add-commute') return emit('nav', 'routes');
+  if (act === 'add-commute') {
+    emit('nav', 'routes');
+    // Land in the field, not just on the screen. This is the primary call to action for the
+    // app's best feature, and it used to hand over two empty inputs with nothing focused —
+    // an extra tap before you could begin typing the thing you came to type.
+    setTimeout(() => {
+      const from = document.querySelector('#from');
+      if (from && !from.value) from.focus();
+    }, 260);
+    return;
+  }
   if (act === 'open-commute') {
     const commute = store.commutes.list().find((c) => c.id === id);
     if (commute) {
@@ -610,7 +694,7 @@ function setHomeMode(mode) {
 
   if (mode === 'plate') {
     const input = $('#home-plate');
-    if (input) input.placeholder = t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028';
+    if (input) input.placeholder = t('universalSearchHint') || 'GJ-18-ZT-1028, PNR, or Rajkot to Morbi';
   }
 
   // The old row disappears immediately rather than fading out — with the three rows stacked in

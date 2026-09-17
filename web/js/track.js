@@ -255,6 +255,10 @@ export function init() {
   });
 
   renderFabs();
+  // The tracking header sits outside #track-status, so it needs its own listener rather than
+  // riding the delegated one on the status card.
+  $('#track-change-btn')?.addEventListener('click', changeBus);
+
   $('#map-maps-btn')?.addEventListener('click', onStatusClick);
   $('#map-fabs')?.addEventListener('click', onStatusClick);
   $('#track-status')?.addEventListener('click', onStatusClick);
@@ -581,6 +585,53 @@ export function isActive() {
 
 let trackSessionSeq = 0;
 
+/**
+ * Collapses the search controls once a bus is actually being tracked.
+ *
+ * Home owns the universal search now, so keeping a second full-width search box on this screen
+ * under a live map is the same field twice — on a 390px phone it pushed the map and the status
+ * card below the fold. While tracking, the mode switcher and both input rows give way to a one
+ * line header naming the bus, with a single way back to the picker.
+ */
+function updateTrackSearchVisibility(active) {
+  const header = $('#track-active-header');
+  const plateEl = $('#track-active-plate');
+  const hide = Boolean(active);
+
+  const seg = $('#track-mode');
+  if (seg) seg.hidden = hide;
+  if (hide) {
+    $('#plate-row')?.toggleAttribute('hidden', true);
+    $('#pnr-row')?.toggleAttribute('hidden', true);
+  } else {
+    // Restore whichever row the mode switcher was last on. Read it off the switcher rather
+    // than calling setTrackMode, which focuses the field — restoring the search after a poll
+    // ends should not pull the keyboard up on a phone.
+    const isPnr = Boolean($('#track-mode-pnr')?.classList.contains('on'));
+    $('#plate-row')?.toggleAttribute('hidden', isPnr);
+    $('#pnr-row')?.toggleAttribute('hidden', !isPnr);
+  }
+
+  if (header) header.hidden = !hide;
+  if (plateEl) plateEl.textContent = hide ? (plate || '') : '';
+  const label = $('#track-active-header .tah-label');
+  if (label) label.textContent = t('tracking');
+  const changeBtn = $('#track-change-btn');
+  if (changeBtn) changeBtn.textContent = t('changeBus');
+}
+
+/** Back to the picker from the tracking header: stop following, restore the search, focus it. */
+function changeBus() {
+  stopPolling();
+  updateTrackSearchVisibility(false);
+  setTrackMode('plate');
+  const input = $('#plate');
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+}
+
 function resetBusTracking() {
   stopPolling();
   fixes = [];
@@ -714,6 +765,7 @@ export async function start(nextPlate, context = null) {
     clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
     clarity.tag('active_plate', next);
     renderChips();
+    updateTrackSearchVisibility(true);
     emit('nav', 'track');
     requestWakeLock();
     ensureMyLocation();
@@ -2076,8 +2128,10 @@ async function ensureMyLocation() {
 
 /* ------------------------------------------------------------------ render */
 export function renderIdle() {
+  updateTrackSearchVisibility(false);
   $('#track-status').innerHTML = emptyState({
     glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB'),
+    hint: t('universalSearchHint'),
   });
 }
 
@@ -2295,15 +2349,22 @@ function render(row, pos) {
           ${alertIconSvg(alerted)}
           <span>${esc(alerted ? t('alertHeroOn') : t('alertHero'))}</span>
         </button>
-        <div class="actions-subrow${hasRouteAction ? ' has-route' : ''}">
-          ${hasRouteAction ? `<button class="btn ghost icon-pill btn-route" data-act="route">${icon('route', 'i i-sm')}<span>${
-            esc(routeBtnLabel)}</span></button>` : ''}
-          <button class="btn ghost icon-pill btn-conductor" data-act="open-conductor">${icon('phone', 'i i-sm')}<span>${esc(t('conductor'))}</span></button>
-          <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('mapsShort'))}</span></button>
+        <!--
+          Three, not six. This row carried Route, Conductor, Maps, Save, WhatsApp and Share
+          under the alert hero button, which at 390px wrapped into a block of near-identical
+          pills where nothing read as the primary action. The two that riders actually reach
+          for stay out here; the four sharing-and-lookup ones move behind "More", which is one
+          tap away and lets each keep a full-width row with a legible label.
+        -->
+        <div class="actions-subrow three-primary${hasRouteAction ? ' has-route' : ''}">
+          ${hasRouteAction
+    ? `<button class="btn ghost icon-pill btn-route" data-act="route">${icon('route', 'i i-sm')}<span>${
+      esc(routeBtnLabel)}</span></button>`
+    : `<button class="btn ghost icon-pill btn-route is-muted" data-act="route" disabled>${
+      icon('route', 'i i-sm')}<span>${esc(t('routeShort'))}</span></button>`}
           <button class="btn ghost icon-pill btn-save${saved ? ' is-saved' : ''}" data-act="save">${
-            (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
-          <button class="btn ghost icon-pill btn-wa" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>${esc(t('shareWhatsApp'))}</span></button>
-          <button class="btn ghost icon-pill btn-share" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
+  (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
+          <button class="btn ghost icon-pill btn-more" data-act="more-actions">${icon('more', 'i i-sm')}<span>${esc(t('moreActions'))}</span></button>
         </div>
        </div>`
     + (conductorOpen ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
@@ -3260,6 +3321,12 @@ function onStatusClick(e) {
     case 'search-routes-depot':
       emit('nav', 'routes');
       break;
+    case 'change-bus':
+      changeBus();
+      break;
+    case 'more-actions':
+      openMoreActionsSheet();
+      break;
     case 'open-conductor':
     case 'toggle-conductor':
       clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
@@ -3367,6 +3434,63 @@ function onStatusClick(e) {
  * as the on-screen card is — an ETA the data cannot support is left out rather than guessed at,
  * and with nothing known it falls back to the plain plate.
  */
+/**
+ * The four actions that came off the subrow.
+ *
+ * Each closes the sheet and runs immediately rather than handing back to the delegated status
+ * handler — the sheet is not inside #track-status, so its clicks never reach that listener.
+ */
+function openMoreActionsSheet() {
+  const rows = [
+    { act: 'conductor', glyph: 'phone', label: t('conductor') },
+    { act: 'maps', glyph: 'gmap', label: t('mapsShort') },
+    { act: 'whatsapp', glyph: 'whatsapp', label: t('shareWhatsApp') },
+    { act: 'share', glyph: 'share', label: t('shareLive') },
+  ];
+  const body = document.createElement('div');
+  body.className = 'flow more-actions-sheet';
+  body.innerHTML = rows.map((r) => `
+    <button class="btn ghost block more-action-row" data-more="${esc(r.act)}">
+      ${icon(r.glyph, 'i i-sm')}<span>${esc(r.label)}</span>
+    </button>`).join('');
+
+  body.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-more]');
+    if (!btn) return;
+    const act = btn.dataset.more;
+    closeSheet();
+    if (act === 'conductor') {
+      conductorOpen = true;
+      clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
+      render(lastRow, fixes[fixes.length - 1] || null);
+      return;
+    }
+    if (act === 'whatsapp') return shareWhatsApp();
+    if (act === 'share') return share();
+    if (act === 'maps') {
+      const last = fixes[fixes.length - 1]
+        || (lastRow && lastRow.Latitude
+          ? { lat: parseFloat(lastRow.Latitude), lng: parseFloat(lastRow.Longitude) }
+          : null);
+      if (!last || !isFinite(last.lat) || !isFinite(last.lng)) {
+        toast(t('gpsStaleT'), 'alert');
+        return;
+      }
+      stats.track('act:open-maps', plate);
+      clarity.event(clarity.SmartEvents.TRACK_BUS_OPEN_GOOGLE_MAPS);
+      const dest = stops[stops.length - 1] || null;
+      if (dest && isFinite(dest.lat) && isFinite(dest.lng)
+        && (dest.lat !== last.lat || dest.lng !== last.lng)) {
+        window.open(`https://www.google.com/maps/dir/?api=1&origin=${last.lat},${last.lng}&destination=${dest.lat},${dest.lng}&travelmode=driving`, '_blank', 'noopener');
+      } else {
+        window.open(`https://www.google.com/maps/search/?api=1&query=${last.lat},${last.lng}`, '_blank', 'noopener');
+      }
+    }
+  });
+
+  openSheet({ title: t('moreActions'), body, compact: true });
+}
+
 function shareText() {
   const parts = [plate];
   const next = clean(lastRow?.NextLocation);
