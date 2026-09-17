@@ -801,7 +801,7 @@ function renderResults() {
         </a>
       </span>
     </h2>
-    ${rows.map((r, i) => rowHtml(r, i)).join('')}
+    ${groupedResultsHtml(rows)}
     ${page < totalPages ? `<button class="btn ghost block" data-act="more">
       ${icon('down', 'i i-sm')}${esc(t('nextDepartures'))}</button>` : ''}
     <p class="hint center" style="margin: var(--space-3) var(--space-1) var(--space-1);">${esc(t('routeIntermediateTip'))}</p>`;
@@ -872,6 +872,70 @@ async function loadCrowd() {
   } catch { /* the list is already on screen and stays there */ }
 }
 
+/*
+ * Group a full day's timetable into the parts of the day people actually plan around.
+ *
+ * A Rajkot->Ahmedabad search returns a full page of 80 services spanning 1:28 AM to 9:50 PM as
+ * one flat run — measured at 11,183px, about fourteen screens, on the connection and the phone
+ * this app is built for. Someone looking for an evening bus scrolled the whole morning first,
+ * holding "was that one AC?" in their head the entire way.
+ *
+ * Only the group holding the next departure starts open; the rest collapse to a count and open
+ * on tap. Grouping applies only when sorting by time — under any other sort the order is the
+ * answer and cutting it into time buckets would fight it — and only when there are enough rows
+ * to be worth it.
+ */
+const GROUP_MIN_ROWS = 14;
+
+function periodOf(row) {
+  const mins = timeToMinutes(clean(row.ArrivalTime));
+  if (!Number.isFinite(mins) || mins === Number.MAX_SAFE_INTEGER) return 'evening';
+  if (mins < 5 * 60) return 'night';
+  if (mins < 12 * 60) return 'morning';
+  if (mins < 17 * 60) return 'afternoon';
+  if (mins < 23 * 60) return 'evening';
+  return 'night';
+}
+
+const PERIOD_ORDER = ['night', 'morning', 'afternoon', 'evening'];
+const PERIOD_LABEL = {
+  night: 'periodNight', morning: 'periodMorning', afternoon: 'periodAfternoon', evening: 'periodEvening',
+};
+
+function groupedResultsHtml(rows) {
+  if (filter.sort !== 'time' || rows.length < GROUP_MIN_ROWS) {
+    return rows.map((r, i) => rowHtml(r, i)).join('');
+  }
+
+  // Keep the original index: `data-i` addresses the row in `rows`, and scrollToNextDeparture
+  // looks tiles up by it.
+  const buckets = new Map(PERIOD_ORDER.map((k) => [k, []]));
+  rows.forEach((r, i) => buckets.get(periodOf(r)).push({ r, i }));
+
+  // The group to open is the one holding the first service that has not gone yet.
+  let openIndex = rows.findIndex((row) => {
+    const when = untilDeparture(row.ArrivalTime);
+    return when && when.minutes >= -10;
+  });
+  if (openIndex < 0) openIndex = 0;
+  const openPeriod = periodOf(rows[openIndex]);
+
+  return PERIOD_ORDER.map((key) => {
+    const items = buckets.get(key);
+    if (!items.length) return '';
+    const open = key === openPeriod;
+    const count = items.length === 1 ? t('periodCountOne') : t('periodCount', { n: items.length });
+    return `<details class="route-period"${open ? ' open' : ''}>
+      <summary class="route-period-head">
+        <span class="rp-name">${esc(t(PERIOD_LABEL[key]))}</span>
+        <span class="rp-count">${esc(count)}</span>
+        ${icon('down', 'i i-sm rp-chev')}
+      </summary>
+      <div class="route-period-body">${items.map(({ r, i }) => rowHtml(r, i)).join('')}</div>
+    </details>`;
+  }).join('');
+}
+
 function rowHtml(row, i) {
   const isTodayRow = !row.dayStatus || row.dayStatus === 'today';
   const running = isTodayRow && isRunning(row);
@@ -904,7 +968,19 @@ function rowHtml(row, i) {
   if (crowd) metaParts.push(crowd);
   if (service) metaParts.push(`<span class="${isPremium(row) ? 'meta-premium' : ''}">${esc(service)}</span>`);
   if (facts) metaParts.push(`<span>${esc(facts)}</span>`);
-  if (destTime && when) metaParts.push(`<span class="meta-dest" title="${esc(t('scheduledArrival', { time: destTime }))}">→ ${esc(destTime)}</span>`);
+  /*
+   * The leg the rider actually searched, named.
+   *
+   * The tile's title is the operator's own route — "Jamjodhpur - Gandhinagar" at the top of a
+   * Rajkot->Ahmedabad search — and the arrival time sat here as a bare "-> 4:28" with nothing
+   * saying where. A first-time rider reasonably read the title as the answer and concluded the
+   * search had failed. Spelling out "<to> 4:28" costs one word and removes the doubt.
+   */
+  const legTo = clean(lastQuery?.toName) || clean(row.ToStationName);
+  if (destTime && when) {
+    metaParts.push(`<span class="meta-dest" title="${esc(t('scheduledArrival', { time: destTime }))}">→ ${
+      legTo ? `${esc(legTo)} ` : ''}${esc(destTime)}</span>`);
+  }
   if (plate) metaParts.push(`<span class="plate-ref">${esc(plate)}</span>`);
 
   return `<div class="tile bus-tile ${running ? 'live' : 'scheduled'}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(title)}">

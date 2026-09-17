@@ -2287,7 +2287,7 @@ function destinationPill(row) {
             ${icon('pin', 'i i-sm')}
             <div class="dp-text">
               <span class="dp-label">${esc(t('yourStop'))}</span>
-              <span class="dp-name">${esc(t('setYourStop'))}</span>
+              <span class="dp-name">${esc(t('stopNotSet'))}</span>
             </div>
           </div>
           <button class="btn sm ghost" data-act="route">${icon('plus', 'i i-xs')}<span>${esc(t('setYourStop'))}</span></button>
@@ -2340,7 +2340,11 @@ function render(row, pos) {
   const alerted = !!alerts.get(plate);
   const eta = currentEta();
   const hasRouteAction = Boolean(trip || stops.length > 0 || (row && hasLiveRouteInfo(row)));
-  const routeBtnLabel = targetIndex < 0 ? t('setYourStop') : t('routeShort');
+  /* The destination pill already offers "Set your stop" whenever there are stops to pick
+     from, so this button only borrows that label when the pill is absent. */
+  const routeBtnLabel = (targetIndex < 0 && !(stops && stops.length))
+    ? t('setYourStop')
+    : t('routeShort');
 
   rememberNames(stops);
   const rawRoute = localRouteName(clean(row.RouteName));
@@ -2350,12 +2354,21 @@ function render(row, pos) {
   const depTime = formatDateTime(clean(row.DepartureDateTime));
   const upstreamEta = formatDateTime(clean(row.ETA));
 
+  /*
+   * Only what is not already on screen above.
+   *
+   * This table used to carry six rows and four of them repeated the cards directly above it:
+   * `status-head` already prints Status beside the plate, `rc-hero` already prints Next stop,
+   * and `journeyContext` already reads "Departed <last station> (<time>)" — so Status, Next
+   * stop, Last station and Departed were all being said twice within about 250px, which is why
+   * the alert button — the thing that makes the app useful once the phone is back in a pocket —
+   * sat below two folds.
+   *
+   * Route and the operator's scheduled arrival are the two figures that appear nowhere else.
+   * `lastStn` is still read above because the capsule composes it into that sentence.
+   */
   const rows = [
     ...(rawRoute && rawRoute !== 'N/A' ? [[t('route'), rawRoute]] : []),
-    ...(statusFormatted ? [[t('status'), statusFormatted]] : []),
-    ...(nextLoc && nextLoc !== 'N/A' ? [[t('nextStop'), nextLoc]] : []),
-    ...(lastStn && lastStn !== 'N/A' ? [[t('lastStation'), lastStn]] : []),
-    ...(depTime ? [[t('departed'), depTime]] : []),
     ...(upstreamEta ? [[t('etaScheduled'), upstreamEta]] : []),
   ];
 
@@ -2383,16 +2396,18 @@ function render(row, pos) {
           <div class="m-v${m.small ? ' sm' : ''}${m.tone ? ` ${m.tone}` : ''}${m.muted ? ' muted' : ''}">${m.v}</div>
           ${m.sub ? `<div class="m-s">${esc(m.sub)}</div>` : ''}
         </div>`).join('')}</div>` : '')
-    + (rows.length
-      ? `<div class="kv-group">${rows.map(([k, v]) => `
-          <div class="kv">
-            <span class="k">${esc(k)}</span>
-            <span class="v">${esc(v)}</span>
-          </div>`).join('')}</div>`
-      : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
     + (eta ? `<div class="pad-3 pad-tight">${note('info', '', t('etaHint'))}</div>` : '')
     + onTimeNote(eta)
     + alertNudge(alerted)
+    /*
+     * The alert button comes before the reference table, not after it.
+     *
+     * A rider's sequence is: where is it, when does it reach my stop, tell me when it is close.
+     * The screen's sequence put a table between the second and third of those, so the one action
+     * that makes the app useful once the phone is back in a pocket sat roughly 1,150px down on a
+     * 375x812 screen — below two folds, reached by scrolling with the same thumb that is holding
+     * the phone. Route and scheduled arrival are reference: they belong under the decision.
+     */
     + `<div class="actions actions-modern">
         <button class="btn btn-primary-hero${alerted ? ' on' : ''}" data-act="alert">
           ${alertIconSvg(alerted)}
@@ -2416,6 +2431,13 @@ function render(row, pos) {
           <button class="btn ghost icon-pill btn-more" data-act="more-actions">${icon('more', 'i i-sm')}<span>${esc(t('moreActions'))}</span></button>
         </div>
        </div>`
+    + (rows.length
+      ? `<div class="kv-group">${rows.map(([k, v]) => `
+          <div class="kv">
+            <span class="k">${esc(k)}</span>
+            <span class="v">${esc(v)}</span>
+          </div>`).join('')}</div>`
+      : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
     + (conductorOpen ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
     + crowdBlock();
 

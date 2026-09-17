@@ -321,6 +321,7 @@ function render() {
   const commutes = store.commutes.list();
   const buses = store.buses.list();
   const recents = store.recents.plates();
+  const isFirstRun = !frequent.length && !commutes.length && !buses.length && !recents.length;
 
   $('#home-body').innerHTML = [
     // Every section below has its own empty state explaining the one thing *it* is missing —
@@ -328,7 +329,7 @@ function render() {
     // instructions about features nobody had used yet, with no explanation of what the app
     // actually does before asking for that commitment. Only appears when every section below is
     // empty, so a returning rider never sees it again once any one of them has something in it.
-    (!frequent.length && !commutes.length && !buses.length && !recents.length)
+    isFirstRun
       ? `<div class="card pad flow first-run">
           <span class="fr-glyph">${icon('bus')}</span>
           <span class="fr-title">${esc(t('firstRunTitle'))}</span>
@@ -339,7 +340,17 @@ function render() {
     // popular-corridor chips belong with the other "you haven't done this yet" cards, not
     // above the search box.
     commutes.length ? '' : commuteSection(commutes),
-    busSection(buses),
+    /*
+     * On a genuinely first launch this is the third "you have nothing here yet" card in a row —
+     * after the explainer and the commute prompt — and it describes a feature that cannot be
+     * used until a bus has been tracked and starred. Three-quarters of a first-timer's Home was
+     * setup instructions; the section below it that carries real tappable content (the popular
+     * corridors) sat underneath all of it.
+     *
+     * It comes back the moment anything else on this screen has content, which is the point at
+     * which "you can save buses here" is discoverability rather than another chore.
+     */
+    (isFirstRun && !buses.length) ? '' : busSection(buses),
     recentSection(recents, buses),
   ].filter(Boolean).join('');
 
