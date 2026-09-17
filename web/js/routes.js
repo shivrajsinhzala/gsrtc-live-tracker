@@ -179,11 +179,11 @@ function openDatePickerSheet() {
 
       <div class="cdp-calendar">
         <div class="cdp-header">
-          <button type="button" class="iconbtn sm ghost cdp-nav" data-nav="prev" ${!canPrev ? 'disabled' : ''} aria-label="Previous month">
+          <button type="button" class="iconbtn sm ghost cdp-nav" data-nav="prev" ${!canPrev ? 'disabled' : ''} aria-label="${esc(t('prevMonth'))}">
             ${icon('left', 'i i-sm')}
           </button>
           <strong class="cdp-month-title">${esc(monthTitle)}</strong>
-          <button type="button" class="iconbtn sm ghost cdp-nav" data-nav="next" ${!canNext ? 'disabled' : ''} aria-label="Next month">
+          <button type="button" class="iconbtn sm ghost cdp-nav" data-nav="next" ${!canNext ? 'disabled' : ''} aria-label="${esc(t('nextMonth'))}">
             ${icon('right', 'i i-sm')}
           </button>
         </div>

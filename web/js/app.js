@@ -134,6 +134,14 @@ function paintStaticText() {
   document.title = `${t('appName')} — ${t('seoTagline')}`;
   $('#app-title').textContent = t('appName');
   $('#app-sub').textContent = t('tagline');
+  /* These four were the only user-facing strings in the app that never went through t(): three
+     group labels a screen reader announces, and the skip link — which is the very first thing a
+     keyboard user hears on the page. All of them stayed English in a Gujarati UI. */
+  const skip = document.querySelector('.skip-link');
+  if (skip) skip.textContent = t('skipToContent');
+  $('#home-mode')?.setAttribute('aria-label', t('lookUpBy'));
+  $('#track-mode')?.setAttribute('aria-label', t('lookUpBy'));
+  $('#nearby-mode')?.setAttribute('aria-label', t('nearbyMode'));
   // Both of these take a plate, a PNR or a route — parseUniversalQuery routes on what was
   // typed — so the placeholder names all three. Relabel runs after the static markup and after
   // setHomeMode, so this is the line that decides what a rider actually sees.

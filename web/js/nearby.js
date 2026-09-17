@@ -198,7 +198,7 @@ function locationProblem(e) {
       glyph: 'alert',
       title: t('locDenied'),
       body: t('locDeniedB'),
-      action: { act: 'fix-location', icon: 'shield', label: t('permBlocked') },
+      action: { act: 'fix-location', icon: 'shield', label: t('permHowToAllow') },
     });
   }
   if (e?.code === 3) {
@@ -462,7 +462,7 @@ function renderRadar(isRefresh = false) {
         <button class="iconbtn bordered" data-act="recenter" title="${esc(t('recenter'))}" aria-label="${esc(t('recenter'))}">
           ${icon('crosshair', 'i i-sm')}
         </button>
-        <button class="iconbtn bordered" data-act="refresh-radar" title="Refresh" aria-label="Refresh">
+        <button class="iconbtn bordered" data-act="refresh-radar" title="${esc(t('refresh'))}" aria-label="${esc(t('refresh'))}">
           ${icon('radar', 'i i-sm')}
         </button>
       </div>

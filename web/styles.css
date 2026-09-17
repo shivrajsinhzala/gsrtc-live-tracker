@@ -4,6 +4,7 @@
 
 /* ---------------------------------------------------------------- tokens */
 :root {
+  color-scheme: light;
   --bg: #f5f7fa;
   --bg-grad: radial-gradient(1200px 420px at 50% -180px, #e6ecf8 0%, transparent 70%);
   --surface: #ffffff;
@@ -106,6 +107,10 @@
  * but nowhere near enough to register as a colour.
  */
 [data-theme="dark"] {
+  /* Without this the UA draws its own surfaces — notably the native <select> in the alert
+     sheet, and form controls' inner scrollbars — from the OS theme rather than the app's, so a
+     rider on a light OS got a white dropdown inside a dark app. */
+  color-scheme: dark;
   --bg: #0e1013;
   --bg-grad: radial-gradient(1200px 420px at 50% -200px, #191c21 0%, transparent 70%);
   --surface: #17191d;
@@ -371,6 +376,7 @@ svg.i-lg { width: 24px; height: 24px; }
 }
 .header-brand {
   display: flex; align-items: center; gap: 10px;
+  min-height: var(--tap);
   text-decoration: none; color: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -732,6 +738,9 @@ button[data-act="me"].flying svg {
   position: absolute;
   top: -100px;
   left: 16px;
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
   background: var(--brand);
   color: var(--brand-ink);
   padding: var(--space-2) var(--space-3);
@@ -794,7 +803,17 @@ button[data-act="me"].flying svg {
   margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600;
   color: var(--brand); background: none; border: 0; padding: 4px 6px; font-size: calc(12.5px * var(--step));
   display: inline-flex; align-items: center; gap: 5px;
+  /* Painted small on purpose — it is a quiet secondary action beside a heading — but it was a
+     27px tap target, so it carries its hit area the same way the pills do. */
+  position: relative;
 }
+.sec-title .act::before {
+  content: '';
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%; min-width: var(--tap); height: var(--tap);
+}
+.sec-title .act > * { position: relative; z-index: 1; }
 .sec-title-actions {
   margin-left: auto;
   display: flex;
@@ -1450,9 +1469,12 @@ select.input {
   color: var(--ink) !important;
   border: 0 !important;
   border-bottom: 1px solid var(--line-2) !important;
-  width: 36px !important;
-  height: 36px !important;
-  line-height: 36px !important;
+  /* 36px was under the 44px touch floor the rest of the app now holds, and map zoom is used
+     one-handed while the other hand is holding something. Stacked in a column, so growing the
+     controls is correct here — an expanded hit layer would have them overlap each other. */
+  width: var(--tap) !important;
+  height: var(--tap) !important;
+  line-height: var(--tap) !important;
   font-size: 18px !important;
   font-weight: 700;
   transition: background .15s ease, color .15s ease;
@@ -4328,12 +4350,19 @@ body.tour-open { overflow: hidden; }
    of a generic tab strip. Positioned in JS (ui.js, positionSegIndicator) since the width and
    offset depend on real layout (button count, text length, container resize); the CSS only
    owns the easing. `left`/`width` are set inline per-instance, so nothing here sets them. */
+/*
+ * `left`/`width` were being transitioned directly, which is layout work on the main thread every
+ * time a rider switches mode — and `will-change: left, width` could never help, because layout
+ * properties are not compositable. Measured on Settings, that hint was live on 35 elements at
+ * rest. Translating and scaling a fixed-width pill does the same thing on the compositor.
+ *
+ * ui.js (positionSegIndicator) sets `--seg-x` and `--seg-w` from real layout, as it always has.
+ */
 .seg-indicator {
-  position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 7px;
+  position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--seg-w, 0px); border-radius: 7px;
   background: var(--brand); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), var(--shadow-1);
-  transition: left .32s cubic-bezier(0.32, 0.72, 0, 1), width .32s cubic-bezier(0.32, 0.72, 0, 1);
-  will-change: left, width;
-  transform: translateZ(0);
+  transform: translate3d(var(--seg-x, 0px), 0, 0);
+  transition: transform .32s cubic-bezier(0.32, 0.72, 0, 1), width .32s cubic-bezier(0.32, 0.72, 0, 1);
   pointer-events: none; z-index: 0;
 }
 .seg-indicator.no-anim { transition: none; }
@@ -4345,12 +4374,74 @@ body.tour-open { overflow: hidden; }
   cursor: pointer;
   transition: color .2s cubic-bezier(0.32, 0.72, 0, 1),
               transform .18s cubic-bezier(0.34, 1.56, 0.64, 1);
-  will-change: transform, color;
 }
 .seg button.on { color: var(--brand-ink); }
 .seg button:active {
   transform: scale(0.95);
 }
+
+/* ------------------------------------------------- touch targets
+ *
+ * `--tap: 44px` has been declared since the first commit and `.iconbtn` is the only thing that
+ * honours it. Measured on the live site, the secondary control layer sits well under it —
+ * segmented buttons 31px, chips and small buttons 36px, the install pill 35x27, the two credit
+ * links in Settings 18.5px tall — on a product whose own brief says it is used one-handed,
+ * standing at a bus stand, often in sunlight. Settings alone had 37 of 56 controls under 44px.
+ *
+ * The density itself is right: this is a dense transit UI and fattening every pill would cost
+ * the scanability that density buys. So grow the *hit area*, not the control. A centred
+ * pseudo-element carries the touch surface out to 44px while the painted pill keeps its size,
+ * which is the standard way to satisfy WCAG 2.5.5 without redrawing a design.
+ *
+ * `::before` rather than `::after` throughout, since several of these already style `::after`.
+ */
+.seg button,
+.chip,
+.btn.sm,
+.header-install,
+.status-dot,
+.od .swap,
+.av-by a,
+.av-coffee {
+  position: relative;
+}
+.seg button::before,
+.chip::before,
+.btn.sm::before,
+.header-install::before,
+.status-dot::before,
+.od .swap::before,
+.av-by a::before,
+.av-coffee::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: var(--tap);
+  min-width: var(--tap);
+  /* Purely a touch surface: never paints, never captures the pointer away from a real child. */
+  pointer-events: auto;
+  z-index: 0;
+}
+/* The removable chip splits into two independent targets, so one hit area spanning the whole
+   pill would swallow the remove button. Each half carries its own instead. */
+.chip.removable::before { content: none; }
+.chip.removable .chip-main,
+.chip.removable .chip-x { position: relative; }
+.chip.removable .chip-main::before,
+.chip.removable .chip-x::before {
+  content: '';
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%; height: var(--tap);
+}
+/* Text inside these must stay above the hit layer or it stops receiving the pointer. */
+.seg button > *, .chip > *, .btn.sm > *, .header-install > *, .status-dot > * { position: relative; z-index: 1; }
+
+/* The base button measured 43.6px — under the floor by a rounding error rather than by design. */
+.btn { min-height: var(--tap); }
+
 
 /* ---------------------------------------------------------------- motion */
 .tile {
@@ -4466,10 +4557,29 @@ body.tour-open { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /*
+   * This used to be a blanket `*` kill at .001ms !important. It is the well-known snippet, and
+   * it quietly undid the four carefully targeted reduced-motion blocks elsewhere in this file
+   * (lines ~672, ~1849, ~3306, ~3322) — which is the whole reason those blocks read as if they
+   * do nothing.
+   *
+   * "Reduce" does not mean "remove". It means no large, sustained or unexpected movement. A
+   * rider who asks for reduced motion still needs to see *that something changed*: which
+   * segment they just picked, that a sheet arrived, that a value updated. Killing every
+   * transition takes away the confirmation and leaves the interface snapping between states
+   * with no cause visible — worse for the people who set the preference, not better.
+   *
+   * So: stop the things that travel, loop or pulse, and keep the short colour and opacity
+   * fades that only confirm a state change. Colour is not motion.
+   */
   *, *::before, *::after {
     animation-duration: .001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .001ms !important;
+  }
+  /* Movement, scale and blur go; colour, opacity, border and shadow fades stay, capped short. */
+  *, *::before, *::after {
+    transition-property: color, background-color, border-color, box-shadow, opacity, fill, stroke !important;
+    transition-duration: .12s !important;
   }
   .bus-pin::after,
   .live-dot::after,
@@ -4595,6 +4705,14 @@ body.battery-saver .ac-item:active {
 .radar-search-input:focus {
   border-color: var(--brand);
   background: var(--surface);
+}
+/* The base rule sets `outline: none` and sits later in this file than the global
+   `:focus-visible` at equal specificity, so it silently won and this was the one control in the
+   app with no keyboard focus indicator at all. Give it the same ring every other input gets. */
+.radar-search-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-soft);
+  border-color: var(--brand);
 }
 .radar-search-clear {
   position: absolute;
@@ -4994,12 +5112,18 @@ body.battery-saver .ac-item:active {
   visibility: visible !important;
 }
 
-/* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing */
+/* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing.
+   `.ad-dead` is set by ads.js after measuring whether the unit actually drew an iframe. That
+   measurement exists because the `[data-ad-status="unfilled"]` test below only works for slots
+   we requested ourselves — auto-placed containers carry no such attribute, so they held their
+   reserved height open indefinitely. Keep both: the attribute is faster when it is present. */
 .ad-slot-wrap[hidden],
 .ad-slot-wrap.ad-unfilled,
 .ad-slot-wrap:has(ins.adsbygoogle[data-ad-status="unfilled"]),
 ins.adsbygoogle[data-ad-status="unfilled"],
 .google-auto-placed[style*="display: none"],
+.google-auto-placed.ad-dead,
+ins.adsbygoogle.ad-dead,
 .ad-slot-wrap:empty {
   display: none !important;
   min-height: 0 !important;
@@ -5125,6 +5249,14 @@ ins.adsbygoogle[data-anchor-status],
 #s-settings ins.adsbygoogle,
 #s-settings .google-auto-placed,
 #s-settings iframe[id^="aswift_"],
+/* The three above can only ever match an ad that Auto Ads placed *inside* the section, and it
+   never does — it attaches them as siblings in `main.wrap`, in `.brandmark`, or on `body`. The
+   four below ask which screen is showing instead, which is the question that actually
+   describes the rule "no ads on Settings". `data-screen` is stamped on <html> by ads.js. */
+html[data-screen="settings"] .google-auto-placed,
+html[data-screen="settings"] ins.adsbygoogle:not([data-st-slot]),
+html[data-screen="settings"] iframe[id^="aswift_"],
+[aria-hidden="true"] .google-auto-placed,
 #map .google-auto-placed,
 #map ins.adsbygoogle:not([data-st-slot]),
 .leaflet-container .google-auto-placed,

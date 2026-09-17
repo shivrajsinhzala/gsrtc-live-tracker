@@ -243,7 +243,23 @@ export function initAds(screen) {
 /** Floating anchor ad retired to keep bottom navigation and content completely unobstructed. */
 export function initAnchor() {}
 
-export function setAnchorScreen() {}
+/*
+ * The router calls this on every navigation. It used to do nothing, which is why the Settings
+ * rule below could not work: the CSS and the sweep both asked "is this ad inside #s-settings?",
+ * and the answer is always no — Auto Ads inject their containers as *siblings* of the screen
+ * sections, in `main.wrap` or straight into `body`, never inside the section that happens to be
+ * on. Scoping by ancestor can therefore never see them. Scoping by which screen is showing can.
+ */
+let activeScreen = 'home';
+/* Assigned by the auto-ads shield below once the DOM exists; navigation re-sweeps because
+   the Settings rule depends on which screen is showing, not on where the node sits. */
+let purgeNow = null;
+export function setAnchorScreen(name) {
+  activeScreen = name || 'home';
+  // Mirrored onto the root element so styles.css can express the same rule without JS timing.
+  try { document.documentElement.dataset.screen = activeScreen; } catch { /* non-fatal */ }
+  if (typeof purgeNow === 'function') purgeNow();
+}
 
 /* -------------------------------------------------- auto-ads runtime shield */
 
@@ -262,13 +278,30 @@ export function setAnchorScreen() {}
  * overlays, Settings, the map and the primary controls stay protected exactly as before.
  */
 
-/** Formats that are intrusive wherever they appear. */
+/**
+ * Formats that are intrusive wherever they appear.
+ *
+ * `#google-anno-sa` is the side-rail / annotation unit. It is not an "anchor" by any of the
+ * names below — it carries no `data-anchor-status`, its id contains neither "anchor__container"
+ * nor "vignette" — so it walked straight through this list and rendered `position: fixed` at
+ * `z-index: 1000` just above the tab bar. For scale: the highest z-index this app assigns
+ * itself is `--z-offline: 400`, so it outranked every surface we own, sheets included. It also
+ * ships `tabindex="0"` and its own `aria-live` region, which means an ad could take a keyboard
+ * stop and interrupt a screen reader mid-task.
+ *
+ * Matching on names is what failed here, and it will fail again the next time Google renames a
+ * format — so the geometric guard in `overlapsProtectedChrome` below is the real defence and
+ * this list is only the cheap first pass.
+ */
 const INTRUSIVE = [
   '.adsbygoogle-anchor',
   '.adsbygoogle-anchor-container',
   'ins.adsbygoogle[data-anchor-status]',
   '[id*="anchor__container"]',
   '[id*="vignette"]',
+  '#google-anno-sa',
+  '[google-anchor-overlappable]',
+  '[google-side-rail-overlap]',
 ].join(',');
 
 /**
@@ -281,17 +314,57 @@ const NO_AD_ZONES = [
   '.appbar', 'header', '.seg', '.row', '#home-priority', '.commute', '.map-wrap',
 ].join(',');
 
+/**
+ * True when a fixed/sticky element's box overlaps chrome the rider must always be able to reach.
+ *
+ * This is the guard that actually holds. Every name-based rule above describes a format Google
+ * has already shipped; this one describes the outcome we refuse — something pinned over the tab
+ * bar or the header — and so it catches the next renamed unit without an edit.
+ */
+const PROTECTED_CHROME = '.tabbar, .app-header, .topbar';
+
+function overlapsProtectedChrome(el) {
+  try {
+    const pos = getComputedStyle(el).position;
+    if (pos !== 'fixed' && pos !== 'sticky') return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    return [...document.querySelectorAll(PROTECTED_CHROME)].some((chrome) => {
+      const c = chrome.getBoundingClientRect();
+      if (c.width <= 0 || c.height <= 0) return false;
+      return r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top;
+    });
+  } catch { return false; }
+}
+
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const isOurs = (el) => Boolean(el?.closest?.('.ad-slot-wrap'));
+
+  const isAutoPlaced = (el) => el.classList?.contains('google-auto-placed')
+    || (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot)
+    || (el.tagName === 'IFRAME' && typeof el.id === 'string' && el.id.startsWith('aswift_'));
 
   const mustRemove = (el) => {
     if (!el || el.nodeType !== 1 || isOurs(el)) return false;
     if (el.matches?.(INTRUSIVE) || el.closest?.(INTRUSIVE)) return true;
+    if (!isAutoPlaced(el)) return false;
     // An auto-placed unit is only a problem where it does not belong.
-    const isAuto = el.classList?.contains('google-auto-placed')
-      || (el.tagName === 'INS' && el.classList?.contains('adsbygoogle') && !el.dataset?.stSlot)
-      || (el.tagName === 'IFRAME' && typeof el.id === 'string' && el.id.startsWith('aswift_'));
-    return isAuto ? Boolean(el.closest?.(NO_AD_ZONES)) : false;
+    if (el.closest?.(NO_AD_ZONES)) return true;
+    if (overlapsProtectedChrome(el)) return true;
+    /*
+     * Settings is off-limits, and `closest('#s-settings')` can never prove it. Auto Ads attach
+     * their containers as *siblings* of the screen sections — in `main.wrap`, in `.brandmark`,
+     * or directly on `body` — so an ad sitting visibly in the middle of Settings has no
+     * `#s-settings` ancestor and every descendant-scoped rule we had missed it. Ask which
+     * screen is showing instead of where the node happens to hang.
+     */
+    if (activeScreen === 'settings') return true;
+    /*
+     * `.brandmark` is `aria-hidden="true"`. An ad placed inside it is hidden from assistive
+     * technology entirely, which is its own problem regardless of where it sits.
+     */
+    if (el.closest?.('[aria-hidden="true"]')) return true;
+    return false;
   };
 
   const purge = (root = document) => {
@@ -302,8 +375,47 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
           if (!mustRemove(node)) return;
           try { node.remove(); } catch { node.style.display = 'none'; }
         });
+      collapseDeadAutoUnits(root);
     } catch { /* never let the shield break the app */ }
   };
+
+  purgeNow = () => purge(document);
+
+  /*
+   * Collapse auto-placed containers that were never filled.
+   *
+   * Our own slots already do this, because we request them and can watch `data-ad-status`
+   * flip to `unfilled`. Auto-placed containers are not ours: measured on the live site, the
+   * dead ones carry *no* `data-ad-status` attribute at all, so the stylesheet rule keyed on
+   * `[data-ad-status="unfilled"]` matched none of them and each one held its reserved height
+   * open — on Settings that was over a thousand pixels of black nothing between the rider and
+   * the rows they came for.
+   *
+   * So do not ask what Google labelled the container. Ask whether it drew anything: a filled
+   * unit has an iframe with real height inside it. Anything else, after a grace period long
+   * enough for a slow fill on bad data, is a hole in the page.
+   */
+  function collapseDeadAutoUnits(root) {
+    const units = root.querySelectorAll?.('.google-auto-placed, ins.adsbygoogle:not([data-st-slot])');
+    if (!units) return;
+    units.forEach((unit) => {
+      if (isOurs(unit) || unit.dataset.stDeadwatch === '1') return;
+      unit.dataset.stDeadwatch = '1';
+      const check = () => {
+        try {
+          if (!unit.isConnected) return;
+          const frame = unit.querySelector('iframe');
+          const drew = frame && frame.getBoundingClientRect().height > 1;
+          if (drew) { unit.classList.remove('ad-dead'); return; }
+          if (unit.getBoundingClientRect().height > 1) unit.classList.add('ad-dead');
+        } catch { /* non-fatal */ }
+      };
+      // Two passes: one after a normal fill, one after a slow one. Cheap, and it never
+      // collapses a unit that simply arrived late.
+      setTimeout(check, 2500);
+      setTimeout(check, 8000);
+    });
+  }
 
   if (window.MutationObserver) {
     const observer = new window.MutationObserver((mutations) => {

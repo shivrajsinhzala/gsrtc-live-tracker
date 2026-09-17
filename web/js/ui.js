@@ -247,8 +247,14 @@ export function openSheet({ title, subtitle, body, onClose, compact = false, tal
   const sheet = $('#sheet');
   previousActiveElement = document.activeElement;
 
+  /* Both of these are what actually isolates the page behind a sheet: `inert` takes the
+     background out of the tab order and out of the accessibility tree in one step, which a
+     manual focus trap cannot do. They are only as good as the selectors, though — these read
+     `#main` and `nav.nav` for a long time, and `<main>` carried no id while the tab bar is
+     `nav.tabbar`, so both lookups returned null and every sheet in the app opened with the
+     whole page still tabbable behind it. Keep these in step with index.html. */
   const main = $('#main');
-  const nav = $('nav.nav');
+  const nav = $('nav.tabbar');
   if (main) main.inert = true;
   if (nav) nav.inert = true;
 
@@ -306,7 +312,7 @@ export function closeSheet() {
   document.body.style.overflow = '';
 
   const main = $('#main');
-  const nav = $('nav.nav');
+  const nav = $('nav.tabbar');
   if (main) main.inert = false;
   if (nav) nav.inert = false;
 
@@ -398,13 +404,54 @@ export function fitMarquee(root) {
  * false` is for first paint (a new screen, a freshly re-rendered settings row): the pill should
  * appear already in place, not glide in from the left edge.
  */
+/**
+ * Keep the segmented control's selected state in the accessibility tree, not only in the pill.
+ *
+ * Every `.seg` in the app shipped as `role="group"` with plain buttons, so selection existed
+ * purely as a `.on` class, a colour change and the sliding indicator — all of it invisible to a
+ * screen reader. A rider using one heard "Bus number, button. Route, button. PNR, button." with
+ * no way to tell which was active, across search mode on Home and Track, Nearby mode, and every
+ * preference in Settings.
+ *
+ * A single-choice control is a radio group, so say so. This lives here rather than at the eight
+ * call sites that toggle `.on`, because the observer below already fires on all of them and a
+ * rule enforced in one place cannot drift out of step with a new one.
+ */
+let segLabelSeq = 0;
+function syncSegAria(seg) {
+  if (!seg) return;
+  try {
+    if (seg.getAttribute('role') === 'group') seg.setAttribute('role', 'radiogroup');
+    seg.querySelectorAll(':scope > button').forEach((b) => {
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', b.classList.contains('on') ? 'true' : 'false');
+    });
+    /* The ten groups in Settings carry no label of their own — the visible one is a `.lbl`
+       sibling in the same row, which a screen reader has no way to associate on its own. So a
+       rider heard an unnamed radio group and three unexplained options where the screen plainly
+       says "Language". Point at the label that is already there rather than duplicating it. */
+    if (!seg.hasAttribute('aria-label') && !seg.hasAttribute('aria-labelledby')) {
+      const lbl = seg.closest('.list-row')?.querySelector(':scope > .lbl');
+      if (lbl) {
+        if (!lbl.id) lbl.id = `seg-lbl-${(segLabelSeq += 1)}`;
+        seg.setAttribute('aria-labelledby', lbl.id);
+      }
+    }
+  } catch { /* never let labelling break the control */ }
+}
+
 export function positionSegIndicator(seg, { animate = true } = {}) {
+  syncSegAria(seg);
   const indicator = seg?.querySelector(':scope > .seg-indicator');
   const active = seg?.querySelector('button.on');
   if (!indicator || !active) return;
   if (!animate) indicator.classList.add('no-anim');
-  indicator.style.left = `${active.offsetLeft}px`;
-  indicator.style.width = `${active.offsetWidth}px`;
+  /* Written as custom properties, not as `left`/`width` directly: the stylesheet turns the
+     offset into a `translate3d` so the slide runs on the compositor instead of doing layout on
+     every mode switch. The measurement is identical; only what the browser does with it
+     changes. */
+  indicator.style.setProperty('--seg-x', `${active.offsetLeft}px`);
+  indicator.style.setProperty('--seg-w', `${active.offsetWidth}px`);
   if (!animate) {
     // Force the no-transition style to apply before releasing it, or the browser can coalesce
     // both style writes into one frame and animate anyway.

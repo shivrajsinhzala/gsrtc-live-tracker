@@ -89,6 +89,10 @@ const en = {
   updated: 'Updated', justNow: 'just now', secsAgo: '{n}s ago', minsAgo: '{n} min ago',
   status: 'Status', statusOnTrip: 'On trip', statusRunning: 'Running', statusIdle: 'Idle', statusHalted: 'Halted', statusBreakdown: 'Breakdown',
   bus: 'Bus', route: 'Route', nextStop: 'Next stop', eta: 'ETA',
+  /* Deliberately NOT `eta`. The hero prints a live ETA computed from the bus's actual
+     position; this is the operator's timetable figure. Labelling both "ETA" put two
+     different times under the same word on one screen. */
+  etaScheduled: 'Scheduled arrival',
   routeBanner: 'Route',
   lastStation: 'Last station', departed: 'Departed', coordinates: 'Coordinates',
   conductor: 'Conductor', busConductor: 'Bus Conductor', callConductor: 'Call Conductor',
@@ -401,6 +405,11 @@ const en = {
   permLocationWhy: 'Shows stops around you and how far the bus is from where you are standing. It stays on your device.',
   permNotificationsWhy: 'Tells you when your bus is close, even with the app closed.',
   permAllow: 'Allow', permGranted: 'Allowed', permLater: 'Not now', permBlocked: 'Blocked',
+  /* `permBlocked` is a state word. A button has to name an action, so the dead-end screen
+     that offers a way out uses this instead. */
+  permHowToAllow: 'How to allow',
+  prevMonth: 'Previous month', nextMonth: 'Next month', refresh: 'Refresh',
+  lookUpBy: 'Look up by', nearbyMode: 'Nearby mode',
   permUnsupported: 'Not available in this browser',
   permNeedsInstall: 'Add ST Tracker to your home screen first — iOS only allows notifications for installed apps.',
   permWatchForPrompt: 'Tap Allow in the box that just appeared',
@@ -636,6 +645,7 @@ const gu = {
   updated: 'અપડેટ', justNow: 'હમણાં જ', secsAgo: '{n} સેકન્ડ પહેલાં', minsAgo: '{n} મિનિટ પહેલાં',
   status: 'સ્થિતિ', statusOnTrip: 'મુસાફરીમાં', statusRunning: 'ચાલુ', statusIdle: 'સ્થિર', statusHalted: 'રોકાયેલ', statusBreakdown: 'બગડેલ',
   bus: 'બસ', route: 'રૂટ', nextStop: 'આગળનું સ્ટોપ', eta: 'પહોંચવાનો સમય',
+  etaScheduled: 'સમયપત્રક મુજબ',
   routeBanner: 'રૂટ',
   lastStation: 'છેલ્લું સ્ટેશન', departed: 'ઉપડી', coordinates: 'લોકેશન',
   conductor: 'કંડક્ટર', busConductor: 'બસ કંડક્ટર', callConductor: 'કંડક્ટરને કૉલ કરો',
@@ -670,7 +680,7 @@ const gu = {
   plateHintT: 'નંબરનું ફોર્મેટ તપાસો',
   plateHintB: 'GSRTC પ્લેટ આવી હોય છે: GJ-18-ZT-1028 — રાજ્ય કોડ, જિલ્લા નંબર, પછી સિરીઝ અને આંકડા. PNR કે ટિકિટ નંબર અહીં ચાલશે નહીં.',
   plateEmpty: 'પહેલાં બસ નંબર અથવા સ્ટેશનનું નામ દાખલ કરો.',
-  offlineSince: 'તમે ઑફલાઇન છો · {ago} પહેલાંનો ડેટા',
+  offlineSince: 'તમે ઑફલાઇન છો · {ago}નો ડેટા',
   gpsStaleT: 'બસ પોતાનું લોકેશન મોકલતી નથી',
   gpsStaleB: 'આ બસ આજ માટે નોંધાયેલી છે પણ તેનું ટ્રેકર અત્યારે શાંત છે. લોકેશન મળતાં જ અહીં દેખાશે.',
   gpsPausedTitle: 'ઓપરેટર દ્વારા લાઇવ GPS થોડા સમય માટે બંધ છે',
@@ -933,6 +943,9 @@ const gu = {
   permLocationWhy: 'તમારી આસપાસના સ્ટોપ અને બસ તમારાથી કેટલી દૂર છે તે બતાવે છે. તે તમારા ડિવાઇસમાં જ રહે છે.',
   permNotificationsWhy: 'એપ બંધ હોય તો પણ બસ નજીક આવે ત્યારે જાણ કરે છે.',
   permAllow: 'મંજૂરી આપો', permGranted: 'મંજૂરી મળી', permLater: 'હમણાં નહીં', permBlocked: 'બ્લોક કરેલ',
+  permHowToAllow: 'મંજૂરી કેવી રીતે આપવી',
+  prevMonth: 'પાછલો મહિનો', nextMonth: 'આગલો મહિનો', refresh: 'રિફ્રેશ કરો',
+  lookUpBy: 'આના વડે શોધો', nearbyMode: 'નજીકનો મોડ',
   permUnsupported: 'આ બ્રાઉઝરમાં ઉપલબ્ધ નથી',
   permNeedsInstall: 'પહેલાં એસટી ટ્રેકર હોમ સ્ક્રીન પર ઉમેરો — iOS ફક્ત ઇન્સ્ટોલ કરેલી એપને નોટિફિકેશન આપે છે.',
   permWatchForPrompt: 'હમણાં દેખાયેલા બોક્સમાં Allow દબાવો',

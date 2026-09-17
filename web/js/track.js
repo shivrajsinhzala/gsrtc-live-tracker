@@ -70,6 +70,53 @@ let wakeLock = null;
 let lastHeading = null;
 let lastTrack = null;
 
+/*
+ * English place name -> Gujarati, accumulated from every station and stop list the app has
+ * already loaded.
+ *
+ * The live vehicle feed sends place names in Latin script only: `NextLocation`, `LastBusStation`
+ * and `RouteName` arrive as "Junagadh", "Jetpur", "Bhiloda to Kodinar". Rendering those raw
+ * meant a Gujarati reader saw the route capsule say ભિલોડા → કોડીનાર and the row 40px below it
+ * say "Bhiloda to Kodinar" — the same two places, one of them in the script they read more
+ * slowly, in the same card. Next stop is the single word worth reading in a half-second glance
+ * at a stand, so it is the worst one to leave in the wrong script.
+ *
+ * The trip's own stop list already carries both names, so the answer is nearly always in hand
+ * by the time these rows render. Unknown names fall through to the Latin string unchanged.
+ */
+const guByEnglish = new Map();
+
+function rememberNames(list) {
+  if (!Array.isArray(list)) return;
+  for (const s of list) {
+    const en = (s?.name || s?.StationName || '').trim();
+    const gu = (s?.nameGu || s?.StationNameGuj || '').trim();
+    if (en && gu) guByEnglish.set(en.toLowerCase(), gu);
+  }
+}
+
+/** Localise a bare upstream place name. Falls back to what the feed sent. */
+function localStation(name) {
+  const en = (name || '').trim();
+  if (!en) return en;
+  return localName(en, guByEnglish.get(en.toLowerCase()) || '');
+}
+
+/**
+ * Route names arrive as "A to B". Translating the halves separately keeps the pattern working
+ * without needing the whole string in the gazetteer, and leaves anything unrecognised alone.
+ */
+function localRouteName(raw) {
+  const s = (raw || '').trim();
+  if (!s) return s;
+  const m = s.match(/^(.+?)\s+(?:to|થી)\s+(.+)$/i);
+  if (!m) return localStation(s);
+  const a = localStation(m[1]);
+  const b = localStation(m[2]);
+  if (a === m[1].trim() && b === m[2].trim()) return s;
+  return getLang() === 'gu' ? `${a} થી ${b}` : `${a} to ${b}`;
+}
+
 // Derived-route state, only populated when we know which trip this is.
 let stops = [];
 let targetIndex = -1;         // the stop the rider is waiting at
@@ -169,6 +216,7 @@ export function init() {
       }
       // Text mode: station suggestions — format them so onPick knows it's a station
       const stations = await api.stations(q);
+      rememberNames(stations);
       return stations.map((s) => ({
         _station: true,
         name: s.StationName,
@@ -2294,10 +2342,11 @@ function render(row, pos) {
   const hasRouteAction = Boolean(trip || stops.length > 0 || (row && hasLiveRouteInfo(row)));
   const routeBtnLabel = targetIndex < 0 ? t('setYourStop') : t('routeShort');
 
-  const rawRoute = clean(row.RouteName);
+  rememberNames(stops);
+  const rawRoute = localRouteName(clean(row.RouteName));
   const statusFormatted = formatStatus(clean(row.Status));
-  const nextLoc = clean(row.NextLocation);
-  const lastStn = clean(row.LastBusStation);
+  const nextLoc = localStation(clean(row.NextLocation));
+  const lastStn = localStation(clean(row.LastBusStation));
   const depTime = formatDateTime(clean(row.DepartureDateTime));
   const upstreamEta = formatDateTime(clean(row.ETA));
 
@@ -2307,7 +2356,7 @@ function render(row, pos) {
     ...(nextLoc && nextLoc !== 'N/A' ? [[t('nextStop'), nextLoc]] : []),
     ...(lastStn && lastStn !== 'N/A' ? [[t('lastStation'), lastStn]] : []),
     ...(depTime ? [[t('departed'), depTime]] : []),
-    ...(upstreamEta ? [[t('eta'), upstreamEta]] : []),
+    ...(upstreamEta ? [[t('etaScheduled'), upstreamEta]] : []),
   ];
 
   if (row.ConductorMobile && (!conductorData || !conductorData.conductorMobile)) {
