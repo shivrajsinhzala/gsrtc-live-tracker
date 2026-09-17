@@ -253,32 +253,32 @@ function render() {
     </div>
 
     <!--
-      Last on the screen on purpose: everything the app actually does comes first, and the ask
-      comes after. rel="noopener noreferrer" because this is the one link in Settings that
-      leaves for a site we do not control.
+      The featured card at the bottom of Settings, and what earns it.
+      
+      This was the Buy Me a Coffee ask: a 40px glyph, a heading, a paragraph, a filled button
+      and a footnote, for something a rider taps once at most and most never tap at all. The
+      Founders Edition is the thing worth finding down here — a whole other build of the app —
+      and it was a one-line link underneath. They have swapped places. The coffee link stays,
+      as a line of text next to the byline, which is the size of the ask.
     -->
-    <a class="support-card" href="https://buymeacoffee.com/shivrajsinh.sh"
-      target="_blank" rel="noopener noreferrer">
-      <span class="sc-glyph">${icon('coffee')}</span>
-      <span class="sc-body">
-        <span class="sc-title">${esc(t('supportTitle'))}</span>
-        <span class="sc-text">${esc(t('supportBody'))}</span>
-        <span class="sc-cta">${icon('coffee', 'i i-sm')}${esc(t('supportCta'))}${
-          icon('external', 'i i-sm')}</span>
-        <span class="sc-note">${esc(t('supportNote'))}</span>
-      </span>
-    </a>
+    ${FOUNDERS_URL && !isFoundersEdition() ? `
+      <a class="fe-card" href="${esc(FOUNDERS_URL)}" target="_blank" rel="noopener noreferrer">
+        <span class="fe-glyph">${icon('zap')}</span>
+        <span class="fe-body">
+          <span class="fe-title">${esc(t('foundersEdition'))}</span>
+          <span class="fe-text">${esc(t('foundersEditionHint'))}</span>
+          <span class="fe-cta">${esc(t('foundersEditionCta'))}${icon('external', 'i i-sm')}</span>
+        </span>
+      </a>` : ''}
 
     <div class="app-version">
       <span>${esc(t('appName'))}${version ? ` · ${esc(t('version'))} ${esc(version)}` : ''}</span>
       <span class="av-by">${esc(t('builtBy'))}
         <a href="https://shivrajsinh.in" target="_blank" rel="noopener noreferrer"
           >shivrajsinh.in${icon('external', 'i i-xs')}</a></span>
-      ${FOUNDERS_URL && !isFoundersEdition() ? `
-        <a class="av-fe" href="${esc(FOUNDERS_URL)}" target="_blank" rel="noopener noreferrer">
-          ${icon('zap', 'i i-xs')}<span>${esc(t('foundersEdition'))}</span>
-          <span class="av-fe-hint">${esc(t('foundersEditionHint'))}</span>
-        </a>` : ''}
+      <a class="av-coffee" href="https://buymeacoffee.com/shivrajsinh.sh"
+        target="_blank" rel="noopener noreferrer"
+        >${icon('coffee', 'i i-xs')}<span>${esc(t('supportCta'))}</span></a>
     </div>`;
 
   updateMapCacheStat();

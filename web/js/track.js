@@ -3441,11 +3441,14 @@ function onStatusClick(e) {
  * handler — the sheet is not inside #track-status, so its clicks never reach that listener.
  */
 function openMoreActionsSheet() {
+  // Ordered by what this sheet is actually opened for. Sending the bus to someone is the
+  // common case — and on this app's routes that means WhatsApp before anything else — so the
+  // two sharing actions lead and the two lookups follow.
   const rows = [
-    { act: 'conductor', glyph: 'phone', label: t('conductor') },
-    { act: 'maps', glyph: 'gmap', label: t('mapsShort') },
     { act: 'whatsapp', glyph: 'whatsapp', label: t('shareWhatsApp') },
     { act: 'share', glyph: 'share', label: t('shareLive') },
+    { act: 'maps', glyph: 'gmap', label: t('mapsShort') },
+    { act: 'conductor', glyph: 'phone', label: t('conductor') },
   ];
   const body = document.createElement('div');
   body.className = 'flow more-actions-sheet';

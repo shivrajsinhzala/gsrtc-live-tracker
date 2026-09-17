@@ -2144,6 +2144,7 @@ button.kv:hover,
   grid-template-columns: repeat(3, 1fr);
 }
 .actions-subrow.three-primary .icon-pill { grid-column: span 1; }
+
 .actions-subrow.three-primary .btn-route.is-muted {
   opacity: .45;
   pointer-events: none;
@@ -2178,6 +2179,26 @@ button.kv:hover,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/*
+ * More is the busiest of the three, so it does not look like the other two.
+ *
+ * It is the way to everything a rider does with a bus once they have found it — send it to
+ * someone on WhatsApp, share the live link, open it in Maps, call the conductor. Three
+ * identical grey pills gave the most-used of them no more weight than "Save", so it read as
+ * the leftovers drawer rather than the place to go. Tinted rather than filled: the hero alert
+ * button above is the one solid brand element in this card and has to stay that way.
+ */
+.actions-subrow .btn-more {
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 32%, transparent);
+  color: var(--brand-soft-ink);
+  font-weight: 750;
+}
+.actions-subrow .btn-more svg { color: var(--brand); }
+.actions-subrow .btn-more:active {
+  background: color-mix(in srgb, var(--brand) 18%, var(--brand-soft));
+}
+
 .actions-subrow .icon-pill .i {
   width: 15px;
   height: 15px;
@@ -4126,36 +4147,6 @@ body.tour-open { overflow: hidden; }
    Featured, but it must not shout: it sits below everything the app actually does, uses the
    brand tint rather than a solid brand fill, and states plainly that nothing is locked behind
    it. A donation ask that looks too much like a paid ad would erode trust. */
-.support-card {
-  display: flex; gap: var(--space-2); align-items: flex-start;
-  padding: var(--space-3);
-  background: var(--brand-soft);
-  /* Plain border first: a browser without color-mix drops the whole declaration, and a card
-     with no edge at all reads as broken rather than as understated. */
-  border: 1px solid var(--line);
-  border-color: color-mix(in srgb, var(--brand) 18%, transparent);
-  border-radius: var(--r-lg);
-  color: inherit; text-decoration: none;
-  transition: transform .15s, box-shadow .15s;
-}
-.support-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-3); }
-.support-card:active { transform: none; }
-.sc-glyph {
-  flex: none; width: 40px; height: 40px; border-radius: 12px;
-  display: grid; place-items: center;
-  background: var(--brand); color: var(--brand-ink);
-}
-.sc-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.sc-title { font-weight: 700; font-size: calc(15px * var(--step)); color: var(--brand-soft-ink); }
-.sc-text { color: var(--ink-2); font-size: calc(13px * var(--step)); line-height: 1.5; }
-.sc-cta {
-  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
-  margin-top: 2px; padding: 9px 14px; border-radius: var(--r-sm);
-  background: var(--brand); color: var(--brand-ink);
-  font-weight: 650; font-size: calc(13.5px * var(--step));
-}
-.sc-note { color: var(--ink-3); font-size: calc(11.5px * var(--step)); }
-
 .app-version {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   text-align: center; color: var(--ink-3);
@@ -4982,28 +4973,50 @@ ins.adsbygoogle:not([data-st-slot]) iframe {
   max-width: 100% !important;
 }
 
-/* The Founders Edition link, under the build number in Settings. Quiet by design. */
-.av-fe {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 10px var(--space-3);
+/*
+ * The Founders Edition card — the featured slot at the bottom of Settings.
+ *
+ * It took the shape the Buy Me a Coffee card used to have, because it is the thing down here
+ * actually worth finding: a whole other build of the app, ad-free, in the maker's own design.
+ * The coffee ask traded places with it and is now the line below.
+ */
+.fe-card {
+  display: flex; gap: var(--space-2); align-items: flex-start;
+  padding: var(--space-3);
+  background: var(--brand-soft);
+  /* Plain border first: a browser without color-mix drops the whole declaration, and a card
+     with no edge at all reads as broken rather than as understated. */
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--ink-2);
-  text-decoration: none;
-  font-size: calc(12.5px * var(--step));
-  font-weight: 650;
+  border-color: color-mix(in srgb, var(--brand) 18%, transparent);
+  border-radius: var(--r-lg);
+  color: inherit; text-decoration: none;
+  transition: transform .15s, box-shadow .15s;
 }
-.av-fe .av-fe-hint {
-  grid-column: 1 / -1;
-  color: var(--ink-3);
-  font-weight: 450;
-  font-size: calc(11.5px * var(--step));
+.fe-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-3); }
+.fe-card:active { transform: none; }
+.fe-glyph {
+  flex: none; width: 40px; height: 40px; border-radius: 12px;
+  display: grid; place-items: center;
+  background: var(--brand); color: var(--brand-ink);
 }
-.av-fe:active { background: var(--surface-2); }
+.fe-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fe-title { font-weight: 700; font-size: calc(15px * var(--step)); color: var(--brand-soft-ink); }
+.fe-text { color: var(--ink-2); font-size: calc(13px * var(--step)); line-height: 1.5; }
+.fe-cta {
+  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
+  margin-top: 2px; padding: 9px 14px; border-radius: var(--r-sm);
+  background: var(--brand); color: var(--brand-ink);
+  font-weight: 650; font-size: calc(13.5px * var(--step));
+}
+
+/* The coffee ask, at the size of the ask. */
+.av-coffee {
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-top: 2px;
+  color: var(--ink-3); text-decoration: none;
+  font-size: calc(12px * var(--step));
+}
+.av-coffee:hover { color: var(--ink-2); text-decoration: underline; }
 
 /* -------------------------------------------------- AdSense Auto-Ads Suppression */
 
