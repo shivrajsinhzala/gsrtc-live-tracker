@@ -23,6 +23,16 @@ import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js
 // Shared with the crash reporter (stats.js) so the version shown here and the version stamped
 // on a crash report can never disagree — they drifted once, and the crash log lost its stamp.
 const SCRIPT_V = stats.appVersion();
+
+/**
+ * The Founders Edition lives on its own host and is linked from here rather than advertised.
+ *
+ * It is the same tracker with the maker's own design and no ads — worth finding, not worth
+ * interrupting anyone with. Settings, under the build number, is where the people who go
+ * looking already are. The link hides itself when the app is already running that edition.
+ */
+const FOUNDERS_URL = 'https://dev.tracker.shivrajsinh.in';
+const isFoundersEdition = () => document.documentElement.dataset.edition === 'founders';
 let version = SCRIPT_V;
 let updateStatusText = '';
 
@@ -264,6 +274,11 @@ function render() {
       <span class="av-by">${esc(t('builtBy'))}
         <a href="https://shivrajsinh.in" target="_blank" rel="noopener noreferrer"
           >shivrajsinh.in${icon('external', 'i i-xs')}</a></span>
+      ${FOUNDERS_URL && !isFoundersEdition() ? `
+        <a class="av-fe" href="${esc(FOUNDERS_URL)}" target="_blank" rel="noopener noreferrer">
+          ${icon('zap', 'i i-xs')}<span>${esc(t('foundersEdition'))}</span>
+          <span class="av-fe-hint">${esc(t('foundersEditionHint'))}</span>
+        </a>` : ''}
     </div>`;
 
   updateMapCacheStat();

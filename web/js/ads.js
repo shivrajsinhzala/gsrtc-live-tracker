@@ -197,7 +197,18 @@ function fillPosition(wrap) {
  * @param {string} [screen] The screen id, e.g. 'home'. Omitted means every position currently
  *   laid out.
  */
+/**
+ * The Founders Edition carries no ads at all.
+ *
+ * The server already strips the AdSense loader from that shell, so nothing would fill anyway —
+ * but the slots would still be built, reserve their 100px, and collapse a few seconds later,
+ * which is a visible shrug on every screen. Bailing here means the markup is simply inert.
+ */
+const isFoundersEdition = () => typeof document !== 'undefined'
+  && document.documentElement.dataset.edition === 'founders';
+
 export function initAds(screen) {
+  if (isFoundersEdition()) return;
   if (screen === 'settings') return;
   const root = screen ? document.getElementById(`s-${screen}`) : document;
   if (!root) return;

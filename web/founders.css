@@ -1,0 +1,216 @@
+/*
+ * ST Tracker — Founders Edition.
+ *
+ * Served only on dev.tracker.shivrajsinh.in, layered over styles.css. Same app, same data,
+ * same behaviour: this file changes nothing but how it looks, and it does that entirely by
+ * re-declaring the tokens styles.css already reads. There is no component rewritten here and
+ * no markup that exists only in this edition — anything added to the app renders in this theme
+ * without being touched, which is the only way a re-skin survives contact with future work.
+ *
+ * The look is taken from shivrajsinh.in: bone paper, near-black ink, a signal yellow, and the
+ * three type families that carry it. Flat, hard-edged, zero radius, offset shadows instead of
+ * blurs. It reads as an instrument rather than a consumer app, which is the point.
+ */
+
+/* ------------------------------------------------------------------ type */
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('vendor/fonts/bebas-neue-400.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('vendor/fonts/space-grotesk-700.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('vendor/fonts/jetbrains-mono-700.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* ------------------------------------------------------------------ light */
+:root[data-edition="founders"] {
+  --bg: #f8f7f4;
+  --bg-grad: none;
+  --surface: #ffffff;
+  --surface-2: #f1efe9;
+  --surface-3: #e5e2d9;
+  --ink: #0a0a0a;
+  --ink-2: #3a3a3a;
+  --ink-3: #6b6b6b;
+  --line: #0a0a0a;
+  --line-2: #d6d2c6;
+
+  /* Yellow is the signal colour, and it only works on ink — never as a text colour. */
+  --brand: #0a0a0a;
+  --brand-2: #0a0a0a;
+  --brand-ink: #ffe900;
+  /* --brand-soft is a *surface* in styles.css (hero cards, badges, focus rings). Full #ffe900
+     there turns those into slabs of highlighter; the signal yellow stays on --brand-ink and
+     the accents, where it is doing the job it does on the portfolio. */
+  --brand-soft: #fff8c4;
+  --brand-soft-ink: #0a0a0a;
+
+  --accent: #c2410c;
+  --accent-bg: #ff5e00;
+  --accent-soft: #ffe7c9;
+
+  --live: #0a7d55;
+  --live-dot: #00c46a;
+  --live-soft: #d8f5e6;
+
+  --warn: #b03a00;
+  --warn-soft: #ffe9d6;
+  --danger: #c00054;
+  --danger-soft: #ffe0ec;
+
+  /* Offset, not blurred. A brutalist shadow is a second edge, not a glow. */
+  --shadow-1: 2px 2px 0 #0a0a0a;
+  --shadow-2: 3px 3px 0 #0a0a0a;
+  --shadow-3: 6px 6px 0 #0a0a0a;
+
+  --r-lg: 0px;
+  --r: 0px;
+  --r-sm: 0px;
+  --r-pill: 0px;
+  --r-full: 0px;
+
+  --font: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Bebas Neue', 'Space Grotesk', sans-serif;
+}
+
+/* ------------------------------------------------------------------ dark */
+/* The portfolio is a light design, so this is an interpretation rather than a copy: the same
+   ink and yellow with their roles swapped, keeping the edges and losing nothing. */
+:root[data-edition="founders"][data-theme="dark"] {
+  --bg: #0a0a0a;
+  --bg-grad: none;
+  --surface: #141414;
+  --surface-2: #1c1c1c;
+  --surface-3: #2a2a2a;
+  --ink: #f8f7f4;
+  --ink-2: #c4c4c4;
+  --ink-3: #8f8f8f;
+  --line: #f8f7f4;
+  --line-2: #333333;
+
+  --brand: #ffe900;
+  --brand-2: #ffe900;
+  --brand-ink: #0a0a0a;
+  /* Neutral block, yellow lettering — an olive-tinted card reads as a stain, not a highlight. */
+  --brand-soft: #1c1c1c;
+  --brand-soft-ink: #ffe900;
+
+  --accent: #ff8c42;
+  --accent-bg: #ff5e00;
+  --accent-soft: #2e1a00;
+
+  --live: #00c46a;
+  --live-dot: #00c46a;
+  --live-soft: #06281a;
+
+  --warn: #ffb057;
+  --warn-soft: #2e1f06;
+  --danger: #ff4d8d;
+  --danger-soft: #2e0a1a;
+
+  --shadow-1: 2px 2px 0 #f8f7f4;
+  --shadow-2: 3px 3px 0 #f8f7f4;
+  --shadow-3: 6px 6px 0 #f8f7f4;
+}
+
+/* ------------------------------------------------------- brutalist edges */
+/*
+ * styles.css draws its borders with `--line`, which is already re-declared above, so most of
+ * the hard edges arrive on their own. What needs saying explicitly is weight: a 1px black line
+ * is not the same gesture as a 3px one, and the difference is the whole style.
+ */
+:root[data-edition="founders"] .card,
+:root[data-edition="founders"] .sheet,
+:root[data-edition="founders"] .field,
+:root[data-edition="founders"] .btn,
+:root[data-edition="founders"] .chip,
+:root[data-edition="founders"] .seg,
+:root[data-edition="founders"] .note,
+:root[data-edition="founders"] .toast,
+:root[data-edition="founders"] .tabbar {
+  border-width: 3px;
+  border-style: solid;
+  border-color: var(--line);
+}
+
+:root[data-edition="founders"] .btn:active,
+:root[data-edition="founders"] .chip:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+/* Headings and numerals carry the display and mono faces; body text stays Space Grotesk. */
+:root[data-edition="founders"] h1,
+:root[data-edition="founders"] h2,
+:root[data-edition="founders"] .sec-title,
+:root[data-edition="founders"] #app-title,
+:root[data-edition="founders"] #sheet-title,
+:root[data-edition="founders"] .empty .t1,
+:root[data-edition="founders"] .fr-title,
+:root[data-edition="founders"] .commute-title .legs {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+/* Bebas is a display face — it earns headings and loses its shape on dense UI text, so the
+   body copy under each of those headings deliberately stays Space Grotesk. */
+:root[data-edition="founders"] .empty .t2,
+:root[data-edition="founders"] .fr-body {
+  font-family: var(--font);
+  text-transform: none;
+}
+
+:root[data-edition="founders"] .num,
+:root[data-edition="founders"] .tah-plate,
+:root[data-edition="founders"] .ad-label,
+:root[data-edition="founders"] .cap {
+  font-family: var(--font-mono);
+  letter-spacing: -.01em;
+}
+
+/* The tab bar is the one surface that reads better as a hard slab than a floating capsule. */
+:root[data-edition="founders"] .tabbar {
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: none;
+  /* Opaque, not glass. The stock bar is 86% white over a 20px blur, which is the opposite
+     gesture to a hard-edged theme — and being see-through, page content scrolling underneath
+     showed through the bar instead of ending at it. */
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* The edition's one piece of chrome: a mono strip naming the build, in the portfolio's voice. */
+.fe-stamp {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: var(--brand-soft);
+  color: var(--brand-soft-ink);
+  border-bottom: 3px solid var(--line);
+  padding: 6px var(--gut);
+  text-align: center;
+}
+:root[data-edition="founders"] .fe-stamp { display: block; }
+
+/* No ads in this edition: the server strips the loader, initAds() bails, and these make sure
+   the markup that remains takes up no room at all. */
+:root[data-edition="founders"] .ad-slot-wrap {
+  display: none !important;
+}

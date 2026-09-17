@@ -4959,6 +4959,29 @@ ins.adsbygoogle[data-ad-status="unfilled"],
   display: block;
 }
 
+/* The Founders Edition link, under the build number in Settings. Quiet by design. */
+.av-fe {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  text-decoration: none;
+  font-size: calc(12.5px * var(--step));
+  font-weight: 650;
+}
+.av-fe .av-fe-hint {
+  grid-column: 1 / -1;
+  color: var(--ink-3);
+  font-weight: 450;
+  font-size: calc(11.5px * var(--step));
+}
+.av-fe:active { background: var(--surface-2); }
+
 /* -------------------------------------------------- AdSense Auto-Ads Suppression */
 
 /* Strictly format ONLY our intentionally placed, bottom-of-screen manual ad unit */

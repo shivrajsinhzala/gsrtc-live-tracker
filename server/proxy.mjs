@@ -2009,6 +2009,55 @@ function withRating(html, { count, average }) {
   return html.replace(anchor, block);
 }
 
+/**
+ * The Founders Edition: the same app, re-skinned, on its own host.
+ *
+ * It is one build and one deploy — the edition is decided here, from the Host header, rather
+ * than by a second bundle or a fork. Everything downstream (the API, the tracker, saved
+ * commutes) is shared, so the two editions cannot drift apart in behaviour; the only
+ * differences are a stylesheet layered over styles.css and the absence of the ad loader.
+ *
+ * `data-edition` on <html> is what founders.css keys off. It is stamped server-side rather
+ * than detected in the client so the theme is present in the first paint — a re-skin that
+ * arrives a frame late is a flash of the wrong design on every load.
+ */
+const FOUNDERS_HOSTS = new Set(
+  (process.env.FOUNDERS_HOSTS || 'dev.tracker.shivrajsinh.in')
+    .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
+);
+
+const isFoundersHost = (req) => {
+  const host = String(req?.headers?.host || '').toLowerCase().split(':')[0];
+  return FOUNDERS_HOSTS.has(host);
+};
+
+/**
+ * Stamps the edition onto the shell and swaps what that edition ships.
+ *
+ * The AdSense loader is removed rather than hidden: the Founders Edition is ad-free, and a page
+ * that still fetches the ad script is not ad-free, it is an ad-free-looking page that has
+ * already told Google someone is reading it.
+ */
+function asFoundersEdition(html, version) {
+  let out = html.replace('<html lang', '<html data-edition="founders" lang');
+  if (out === html) out = html.replace(/<html/i, '<html data-edition="founders"');
+  out = out.replace(
+    /<script[^>]*pagead2\.googlesyndication\.com[^>]*><\/script>\s*/gi,
+    '',
+  );
+  out = out.replace(
+    '</head>',
+    `<link rel="stylesheet" href="founders.css?v=${version}" />\n</head>`,
+  );
+  // One line of chrome, in the portfolio's own voice, so the edition identifies itself. The
+  // element is inert and styled entirely by founders.css; the standard shell never sees it.
+  out = out.replace(
+    '<body>',
+    `<body>\n<div class="fe-stamp" role="note">SZ://DEV \u2014 FOUNDERS EDITION \u00b7 v${version}</div>`,
+  );
+  return out;
+}
+
 const staticCache = new Map();
 
 async function serveStatic(req, res, pathname, { status = 200 } = {}) {
@@ -2044,7 +2093,12 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   // 304 would keep serving yesterday's figure to the crawler that came for today's.
   const rating = rel === '/index.html' ? ratingSummary() : null;
   const ratingSig = rating ? `-r${rating.count}x${String(rating.average).replace('.', '')}` : '';
-  const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}${ratingSig}"`;
+  // The two editions serve different bytes from the same file, so the edition has to be part
+  // of the validator — otherwise a founders client revalidates and is handed a 304 for the
+  // standard shell it never had.
+  const founders = rel === '/index.html' && isFoundersHost(req);
+  const editionSig = founders ? '-fe' : '';
+  const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}${ratingSig}${editionSig}"`;
   // Only a 200 may collapse to a 304. An error page revalidating into "not modified" would
   // answer a missing URL with a success status and an empty body.
   if (status === 200 && req.headers['if-none-match'] === etag) {
@@ -2067,12 +2121,13 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
           : (REVALIDATE.test(file) || rel === '/' ? 'no-cache' : 'public, max-age=604800'))));
 
   // In-memory static cache for fast sub-millisecond responses without disk I/O or on-the-fly recompression
-  const cacheKey = `${file}:${stat.mtimeMs}`;
+  const cacheKey = `${file}:${stat.mtimeMs}${editionSig}`;
   let entry = staticCache.get(cacheKey);
 
   if (!entry || rating) {
     let body = await fsp.readFile(file);
     if (rating) body = Buffer.from(withRating(body.toString('utf8'), rating), 'utf8');
+    if (founders) body = Buffer.from(asFoundersEdition(body.toString('utf8'), PKG.version), 'utf8');
 
     const compressible = body.length > 1024 && COMPRESSIBLE.test(type);
     const [brBuf, gzBuf] = compressible
