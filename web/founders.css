@@ -55,18 +55,33 @@
   --brand-soft: #fff8c4;
   --brand-soft-ink: #0a0a0a;
 
-  --accent: #c2410c;
-  --accent-bg: #ff5e00;
+  /*
+   * The whole portfolio palette, with a job each rather than a yellow app with three unused
+   * swatches: cyan means a bus is moving, magenta means something is wrong, orange means late.
+   * Colour that carries meaning is easier to read at a glance than colour that decorates.
+   *
+   * Each one appears twice, and the split matters. The pure hues are FILLS — #00f5ff is 1.4:1
+   * against this paper and unreadable as text, #ffe900 is 1.2:1 — so they carry ink on top,
+   * exactly as the yellow header bar does on shivrajsinh.in. The darkened variants beside them
+   * are the text colours, chosen to clear 4.5:1 on bone.
+   */
+  --accent: #b03a00;          /* orange, as text */
+  --accent-bg: #ff5e00;       /* orange, as fill */
   --accent-soft: #ffe7c9;
 
-  --live: #0a7d55;
-  --live-dot: #00c46a;
-  --live-soft: #d8f5e6;
+  --live: #00707a;            /* cyan, as text */
+  --live-dot: #00f5ff;        /* cyan, pure — it sits on ink */
+  --live-soft: #d3feff;
 
   --warn: #b03a00;
-  --warn-soft: #ffe9d6;
-  --danger: #c00054;
+  --warn-soft: #ffe7c9;
+  --danger: #c00054;          /* magenta, as text */
   --danger-soft: #ffe0ec;
+
+  --fe-yellow: #ffe900;
+  --fe-cyan: #00f5ff;
+  --fe-magenta: #e00062;
+  --fe-orange: #ff5e00;
 
   /* Offset, not blurred. A brutalist shadow is a second edge, not a glow. */
   --shadow-1: 2px 2px 0 #0a0a0a;
@@ -110,14 +125,20 @@
   --accent-bg: #ff5e00;
   --accent-soft: #2e1a00;
 
-  --live: #00c46a;
-  --live-dot: #00c46a;
-  --live-soft: #06281a;
+  /* On near-black the pure hues are readable as text, so they are used straight. */
+  --live: #00f5ff;
+  --live-dot: #00f5ff;
+  --live-soft: #04262a;
 
-  --warn: #ffb057;
-  --warn-soft: #2e1f06;
+  --warn: #ff8c42;
+  --warn-soft: #2e1a06;
   --danger: #ff4d8d;
   --danger-soft: #2e0a1a;
+
+  --fe-yellow: #ffe900;
+  --fe-cyan: #00f5ff;
+  --fe-magenta: #ff4d8d;
+  --fe-orange: #ff8c42;
 
   --shadow-1: 2px 2px 0 #f8f7f4;
   --shadow-2: 3px 3px 0 #f8f7f4;
@@ -194,20 +215,135 @@
   -webkit-backdrop-filter: none;
 }
 
+/*
+ * Nothing is rounded, including the parts that hardcode their own radius.
+ *
+ * Setting --r-lg/--r/--r-sm/--r-pill to 0 gets most of the way there, but a dozen components
+ * write a literal px or 999px instead of reading the token — the tab bar, the seg indicator,
+ * the install pill, the status dot, the sheet's top corners, the small glyph tiles. The result
+ * was a theme that looked half-applied rather than deliberate: hard 3px boxes everywhere and
+ * then a floating rounded capsule at the bottom of the screen.
+ *
+ * This is one place rather than twelve because the alternative is chasing each component's own
+ * rule, and any component added later would arrive rounded again.
+ */
+:root[data-edition="founders"] .tabbar,
+:root[data-edition="founders"] .sheet,
+:root[data-edition="founders"] .seg,
+:root[data-edition="founders"] .seg-indicator,
+:root[data-edition="founders"] .seg button,
+:root[data-edition="founders"] .header-install,
+:root[data-edition="founders"] .broadcast-x,
+:root[data-edition="founders"] .status-dot,
+:root[data-edition="founders"] .fr-glyph,
+:root[data-edition="founders"] .me-glyph,
+:root[data-edition="founders"] .sc-glyph,
+:root[data-edition="founders"] .fe-glyph,
+:root[data-edition="founders"] .row-glyph,
+:root[data-edition="founders"] .glyph,
+:root[data-edition="founders"] .iconbtn,
+:root[data-edition="founders"] .icon-btn,
+:root[data-edition="founders"] .chip,
+:root[data-edition="founders"] .badge,
+:root[data-edition="founders"] .btn,
+:root[data-edition="founders"] .input,
+:root[data-edition="founders"] .field,
+:root[data-edition="founders"] .card,
+:root[data-edition="founders"] .toast,
+:root[data-edition="founders"] .ad-slot-wrap ins {
+  border-radius: 0 !important;
+}
+
+/*
+ * The broadcast banner came through in the stock theme's colours — a mint block that belongs to
+ * a different design. Given it is the owner's own announcement channel it should read as part
+ * of the edition, so it takes the same ink-on-paper treatment with a hard rule under it.
+ */
+:root[data-edition="founders"] .broadcast-in {
+  border-bottom: 3px solid var(--line);
+}
+
 /* The edition's one piece of chrome: a mono strip naming the build, in the portfolio's voice. */
 .fe-stamp {
   display: none;
+  position: relative;
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: .04em;
   text-transform: uppercase;
-  background: var(--brand-soft);
-  color: var(--brand-soft-ink);
+  background: var(--fe-yellow);
+  color: #0a0a0a;
   border-bottom: 3px solid var(--line);
   padding: 6px var(--gut);
   text-align: center;
 }
+/* The four hues as one hard strip under the stamp — no gradient, four blocks, the way the
+   portfolio uses them. It is the edition's signature and the only purely decorative colour
+   in the build. */
+.fe-stamp::after {
+  content: '';
+  position: absolute; left: 0; right: 0; bottom: -3px; height: 3px;
+  background: linear-gradient(90deg,
+    var(--fe-yellow) 0 25%, var(--fe-cyan) 25% 50%,
+    var(--fe-magenta) 50% 75%, var(--fe-orange) 75% 100%);
+}
 :root[data-edition="founders"] .fe-stamp { display: block; }
+
+/* ------------------------------------------------------- colour, applied */
+/*
+ * Where the palette actually lands. Each rule uses a colour that already means something in
+ * the token layer above, so these are not new decisions — they are the same four hues showing
+ * up in the places a rider is already looking.
+ */
+
+/* A live bus is cyan, and the dot is the one place the pure hue sits unaccompanied. */
+:root[data-edition="founders"] .live-dot,
+:root[data-edition="founders"] .sd-light {
+  box-shadow: 0 0 0 2px var(--line);
+}
+
+/* Section headings get a rule in the brand hue: it breaks a long scroll into blocks without
+   adding another border to a design that already has many. */
+:root[data-edition="founders"] .sec-title {
+  border-bottom: 3px solid var(--fe-yellow);
+  padding-bottom: 4px;
+}
+
+/* The active tab is marked, not merely coloured — at 11px the colour alone was doing too much
+   work on a bar where every item is the same shape. */
+:root[data-edition="founders"] .tabbar button.on {
+  color: var(--ink);
+  box-shadow: inset 0 3px 0 0 var(--fe-yellow);
+}
+
+/* Destructive and warning rows take magenta and orange rather than the stock red/amber, so the
+   whole app speaks in the four hues. */
+:root[data-edition="founders"] .danger,
+:root[data-edition="founders"] .row-glyph.danger { color: var(--danger); }
+
+/*
+ * The primary button is the yellow bar itself: yellow ground, near-black lettering.
+ *
+ * The first version set `background: var(--ink)` with yellow text, which reads well on the
+ * light theme and inverts catastrophically on the dark one — `--ink` is #f8f7f4 there, so the
+ * Track button came out cream with yellow lettering on top of it. Pinning both sides means the
+ * one action a rider is looking for is the same high-contrast object in either theme, and it
+ * is the treatment the portfolio's own header uses.
+ */
+:root[data-edition="founders"] .btn-primary-hero,
+:root[data-edition="founders"] .fe-cta,
+:root[data-edition="founders"] #track-go,
+:root[data-edition="founders"] #home-track-go,
+:root[data-edition="founders"] #home-route-go,
+:root[data-edition="founders"] #pnr-go,
+:root[data-edition="founders"] #home-pnr-go {
+  background: var(--fe-yellow);
+  color: #0a0a0a;
+  border: 3px solid var(--line);
+  font-weight: 750;
+}
+:root[data-edition="founders"] .btn-primary-hero svg,
+:root[data-edition="founders"] .fe-cta svg { color: #0a0a0a; }
 
 /* No ads in this edition: the server strips the loader, initAds() bails, and these make sure
    the markup that remains takes up no room at all. */

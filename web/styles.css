@@ -2149,11 +2149,26 @@ button.kv:hover,
   opacity: .45;
   pointer-events: none;
 }
+/*
+ * The sheet body had no padding at all while its header has 14px, so the list sat flush against
+ * the left, right and bottom edges — the last row's bottom was exactly the sheet's bottom — and
+ * none of it lined up with the title above it. Matching the header's inset fixes the alignment;
+ * the bottom pad (plus the safe-area inset, since this sheet reaches the bottom of the screen)
+ * stops the final row colliding with the edge and, on a phone, the home indicator.
+ */
+.more-actions-sheet {
+  padding: 2px 14px calc(14px + env(safe-area-inset-bottom));
+}
 .more-actions-sheet .more-action-row {
   width: 100%;
   justify-content: flex-start;
   gap: 10px;
   height: 46px;
+}
+/* `.flow` spaces paragraphs, not menu rows — 14px between them read as four separate cards
+   rather than one list. */
+.more-actions-sheet > .more-action-row + .more-action-row {
+  margin-top: 8px;
 }
 .actions-subrow .icon-pill {
   height: 40px;
