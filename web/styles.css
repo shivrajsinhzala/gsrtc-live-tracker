@@ -289,6 +289,64 @@ textarea,
   border-radius: 6px;
 }
 
+/*
+ * The surfaces the browser draws for us.
+ *
+ * Text selection, the caret, form-control accents, underline placement and the scrollbar all
+ * ship with a platform default — Chrome's blue — that belongs to no design system. Left alone
+ * they are the seam where a themed page turns back into a browser window: a blue highlight
+ * dragged across bone-and-ink, a blue tick in a yellow checkbox. They cost five rules and they
+ * are the cheapest evidence that a page was built rather than assembled.
+ *
+ * All of it reads from the tokens, so the Founders Edition inherits its own palette here
+ * without a single extra rule.
+ */
+::selection {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+::-moz-selection {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+/* The caret is the one piece of UI that is only ever the user's own position. */
+input, textarea, [contenteditable] {
+  caret-color: var(--brand);
+}
+
+/* Checkboxes, radios and range thumbs, which otherwise render in the platform accent. */
+:root {
+  accent-color: var(--brand);
+}
+
+/* Underlines that clear their descenders instead of striking through them. */
+a:not(.btn):not(.chip):not(.list-row) {
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: from-font;
+}
+
+/*
+ * The page scrollbar. The chip rows already hide theirs deliberately; this is the one the
+ * rider actually drags, and on a dark theme a default light scrollbar is a bright stripe down
+ * the edge of the screen.
+ */
+@supports (scrollbar-color: auto) {
+  .wrap, .sheet-body { scrollbar-color: var(--surface-3) transparent; }
+}
+.wrap::-webkit-scrollbar, .sheet-body::-webkit-scrollbar { width: 10px; }
+.wrap::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb {
+  background: var(--surface-3);
+  border-radius: var(--r-pill);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.wrap::-webkit-scrollbar-thumb:hover, .sheet-body::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+  background-clip: content-box;
+}
+.wrap::-webkit-scrollbar-track, .sheet-body::-webkit-scrollbar-track { background: transparent; }
+
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
