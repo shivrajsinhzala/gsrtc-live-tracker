@@ -218,6 +218,10 @@ export function init() {
   });
 
   $('#track-go').addEventListener('click', () => start($('#plate').value));
+  $('#track-change-btn')?.addEventListener('click', () => {
+    updateTrackSearchVisibility(false);
+    $('#plate')?.focus();
+  });
   $('#plate').addEventListener('keydown', (e) => {
     // Gate on an actual highlighted suggestion (aria-activedescendant), not merely an open
     // dropdown — aria-expanded flips true the instant results appear, before anything is
@@ -611,6 +615,7 @@ function resetBusTracking() {
   routeLayer = null; routeDrawnFor = null;
   if (map) map._stUserMoved = false;
   lastAlertedIconState = null;
+  updateTrackSearchVisibility(false);
 }
 
 let isStartingTrack = false;
@@ -714,6 +719,7 @@ export async function start(nextPlate, context = null) {
     clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
     clarity.tag('active_plate', next);
     renderChips();
+    updateTrackSearchVisibility(true);
     emit('nav', 'track');
     requestWakeLock();
     ensureMyLocation();
@@ -2075,9 +2081,27 @@ async function ensureMyLocation() {
 }
 
 /* ------------------------------------------------------------------ render */
+function updateTrackSearchVisibility(active) {
+  const showSearch = !active;
+  $('#track-mode')?.toggleAttribute('hidden', active);
+  $('#plate-row')?.toggleAttribute('hidden', active);
+  $('#pnr-row')?.toggleAttribute('hidden', true); // pnr handled by mode, but hide when active
+  const activeHeader = $('#track-active-header');
+  if (activeHeader) {
+    activeHeader.hidden = !active;
+    if (active) {
+      const plateEl = $('#track-active-plate');
+      if (plateEl) plateEl.textContent = plate;
+    }
+  }
+  // Keep chips visible always, but they are below
+}
+
 export function renderIdle() {
+  updateTrackSearchVisibility(false);
   $('#track-status').innerHTML = emptyState({
     glyph: 'bus', title: t('trackEmptyT'), body: t('trackEmptyB'),
+    hint: t('trackEmptyHint') || 'Try a station name like “Rajkot” or a full plate like GJ-18-ZT-1028. You can also paste a PNR.',
   });
 }
 
@@ -2295,15 +2319,12 @@ function render(row, pos) {
           ${alertIconSvg(alerted)}
           <span>${esc(alerted ? t('alertHeroOn') : t('alertHero'))}</span>
         </button>
-        <div class="actions-subrow${hasRouteAction ? ' has-route' : ''}">
+        <div class="actions-subrow three-primary">
           ${hasRouteAction ? `<button class="btn ghost icon-pill btn-route" data-act="route">${icon('route', 'i i-sm')}<span>${
-            esc(routeBtnLabel)}</span></button>` : ''}
-          <button class="btn ghost icon-pill btn-conductor" data-act="open-conductor">${icon('phone', 'i i-sm')}<span>${esc(t('conductor'))}</span></button>
-          <button class="btn ghost icon-pill btn-maps" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('mapsShort'))}</span></button>
+            esc(routeBtnLabel)}</span></button>` : `<button class="btn ghost icon-pill btn-route" data-act="route" style="opacity:.65">${icon('route', 'i i-sm')}<span>${esc(t('routeShort'))}</span></button>`}
           <button class="btn ghost icon-pill btn-save${saved ? ' is-saved' : ''}" data-act="save">${
             (saved ? iconFilled : icon)('star', 'i i-sm')}<span>${esc(saved ? t('savedBus') : t('saveBus'))}</span></button>
-          <button class="btn ghost icon-pill btn-wa" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>${esc(t('shareWhatsApp'))}</span></button>
-          <button class="btn ghost icon-pill btn-share" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
+          <button class="btn ghost icon-pill btn-more" data-act="more-actions">${icon('dots', 'i i-sm')}<span>${esc(t('more') || 'More')}</span></button>
         </div>
        </div>`
     + (conductorOpen ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
@@ -3254,9 +3275,19 @@ function onStatusClick(e) {
   const followBtn = e.target.closest('[data-track-plate]');
   if (followBtn) return start(followBtn.dataset.trackPlate);
 
+  const activeChange = e.target.closest('#track-change-btn') || (e.target.closest('[data-act]')?.dataset.act === 'change-bus' ? e.target.closest('[data-act]') : null);
+  if (activeChange) {
+    updateTrackSearchVisibility(false);
+    $('#plate')?.focus();
+    return;
+  }
+
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   switch (btn.dataset.act) {
+    case 'more-actions':
+      openMoreActionsSheet();
+      break;
     case 'search-routes-depot':
       emit('nav', 'routes');
       break;
@@ -3355,6 +3386,46 @@ function onStatusClick(e) {
       break;
     default: break;
   }
+}
+
+function openMoreActionsSheet() {
+  const body = document.createElement('div');
+  body.className = 'pad-3 flow more-actions-sheet';
+  const hasConductor = Boolean(conductorData?.conductorMobile || lastRow?.ConductorMobile);
+  body.innerHTML = `
+    <button class="btn ghost block" data-act="open-conductor">${icon('phone', 'i i-sm')}<span>${esc(t('conductor'))}${hasConductor ? ' · ' + esc(clean(conductorData?.conductorMobile || lastRow?.ConductorMobile || '')) : ''}</span></button>
+    <button class="btn ghost block" data-act="google-maps">${icon('gmap', 'i i-sm')}<span>${esc(t('openInMaps'))}</span></button>
+    <button class="btn ghost block" data-act="whatsapp">${icon('whatsapp', 'i i-sm')}<span>${esc(t('shareWhatsApp'))}</span></button>
+    <button class="btn ghost block" data-act="share">${icon('share', 'i i-sm')}<span>${esc(t('shareLive'))}</span></button>
+  `;
+  body.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    closeSheet();
+    // Re-dispatch through same handler logic
+    const fakeEvent = { target: b, preventDefault: () => {}, stopPropagation: () => {} };
+    // Directly handle known actions without re-entering onStatusClick recursion
+    switch (b.dataset.act) {
+      case 'open-conductor':
+        conductorFinder.open(plate, conductorData);
+        break;
+      case 'google-maps': {
+        const last = fixes[fixes.length - 1] || (lastRow && lastRow.Latitude ? { lat: parseFloat(lastRow.Latitude), lng: parseFloat(lastRow.Longitude) } : null);
+        if (!last || !isFinite(last.lat) || !isFinite(last.lng)) { toast(t('gpsStaleT'), 'alert'); break; }
+        const dest = stops[stops.length - 1] || null;
+        if (dest && isFinite(dest.lat) && isFinite(dest.lng) && (dest.lat !== last.lat || dest.lng !== last.lng)) {
+          window.open(`https://www.google.com/maps/dir/?api=1&origin=${last.lat},${last.lng}&destination=${dest.lat},${dest.lng}&travelmode=driving`, '_blank', 'noopener');
+        } else {
+          window.open(`https://www.google.com/maps/search/?api=1&query=${last.lat},${last.lng}`, '_blank', 'noopener');
+        }
+        break;
+      }
+      case 'whatsapp': shareWhatsApp(); break;
+      case 'share': share(); break;
+      default: break;
+    }
+  });
+  openSheet({ title: t('more') || 'More actions', subtitle: plate, body, compact: true });
 }
 
 /**

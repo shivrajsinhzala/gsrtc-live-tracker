@@ -26,7 +26,7 @@ import * as haptics from './haptics.js';
 import * as changelog from './changelog.js';
 
 const SCREENS = { home, track, routes, nearby, settings, services };
-const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
+const TABS = ['home', 'routes', 'track', 'nearby', 'services'];
 let current = 'home';
 
 /* ------------------------------------------------------------------ appearance */

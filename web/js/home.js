@@ -610,7 +610,14 @@ function setHomeMode(mode) {
 
   if (mode === 'plate') {
     const input = $('#home-plate');
-    if (input) input.placeholder = t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028';
+    if (input) {
+      const uni = t('universalSearchHint') || t('platePlaceholderEg') || '';
+      input.placeholder = uni.includes('GJ') || uni.includes('e.g.') ? uni : (t('universalSearchHint') ? t('universalSearchHint') : 'GJ-18-ZT-1028, PNR, or Rajkot to Morbi');
+      // Fallback to rich hint if translation missing
+      if (!input.placeholder || input.placeholder === 'e.g. GJ-18-ZT-1028') {
+        input.placeholder = 'GJ-18-ZT-1028, PNR G123…, or Rajkot to Morbi';
+      }
+    }
   }
 
   // The old row disappears immediately rather than fading out — with the three rows stacked in

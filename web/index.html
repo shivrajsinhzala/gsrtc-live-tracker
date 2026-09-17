@@ -236,7 +236,7 @@
           </svg>
         </span>
         <input id="home-plate" class="input universal-search" type="text" autocomplete="off"
-          spellcheck="false" placeholder="Bus number or station"
+          spellcheck="false" placeholder="Try 'Rajkot' or GJ-18-ZT-1028 — or paste a PNR"
           aria-label="Bus number or station search" role="combobox" aria-expanded="false"
           aria-controls="home-plate-ac" aria-autocomplete="list" />
         <div id="home-plate-ac" class="ac" role="listbox" aria-label="Matching buses"></div>
@@ -326,10 +326,18 @@
           </svg>
         </span>
         <input id="plate" class="input universal-search" type="text" autocomplete="off"
-          spellcheck="false" placeholder="Bus number or station" aria-label="Bus number or station" />
+          spellcheck="false" placeholder="Try 'Rajkot' or GJ-18-ZT-1028" aria-label="Bus number, PNR or station" />
         <div class="ac" id="plate-ac"></div>
       </div>
       <button class="btn" id="track-go">Track</button>
+    </div>
+    <div class="track-active-header" id="track-active-header" hidden>
+      <div class="ta-left">
+        <span class="ta-glyph"><svg class="i i-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z"/><path d="m20.5 20.5-4.6-4.6"/></svg></span>
+        <span class="ta-plate num" id="track-active-plate">GJ-18-ZT-1028</span>
+        <span class="badge live sm"><span class="dot"></span>Live</span>
+      </div>
+      <button class="btn sm ghost" id="track-change-btn" data-act="change-bus">Change</button>
     </div>
     <div class="row" id="pnr-row" hidden>
       <div class="field grow">
@@ -506,35 +514,6 @@
 </main>
 
 <nav class="tabbar" aria-label="Main">
-  <!--
-    The GSRTC seal reduced to the two things that survive 22px: the stamp's ring, and the
-    silhouette of Gujarat at its centre. The rings of Gujarati lettering between them cannot
-    resolve at this size and are left out rather than drawn as noise.
-
-    The state outline is plotted from real coordinates — the Rann, the two gulfs, the
-    Saurashtra peninsula, Dwarka in the west and the southern strip down to Umbergaon — not
-    sketched by eye, because a map read at a glance is only recognisable if the coastline is
-    the right coastline. Filled rather than stroked: at this size the Gulf of Kutch and the
-    Gulf of Khambhat close up into mush as outlines.
-
-    Ring stroked in currentColor like the four icons beside it, so it takes the active colour
-    and the capsule behind it the same way.
-  -->
-  <button data-screen="services">
-    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"/>
-      <path d="M10.45 7.2 L14.71 7.62 L16.46 9.5 L16.94 11.58 L16.46 15.03 L15.14 16.76 L14.91 14.5 L14.56 13.04 L14.33 11.96 L13.71 13.29 L12.39 15.09 L11.23 15.44 L10.26 15.09 L8.71 13.57 L7.39 12.21 L7.74 11.67 L9.67 11.79 L11.26 10.64 L8.32 11.12 L7.06 8.97Z" fill="currentColor" stroke="none"
-            transform="translate(12,12) scale(.82) translate(-12,-12)"/>
-    </svg><span class="cap">Services</span>
-  </button>
-  <button data-screen="track">
-    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M20 10.5c0 5.8-8 11.5-8 11.5s-8-5.7-8-11.5a8 8 0 1 1 16 0z"/>
-      <path d="M12 13a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z"/>
-    </svg><span class="cap">Track</span>
-  </button>
   <button data-screen="home" class="on" aria-current="page">
     <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -548,11 +527,26 @@
       <path d="M6 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
     </svg><span class="cap">Routes</span>
   </button>
+  <button data-screen="track">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 10.5c0 5.8-8 11.5-8 11.5s-8-5.7-8-11.5a8 8 0 1 1 16 0z"/>
+      <path d="M12 13a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z"/>
+    </svg><span class="cap">Track</span>
+  </button>
   <button data-screen="nearby">
     <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19z"/><path d="m16.2 7.8-2.1 6.4-6.4 2.1 2.1-6.4z"/>
     </svg><span class="cap">Nearby</span>
+  </button>
+  <button data-screen="services">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M10.45 7.2 L14.71 7.62 L16.46 9.5 L16.94 11.58 L16.46 15.03 L15.14 16.76 L14.91 14.5 L14.56 13.04 L14.33 11.96 L13.71 13.29 L12.39 15.09 L11.23 15.44 L10.26 15.09 L8.71 13.57 L7.39 12.21 L7.74 11.67 L9.67 11.79 L11.26 10.64 L8.32 11.12 L7.06 8.97Z" fill="currentColor" stroke="none"
+            transform="translate(12,12) scale(.82) translate(-12,-12)"/>
+    </svg><span class="cap">Services</span>
   </button>
 </nav>
 

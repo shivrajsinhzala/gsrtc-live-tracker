@@ -141,6 +141,22 @@ function openDatePickerSheet() {
 
     const isAdvanceSelected = selectedYmd !== todayYmd;
 
+    // Day filter section — moved from chips bar into date sheet per P0
+    const todayCount = results.filter((r) => !r.dayStatus || r.dayStatus === 'today').length;
+    const tmrwCount = results.filter((r) => r.dayStatus === 'tomorrow').length;
+    const dailyCount = results.filter((r) => r.dayStatus === 'daily').length;
+    const hasMulti = lastQuery && (tmrwCount > 0 || dailyCount > 0);
+    const dayFilterHtml = hasMulti ? `
+      <div class="cdp-day-filter" style="margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--line);">
+        <div style="font-weight:650;font-size:calc(12.5px*var(--step));margin-bottom:var(--space-2);color:var(--ink-2);">${esc(t('filterByDay') || 'Filter by schedule')}</div>
+        <div class="chips" style="margin:0;">
+          <button class="chip${filter.day === 'all' ? ' on' : ''}" data-day-filter="all">${esc(t('filterAllDays'))} <span class="chip-count">${results.length}</span></button>
+          <button class="chip${filter.day === 'today' ? ' on' : ''}" data-day-filter="today">${esc(t('filterToday'))} <span class="chip-count">${todayCount}</span></button>
+          ${tmrwCount > 0 ? `<button class="chip${filter.day === 'tomorrow' ? ' on' : ''}" data-day-filter="tomorrow">${esc(t('filterTomorrow'))} <span class="chip-count">${tmrwCount}</span></button>` : ''}
+          ${dailyCount > 0 ? `<button class="chip${filter.day === 'daily' ? ' on' : ''}" data-day-filter="daily">${esc(t('filterDaily'))} <span class="chip-count">${dailyCount}</span></button>` : ''}
+        </div>
+      </div>` : '';
+
     container.innerHTML = `
       <div class="cdp-quick-pills" role="radiogroup" aria-label="${esc(t('selectJourneyDate'))}">
         <button type="button" class="cdp-pill${selectedYmd === todayYmd ? ' on' : ''}" data-ymd="${esc(todayYmd)}" role="radio" aria-checked="${selectedYmd === todayYmd}">
@@ -172,6 +188,8 @@ function openDatePickerSheet() {
         </div>
       </div>
 
+      ${dayFilterHtml}
+
       ${isAdvanceSelected ? `
         <div class="note cal-advance-notice">
           <span class="cal-notice-icon">${icon('info', 'i i-sm')}</span>
@@ -187,6 +205,17 @@ function openDatePickerSheet() {
   renderPicker();
 
   container.addEventListener('click', (e) => {
+    const dayFilterBtn = e.target.closest('[data-day-filter]');
+    if (dayFilterBtn) {
+      const v = dayFilterBtn.dataset.dayFilter;
+      if (v) {
+        filter.day = v;
+        renderFilters();
+        if (results.length) renderResults();
+        renderPicker();
+      }
+      return;
+    }
     const navBtn = e.target.closest('[data-nav]');
     if (navBtn) {
       if (navBtn.dataset.nav === 'prev') {
@@ -514,47 +543,38 @@ function departureRank(row) {
 
 function renderFilters() {
   const hasSearched = Boolean(lastQuery);
-  const sorts = hasSearched ? [['time', 'sortTime'], ['running', 'sortRunning'], ['fast', 'sortFast']] : [];
   const types = hasSearched
     ? [{ ServiceTypeID: '0', ServiceTypeName: t('all') }, ...serviceTypes.filter((s) => s.ServiceTypeID !== '0')]
     : [];
 
-  const todayCount = results.filter((r) => !r.dayStatus || r.dayStatus === 'today').length;
-  const tmrwCount = results.filter((r) => r.dayStatus === 'tomorrow').length;
-  const dailyCount = results.filter((r) => r.dayStatus === 'daily').length;
-  const hasMultipleDays = hasSearched && (tmrwCount > 0 || dailyCount > 0);
-
   const runningCount = results.filter(isRunning).length;
-  const isSearchToday = isToday(lastQuery?.date);
-  const departedCount = isSearchToday ? results.filter(hasDeparted).length : 0;
-
   if (filter.runningOnly && runningCount === 0) filter.runningOnly = false;
-  if (filter.departedOnly && departedCount === 0) filter.departedOnly = false;
 
-  const dayChips = hasMultipleDays ? `
-    <button class="chip${filter.day === 'all' ? ' on' : ''}" data-day="all">
-      ${icon('route', 'i i-sm')}${esc(t('filterAllDays'))} <span class="chip-count">${results.length}</span></button>
-    <button class="chip${filter.day === 'today' ? ' on' : ''}" data-day="today">
-      ${icon('play', 'i i-sm')}${esc(t('filterToday'))} <span class="chip-count">${todayCount}</span></button>
-    ${tmrwCount > 0 ? `<button class="chip${filter.day === 'tomorrow' ? ' on' : ''}" data-day="tomorrow">
-      ${icon('calendar', 'i i-sm')}${esc(t('filterTomorrow'))} <span class="chip-count">${tmrwCount}</span></button>` : ''}
-    ${dailyCount > 0 ? `<button class="chip${filter.day === 'daily' ? ' on' : ''}" data-day="daily">
-      ${icon('clock', 'i i-sm')}${esc(t('filterDaily'))} <span class="chip-count">${dailyCount}</span></button>` : ''}
-  ` : '';
+  // P0 fix: filter overload — only Running + ServiceType chips remain in the bar.
+  // Day filter moved into date selector sheet, sort/departed removed for clarity.
+  // View toggle stays as primary affordance.
+  const hasRunning = hasSearched && runningCount > 0;
 
   $('#routes-filters').innerHTML = `
     <button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
       ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>
-    ${dayChips}
-    ${hasSearched && runningCount > 0 ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
+    ${hasRunning ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
       ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))} <span class="chip-count">${runningCount}</span></button>` : ''}
-    ${hasSearched && departedCount > 0 ? `<button class="chip${filter.departedOnly ? ' on' : ''}" data-departed>
-      ${icon('clock', 'i i-sm')}${esc(t('filterDeparted'))} <span class="chip-count">${departedCount}</span></button>` : ''}
-    ${sorts.map(([k, label]) => `<button class="chip${filter.sort === k ? ' on' : ''}" data-sort="${k}">
-      ${esc(t(label))}</button>`).join('')}
-    ${types.slice(0, 10).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"
+    ${types.slice(0, 8).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"
       data-type="${esc(s.ServiceTypeID)}">${esc(getLang() === 'gu' && clean(s.ServiceTypeNameGuj)
         ? s.ServiceTypeNameGuj : s.ServiceTypeName)}</button>`).join('')}`;
+
+  // Update date button to reflect active day filter (when multi-day results exist)
+  const dateLabelEl = $('#routes-date-label');
+  if (dateLabelEl && hasSearched) {
+    const tmrwCount = results.filter((r) => r.dayStatus === 'tomorrow').length;
+    const dailyCount = results.filter((r) => r.dayStatus === 'daily').length;
+    const hasMulti = tmrwCount > 0 || dailyCount > 0;
+    if (hasMulti && filter.day !== 'all') {
+      const dayKey = filter.day === 'today' ? 'filterToday' : filter.day === 'tomorrow' ? 'filterTomorrow' : 'filterDaily';
+      dateLabelEl.textContent = `${formatDateLabel($('#date')?.value || ymd())} · ${t(dayKey)}`;
+    }
+  }
 }
 
 function visibleRows() {
@@ -906,26 +926,14 @@ function onFilterClick(e) {
   const chip = e.target.closest('.chip');
   if (!chip) return;
   if (chip.dataset.view) return setView(chip.dataset.view);
-  if (chip.dataset.day) {
-    filter.day = chip.dataset.day;
-    renderFilters();
-    if (results.length) renderResults();
-    return;
-  }
   if (chip.hasAttribute('data-running')) filter.runningOnly = !filter.runningOnly;
-  else if (chip.hasAttribute('data-departed')) {
-    filter.departedOnly = !filter.departedOnly;
-    if (filter.departedOnly) {
-      stats.track('act:show-departed');
-      clarity.event(clarity.SmartEvents.ROUTES_FILTER_DEPARTED);
-    }
-  }
-  else if (chip.dataset.sort) filter.sort = chip.dataset.sort;
   else if (chip.dataset.type != null) {
     filter.type = chip.dataset.type;
     clarity.event(clarity.SmartEvents.ROUTES_FILTER_SERVICE);
     renderFilters();
     if (lastQuery) return search({ reset: true });
+  } else {
+    return;
   }
   renderFilters();
   if (results.length) renderResults();

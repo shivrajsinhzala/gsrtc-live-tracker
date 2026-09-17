@@ -322,11 +322,12 @@ export function skeletons(n = 3) {
     Array.from({ length: n }, () => '<div class="skel tile-skel"></div>').join('')}</div>`;
 }
 
-export function emptyState({ glyph = 'info', title, body, action }) {
+export function emptyState({ glyph = 'info', title, body, hint, action }) {
   return `<div class="empty">
     <div class="glyph">${icon(glyph, 'i i-lg')}</div>
     <div class="t1">${esc(title)}</div>
     ${body ? `<div class="t2">${esc(body)}</div>` : ''}
+    ${hint ? `<div class="t2" style="margin-top:var(--space-2);font-size:calc(12.5px*var(--step));color:var(--ink-3);">${esc(hint)}</div>` : ''}
     ${action ? `<button class="btn ghost" data-act="${esc(action.act)}">${
       action.icon ? icon(action.icon, 'i i-sm') : ''}${esc(action.label)}</button>` : ''}
   </div>`;

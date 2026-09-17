@@ -95,8 +95,16 @@ function setMode(mode) {
   $('#nearby-mode-stations')?.classList.toggle('on', mode === 'stations');
   $('#nearby-mode-buses')?.classList.toggle('on', mode === 'buses');
 
-  const searchField = $('#nearby-search-field');
-  if (searchField) searchField.hidden = mode === 'buses';
+  const searchInput = $('#nearby-q');
+  if (searchInput) {
+    if (mode === 'buses') {
+      searchInput.placeholder = t('filterSearchPlate') || 'Filter buses, routes';
+      searchInput.setAttribute('aria-label', t('filterSearchPlate') || 'Filter buses');
+    } else {
+      searchInput.placeholder = t('stationName') || 'Station name';
+      searchInput.setAttribute('aria-label', t('stationName') || 'Station name');
+    }
+  }
 
   const locateBtn = $('#locate');
   if (locateBtn) locateBtn.hidden = !!me;
@@ -208,9 +216,19 @@ function wireSearch() {
   if (!input || !pop || input._stWired) return;
   input._stWired = true;
   autocomplete(input, pop, {
-    fetcher: (q) => api.stations(q),
+    fetcher: (q) => {
+      if (currentMode === 'buses') return Promise.resolve([]);
+      return api.stations(q);
+    },
     render: (r) => esc(localName(clean(r.StationName), clean(r.StationNameGuj))),
     onPick: (r) => showStation(r),
+  });
+  // Unified global search: in radar mode, typing here filters the bus list
+  input.addEventListener('input', () => {
+    if (currentMode === 'buses') {
+      radarSearch = input.value || '';
+      renderRadar(true);
+    }
   });
 }
 
@@ -458,13 +476,6 @@ function renderRadar(isRefresh = false) {
           ${esc(t('filterStopped'))} (${stoppedCount})
         </button>
       </div>
-      ${nearbyBuses.length > 4 ? `
-        <div class="radar-search-wrap">
-          <span class="radar-search-icon">${icon('search', 'i i-xs')}</span>
-          <input type="text" id="radar-search-input" class="radar-search-input" placeholder="${esc(t('filterSearchPlate'))}" value="${esc(radarSearch)}" aria-label="${esc(t('filterSearchPlate'))}">
-          ${radarSearch ? `<button class="iconbtn radar-search-clear" data-act="clear-radar-search" aria-label="${esc(t('close'))}">${icon('x', 'i i-xs')}</button>` : ''}
-        </div>
-      ` : ''}
     </div>
 
     <div class="radar-bus-list">
@@ -689,14 +700,13 @@ function onPointerWarm(e) {
 }
 
 function onBodyInput(e) {
+  // Global input #nearby-q now handles radar filtering; legacy radar-search-input removed per P0
+  // Keep for backward compat if any stray element exists
   if (e.target.id === 'radar-search-input') {
     radarSearch = e.target.value;
+    const global = $('#nearby-q');
+    if (global) global.value = radarSearch;
     renderRadar();
-    const input = $('#radar-search-input');
-    if (input) {
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    }
   }
 }
 
@@ -815,6 +825,8 @@ function onClick(e) {
 
   if (act === 'clear-radar-search') {
     radarSearch = '';
+    const global = $('#nearby-q');
+    if (global) global.value = '';
     return renderRadar();
   }
 
