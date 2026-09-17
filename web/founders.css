@@ -45,14 +45,19 @@
   --line: #0a0a0a;
   --line-2: #d6d2c6;
 
-  /* Yellow is the signal colour, and it only works on ink — never as a text colour. */
+  /*
+   * Ink is the brand, not yellow.
+   *
+   * Measured on shivrajsinh.in: white and ink cover 66.6% of the painted area and yellow
+   * 12.1% — about an eighth, used as a fill 24 times against 8 as text. Making yellow --brand
+   * put it on every button, indicator, section rule and tab marker here, which is a different
+   * design wearing the same hex. The structure is ink on bone; colour arrives where it means
+   * something, and yellow keeps the stamp and the accents.
+   */
   --brand: #0a0a0a;
-  --brand-2: #0a0a0a;
-  --brand-ink: #ffe900;
-  /* --brand-soft is a *surface* in styles.css (hero cards, badges, focus rings). Full #ffe900
-     there turns those into slabs of highlighter; the signal yellow stays on --brand-ink and
-     the accents, where it is doing the job it does on the portfolio. */
-  --brand-soft: #fff8c4;
+  --brand-2: #1a1a1a;
+  --brand-ink: #f8f7f4;
+  --brand-soft: #ece9e1;
   --brand-soft-ink: #0a0a0a;
 
   /*
@@ -69,9 +74,9 @@
   --accent-bg: #ff5e00;       /* orange, as fill */
   --accent-soft: #ffe7c9;
 
-  --live: #00707a;            /* cyan, as text */
-  --live-dot: #00f5ff;        /* cyan, pure — it sits on ink */
-  --live-soft: #d3feff;
+  --live: #00663a;            /* green, as text */
+  --live-dot: #00ff88;        /* green, pure — a bus that is moving */
+  --live-soft: #d2ffe8;
 
   --warn: #b03a00;
   --warn-soft: #ffe7c9;
@@ -82,6 +87,8 @@
   --fe-cyan: #00f5ff;
   --fe-magenta: #e00062;
   --fe-orange: #ff5e00;
+  --fe-green: #00ff88;
+  --fe-blue: #3d5afe;
 
   /* Offset, not blurred. A brutalist shadow is a second edge, not a glow. */
   --shadow-1: 2px 2px 0 #0a0a0a;
@@ -114,21 +121,21 @@
   --line: #f8f7f4;
   --line-2: #333333;
 
-  --brand: #ffe900;
-  --brand-2: #ffe900;
+  /* Same inversion: paper is the brand here, not yellow. */
+  --brand: #f8f7f4;
+  --brand-2: #e4e1d9;
   --brand-ink: #0a0a0a;
-  /* Neutral block, yellow lettering — an olive-tinted card reads as a stain, not a highlight. */
   --brand-soft: #1c1c1c;
-  --brand-soft-ink: #ffe900;
+  --brand-soft-ink: #f8f7f4;
 
   --accent: #ff8c42;
   --accent-bg: #ff5e00;
   --accent-soft: #2e1a00;
 
   /* On near-black the pure hues are readable as text, so they are used straight. */
-  --live: #00f5ff;
-  --live-dot: #00f5ff;
-  --live-soft: #04262a;
+  --live: #00ff88;
+  --live-dot: #00ff88;
+  --live-soft: #06281a;
 
   --warn: #ff8c42;
   --warn-soft: #2e1a06;
@@ -139,6 +146,8 @@
   --fe-cyan: #00f5ff;
   --fe-magenta: #ff4d8d;
   --fe-orange: #ff8c42;
+  --fe-green: #00ff88;
+  --fe-blue: #6f83ff;
 
   --shadow-1: 2px 2px 0 #f8f7f4;
   --shadow-2: 3px 3px 0 #f8f7f4;
@@ -289,6 +298,34 @@
 }
 :root[data-edition="founders"] .fe-stamp { display: block; }
 
+/*
+ * The yellow band, which is where the portfolio actually spends its yellow.
+ *
+ * Demoting yellow from --brand took it from everywhere to 1.3% of the painted area against the
+ * portfolio's 12.1% — correct instinct, overshot. The difference is not how much yellow but
+ * how it is spent: shivrajsinh.in puts it in a few large blocks, chiefly the header band, and
+ * almost never on small controls. So it gets one big persistent surface here and stays off the
+ * buttons. The stamp sits directly above and the two read as a single band.
+ */
+:root[data-edition="founders"] .app-header {
+  background: var(--fe-yellow);
+  border-bottom: 3px solid #0a0a0a;
+}
+:root[data-edition="founders"] .app-header,
+:root[data-edition="founders"] .app-header #app-title,
+:root[data-edition="founders"] .app-header .sub,
+:root[data-edition="founders"] .app-header a,
+:root[data-edition="founders"] .app-header button { color: #0a0a0a; }
+:root[data-edition="founders"] .app-header .iconbtn,
+:root[data-edition="founders"] .app-header .header-install {
+  border: 2px solid #0a0a0a;
+  background: transparent;
+  color: #0a0a0a;
+}
+/* The stamp loses its own bottom rule so the two yellows meet as one block. */
+:root[data-edition="founders"] .fe-stamp { border-bottom: 0; }
+:root[data-edition="founders"] .fe-stamp::after { bottom: 0; }
+
 /* ------------------------------------------------------- colour, applied */
 /*
  * Where the palette actually lands. Each rule uses a colour that already means something in
@@ -302,10 +339,11 @@
   box-shadow: 0 0 0 2px var(--line);
 }
 
-/* Section headings get a rule in the brand hue: it breaks a long scroll into blocks without
-   adding another border to a design that already has many. */
+/* A hairline under each section heading, in ink. This was a 3px yellow rule on every heading
+   on the screen, which on a scrolling list meant yellow every few hundred pixels — the single
+   biggest source of the excess. */
 :root[data-edition="founders"] .sec-title {
-  border-bottom: 3px solid var(--fe-yellow);
+  border-bottom: 1px solid var(--line-2);
   padding-bottom: 4px;
 }
 
@@ -337,13 +375,13 @@
 :root[data-edition="founders"] #home-route-go,
 :root[data-edition="founders"] #pnr-go,
 :root[data-edition="founders"] #home-pnr-go {
-  background: var(--fe-yellow);
-  color: #0a0a0a;
+  background: var(--brand);
+  color: var(--brand-ink);
   border: 3px solid var(--line);
   font-weight: 750;
 }
 :root[data-edition="founders"] .btn-primary-hero svg,
-:root[data-edition="founders"] .fe-cta svg { color: #0a0a0a; }
+:root[data-edition="founders"] .fe-cta svg { color: var(--brand-ink); }
 
 /* No ads in this edition: the server strips the loader, initAds() bails, and these make sure
    the markup that remains takes up no room at all. */
