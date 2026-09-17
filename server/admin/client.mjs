@@ -16,34 +16,45 @@ import { iconSvg } from './icons.mjs';
  * scripts/test-admin-deep.mjs (renders every view in a vm sandbox against real + empty data).
  */
 
+/**
+ * Sidebar navigation.
+ *
+ * Four groups, not eight. The old shape had eight group headings for fifteen items — three of
+ * those groups held exactly one item, so the labels cost as much vertical space as the things
+ * they labelled, and the last item ("All Data Explorer") fell below the fold on a laptop.
+ * Grouping by *when you'd open it* — something is happening now, who rode today, the network
+ * itself, what came back from riders — beats grouping by which table it reads.
+ *
+ * Titles are one idea each. "Telemetry & Radar" / "Capacity & Readiness" / "Search Intel &
+ * Crashes" were ampersand pairs that described a view's contents rather than its question, and
+ * three different views ("Audience & Riders", "Journeys & Sessions", "User Flows & Drops") read
+ * as near-synonyms — you could not predict which held what without opening all three. `sub` is
+ * the disambiguator, shown under the title in the sidebar, so the short name stays scannable.
+ */
 export const NAV = [
-  { group: 'Overview', items: [{ id: 'overview', title: 'Overview', icon: 'grid' }] },
-  { group: 'Monitor', items: [
-    { id: 'health', title: 'Telemetry & Radar', icon: 'activity' },
-    { id: 'capacity', title: 'Capacity & Readiness', icon: 'gauge' },
-    { id: 'apilogs', title: 'API Traffic', icon: 'bars' },
+  { group: 'Live', items: [
+    { id: 'overview', title: 'Overview', sub: 'Everything at a glance', icon: 'grid' },
+    { id: 'health', title: 'Fleet & uptime', sub: 'Buses on the map, upstream health', icon: 'activity' },
+    { id: 'capacity', title: 'Capacity', sub: 'Headroom and limits', icon: 'gauge' },
+    { id: 'apilogs', title: 'API traffic', sub: 'Requests, errors, latency', icon: 'bars' },
   ] },
-  { group: 'Audience', items: [
-    { id: 'people', title: 'Audience & Riders', icon: 'users' },
-    { id: 'sessions', title: 'Journeys & Sessions', icon: 'clock' },
-    { id: 'userflows', title: 'User Flows & Drops', icon: 'branch' },
+  { group: 'Riders', items: [
+    { id: 'people', title: 'Audience', sub: 'Who showed up, and from where', icon: 'users' },
+    { id: 'sessions', title: 'Sessions', sub: 'Individual visits, end to end', icon: 'clock' },
+    { id: 'userflows', title: 'Funnels', sub: 'Where riders drop off', icon: 'branch' },
   ] },
-  { group: 'Fleet', items: [
-    { id: 'buses', title: 'Buses & Timetables', icon: 'bus' },
-    { id: 'gpstracks', title: 'GPS Tracks Archive', icon: 'map' },
+  { group: 'Network', items: [
+    { id: 'buses', title: 'Buses', sub: 'Most-tracked plates and timetables', icon: 'bus' },
+    { id: 'gpstracks', title: 'GPS tracks', sub: 'Recorded trails per bus', icon: 'map' },
+    { id: 'stations', title: 'Stations', sub: 'Coverage and geocoding', icon: 'pin' },
+    { id: 'aliases', title: 'Aliases', sub: 'Name fixes for stations', icon: 'tag' },
   ] },
-  { group: 'Places', items: [
-    { id: 'stations', title: 'Stations & Gazetteer', icon: 'pin' },
-    { id: 'aliases', title: 'Station Aliases', icon: 'tag' },
-  ] },
-  { group: 'Community', items: [
-    { id: 'community', title: 'Reports & Alerts', icon: 'message' },
-    { id: 'feedback', title: 'Feedback & Ratings', icon: 'star' },
-    { id: 'riderdemand', title: 'Rider Demand', icon: 'flame' },
-  ] },
-  { group: 'Diagnostics', items: [{ id: 'searchintel', title: 'Search Intel & Crashes', icon: 'bug' }] },
-  { group: 'Data', items: [
-    { id: 'rawdata', title: 'All Data Explorer', icon: 'database' },
+  { group: 'Signals', items: [
+    { id: 'community', title: 'Reports', sub: 'What riders told us', icon: 'message' },
+    { id: 'feedback', title: 'Feedback', sub: 'Ratings and written notes', icon: 'star' },
+    { id: 'riderdemand', title: 'Demand', sub: 'Routes riders want', icon: 'flame' },
+    { id: 'searchintel', title: 'Gaps & crashes', sub: 'Empty searches, client errors', icon: 'bug' },
+    { id: 'rawdata', title: 'Data explorer', sub: 'Every table, raw', icon: 'database' },
   ] },
 ];
 
@@ -52,7 +63,9 @@ export function renderSidebarNav() {
     '<div class="nav-group-label">' + g.group + '</div>' +
     g.items.map((it) => (
       '<button type="button" data-view="' + it.id + '" onclick="switchView(\'' + it.id + '\')">' +
-      '<span class="nav-left"><span class="nav-icon">' + iconSvg(it.icon, 15) + '</span><span>' + it.title + '</span></span>' +
+      '<span class="nav-left"><span class="nav-icon">' + iconSvg(it.icon, 15) + '</span>' +
+      '<span class="nav-text"><span class="nav-title">' + it.title + '</span>' +
+      (it.sub ? '<span class="nav-sub">' + it.sub + '</span>' : '') + '</span></span>' +
       '</button>'
     )).join('')
   )).join('');
@@ -149,6 +162,14 @@ function resolvedRangeDates() {
   if (rangeKey === 'all') return { from: '', to: '' };
   const days = parseInt(rangeKey, 10) || 7;
   return { from: shiftDay(today, -(days - 1)), to: today };
+}
+/** The current range in words, for the band heading that labels range-scoped numbers. */
+function rangeLabelText() {
+  const preset = RANGE_PRESETS.filter(function (p) { return p.key === rangeKey; })[0];
+  if (rangeKey === 'all') return 'all time';
+  if (rangeKey === 'custom') return (rangeFrom && rangeTo) ? rangeFrom + ' to ' + rangeTo : 'custom range';
+  if (preset && /^\\d+$/.test(rangeKey)) return 'last ' + rangeKey + ' days';
+  return preset ? preset.label.toLowerCase() : 'selected range';
 }
 const RANGE_PRESETS = [
   { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' },
@@ -271,10 +292,21 @@ function updateCurrentView(d) {
   }
 }
 
+/**
+ * Views whose data does not come from /admin/stats and therefore ignores the date range
+ * entirely: /admin/raw, /admin/aliases and /admin/gps-trail take a page, a search and a plate,
+ * and no from/to at all. Leaving the range picker sitting above them implied a filter that was
+ * never applied — the control looked live, responded to clicks, and changed nothing on screen.
+ */
+const RANGELESS_VIEWS = { rawdata: 1, aliases: 1, gpstracks: 1 };
+
 function renderShell() {
   const d = lastData; if (!d) return;
   const v = NAV_FLAT.filter(function (x) { return x.id === currentView; })[0];
   $('#top-title').textContent = v ? v.title : 'Overview';
+  $('#top-sub').textContent = v && v.sub ? v.sub : '';
+  const rangeRow = $('.top-range-row');
+  if (rangeRow) rangeRow.hidden = Boolean(RANGELESS_VIEWS[currentView]);
   $('#top-stamp').textContent = 'v' + d.server.version + String.fromCharCode(0x00B7) + ' updated ' + new Date().toLocaleTimeString();
   $all('.range button').forEach(function (b) { b.classList.toggle('on', b.dataset.range === rangeKey); });
   const fromEl = $('#range-from'), toEl = $('#range-to');
@@ -542,9 +574,122 @@ function loadTelemetryTable(container, opts) {
 }
 
 /* =============================================================== cards */
-function kpiCard(title, big, sub) {
-  return '<div class="card"><div class="card-head"><h2>' + esc(title) + '</h2></div>' +
-    '<div class="big">' + big + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>';
+/**
+ * A single headline number. \`key\` names the tile so the 20s background refresh can find it.
+ *
+ * The update hooks used to address tiles by position into \`$all('.kpis .kpi-val')\` — a selector
+ * that matched nothing, because this markup emitted \`.big\` and never \`.kpi-val\`. The guard
+ * \`if (kpis.length >= 7)\` then quietly did nothing, so every headline number on the dashboard
+ * stayed frozen between view switches while the toolbar went on claiming "Live (20s)". A named
+ * key also survives reordering a row, which an index does not.
+ */
+function kpiCard(title, big, sub, key) {
+  return '<div class="card"' + (key ? ' data-kpi="' + esc(key) + '"' : '') + '>' +
+    '<div class="card-head"><h2>' + esc(title) + '</h2></div>' +
+    '<div class="big kpi-val">' + big + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>';
+}
+
+/** Rewrites one named KPI in place, if the current view happens to show it. */
+function setKpi(key, big, sub) {
+  const host = $('[data-kpi="' + key + '"]');
+  if (!host) return;
+  const val = host.querySelector('.kpi-val');
+  if (val) val.innerHTML = big;
+  if (sub != null) {
+    const s = host.querySelector('.kpi-sub');
+    if (s) s.innerHTML = sub;
+  }
+}
+
+/**
+ * A KPI row whose column count is the number of cards in it.
+ *
+ * The old \`.grid.kpis\` was \`repeat(auto-fit, minmax(175px, 1fr))\`, which packs as many as will
+ * fit and leaves the remainder stranded — seven KPIs on Overview rendered as six across and a
+ * lone seventh on its own line, reading like a different section rather than the last tile.
+ * Passing the count lets CSS divide the row evenly and step down in whole rows.
+ */
+function kpiGrid(cards) {
+  const n = Math.min(cards.length, 5);
+  return '<div class="grid kpis kpis-' + n + '">' + cards.join('') + '</div>';
+}
+
+/** A quiet heading that separates two bands of content within one view. */
+function bandLabel(text, hint) {
+  return '<div class="band-label"><span>' + esc(text) + '</span>' +
+    (hint ? '<span class="band-hint">' + esc(hint) + '</span>' : '') + '</div>';
+}
+
+/**
+ * Reduces the per-method uptime rows to one answer: is anything wrong right now?
+ *
+ * This is the question the dashboard exists to answer first, and it was the hardest thing on it
+ * to find — a down service showed up as a muted "5 / 7" in the seventh KPI tile and a small red
+ * badge in a table three screens further down. Both are true and neither is an alarm.
+ */
+function systemState(rows) {
+  const list = rows || [];
+  const down = list.filter(function (r) { return r.state === 'down'; });
+  const degraded = list.filter(function (r) { return r.state === 'degraded'; });
+  const level = down.length ? 'bad' : degraded.length ? 'warn' : 'good';
+  return { level: level, down: down, degraded: degraded, ok: list.length - down.length - degraded.length, total: list.length };
+}
+
+function statusBannerHtml(d, opts) {
+  opts = opts || {};
+  const s = systemState(d.uptime);
+  if (!s.total) return '';
+  const nameList = function (rows) {
+    return rows.map(function (r) { return esc(r.name || r.method || 'unknown'); }).join(', ');
+  };
+  let headline, detail;
+  if (s.level === 'good') {
+    headline = 'All upstream services responding';
+    detail = s.total + ' of ' + s.total + ' answering normally' + (d.tracker.backingOff ? ' · tracker is backing off' : '');
+  } else if (s.level === 'warn') {
+    headline = (s.degraded.length === 1 ? '1 service is slow' : s.degraded.length + ' services are slow');
+    detail = nameList(s.degraded) + ' · ' + s.ok + ' of ' + s.total + ' still normal';
+  } else {
+    headline = (s.down.length === 1 ? '1 service is down' : s.down.length + ' services are down');
+    detail = nameList(s.down)
+      + (s.degraded.length ? ' · slow: ' + nameList(s.degraded) : '')
+      + ' · ' + s.ok + ' of ' + s.total + ' still normal';
+  }
+  // The button is omitted on the view it would navigate to, so the banner never offers to take
+  // you where you already are.
+  const action = opts.hideAction ? ''
+    : '<button type="button" class="status-action" data-goto="health">Open fleet &amp; uptime</button>';
+  return '<div class="status-banner ' + s.level + '" role="status" data-status-banner>' +
+    '<span class="status-orb"></span>' +
+    '<div class="status-text"><b>' + esc(headline) + '</b><span>' + detail + '</span></div>' +
+    action + '</div>';
+}
+
+/**
+ * Swaps the banner in place on a background refresh.
+ *
+ * A status line that only tells the truth at the moment you switched views is worse than no
+ * status line, so this runs from every update() hook that renders one.
+ */
+function refreshStatusBanner(d, opts) {
+  const host = $('[data-status-banner]');
+  if (!host) return;
+  const next = statusBannerHtml(d, opts);
+  if (!next) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = next;
+  const fresh = tmp.querySelector('[data-status-banner]');
+  if (!fresh || fresh.outerHTML === host.outerHTML) return;
+  host.className = fresh.className;
+  host.innerHTML = fresh.innerHTML;
+  wireGotoButtons(host);
+}
+
+/** Wires any "jump to this view" button inside a container. */
+function wireGotoButtons(root) {
+  $all('[data-goto]', root).forEach(function (b) {
+    b.addEventListener('click', function () { switchView(b.dataset.goto); });
+  });
 }
 /** "+12% vs previous period" / "-8% vs previous period" — null when there's nothing to compare (All time). */
 function deltaBadge(current, previous) {
@@ -954,21 +1099,25 @@ const VIEWS = {
 
   overview: {
     render: function (d) {
-      let html = '<div class="launchpad">' +
-        ['health', 'buses', 'stations', 'community', 'rawdata'].map(function (id) {
-          const v = NAV_FLAT.filter(function (x) { return x.id === id; })[0];
-          return '<button type="button" class="launch-btn" data-goto="' + id + '"><span class="launch-icon">' + (ICONS[v.icon] || '') + '</span><span class="launch-text"><span class="launch-title">' + esc(v.title) + '</span><span class="launch-sub">Jump to view</span></span></button>';
-        }).join('') + '</div>';
-      const upOk = (d.uptime || []).filter(function (u) { return u.state === 'ok'; }).length;
-      html += '<div class="grid kpis">';
-      html += kpiCard('Live Fleet', num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions');
-      html += kpiCard('Unique Devices', num(d.people.devices), num(d.people.sessions) + ' sessions ' + deltaBadge(d.people.devices, d.compare && d.compare.devices));
-      html += kpiCard('Avg Time in App', fmtDur(d.people.avgSessionSec), 'per session ' + String.fromCharCode(183) + ' ' + pct(d.people.bouncedPct) + ' bounced');
-      html += kpiCard('Returning Rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total) + ' today');
-      html += kpiCard('API Requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests));
-      html += kpiCard('Rider Reports', num(d.community.reports), num(d.community.subscriptions) + ' push subs');
-      html += kpiCard('Upstream Health', upOk + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + (d.uptime || []).length + '</span>', 'services answering normally');
-      html += '</div>';
+      // Order of business: is anything broken, what is happening this second, then what the
+      // selected range adds up to. The page used to open with five buttons that duplicated the
+      // sidebar sitting two centimetres to their left — the most valuable strip on the screen
+      // spent on navigation the operator already had.
+      let html = statusBannerHtml(d);
+      html += bandLabel('Right now', 'live, ignores the date range');
+      html += kpiGrid([
+        kpiCard('Buses being tracked', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions', 'watching'),
+        kpiCard('Polling rate', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling', 'pps'),
+        kpiCard('Server memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'up ' + fmtDur(d.server.uptimeSec), 'memory'),
+      ]);
+      html += bandLabel('Selected range', rangeLabelText());
+      html += kpiGrid([
+        kpiCard('Unique devices', num(d.people.devices), num(d.people.sessions) + ' sessions ' + deltaBadge(d.people.devices, d.compare && d.compare.devices), 'devices'),
+        kpiCard('Avg time in app', fmtDur(d.people.avgSessionSec), 'per session ' + String.fromCharCode(183) + ' ' + pct(d.people.bouncedPct) + ' bounced', 'avgsession'),
+        kpiCard('Returning rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total), 'returning'),
+        kpiCard('API requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests), 'requests'),
+        kpiCard('Rider reports', num(d.community.reports), num(d.community.subscriptions) + ' push subscribers', 'reports'),
+      ]);
       html += '<div class="grid">';
       html += card('Daily Growth & Traffic', '<div class="chart-head"><span>Devices &amp; sessions</span><div class="chart-legend"><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--accent)"></i>Devices</span><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--purple)"></i>Sessions</span></div></div>' + chartCanvas('chart-growth'));
       html += card('Activity by Hour (IST)', '<div class="hours-wrap">' + chartCanvas('chart-hours-holder', {}) + '</div>');
@@ -986,7 +1135,7 @@ const VIEWS = {
       return html;
     },
     mount: function (d) {
-      $all('[data-goto]').forEach(function (b) { b.addEventListener('click', function () { switchView(b.dataset.goto); }); });
+      wireGotoButtons();
       const growth = d.people.daily.map(function (r) { return { day: r.day, devices: r.devices, sessions: r.sessions }; });
       const growthChart = Charts.line($('#chart-growth'), [
         { label: 'Devices', color: 'var(--accent)', points: growth.map(function (r) { return { x: r.day, y: r.devices, xLabel: r.day.slice(5) }; }) },
@@ -1002,17 +1151,15 @@ const VIEWS = {
       wireSessionRows($('#recent-journeys'));
     },
     update: function (d) {
-      const upOk = (d.uptime || []).filter(function (u) { return u.state === 'ok'; }).length;
-      const kpis = $all('.kpis .kpi-val');
-      if (kpis.length >= 7) {
-        kpis[0].innerHTML = num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>';
-        kpis[1].innerHTML = num(d.people.devices);
-        kpis[2].innerHTML = fmtDur(d.people.avgSessionSec);
-        kpis[3].innerHTML = pct(d.people.retention.returningPct);
-        kpis[4].innerHTML = num(d.traffic.requests);
-        kpis[5].innerHTML = num(d.community.reports);
-        kpis[6].innerHTML = upOk + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + (d.uptime || []).length + '</span>';
-      }
+      refreshStatusBanner(d);
+      setKpi('watching', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions');
+      setKpi('pps', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling');
+      setKpi('memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'up ' + fmtDur(d.server.uptimeSec));
+      setKpi('devices', num(d.people.devices));
+      setKpi('avgsession', fmtDur(d.people.avgSessionSec));
+      setKpi('returning', pct(d.people.retention.returningPct));
+      setKpi('requests', num(d.traffic.requests));
+      setKpi('reports', num(d.community.reports));
       if (activeMaps['map-overview-fleet']) {
         updateFleetMapMarkers(activeMaps['map-overview-fleet'], d.buses.activeWatched);
       }
@@ -1021,14 +1168,18 @@ const VIEWS = {
 
   health: {
     render: function (d) {
-      let html = '<div class="grid kpis">';
-      html += kpiCard('Watching Now', num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling');
-      html += kpiCard('Polls / sec', d.tracker.pollsPerSecond, num(d.tracker.polls) + ' total ' + String.fromCharCode(183) + ' ' + num(d.tracker.errors) + ' errors');
-      html += kpiCard('Server Memory', d.server.memoryMb + ' MB', 'uptime ' + fmtDur(d.server.uptimeSec));
-      html += kpiCard('Database Size', d.server.dbInfo.dbSizeMb + ' MB', 'WAL ' + d.server.dbInfo.walSizeMb + ' MB ' + String.fromCharCode(183) + ' ' + num(d.server.dbInfo.totalRows) + ' rows');
-      html += '</div>';
-      html += '<div class="grid one">' + card('Live Fleet Radar', '<div id="map-health-fleet" class="map-wrap"></div>') + '</div>';
-      html += '<div class="grid">' + card('Upstream Health Matrix', upstreamTableHtml(d.uptime));
+      // The banner repeats here rather than only on Overview: this is the view an operator lands
+      // on when something looks wrong, and the answer should be at the top of it, not four cards
+      // down in a table. The jump button is dropped because it points at this view.
+      let html = statusBannerHtml(d, { hideAction: true });
+      html += kpiGrid([
+        kpiCard('Watching now', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling', 'watching'),
+        kpiCard('Polling rate', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', num(d.tracker.polls) + ' total ' + String.fromCharCode(183) + ' ' + num(d.tracker.errors) + ' errors', 'pps'),
+        kpiCard('Server memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'uptime ' + fmtDur(d.server.uptimeSec), 'memory'),
+        kpiCard('Database size', d.server.dbInfo.dbSizeMb + ' <span class="kpi-of">MB</span>', 'WAL ' + d.server.dbInfo.walSizeMb + ' MB ' + String.fromCharCode(183) + ' ' + num(d.server.dbInfo.totalRows) + ' rows', 'dbsize'),
+      ]);
+      html += '<div class="grid one">' + card('Live fleet radar', '<div id="map-health-fleet" class="map-wrap"></div>') + '</div>';
+      html += '<div class="grid">' + card('Upstream health matrix', upstreamTableHtml(d.uptime));
       html += card('Timetable Harvester', '<div class="kv"><span>Status</span><b>' + (d.harvest.enabled ? 'enabled' : 'disabled') + '</b></div><div class="kv"><span>Every</span><b>' + d.harvest.everyMin + 'm</b></div><div class="kv"><span>Runs</span><b>' + num(d.harvest.runs) + '</b></div><div class="kv"><span>Trips fetched</span><b>' + num(d.harvest.trips) + '</b></div><div class="kv"><span>Arrivals recorded</span><b>' + num(d.harvest.arrivals) + '</b></div><div class="kv"><span>Errors</span><b>' + num(d.harvest.errors) + '</b></div><div class="kv"><span>Corridor buses live</span><b>' + num(d.harvest.watched) + ' / ' + num(d.harvest.trackMax) + '</b></div></div>');
       html += '</div>';
       html += '<div class="grid">';
@@ -1055,13 +1206,11 @@ const VIEWS = {
       $('#btn-maintain').addEventListener('click', function () { runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete'); });
     },
     update: function (d) {
-      const kpis = $all('.kpis .kpi-val');
-      if (kpis.length >= 4) {
-        kpis[0].innerHTML = num(d.tracker.watching) + ' <span style="font-size:14px;color:var(--ink-3)">/ ' + num(d.tracker.maxPlates) + '</span>';
-        kpis[1].innerHTML = d.tracker.pollsPerSecond;
-        kpis[2].innerHTML = d.server.memoryMb + ' MB';
-        kpis[3].innerHTML = d.server.dbInfo.dbSizeMb + ' MB';
-      }
+      refreshStatusBanner(d, { hideAction: true });
+      setKpi('watching', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling');
+      setKpi('pps', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>');
+      setKpi('memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'uptime ' + fmtDur(d.server.uptimeSec));
+      setKpi('dbsize', d.server.dbInfo.dbSizeMb + ' <span class="kpi-of">MB</span>');
       if (activeMaps['map-health-fleet']) {
         updateFleetMapMarkers(activeMaps['map-health-fleet'], d.buses.activeWatched);
       }
@@ -1773,9 +1922,17 @@ function wireShell() {
   $('#range-from').addEventListener('change', setCustomRange);
   $('#range-to').addEventListener('change', setCustomRange);
   $('.refresh-btn').addEventListener('click', function () { load(); });
+  // The pill is a pause button, not a badge. It used to keep reading "Live (20s)" after being
+  // clicked — only a CSS class changed — so a paused dashboard still announced itself as live
+  // and stale numbers looked current. Say which state it is in, and what clicking does next.
   $('.live-pill').addEventListener('click', function () {
     autoRefresh = !autoRefresh;
-    $('.live-pill').classList.toggle('active', autoRefresh);
+    const pill = $('.live-pill');
+    pill.classList.toggle('active', autoRefresh);
+    pill.setAttribute('aria-pressed', String(autoRefresh));
+    pill.setAttribute('title', autoRefresh ? 'Auto-refreshes every 20 seconds. Click to pause.' : 'Paused. Click to resume auto-refresh.');
+    const label = pill.querySelector('.live-label');
+    if (label) label.textContent = autoRefresh ? 'Live' : 'Paused';
     resetRefreshTimer();
   });
   $('#theme-toggle').addEventListener('click', toggleTheme);

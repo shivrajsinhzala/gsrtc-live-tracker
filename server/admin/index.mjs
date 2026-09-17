@@ -85,15 +85,16 @@ export function adminPage(nonce) {
       <div class="top-bar-row">
         <div class="top-left-group">
           <button type="button" class="mobile-menu-btn">${SHELL_ICONS.menu}</button>
-          <div>
+          <div class="top-titles">
             <h1 class="top-title" id="top-title">Overview</h1>
+            <div class="top-sub" id="top-sub"></div>
             <div class="top-stamp" id="top-stamp"></div>
           </div>
         </div>
         <div class="top-actions">
-          <button type="button" class="live-pill active"><span class="live-dot"></span>Live (20s)</button>
-          <button type="button" class="refresh-btn">${SHELL_ICONS.refresh}</button>
-          <button type="button" class="theme-toggle" id="theme-toggle"></button>
+          <button type="button" class="live-pill active" aria-pressed="true" title="Auto-refreshes every 20 seconds. Click to pause."><span class="live-dot"></span><span class="live-label">Live</span></button>
+          <button type="button" class="refresh-btn" title="Refresh now" aria-label="Refresh now">${SHELL_ICONS.refresh}</button>
+          <button type="button" class="theme-toggle" id="theme-toggle" title="Switch theme" aria-label="Switch theme"></button>
         </div>
       </div>
       <div class="top-range-row">

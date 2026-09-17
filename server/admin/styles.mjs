@@ -180,12 +180,19 @@ export const SHELL_CSS = `
   #nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; }
   #nav button {
     text-align: left; border: 0; background: none; color: var(--ink-2); cursor: pointer;
-    padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; width: 100%;
+    padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px; width: 100%;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px;
     transition: background .1s, color .1s;
   }
   #nav button .nav-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; overflow: hidden; }
-  #nav button .nav-left span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #nav button .nav-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+  #nav button .nav-title, #nav button .nav-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  #nav button .nav-title { line-height: 1.25; }
+  /* The one-line description that tells three similarly-named views apart. It is the quietest
+     thing in the sidebar on purpose — needed the first few times, noise after that — and it is
+     dropped entirely once the list is tall enough that it would start costing scroll. */
+  #nav button .nav-sub { font-size: 10.5px; color: var(--ink-muted); font-weight: 450; line-height: 1.3; }
+  #nav button.on .nav-sub { color: color-mix(in srgb, var(--accent) 65%, var(--ink-3)); }
   #nav button .nav-icon { width: 17px; height: 17px; display: inline-flex; opacity: .8; flex: none; }
   #nav button .nav-icon svg { width: 15px; height: 15px; }
   #nav button:hover { background: var(--surface-3); color: var(--ink); }
@@ -196,16 +203,27 @@ export const SHELL_CSS = `
     font-variant-numeric: tabular-nums;
   }
   #nav button.on .nav-count { background: var(--accent); color: var(--accent-ink); }
-  .nav-group-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--ink-muted); font-weight: 700; padding: 12px 10px 4px; }
-  .nav-group-label:first-child { padding-top: 4px; }
+  .nav-group-label { font-size: 10px; text-transform: uppercase; letter-spacing: .7px; color: var(--ink-muted); font-weight: 700; padding: 14px 10px 5px; }
+  .nav-group-label:first-child { padding-top: 2px; }
+  /* Short viewports cannot afford both the descriptions and the whole list on screen at once;
+     the list wins, because scrolling to find a view is worse than not having its subtitle. */
+  @media (max-height: 860px) {
+    #nav button .nav-sub { display: none; }
+    #nav button { min-height: 32px; padding: 6px 10px; }
+    .nav-group-label { padding: 10px 10px 4px; }
+  }
 
   .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
   .sys-mini { font-size: 11px; color: var(--ink-3); padding: 0 4px; display: flex; justify-content: space-between; font-family: var(--font-mono); }
+  /* Sign out is the least-used control in the sidebar and used to be the most prominent thing
+     in it — a full-width filled button. Demoted to a quiet row that still reads as a control and
+     keeps its 36px target, and still turns red on hover so the consequence is legible. */
   .signout {
-    width: 100%; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px;
-    border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); font-weight: 600;
-    transition: all .12s; min-height: 36px;
+    width: 100%; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12.5px;
+    border: 1px solid transparent; background: none; color: var(--ink-3); font-weight: 550;
+    display: flex; align-items: center; gap: 8px; transition: all .12s; min-height: 36px;
   }
+  .signout svg { width: 14px; height: 14px; flex: none; }
   .signout:hover { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad); }
 
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -216,8 +234,14 @@ export const SHELL_CSS = `
   }
   .top-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
   .top-left-group { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .top-titles { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .top-title { font-size: 17px; font-weight: 700; margin: 0; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .top-stamp { font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); white-space: nowrap; }
+  /* Says what this view is for, so the short sidebar name does not have to. Empty on views
+     without one, and it collapses to nothing rather than reserving a blank line. */
+  .top-sub { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-sub:empty { display: none; }
+  .top-stamp { font-size: 11px; color: var(--ink-muted); font-family: var(--font-mono); white-space: nowrap; }
+  .top-range-row[hidden] { display: none; }
   .mobile-menu-btn {
     display: none; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
     color: var(--ink); width: 34px; height: 34px; align-items: center; justify-content: center; cursor: pointer; flex: none;
@@ -248,7 +272,14 @@ export const SHELL_CSS = `
     color: var(--ink-2); cursor: pointer; user-select: none; white-space: nowrap; min-height: 32px;
   }
   .live-pill.active { border-color: var(--good-line); color: var(--good); background: var(--good-bg); }
+  /* The dot animates only while polling is actually running, so "is this live?" is answerable
+     from across the room and the paused state is not just a colour change. */
   .live-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .live-pill.active .live-dot { animation: live-blink 2s ease-in-out infinite; }
+  @keyframes live-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) {
+    .live-pill.active .live-dot, .status-banner.bad .status-orb { animation: none; }
+  }
   .refresh-btn {
     padding: 0; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2);
     color: var(--ink-2); cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none;
@@ -263,22 +294,57 @@ export const SHELL_CSS = `
   }
   .content { padding: 18px 22px 80px; position: relative; z-index: var(--z-content); }
 
-  .launchpad { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
-  .launch-btn {
-    display: flex; align-items: center; gap: 10px; padding: 12px 13px; background: var(--surface);
-    border: 1px solid var(--border); border-radius: var(--radius); color: var(--ink); cursor: pointer;
-    text-decoration: none; transition: all .12s ease; text-align: left; box-shadow: var(--shadow-sm);
+  /* ===================================================== system status banner
+
+     The dashboard's first job is answering "is anything wrong right now?". That answer used to
+     be a muted "5 / 7" in the seventh KPI tile plus a small badge in a table three screens
+     down. This is the answer, at the top, naming the services by name.
+
+     Colour is never the only signal: the orb has a distinct shape/animation per state and the
+     headline says the state in words, so a red banner and an amber one are still tellable apart
+     without colour vision. */
+  .status-banner {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px;
+    border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);
+    box-shadow: var(--shadow-sm);
   }
-  .launch-btn:hover { border-color: var(--border-strong); box-shadow: var(--shadow); transform: translateY(-1px); }
-  .launch-icon { width: 30px; height: 30px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
-  .launch-icon svg { width: 16px; height: 16px; }
-  .launch-text { min-width: 0; display: flex; flex-direction: column; }
-  .launch-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .launch-sub { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-banner.good { border-color: var(--good-line); background: var(--good-bg); }
+  .status-banner.warn { border-color: var(--warn-line); background: var(--warn-bg); }
+  .status-banner.bad { border-color: var(--bad-line); background: var(--bad-bg); }
+  .status-orb { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .status-banner.good .status-orb { background: var(--good); box-shadow: 0 0 0 4px var(--good-bg); }
+  .status-banner.warn .status-orb { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-bg); border-radius: 2px; }
+  .status-banner.bad  .status-orb { background: var(--bad); box-shadow: 0 0 0 4px var(--bad-bg); animation: status-pulse 1.6s ease-in-out infinite; }
+  @keyframes status-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.82); } }
+  .status-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .status-text b { font-size: 13.5px; font-weight: 700; letter-spacing: -.2px; }
+  .status-banner.good .status-text b { color: var(--good); }
+  .status-banner.warn .status-text b { color: var(--warn); }
+  .status-banner.bad  .status-text b { color: var(--bad); }
+  .status-text span { font-size: 11.5px; color: var(--ink-2); line-height: 1.4; }
+  .status-action {
+    flex: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12px;
+    font-weight: 650; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink);
+    transition: all .12s; min-height: 34px;
+  }
+  .status-action:hover { border-color: var(--ink-3); box-shadow: var(--shadow-sm); }
+
+  /* ======================================================= band label
+
+     Separates "this is live" from "this is the date range you picked" — two kinds of number
+     that sat in one undifferentiated row of seven and so read as one kind. */
+  .band-label {
+    display: flex; align-items: baseline; gap: 8px; margin: 2px 2px 8px;
+  }
+  .band-label > span:first-child {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .8px; font-weight: 700; color: var(--ink-2);
+  }
+  .band-hint { font-size: 11px; color: var(--ink-muted); }
 
   .badge {
     display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
     font-size: 11px; font-weight: 650; font-family: var(--font-mono); line-height: 1.3;
+    white-space: nowrap;
   }
   .badge.good { background: var(--good-bg); color: var(--good); border: 1px solid var(--good-line); }
   .badge.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-line); }
@@ -288,8 +354,20 @@ export const SHELL_CSS = `
   .badge.purple { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-line); }
 
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 14px; }
-  .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
   .grid.one { grid-template-columns: 1fr; }
+  /* KPI rows carry their own column count rather than using auto-fit. auto-fit packs as many
+     tracks as will fit and strands the remainder, so a row of seven rendered as six across and a
+     lone seventh underneath — which reads as a new section, not as the last tile of this one.
+     An explicit count divides the row evenly and steps down in whole rows. */
+  .grid.kpis { gap: 12px; margin-bottom: 20px; }
+  .grid.kpis-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid.kpis-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid.kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  @media (max-width: 1180px) {
+    .grid.kpis-4, .grid.kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid.kpis-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   /* A grid item's default min-width is auto, which sizes to its largest fixed-width
      descendant (.tr's min-width:560px) no matter how many overflow:auto containers sit
      between them. That forced every card holding a table wider than the grid track itself, so
@@ -312,7 +390,14 @@ export const SHELL_CSS = `
   .grid.kpis > .card { padding: 14px 16px; }
   .grid.kpis > .card .card-head { margin-bottom: 6px; }
   .big { font-size: 25px; font-weight: 800; letter-spacing: -.6px; line-height: 1.1; font-variant-numeric: tabular-nums; margin-bottom: 3px; }
-  .kpi-sub { font-size: 11px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; line-height: 1.35; }
+  /* The unit or denominator after a headline number ("/ 80", "MB", "/sec"). Was an inline
+     style repeated at a dozen call sites, which meant it could not be themed or resized once. */
+  .kpi-of { font-size: 14px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+  /* Wraps rather than compresses: in a five-across row the comparison badge and the sub-line
+     could not both fit on one line, and a nowrap flex row squeezed "5,120 sessions" into two
+     ragged lines *and* broke the badge across two lines inside its own border. Let the badge
+     drop to its own line instead — same information, no shredded text. */
+  .kpi-sub { font-size: 11px; color: var(--ink-3); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; line-height: 1.35; }
 
   .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; font-size: 13px; }
   .kv + .kv { border-top: 1px solid var(--border); }
@@ -542,6 +627,9 @@ export const SHELL_CSS = `
     .card { padding: 12px 14px; }
     .map-wrap { height: 260px; }
     .top-stamp { display: none; }
+    .status-banner { flex-wrap: wrap; padding: 11px 13px; gap: 10px; }
+    .status-action { width: 100%; }
+    .grid.kpis-3, .grid.kpis-4, .grid.kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .top-range-row { width: 100%; flex-wrap: wrap; overflow-x: visible; }
     .range { width: 100%; overflow-x: auto; scrollbar-width: none; }
     .range::-webkit-scrollbar { display: none; }
