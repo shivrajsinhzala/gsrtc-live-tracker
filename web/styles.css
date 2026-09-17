@@ -5854,12 +5854,25 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 .track-active-header .tah-main {
   display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1;
 }
+/*
+ * The plate never truncates; the word "Tracking" does.
+ *
+ * Both were allowed to shrink, and on a 360px phone the row ran out of room in the order it
+ * was written — so the label kept its full 48px and the plate rendered "GJ-18-ZT-…", which is
+ * the one piece of information the row exists to carry. The label is a caption for something
+ * already obvious from context, so it yields first and disappears entirely if it has to.
+ */
 .track-active-header .tah-label {
-  color: var(--ink-3); font-size: calc(12px * var(--step)); flex: none;
+  color: var(--ink-3); font-size: calc(12px * var(--step));
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap;
 }
 .track-active-header .tah-plate {
   font-size: calc(15px * var(--step)); font-weight: 700;
-  letter-spacing: .3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  letter-spacing: .3px; white-space: nowrap; flex: none;
+}
+/* Below this the caption is only stealing width from the plate. */
+@media (max-width: 380px) {
+  .track-active-header .tah-label { display: none; }
 }
 .track-active-header .btn { flex: none; }
 

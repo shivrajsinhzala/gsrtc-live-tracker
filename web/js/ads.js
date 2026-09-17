@@ -26,8 +26,15 @@ import { t } from './i18n.js';
 const FILL_TIMEOUT_MS = 3500;
 /** Hard ceiling on how long reserved-but-empty space may sit on screen, whatever went wrong. */
 const RESERVE_TIMEOUT_MS = 5000;
-/** rAFs to wait for a position to be laid out before giving up without marking it used. */
-const SIZE_ATTEMPTS = 8;
+/**
+ * Frames to wait for a slot to be laid out, and for anything ahead of it to be processed.
+ *
+ * Eight frames (~130ms) was enough when the only slots on the page were ours and the wait was
+ * purely for layout. It is not enough to outlast Google processing an Auto Ads slot above us,
+ * which is now the common case — so the manual slot gave up before its turn came round. About
+ * two seconds at 60fps, comfortably inside RESERVE_TIMEOUT_MS so the space is still returned.
+ */
+const SIZE_ATTEMPTS = 120;
 /** Narrower than this and AdSense has no creative to fit; pushing anyway just burns the slot. */
 const MIN_SLOT_WIDTH = 120;
 /** How long a slot ahead of us may sit unprocessed before we treat it as stuck and drop it. */
@@ -79,8 +86,21 @@ function collapse(wrap) {
  * either way this retries.
  */
 function pushInOrder(ins, wrap, attemptsLeft) {
-  const ours = [...document.querySelectorAll('ins.adsbygoogle[data-st-slot]')];
-  const next = ours.find((n) => !n.getAttribute('data-adsbygoogle-status'));
+  /*
+   * Every unprocessed <ins> counts, not only ours.
+   *
+   * This looked at `[data-st-slot]` alone, which was right while we were the only source of
+   * ad slots on the page. With Auto Ads unblocked, Google injects its own <ins> elements into
+   * the same document — and `push({})` binds to the next unprocessed one in document order
+   * regardless of who created it. So a push meant for a manual slot was being answered by an
+   * auto slot sitting above it: the auto unit filled, ours never got a status, and the reserve
+   * timer collapsed it. Observed live — three auto units placed and filled while both manual
+   * Home slots ended `ad-unfilled` with their <ins> removed.
+   *
+   * Waiting for Google's own slot to be processed costs a few frames and lets both coexist.
+   */
+  const all = [...document.querySelectorAll('ins.adsbygoogle')];
+  const next = all.find((n) => !n.getAttribute('data-adsbygoogle-status'));
 
   const retry = () => {
     if (attemptsLeft > 0) requestAnimationFrame(() => pushInOrder(ins, wrap, attemptsLeft - 1));
@@ -91,8 +111,11 @@ function pushInOrder(ins, wrap, attemptsLeft) {
     // Something ahead of us in document order is stuck — the loader is blocked, or that slot
     // was pushed while its screen was being navigated away from. It will never be processed,
     // and because binding is by document order it would block this slot and every later one
-    // for the rest of the visit. Evict the blocker rather than sacrificing ourselves to it.
-    if (next && Date.now() - Number(next.dataset.stBuiltAt || 0) > STUCK_MS) {
+    // for the rest of the visit. Evict the blocker rather than sacrificing ourselves to it —
+    // but only ever one of ours. Removing an auto slot would delete a unit Google is about to
+    // fill, which is the revenue this is all for.
+    const isOurs = Boolean(next?.dataset?.stSlot);
+    if (isOurs && Date.now() - Number(next.dataset.stBuiltAt || 0) > STUCK_MS) {
       const stuckWrap = next.closest('.ad-slot-wrap');
       next.remove();
       collapse(stuckWrap);
