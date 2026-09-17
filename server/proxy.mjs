@@ -2021,8 +2021,18 @@ function withRating(html, { count, average }) {
  * than detected in the client so the theme is present in the first paint — a re-skin that
  * arrives a frame late is a flash of the wrong design on every load.
  */
+/*
+ * More than one name is accepted by default, deliberately.
+ *
+ * `dev.tracker.shivrajsinh.in` is two labels deep, and Cloudflare's free Universal SSL only
+ * covers the apex and a single-level wildcard (`*.shivrajsinh.in`) — every other subdomain on
+ * this zone is one level for that reason. So that name needs Advanced Certificate Manager, or
+ * a grey-clouded record with its own origin certificate. Listing the one-level equivalents
+ * here as well means whichever is settled on works without another deploy.
+ */
 const FOUNDERS_HOSTS = new Set(
-  (process.env.FOUNDERS_HOSTS || 'dev.tracker.shivrajsinh.in')
+  (process.env.FOUNDERS_HOSTS
+    || 'dev.tracker.shivrajsinh.in,dev-tracker.shivrajsinh.in,founders.shivrajsinh.in')
     .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
 );
 
