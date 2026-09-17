@@ -725,6 +725,18 @@ export function destroyMap(map) {
   if (map._animatingZoom) {
     try { map._onZoomTransitionEnd(); } catch {}
   }
+  // Unbind the interaction handlers before tearing the map down.
+  //
+  // Leaflet's Draggable._onDown calls getSizedParentNode, which walks `parentNode` upward
+  // looking for a sized ancestor — and on a node that is no longer in the document that walk
+  // reaches null and throws "Cannot read properties of null (reading 'offsetWidth')". A rider
+  // who puts a finger on the map at the moment they navigate away lands exactly there: the
+  // panes are gone, the handler is not. Disabling first means the late touch has nothing to
+  // reach. Same family as the _leaflet_pos crash isLive() guards against.
+  for (const handler of ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom',
+    'boxZoom', 'keyboard', 'tap']) {
+    try { map[handler]?.disable?.(); } catch { /* handler absent on this build */ }
+  }
   try { map.remove(); } catch {}
   map._stDestroyed = true;
 }
