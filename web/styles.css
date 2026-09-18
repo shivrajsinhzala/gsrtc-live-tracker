@@ -5100,9 +5100,11 @@ body.battery-saver .ac-item:active {
  * when a slot or the house fallback is actually served.
  */
 .sponsor-banner {
-  margin: var(--space-2) auto 0;
-  max-width: var(--maxw);
-  padding-inline: var(--space-2);
+  /* A block in the wrap, above the screens. The wrap already provides the side gutter, so this
+     adds none of its own — it spans the same width as the cards below it — and it carries the
+     app's standard inter-block gap (--space-2) top and bottom, so it never crowds the block
+     under it the way a top-only margin did. */
+  margin: var(--space-2) 0;
 }
 .sponsor-link {
   position: relative;
@@ -5112,6 +5114,7 @@ body.battery-saver .ac-item:active {
   background: var(--surface-2, rgba(127, 127, 127, .08));
   border: 1px solid var(--hairline, rgba(127, 127, 127, .18));
   line-height: 0;
+  text-decoration: none;   /* it is an <a>; the house text must not read as an underlined link */
 }
 .sponsor-img {
   display: block;
@@ -5138,7 +5141,7 @@ body.battery-saver .ac-item:active {
   padding: 10px var(--space-3);
   line-height: 1.25;
 }
-.sponsor-house-text { font-size: 13px; color: var(--ink-2); }
+.sponsor-house-text { font-size: 13px; color: var(--ink-2); text-decoration: none; }
 .sponsor-house-cta {
   flex: none;
   font-size: 12px; font-weight: 600;
