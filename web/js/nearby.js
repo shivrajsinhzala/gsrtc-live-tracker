@@ -320,6 +320,9 @@ function renderStations({ around = '', centreId = '' } = {}) {
 
 function drawStationMap() {
   clearTimeout(radarFitTimer);
+  // Same precondition as drawRadarMap: this map is centred on `me`, which is null until a
+  // position is known and stays null when one is refused.
+  if (!me) return;
   destroyMap(map);
   map = createMap('nearby-map', { zoom: 12, centre: [me.lat, me.lng] });
   const thisMap = map;
@@ -405,12 +408,24 @@ async function runRadar(silent = false) {
 function renderRadar(isRefresh = false) {
   if (!nearbyBuses.length) {
     $('#nearby-title').textContent = t('nearbyBusesMode');
+    /*
+     * A map needs a centre, and the centre is the rider. Both the search field and the filter
+     * chips repaint the radar, and both are reachable before locate() has resolved — or after
+     * it was refused, when `me` is never set at all. Emitting the map element here and calling
+     * drawRadarMap() regardless is how typing a plate while the permission sheet was still open
+     * threw on `me.lat` instead of simply saying there are no buses yet.
+     */
+    const located = !!me;
     $('#nearby-body').innerHTML = `
-      <div class="map-wrap">
+      ${located ? `<div class="map-wrap">
         <div id="nearby-map" class="map map-inline"></div>
-      </div>
-      ${emptyState({ glyph: 'compass', title: t('radarNoBuses'), body: t('radarNoBusesB') })}`;
-    drawRadarMap();
+      </div>` : ''}
+      ${emptyState({
+    glyph: 'compass',
+    title: t('radarNoBuses'),
+    body: located ? t('radarNoBusesB') : t('nearbyIdleB'),
+  })}`;
+    if (located) drawRadarMap();
     return;
   }
 
@@ -577,6 +592,10 @@ function radarPopupHtml(b) {
 
 function drawRadarMap({ isRefresh = false } = {}) {
   clearTimeout(radarFitTimer);
+  // Every centre, marker and fit below is measured from the rider's own position. Callers reach
+  // here from repaints that can run before locate() resolves, so this is a precondition rather
+  // than a defensive flourish.
+  if (!me) return;
 
   const pts = [[me.lat, me.lng]];
   const validBuses = nearbyBuses.filter((b) => isFinite(b.lat) && isFinite(b.lng));

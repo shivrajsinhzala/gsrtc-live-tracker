@@ -366,6 +366,12 @@ function migrate() {
   addColumn('sessions', 'first_action', "TEXT NOT NULL DEFAULT ''");
   addColumn('sessions', 'city', "TEXT NOT NULL DEFAULT ''");
   addColumn('feedback', 'screenshot', "TEXT NOT NULL DEFAULT ''");
+  // Moderation, not editing. A hidden row keeps its own words and its own rating exactly as
+  // they were sent; it simply stops being published. Abuse aimed at a person is not rider
+  // feedback about the buses, so it does not belong in the public average — but deleting it
+  // outright would leave no record that it ever arrived, which is the wrong trade for the one
+  // table in this app that holds a sentence someone typed.
+  addColumn('feedback', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('alerts', 'alert_type', "TEXT NOT NULL DEFAULT 'approaching'");
   addColumn('alerts', 'was_near', "INTEGER NOT NULL DEFAULT 0");
   // See pnrLookups.record(): this table's original columns described a response GetPnrDetails
@@ -1263,14 +1269,14 @@ export const feedback = {
    */
   summary() {
     const r = stmt(`SELECT COUNT(*) AS n, AVG(rating) AS avg
-                    FROM feedback WHERE rating IS NOT NULL`).get();
+                    FROM feedback WHERE rating IS NOT NULL AND hidden = 0`).get();
     if (!r || !r.n || r.n < RATING_MIN_SAMPLE) return null;
     return { count: r.n, average: Math.round(r.avg * 10) / 10 };
   },
 
   list({ limit = 200, offset = 0 } = {}) {
     return stmt(`SELECT id, kind, rating, message, app_version, screen, device,
-                        screenshot, created_at, handled
+                        screenshot, created_at, handled, hidden
                  FROM feedback ORDER BY created_at DESC LIMIT ? OFFSET ?`)
       .all(Math.min(1000, limit), offset);
   },
@@ -1280,10 +1286,14 @@ export const feedback = {
                              SUM(CASE WHEN rating IS NOT NULL THEN 1 ELSE 0 END) AS rated,
                              AVG(rating) AS avg,
                              SUM(CASE WHEN handled = 0 THEN 1 ELSE 0 END) AS open
-                      FROM feedback`).get() || {};
-    const byKind = stmt('SELECT kind, COUNT(*) AS n FROM feedback GROUP BY kind').all();
+                      FROM feedback WHERE hidden = 0`).get() || {};
+    const byKind = stmt('SELECT kind, COUNT(*) AS n FROM feedback WHERE hidden = 0 GROUP BY kind').all();
     const byRating = stmt(`SELECT rating, COUNT(*) AS n FROM feedback
-                           WHERE rating IS NOT NULL GROUP BY rating ORDER BY rating DESC`).all();
+                           WHERE rating IS NOT NULL AND hidden = 0
+                           GROUP BY rating ORDER BY rating DESC`).all();
+    // Counted, never folded into the figures above: the dashboard should say out loud how much
+    // has been withheld, so moderation stays something you can audit rather than a silent gap.
+    const hidden = stmt('SELECT COUNT(*) AS n FROM feedback WHERE hidden = 1').get().n || 0;
     return {
       total: row.total || 0,
       rated: row.rated || 0,
@@ -1291,11 +1301,25 @@ export const feedback = {
       average: row.avg ? Math.round(row.avg * 10) / 10 : null,
       byKind,
       byRating,
+      hidden,
     };
   },
 
   setHandled(id, handled) {
     stmt('UPDATE feedback SET handled = ? WHERE id = ?').run(handled ? 1 : 0, Number(id));
+  },
+
+  /**
+   * Withhold a submission from everything public, or put it back.
+   *
+   * This is the only moderation lever, and it is deliberately the whole of it: there is no way
+   * here to change what someone wrote or what they scored, because a suggestion box that edits
+   * its submissions is not collecting feedback, and the average it feeds is marked up as
+   * schema.org AggregateRating where an invented number is Google's problem to punish. Hide
+   * abuse; leave criticism alone.
+   */
+  setHidden(id, hidden) {
+    stmt('UPDATE feedback SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, Number(id));
   },
 };
 

@@ -850,9 +850,16 @@ function inspectFeedback(row) {
     html += '</a></div>';
   }
 
-  html += '<div style="margin-top:16px;display:flex;gap:10px">';
+  if (row.hidden) {
+    html += '<div class="feedback-withheld">Withheld: not counted in the published rating.</div>';
+  }
+
+  html += '<div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">';
   html += '<button type="button" class="btn-sm" id="btn-toggle-feedback" style="padding:6px 14px">'
     + (row.handled ? 'Mark as Open' : 'Mark as Handled')
+    + '</button>';
+  html += '<button type="button" class="btn-sm" id="btn-hide-feedback" style="padding:6px 14px">'
+    + (row.hidden ? 'Restore to public' : 'Withhold from public')
     + '</button>';
   html += '</div></div>';
 
@@ -882,6 +889,39 @@ function inspectFeedback(row) {
       } catch (e) {
         toast('Network error: ' + e.message, 'bad');
         btn.disabled = false;
+      }
+    });
+  }
+
+  /*
+   * Moderation is one switch: publish, or do not. There is deliberately no control here for
+   * changing a rating or rewriting a message — the average feeds schema.org AggregateRating,
+   * and a panel that can edit riders' words is not a feedback panel.
+   */
+  const hideBtn = $('#btn-hide-feedback');
+  if (hideBtn) {
+    hideBtn.addEventListener('click', async function () {
+      hideBtn.disabled = true;
+      const nextHidden = !row.hidden;
+      try {
+        const res = await fetch('/admin/feedback-hide', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: row.id, hidden: nextHidden })
+        });
+        if (res.ok) {
+          row.hidden = nextHidden ? 1 : 0;
+          toast(nextHidden ? 'Withheld from public' : 'Restored to public', 'good');
+          closeDrawer();
+          load({ background: true });
+        } else {
+          toast('Failed to update', 'bad');
+          hideBtn.disabled = false;
+        }
+      } catch (e) {
+        toast('Network error: ' + e.message, 'bad');
+        hideBtn.disabled = false;
       }
     });
   }
@@ -1034,7 +1074,8 @@ const VIEWS = {
       const f = d.feedback || { total: 0, rated: 0, open: 0, average: null, byKind: [], byRating: [], recent: [] };
       var html = '<div class="grid kpis">';
       html += kpiCard('Average Rating', f.average ? String(f.average) + ' <span style="font-size:14px;color:var(--ink-3)">/ 5</span>' : '\u2014', num(f.rated) + ' ratings ' + String.fromCharCode(183) + ' ' + (f.rated < 5 ? 'below the 5 needed to publish' : 'published to search'));
-      html += kpiCard('Submissions', num(f.total), num(f.open) + ' not marked handled');
+      html += kpiCard('Submissions', num(f.total), num(f.open) + ' not marked handled'
+        + (f.hidden ? ' ' + String.fromCharCode(183) + ' ' + num(f.hidden) + ' withheld' : ''));
       html += kpiCard('Suggestions', num((f.byKind.filter(function (k) { return k.kind === 'suggestion'; })[0] || {}).n || 0), 'ideas from riders');
       html += kpiCard('Bug Reports', num((f.byKind.filter(function (k) { return k.kind === 'bug'; })[0] || {}).n || 0), 'things riders say are broken');
       html += '</div>';

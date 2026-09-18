@@ -660,6 +660,12 @@ export const SHELL_CSS = `
   .leaflet-bar a { background-color: var(--surface) !important; border-bottom: 1px solid var(--border) !important; color: var(--ink) !important; }
   .leaflet-bar a:hover { background-color: var(--surface-3) !important; color: var(--accent) !important; }
 
+  .feedback-withheld {
+    margin-top: 14px; padding: 8px 12px; border-radius: 8px;
+    background: var(--warn-bg, rgba(255,176,32,.12));
+    color: var(--ink-2); font-size: 13px;
+  }
+
   /* Feedback view. The spread bars are scaled against the busiest rating rather than the
      total, so a set of ratings that are all 5s reads as one full bar instead of five stubs. */
   .fbr-list { display: flex; flex-direction: column; gap: 6px; }

@@ -2603,6 +2603,19 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
   }
 
+  /*
+   * Withhold one submission from the public average and the published figures, or restore it.
+   * The row itself is never rewritten — see db.feedback.setHidden for why the panel offers no
+   * way to change a rating or a message.
+   */
+  if (url.pathname === '/admin/feedback-hide' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    if (!body?.id) return send(req, res, 400, { error: 'missing id' });
+    db.feedback.setHidden(body.id, body.hidden);
+    return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname === '/admin/maintain' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     // The same windows the scheduled sweep uses, and for the same reason: 90 days is what the
