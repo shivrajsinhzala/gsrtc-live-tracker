@@ -56,6 +56,9 @@ export const NAV = [
     { id: 'searchintel', title: 'Gaps & crashes', sub: 'Empty searches, client errors', icon: 'bug' },
     { id: 'rawdata', title: 'Data explorer', sub: 'Every table, raw', icon: 'database' },
   ] },
+  { group: 'Money', items: [
+    { id: 'sponsors', title: 'Sponsors', sub: 'Direct-sold banners and slots', icon: 'star' },
+  ] },
 ];
 
 export function renderSidebarNav() {
@@ -298,7 +301,7 @@ function updateCurrentView(d) {
  * and no from/to at all. Leaving the range picker sitting above them implied a filter that was
  * never applied — the control looked live, responded to clicks, and changed nothing on screen.
  */
-const RANGELESS_VIEWS = { rawdata: 1, aliases: 1, gpstracks: 1 };
+const RANGELESS_VIEWS = { rawdata: 1, aliases: 1, gpstracks: 1, sponsors: 1 };
 
 function renderShell() {
   const d = lastData; if (!d) return;
@@ -1213,7 +1216,167 @@ async function mountOpsPush() {
 }
 
 /* =================================================================== VIEWS */
+/* ----------------------------------------------------------- sponsors view */
+
+function ctrOf(imp, clk) { return imp > 0 ? (100 * clk / imp).toFixed(1) + '%' : '\u2014'; }
+function dInput(ms) { if (!ms) return ''; var d = new Date(Number(ms)); return isNaN(d) ? '' : d.toISOString().slice(0, 10); }
+function dToMs(v, endOfDay) { if (!v) return 0; var t = Date.parse(v + (endOfDay ? 'T23:59:59' : 'T00:00:00')); return isNaN(t) ? 0 : t; }
+
+function sponsorsView() {
+  var h = '';
+  h += '<div class="grid kpis" id="sp-kpis"></div>';
+  h += '<div class="grid">';
+  h += card('Add or edit a sponsor',
+    '<form id="sp-form" class="sp-form">'
+    + '<input type="hidden" id="sp-id">'
+    + '<label class="sp-l">Name<input class="input" id="sp-name" maxlength="80" placeholder="Rajkot Travels" required></label>'
+    + '<label class="sp-l">Banner image URL<input class="input" id="sp-image" type="url" placeholder="https://…/banner.jpg"></label>'
+    + '<label class="sp-l">Click-through link<input class="input" id="sp-link" type="url" placeholder="https://…"></label>'
+    + '<div class="sp-row">'
+    + '<label class="sp-l">Placement<select class="input" id="sp-placement">'
+    + '<option value="all">All screens</option><option value="home">Home</option><option value="track">Track</option>'
+    + '<option value="routes">Routes</option><option value="nearby">Nearby</option><option value="services">Services</option>'
+    + '</select></label>'
+    + '<label class="sp-l">Weight<input class="input" id="sp-weight" type="number" min="1" value="1"></label>'
+    + '<label class="sp-l">Price (INR)<input class="input" id="sp-price" type="number" min="0" step="1" value="0"></label>'
+    + '</div>'
+    + '<div class="sp-row">'
+    + '<label class="sp-l">Starts<input class="input" id="sp-start" type="date"></label>'
+    + '<label class="sp-l">Ends<input class="input" id="sp-end" type="date"></label>'
+    + '<label class="sp-l sp-check"><input type="checkbox" id="sp-active" checked> Active</label>'
+    + '</div>'
+    + '<div class="table-actions" style="margin-top:10px;display:flex;gap:8px">'
+    + '<button class="btn-sm" type="submit" id="sp-save">Save sponsor</button>'
+    + '<button class="btn-sm" type="button" id="sp-reset">Clear</button>'
+    + '</div></form>');
+  h += card('House "advertise here" contact',
+    '<p class="hint" style="margin:0 0 8px">Shown when no slot is sold. Leave blank to hide the banner entirely when empty.</p>'
+    + '<label class="sp-l">Contact link (mailto:, tel:, https://wa.me/…)<input class="input" id="sp-contact-url" placeholder="https://wa.me/9198…"></label>'
+    + '<label class="sp-l">Banner text<input class="input" id="sp-contact-label" maxlength="60" placeholder="Advertise to Gujarat commuters"></label>'
+    + '<div class="table-actions" style="margin-top:10px"><button class="btn-sm" type="button" id="sp-contact-save">Save contact</button></div>');
+  h += '</div>';
+  h += '<div class="grid one">' + card('All sponsors', '<div id="sp-table">Loading\u2026</div>') + '</div>';
+  return h;
+}
+
+function sponsorRowHtml(s) {
+  var live = s.active && (!s.starts_at || s.starts_at <= Date.now()) && (!s.ends_at || s.ends_at >= Date.now());
+  var when = (s.starts_at ? dInput(s.starts_at) : '—') + ' → ' + (s.ends_at ? dInput(s.ends_at) : '—');
+  var thumb = s.image ? '<img src="/si/' + s.id + '" alt="" style="height:34px;max-width:120px;object-fit:contain;background:#fff;border-radius:4px">' : '<span class="hint">no image</span>';
+  return '<tr>'
+    + '<td>' + thumb + '</td>'
+    + '<td><b>' + esc(s.name) + '</b><br><span class="hint">' + esc(s.placement) + ' · w' + num(s.weight) + ' · ' + when + '</span></td>'
+    + '<td>' + (live ? '<span class="badge good">live</span>' : (s.active ? '<span class="badge warn">scheduled</span>' : '<span class="badge">off</span>')) + '</td>'
+    + '<td style="text-align:right">' + num(s.impressions) + '</td>'
+    + '<td style="text-align:right">' + num(s.clicks) + '</td>'
+    + '<td style="text-align:right">' + ctrOf(s.impressions, s.clicks) + '</td>'
+    + '<td style="text-align:right">₹' + num(s.price) + '</td>'
+    + '<td style="text-align:right;white-space:nowrap">'
+    + '<button class="btn-sm sp-edit" data-id="' + s.id + '">Edit</button> '
+    + '<button class="btn-sm sp-toggle" data-id="' + s.id + '" data-active="' + (s.active ? '1' : '') + '">' + (s.active ? 'Pause' : 'Resume') + '</button> '
+    + '<button class="btn-sm sp-del" data-id="' + s.id + '">Delete</button>'
+    + '</td></tr>';
+}
+
+async function mountSponsors() {
+  var res = await fetch('/admin/sponsors', { credentials: 'same-origin' });
+  var d = await readJson(res);
+  var list = (d && d.sponsors) || [];
+  var sum = (d && d.summary) || { liveSlots: 0, revenueBooked: 0, impressions: 0, clicks: 0, total: 0 };
+
+  var kpis = $('#sp-kpis');
+  if (kpis) kpis.innerHTML = ''
+    + kpiCard('Live slots', num(sum.liveSlots), num(sum.total) + ' total', 'sp1')
+    + kpiCard('Revenue booked', '₹' + num(sum.revenueBooked), 'active slots', 'sp2')
+    + kpiCard('Impressions', num(sum.impressions), 'all time', 'sp3')
+    + kpiCard('Clicks', num(sum.clicks), ctrOf(sum.impressions, sum.clicks) + ' CTR', 'sp4');
+
+  var table = $('#sp-table');
+  if (table) {
+    table.innerHTML = list.length
+      ? '<table class="dtable"><thead><tr><th>Banner</th><th>Sponsor</th><th>Status</th>'
+        + '<th style="text-align:right">Impr.</th><th style="text-align:right">Clicks</th><th style="text-align:right">CTR</th>'
+        + '<th style="text-align:right">Price</th><th></th></tr></thead><tbody>'
+        + list.map(sponsorRowHtml).join('') + '</tbody></table>'
+      : '<p class="hint">No sponsors yet. Add one above, or set the house contact so the empty banner still sells the space.</p>';
+  }
+
+  // Prefill the contact fields.
+  var c = (d && d.contact) || {};
+  if ($('#sp-contact-url')) $('#sp-contact-url').value = c.url || '';
+  if ($('#sp-contact-label')) $('#sp-contact-label').value = c.label || '';
+
+  var byId = {};
+  list.forEach(function (s) { byId[s.id] = s; });
+
+  function resetForm() {
+    ['sp-id', 'sp-name', 'sp-image', 'sp-link', 'sp-price', 'sp-start', 'sp-end'].forEach(function (id) { var el = $('#' + id); if (el) el.value = ''; });
+    if ($('#sp-weight')) $('#sp-weight').value = '1';
+    if ($('#sp-placement')) $('#sp-placement').value = 'all';
+    if ($('#sp-active')) $('#sp-active').checked = true;
+  }
+
+  var form = $('#sp-form');
+  if (form && !form._wired) {
+    form._wired = true;
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var payload = {
+        id: $('#sp-id').value || undefined,
+        name: $('#sp-name').value.trim(),
+        image: $('#sp-image').value.trim(),
+        link: $('#sp-link').value.trim(),
+        placement: $('#sp-placement').value,
+        weight: Number($('#sp-weight').value) || 1,
+        price: Number($('#sp-price').value) || 0,
+        startsAt: dToMs($('#sp-start').value, false),
+        endsAt: dToMs($('#sp-end').value, true),
+        active: $('#sp-active').checked,
+      };
+      if (!payload.name) { toast('Name is required', 'bad'); return; }
+      var r = await fetch('/admin/sponsors', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      var rd = await readJson(r);
+      if (r.ok) { toast(rd.warn ? rd.warn : 'Saved', rd.warn ? 'bad' : 'good'); resetForm(); mountSponsors(); }
+      else { toast('Failed: ' + (rd && rd.error || 'error'), 'bad'); }
+    });
+  }
+  if ($('#sp-reset')) $('#sp-reset').onclick = resetForm;
+
+  if ($('#sp-contact-save')) $('#sp-contact-save').onclick = async function () {
+    var r = await fetch('/admin/sponsor-contact', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: $('#sp-contact-url').value.trim(), label: $('#sp-contact-label').value.trim() }) });
+    toast(r.ok ? 'Contact saved' : 'Failed', r.ok ? 'good' : 'bad');
+  };
+
+  var t2 = $('#sp-table');
+  if (t2 && !t2._wired) {
+    t2._wired = true;
+    t2.addEventListener('click', async function (e) {
+      var edit = e.target.closest('.sp-edit');
+      var tog = e.target.closest('.sp-toggle');
+      var del = e.target.closest('.sp-del');
+      if (edit) {
+        var s = byId[edit.dataset.id]; if (!s) return;
+        $('#sp-id').value = s.id; $('#sp-name').value = s.name; $('#sp-image').value = s.image; $('#sp-link').value = s.link;
+        $('#sp-placement').value = s.placement; $('#sp-weight').value = s.weight; $('#sp-price').value = s.price;
+        $('#sp-start').value = dInput(s.starts_at); $('#sp-end').value = dInput(s.ends_at); $('#sp-active').checked = !!s.active;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (tog) {
+        await fetch('/admin/sponsors/toggle', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: Number(tog.dataset.id), active: !tog.dataset.active }) });
+        mountSponsors();
+      } else if (del) {
+        if (!confirm('Delete this sponsor and its stats?')) return;
+        await fetch('/admin/sponsors/delete', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: Number(del.dataset.id) }) });
+        mountSponsors();
+      }
+    });
+  }
+}
+
 const VIEWS = {
+  sponsors: {
+    render: function () { return sponsorsView(); },
+    mount: function () { mountSponsors(); },
+  },
   feedback: {
     render: function (d) {
       const f = d.feedback || { total: 0, rated: 0, open: 0, average: null, byKind: [], byRating: [], recent: [] };

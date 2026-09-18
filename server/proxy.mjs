@@ -891,6 +891,22 @@ const routes = {
    */
   'GET /api/ratings': async () => ({ body: db.feedback.summary() || { count: 0, average: null }, ttl: 300 }),
 
+  /**
+   * The sponsor banner to show on a screen, or the house "advertise here" fallback.
+   *
+   * A short TTL, not none: the banner does not need to be fresh to the second, and caching it
+   * keeps a screen change from being an upstream-free request that still costs a DB pick. The
+   * impression is not counted here — a served-but-unseen banner (prefetch, a screen the rider
+   * skipped past) is not an impression. The client beacons one when it actually paints it.
+   */
+  'GET /api/sponsor': async (_segments, query) => {
+    const screen = String(query.get('screen') || 'all').slice(0, 20);
+    const s = db.sponsors.pick(screen);
+    if (s) return { body: { id: s.id, name: s.name, image: `/si/${s.id}`, click: `/s/${s.id}` }, ttl: 30 };
+    const contact = db.sponsors.contact();
+    return { body: contact.url ? { house: true, url: contact.url, label: contact.label } : {}, ttl: 60 };
+  },
+
   'GET /api/stations': async (segments, query) => {
     const raw = segments[0]
       ? decodeURIComponent(segments[0]).trim()
@@ -1764,6 +1780,12 @@ const postRoutes = {
    * would turn an anonymous box into a personal record. The text is stored raw and escaped
    * wherever it is displayed; it is never interpolated into anything that executes.
    */
+  'POST /api/sponsor/impression': async (_segments, _query, body) => {
+    const id = Number(body?.id);
+    if (id) db.sponsors.recordImpression(id);
+    return { body: { ok: true } };
+  },
+
   'POST /api/feedback': async (_segments, _query, body, req) => {
     const kind = String(body?.kind || 'suggestion');
     if (!db.FEEDBACK_KINDS.includes(kind)) throw new BadRequest('unknown feedback kind');
@@ -1959,6 +1981,11 @@ const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json|javascript)|ima
 // The ETag makes that revalidation a cheap 304. Images and fonts are immutable enough to cache.
 const REVALIDATE = /\.(html|js|mjs|css|webmanifest|json|map)$/;
 const KNOWN_SPA_ROUTES = new Set(['', '/', '/home', '/track', '/routes', '/nearby', '/settings', '/services']);
+
+/* Small in-memory cache for proxied sponsor banner images — a handful of tiny images, refetched
+   from the source at most hourly. Cleared on restart, which is correct: it is only a cache. */
+const SPONSOR_IMG_TTL_MS = 60 * 60 * 1000;
+const sponsorImageCache = new Map();
 
 /**
  * Paths a browser asks for on its own, wherever they happen to point.
@@ -2658,6 +2685,55 @@ async function handleAdmin(req, res, url) {
     }, { 'cache-control': 'no-store' });
   }
 
+  if (url.pathname === '/admin/sponsors' && req.method === 'GET') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    return send(req, res, 200, {
+      sponsors: db.sponsors.list(),
+      summary: db.sponsors.summary(),
+      contact: db.sponsors.contact(),
+    }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/sponsors' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const b = await readJson(req).catch(() => null);
+    if (!b || !b.name) return send(req, res, 400, { error: 'name required' });
+    // The DB rejects a non-http(s) image or link by storing ''. Refuse here so the owner is told,
+    // rather than silently saving a banner that can never serve because it has no usable image.
+    if (b.id) {
+      const ok = db.sponsors.update(b.id, b);
+      return send(req, res, ok ? 200 : 404, { ok }, { 'cache-control': 'no-store' });
+    }
+    const id = db.sponsors.create(b);
+    const saved = db.sponsors.get(id);
+    const warn = (b.image && !saved.image) || (b.link && !saved.link)
+      ? 'image and link must be full http(s) URLs — one was dropped' : '';
+    return send(req, res, 200, { ok: true, id, warn }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/sponsors/toggle' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const b = await readJson(req).catch(() => null);
+    if (!b?.id) return send(req, res, 400, { error: 'missing id' });
+    db.sponsors.setActive(b.id, b.active);
+    return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/sponsors/delete' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const b = await readJson(req).catch(() => null);
+    if (!b?.id) return send(req, res, 400, { error: 'missing id' });
+    db.sponsors.remove(b.id);
+    return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/sponsor-contact' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const b = await readJson(req).catch(() => null);
+    db.sponsors.setContact(b?.url || '', b?.label || '');
+    return send(req, res, 200, { ok: true, contact: db.sponsors.contact() }, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname === '/admin/maintain' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     // The same windows the scheduled sweep uses, and for the same reason: 90 days is what the
@@ -3072,6 +3148,60 @@ const server = http.createServer(async (req, res) => {
       relation: ['delegate_permission/common.handle_all_urls'],
       target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: [fingerprint] },
     }], { 'cache-control': 'public, max-age=3600' });
+  }
+
+  /*
+   * Sponsor banner image, streamed from our own origin.
+   *
+   * The owner sets an image URL that lives on some third-party host, but the app's CSP img-src
+   * is a tight allowlist — a banner loaded straight from that host is blocked and never shows.
+   * Fetching it here and serving it as `/si/<id>` puts it back under 'self', keeps the third
+   * party out of the page entirely, lets us reject anything that is not actually an image, and
+   * caches it so a banner seen by thousands of riders is fetched from the source once an hour,
+   * not once a view.
+   */
+  if (url.pathname.startsWith('/si/')) {
+    const id = Number(url.pathname.slice(4));
+    const s = id ? db.sponsors.get(id) : null;
+    if (!s || !s.image) return serveStatic(req, res, '/404.html', { status: 404 });
+    const cached = sponsorImageCache.get(id);
+    if (cached && Date.now() - cached.at < SPONSOR_IMG_TTL_MS) {
+      return sendBuffer(req, res, 200, cached.buf, {
+        'content-type': cached.type, 'cache-control': 'public, max-age=3600',
+        'x-content-type-options': 'nosniff',
+      });
+    }
+    try {
+      const ac = new AbortController();
+      const to = setTimeout(() => ac.abort(), 6000);
+      const up = await fetch(s.image, { signal: ac.signal, redirect: 'follow' }).finally(() => clearTimeout(to));
+      const type = String(up.headers.get('content-type') || '');
+      if (!up.ok || !type.startsWith('image/')) return serveStatic(req, res, '/404.html', { status: 404 });
+      const ab = await up.arrayBuffer();
+      if (ab.byteLength > 512 * 1024) return serveStatic(req, res, '/404.html', { status: 404 }); // a banner is small
+      const buf = Buffer.from(ab);
+      sponsorImageCache.set(id, { buf, type, at: Date.now() });
+      return sendBuffer(req, res, 200, buf, {
+        'content-type': type, 'cache-control': 'public, max-age=3600',
+        'x-content-type-options': 'nosniff',
+      });
+    } catch {
+      return serveStatic(req, res, '/404.html', { status: 404 });
+    }
+  }
+
+  /*
+   * A sponsor click: count it, then 302 to the sponsor's own link. The destination is the URL
+   * the owner stored, never anything from the request, so this cannot be turned into an open
+   * redirect. Short path (/s/<id>) so it is compact in the DOM and in logs.
+   */
+  if (url.pathname.startsWith('/s/')) {
+    const id = Number(url.pathname.slice(3));
+    const s = id ? db.sponsors.get(id) : null;
+    if (!s || !s.link) return serveStatic(req, res, '/404.html', { status: 404 });
+    db.sponsors.recordClick(id);
+    res.writeHead(302, { ...baseHeaders(req), location: s.link, 'cache-control': 'no-store' });
+    return res.end();
   }
 
   if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {

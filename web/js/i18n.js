@@ -10,6 +10,12 @@ const en = {
   // in-app voice and does not have to.
   seoTagline: 'Live GSRTC bus tracking',
 
+  // Direct-sold sponsor banner (js/sponsor.js).
+  sponsorTag: 'Sponsored',
+  sponsorAria: 'Sponsored: {name}',
+  sponsorAdvertise: 'Advertise to thousands of daily GSRTC commuters',
+  sponsorAdvertiseCta: 'Get in touch',
+
   navHome: 'Home', navTrack: 'Track', navRoutes: 'Routes', navNearby: 'Nearby',
   navServices: 'Services',
   fbTitle: 'Send feedback', fbSubtitle: 'Anonymous — no name, no contact details',
@@ -571,6 +577,12 @@ const gu = {
   appName: 'એસટી ટ્રેકર',
   tagline: 'કોઈપણ GSRTC બસ લાઇવ ટ્રેક કરો',
   seoTagline: 'GSRTC બસ લાઇવ ટ્રેકિંગ',
+
+  // Direct-sold sponsor banner (js/sponsor.js).
+  sponsorTag: 'જાહેરાત',
+  sponsorAria: 'જાહેરાત: {name}',
+  sponsorAdvertise: 'હજારો રોજિંદા GSRTC મુસાફરો સુધી જાહેરાત પહોંચાડો',
+  sponsorAdvertiseCta: 'સંપર્ક કરો',
 
   navHome: 'હોમ', navTrack: 'ટ્રેક', navRoutes: 'રૂટ', navNearby: 'નજીકમાં',
   navServices: 'સેવાઓ',

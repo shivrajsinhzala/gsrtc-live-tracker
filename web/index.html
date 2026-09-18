@@ -114,12 +114,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=2.9.7" as="style" />
+<link rel="preload" href="styles.css?v=2.9.8" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="preload" href="bundle.js?v=2.9.7" as="script" crossorigin />
-<link rel="modulepreload" href="bundle.js?v=2.9.7" />
+<link rel="preload" href="bundle.js?v=2.9.8" as="script" crossorigin />
+<link rel="modulepreload" href="bundle.js?v=2.9.8" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=2.9.7" />
+<link rel="stylesheet" href="styles.css?v=2.9.8" />
 </head>
 <body>
 
@@ -212,6 +212,11 @@
     aria-label="Service status" hidden>
     <span class="sd-light"></span><span class="sd-text"></span>
   </button>
+
+  <!-- Direct-sold sponsor banner (js/sponsor.js). One element above every screen, hidden until a
+       slot or the house "advertise here" fallback is served. Kept out of the screen sections so a
+       screen re-render can never wipe it. -->
+  <div id="sponsor-banner" class="sponsor-banner" hidden></div>
 
 
   <!-- ------------------------------------------------------------ home -->
@@ -615,6 +620,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="bundle.js?v=2.9.7"></script>
+<script type="module" src="bundle.js?v=2.9.8"></script>
 </body>
 </html>

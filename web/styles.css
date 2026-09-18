@@ -5092,6 +5092,62 @@ body.battery-saver .ac-item:active {
   margin-block: var(--space-3);
 }
 
+/* -------------------------------------------------- direct-sold sponsor banner */
+/*
+ * One banner above the screens. Deliberately quiet — a thin, rounded image strip with a small
+ * "Sponsored" tag — so it reads as a paid placement the owner controls, never as content and
+ * never as one of the Google units below it. Hidden by default; js/sponsor.js reveals it only
+ * when a slot or the house fallback is actually served.
+ */
+.sponsor-banner {
+  margin: var(--space-2) auto 0;
+  max-width: var(--maxw);
+  padding-inline: var(--space-2);
+}
+.sponsor-link {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-2, 12px);
+  overflow: hidden;
+  background: var(--surface-2, rgba(127, 127, 127, .08));
+  border: 1px solid var(--hairline, rgba(127, 127, 127, .18));
+  line-height: 0;
+}
+.sponsor-img {
+  display: block;
+  width: 100%;
+  max-height: 72px;
+  object-fit: contain;
+  background: #fff;   /* most ad creatives assume a white canvas; keep them legible in dark mode */
+}
+.sponsor-tag {
+  position: absolute;
+  top: 4px; inset-inline-end: 4px;
+  font-size: 10px; line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  letter-spacing: .02em;
+}
+.sponsor-house {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  line-height: 1.25;
+}
+.sponsor-house-text { font-size: 13px; color: var(--ink-2); }
+.sponsor-house-cta {
+  flex: none;
+  font-size: 12px; font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--brand, #2563eb);
+  color: #fff;
+}
+
 /*
  * The pending state is a real box, and that is the whole point.
  *

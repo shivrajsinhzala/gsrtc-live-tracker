@@ -19,6 +19,7 @@ import * as install from './install.js';
 import * as ga from './ga.js';
 import * as clarity from './clarity.js';
 import * as ads from './ads.js';
+import * as sponsor from './sponsor.js';
 import * as status from './status.js';
 import * as services from './services.js';
 import * as feedback from './feedback.js';
@@ -218,6 +219,7 @@ function paintStaticText() {
   // which is the only thing that knows what state they are in.
   $('#header-install-label')?.replaceChildren(t('install'));
   ads.updateAdLabels?.();
+  sponsor.relabel?.();
   } catch (e) {
     // Not silent: a stale shell is expected exactly once after a deploy, anything else is a bug.
     console.warn('paintStaticText: element missing (stale shell?) — labels left unpainted', e);
@@ -241,6 +243,7 @@ function go(name, { push = true } = {}) {
     // at all — `data-adsenseRequested` was still null on a fresh load.
     if (name !== 'settings') ads.initAds?.(name);
     ads.setAnchorScreen?.(name);
+    sponsor.show?.(name);
     stats.track(`screen:${name}`); stats.enterScreen(name); ga.trackScreen(name);
     clarity?.event?.(clarity.SmartEvents?.[`SCREEN_${name.toUpperCase()}`] || `screen_${name}`);
     clarity?.tag?.('screen', name);
@@ -267,6 +270,9 @@ function go(name, { push = true } = {}) {
   // something that should be able to request a new ad, and the one path a rider could otherwise
   // drum on. ads.js applies a dwell floor and a per-position ceiling on top of this.
   if (name !== 'settings') ads.initAds?.(name, { refresh: true });
+  // The sponsor banner sits above every screen; refresh it on navigation so a rotation actually
+  // rotates and the banner reflects the screen it is on.
+  sponsor.show?.(name);
   ads.setAnchorScreen?.(name);
   stats.track(`screen:${name}`);
   stats.enterScreen(name);

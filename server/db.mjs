@@ -224,6 +224,34 @@ function migrate() {
       PRIMARY KEY (day, kind, key)
     );
 
+    /* Direct-sold sponsor banners. Not AdSense: an image and a link the owner sold to a local
+       business, served at the top of the screens. Impressions and clicks are counted so a slot
+       can be proven and renewed; the price is the owner's own record of what was agreed, not a
+       payment the app processes. */
+    CREATE TABLE IF NOT EXISTS sponsors (
+      id          INTEGER PRIMARY KEY,
+      name        TEXT NOT NULL,
+      image       TEXT NOT NULL DEFAULT '',
+      link        TEXT NOT NULL DEFAULT '',
+      placement   TEXT NOT NULL DEFAULT 'all',
+      weight      INTEGER NOT NULL DEFAULT 1,
+      active      INTEGER NOT NULL DEFAULT 1,
+      starts_at   INTEGER NOT NULL DEFAULT 0,
+      ends_at     INTEGER NOT NULL DEFAULT 0,
+      price       REAL NOT NULL DEFAULT 0,
+      note        TEXT NOT NULL DEFAULT '',
+      created_at  INTEGER NOT NULL,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      clicks      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS sponsor_stats (
+      sponsor_id  INTEGER NOT NULL,
+      day         TEXT NOT NULL,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      clicks      INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (sponsor_id, day)
+    );
+
     /* Full API request and response logging for traffic inspection and debugging */
     CREATE TABLE IF NOT EXISTS api_logs (
       id           INTEGER PRIMARY KEY,
@@ -1282,6 +1310,115 @@ export const state = {
   set(key, value) {
     stmt(`INSERT INTO state (key, value) VALUES (?, ?)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, String(value));
+  },
+};
+
+/* ------------------------------------------------------------------ sponsors */
+
+/** Only an http(s) absolute URL is allowed to reach the page — for the image src and the link. */
+function safeUrl(u) {
+  try { const x = new URL(String(u)); return (x.protocol === 'http:' || x.protocol === 'https:') ? x.href : ''; }
+  catch { return ''; }
+}
+/** The click-through also permits mailto:/tel:/whatsapp for the house "advertise here" contact. */
+function safeContact(u) {
+  const s2 = String(u || '').trim();
+  if (/^(mailto:|tel:|https:\/\/wa\.me\/|https:\/\/|http:\/\/)/i.test(s2)) return s2;
+  return '';
+}
+
+export const sponsors = {
+  list() {
+    return stmt('SELECT * FROM sponsors ORDER BY active DESC, created_at DESC').all();
+  },
+  get(id) {
+    return stmt('SELECT * FROM sponsors WHERE id = ?').get(Number(id)) || null;
+  },
+  create({ name, image, link, placement = 'all', weight = 1, active = 1, startsAt = 0, endsAt = 0, price = 0, note = '' }) {
+    return stmt(`INSERT INTO sponsors (name, image, link, placement, weight, active, starts_at, ends_at, price, note, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(String(name || '').slice(0, 80), safeUrl(image), safeUrl(link),
+        String(placement || 'all').slice(0, 20), Math.max(1, Number(weight) || 1), active ? 1 : 0,
+        Number(startsAt) || 0, Number(endsAt) || 0, Number(price) || 0, String(note || '').slice(0, 200),
+        Date.now()).lastInsertRowid;
+  },
+  update(id, f) {
+    const cur = this.get(id);
+    if (!cur) return false;
+    stmt(`UPDATE sponsors SET name=?, image=?, link=?, placement=?, weight=?, active=?, starts_at=?, ends_at=?, price=?, note=? WHERE id=?`)
+      .run(
+        (f.name ?? cur.name).slice(0, 80),
+        f.image !== undefined ? safeUrl(f.image) : cur.image,
+        f.link !== undefined ? safeUrl(f.link) : cur.link,
+        String(f.placement ?? cur.placement).slice(0, 20),
+        Math.max(1, Number(f.weight ?? cur.weight) || 1),
+        (f.active ?? cur.active) ? 1 : 0,
+        Number(f.startsAt ?? cur.starts_at) || 0,
+        Number(f.endsAt ?? cur.ends_at) || 0,
+        Number(f.price ?? cur.price) || 0,
+        String(f.note ?? cur.note).slice(0, 200),
+        Number(id));
+    return true;
+  },
+  remove(id) { stmt('DELETE FROM sponsors WHERE id = ?').run(Number(id)); stmt('DELETE FROM sponsor_stats WHERE sponsor_id = ?').run(Number(id)); },
+  setActive(id, active) { stmt('UPDATE sponsors SET active = ? WHERE id = ?').run(active ? 1 : 0, Number(id)); },
+
+  /**
+   * The banner to show on a screen right now, or null.
+   *
+   * Only rows that are active, inside their date window, carry an image and a link, and target
+   * this screen (or every screen). Among those, a weighted random pick so a sponsor who paid for
+   * a bigger share gets it without starving the others — decided per request, so two sponsors
+   * genuinely rotate rather than one always winning.
+   */
+  pick(screen = 'all') {
+    const now = Date.now();
+    const rows = stmt(`SELECT * FROM sponsors
+                       WHERE active = 1 AND image <> '' AND link <> ''
+                         AND (placement = 'all' OR placement = ?)
+                         AND (starts_at = 0 OR starts_at <= ?)
+                         AND (ends_at = 0 OR ends_at >= ?)`).all(String(screen), now, now);
+    if (!rows.length) return null;
+    const total = rows.reduce((a, r) => a + Math.max(1, r.weight), 0);
+    let n = Math.random() * total;
+    for (const r of rows) { n -= Math.max(1, r.weight); if (n <= 0) return r; }
+    return rows[rows.length - 1];
+  },
+
+  recordImpression(id) { this._bump(id, 'impressions'); },
+  recordClick(id) { this._bump(id, 'clicks'); },
+  _bump(id, col) {
+    const n = Number(id);
+    if (!this.get(n)) return;
+    stmt(`UPDATE sponsors SET ${col} = ${col} + 1 WHERE id = ?`).run(n);
+    stmt(`INSERT INTO sponsor_stats (sponsor_id, day, ${col}) VALUES (?, ?, 1)
+          ON CONFLICT(sponsor_id, day) DO UPDATE SET ${col} = ${col} + 1`).run(n, today());
+  },
+
+  /** Totals for the dashboard: what is sold, what it is earning attention-wise, revenue booked. */
+  summary() {
+    const now = Date.now();
+    const t = stmt('SELECT COUNT(*) AS total, SUM(impressions) AS imp, SUM(clicks) AS clk FROM sponsors').get() || {};
+    const live = stmt(`SELECT COUNT(*) AS n, COALESCE(SUM(price),0) AS revenue FROM sponsors
+                       WHERE active = 1 AND (starts_at = 0 OR starts_at <= ?) AND (ends_at = 0 OR ends_at >= ?)`).get(now, now) || {};
+    return {
+      total: t.total || 0,
+      impressions: t.imp || 0,
+      clicks: t.clk || 0,
+      liveSlots: live.n || 0,
+      revenueBooked: live.revenue || 0,
+    };
+  },
+  daily(sponsorId, days = 14) {
+    return stmt(`SELECT day, impressions, clicks FROM sponsor_stats WHERE sponsor_id = ? ORDER BY day DESC LIMIT ?`)
+      .all(Number(sponsorId), days);
+  },
+  contact() {
+    return { url: safeContact(state.get('sponsor_contact_url', '')), label: state.get('sponsor_contact_label', '') };
+  },
+  setContact(url, label) {
+    state.set('sponsor_contact_url', safeContact(url));
+    state.set('sponsor_contact_label', String(label || '').slice(0, 60));
   },
 };
 

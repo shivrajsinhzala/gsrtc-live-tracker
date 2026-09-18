@@ -680,6 +680,26 @@ export const SHELL_CSS = `
      it gets the room, wraps, and keeps the author's own line breaks. */
   .fbr-msg { white-space: pre-wrap; word-break: break-word; display: block; max-width: 60ch; }
   .tr .fbr-msg { font-size: 12.5px; line-height: 1.45; }
+
+  /* Sponsors view: self-contained so it does not depend on a generic .input the dashboard
+     never defined. Kept plain — this is an internal form, not a rider surface. */
+  .sp-form { display: flex; flex-direction: column; gap: 4px; }
+  .sp-l { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  .sp-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .sp-row .sp-l { flex: 1; min-width: 120px; }
+  .sp-check { flex-direction: row; align-items: center; gap: 6px; }
+  .sp-form { }
+  .input {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 8px 10px;
+    border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink);
+  }
+  .input:focus { outline: none; border-color: var(--accent); }
+  select.input { appearance: auto; }
+  .dtable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .dtable th { text-align: left; padding: 7px 8px; font-size: 10.5px; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--border); font-weight: 700; }
+  .dtable td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .dtable tr:last-child td { border-bottom: 0; }
+
 `;
 
 export const LOGIN_CSS = `
