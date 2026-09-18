@@ -11,6 +11,7 @@ import * as install from './install.js';
 import * as routemap from './routemap.js';
 import * as clarity from './clarity.js';
 import { calcDestinationTime } from './insight.js';
+import * as ads from './ads.js';
 import {
   $, esc, clean, duration, timeToMinutes, untilDeparture, ymd,
   toast, autocomplete, emptyState, errorState, skeletons,
@@ -808,6 +809,10 @@ function renderResults() {
 
   container.dataset.from = fromName;
   container.dataset.to = toName;
+  // The inline position is written by the template above, so it only exists once the list has
+  // been rendered — and it is rebuilt from scratch on every search. Request it here rather than
+  // leaving it to the router, which only fires on navigation.
+  ads.initAds?.('routes');
   scrollToNextDeparture(rows, container);
 }
 
@@ -920,19 +925,37 @@ function groupedResultsHtml(rows) {
   if (openIndex < 0) openIndex = 0;
   const openPeriod = periodOf(rows[openIndex]);
 
+  /*
+   * The one inline position on this screen, anchored to the group that is open rather than to a
+   * fixed index: that group holds the next departure, so it is the block a rider actually reads,
+   * and it is the only place on a timetable where an ad is both seen and out of the way. The
+   * other position sits under the whole list, which on a full day is several screens down —
+   * measured at 56.3% viewable against the landing site's 60.3%.
+   *
+   * Which side of the group it goes on depends on whether anything follows. Late in the day the
+   * open group is the last one, and trailing it there would put this unit directly against
+   * `routes-bottom` with only a button between them — two ads in a row, which is worse than the
+   * placement it was meant to improve. In that case it leads the group instead.
+   */
+  const nonEmpty = PERIOD_ORDER.filter((key) => buckets.get(key).length);
+  const openIsLast = nonEmpty[nonEmpty.length - 1] === openPeriod;
+
   return PERIOD_ORDER.map((key) => {
     const items = buckets.get(key);
     if (!items.length) return '';
     const open = key === openPeriod;
     const count = items.length === 1 ? t('periodCountOne') : t('periodCount', { n: items.length });
-    return `<details class="route-period"${open ? ' open' : ''}>
+    const slot = open ? ads.adSlotHtml('routes-inline', { label: t('adLabel') }) : '';
+    const leader = open && openIsLast ? slot : '';
+    const trailer = open && !openIsLast ? slot : '';
+    return `${leader}<details class="route-period"${open ? ' open' : ''}>
       <summary class="route-period-head">
         <span class="rp-name">${esc(t(PERIOD_LABEL[key]))}</span>
         <span class="rp-count">${esc(count)}</span>
         ${icon('down', 'i i-sm rp-chev')}
       </summary>
       <div class="route-period-body">${items.map(({ r, i }) => rowHtml(r, i)).join('')}</div>
-    </details>`;
+    </details>${trailer}`;
   }).join('');
 }
 

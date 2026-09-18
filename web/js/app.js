@@ -261,7 +261,12 @@ function go(name, { push = true } = {}) {
   // Every screen carries a slot except Settings, which deliberately does not: it is where
   // someone goes to change a preference or open the privacy policy, and an ad in among those
   // rows reads as a dark pattern.
-  if (name !== 'settings') ads.initAds?.(name);
+  //
+  // `refresh` is passed only here, on a real change of screen. The branch above is a re-tap of
+  // the tab already showing, which scrolls to the top rather than changing the content — not
+  // something that should be able to request a new ad, and the one path a rider could otherwise
+  // drum on. ads.js applies a dwell floor and a per-position ceiling on top of this.
+  if (name !== 'settings') ads.initAds?.(name, { refresh: true });
   ads.setAnchorScreen?.(name);
   stats.track(`screen:${name}`);
   stats.enterScreen(name);

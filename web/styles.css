@@ -5084,6 +5084,15 @@ body.battery-saver .ac-item:active {
 }
 
 /*
+ * An inline position sits inside a result list rather than under one, so it needs the breathing
+ * room a list row would have had around it — otherwise it reads as another timetable entry,
+ * which is exactly the confusion the "Advertisement" label exists to prevent.
+ */
+.ad-inline-wrap {
+  margin-block: var(--space-3);
+}
+
+/*
  * The pending state is a real box, and that is the whole point.
  *
  * This used to be `height: 0; visibility: hidden` until the wrapper gained `.ad-filled` — but

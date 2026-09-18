@@ -42,6 +42,30 @@ const STUCK_MS = 4000;
 
 const CLIENT = 'ca-pub-7164999486301748';
 
+/*
+ * Refresh policy.
+ *
+ * This app is a hash-routed SPA, so AdSense counts one page view per app load no matter how
+ * many screens the rider walks through. Measured over nine days on production: 101,868 screen
+ * views produced 14,588 impressions — one ad per seven screens — because every position filled
+ * once on first sight and then sat there for the rest of the visit. Track alone is 69,460 of
+ * those screen views.
+ *
+ * A screen change here is a genuine content change driven by a tap, which is the only kind of
+ * refresh AdSense permits. The numbers below are what keeps it that way, and they are
+ * deliberately conservative — the downside of refreshing too eagerly is not a smaller cheque,
+ * it is losing the account:
+ *
+ *   - only ever on navigation the rider initiated (`initAds(screen, { refresh: true })`);
+ *   - never on a timer, and never while the tab is hidden;
+ *   - a floor of MIN_REFRESH_MS on screen for the unit being replaced;
+ *   - a per-position ceiling per visit, so a rider flipping between two tabs cannot spin it.
+ *
+ * Anything that cannot satisfy all four is left exactly as it is.
+ */
+const MIN_REFRESH_MS = 45_000;
+const MAX_REFRESHES = 5;
+
 /**
  * One AdSense ad unit per placement.
  *
@@ -59,6 +83,7 @@ const AD_UNITS = {
   'home-inline': '5213571252',      // Home — in-content, under the search controls (above the fold)
   'home-bottom': '6237686340',      // Home — below the saved/recent sections
   'track-bottom': '4042767848',     // Track — under the live status card
+  'routes-inline': '',              // Routes — between the open period group and the rest
   'routes-bottom': '1274326246',    // Routes — under the timetable results
   'nearby-bottom': '4782326418',    // Nearby — under the stations/radar list
   'services-bottom': '2729686170',  // Services — under the directory
@@ -167,7 +192,14 @@ function watchOutcome(ins, wrap) {
   const observer = new window.MutationObserver(() => {
     const status = ins.getAttribute('data-ad-status');
     if (status === 'unfilled') { settled = true; collapse(wrap); observer.disconnect(); }
-    else if (status === 'filled') { settled = true; wrap?.classList.add('ad-filled'); observer.disconnect(); }
+    else if (status === 'filled') {
+      settled = true;
+      wrap?.classList.add('ad-filled');
+      // When this unit started being on screen. refreshPosition measures from here, so a slot
+      // that filled a moment ago is never swapped out from under a rider still looking at it.
+      if (wrap) wrap.dataset.adFilledAt = String(Date.now());
+      observer.disconnect();
+    }
   });
   observer.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
 
@@ -182,6 +214,12 @@ function fillPosition(wrap) {
   if (wrap.dataset.adBuilt === '1' || wrap.classList.contains('ad-unfilled')) return;
   const slot = AD_UNITS[wrap.dataset.adName || ''] || wrap.dataset.adSlot || DEFAULT_UNIT;
   if (!slot) return;
+  // An inline position arrives newly built every time its list re-renders, so the dwell floor
+  // that protects the fixed positions has to be applied to the request itself.
+  if (wrap.classList.contains('ad-inline-wrap') && !inlineRequestAllowed(wrap.dataset.adName || '')) {
+    collapse(wrap);
+    return;
+  }
   wrap.dataset.adBuilt = '1';
 
   const ins = document.createElement('ins');
@@ -230,12 +268,113 @@ function fillPosition(wrap) {
 const isFoundersEdition = () => typeof document !== 'undefined'
   && document.documentElement.dataset.edition === 'founders';
 
-export function initAds(screen) {
+/**
+ * Replaces a unit that has already had its turn, so returning to a screen requests a new one.
+ *
+ * Every condition here is a reason *not* to refresh, and they are checked before anything is
+ * torn down: a position that fails any of them is left exactly as the rider last saw it. See
+ * the note beside MIN_REFRESH_MS for why this is the shape it is.
+ *
+ * @returns {boolean} true when this position was reset and re-requested.
+ */
+function refreshPosition(wrap) {
+  // Never built, or built and declined: an ordinary fill is the right answer, not a refresh.
+  if (wrap.dataset.adBuilt !== '1' || !wrap.classList.contains('ad-filled')) return false;
+  // A tab in the background is not a rider looking at an ad.
+  if (document.visibilityState !== 'visible') return false;
+
+  const filledAt = Number(wrap.dataset.adFilledAt || 0);
+  if (!filledAt || Date.now() - filledAt < MIN_REFRESH_MS) return false;
+
+  const done = Number(wrap.dataset.adRefreshes || 0);
+  if (done >= MAX_REFRESHES) return false;
+
+  wrap.dataset.adRefreshes = String(done + 1);
+  // The old <ins> has to go, not be re-pushed: a processed element keeps its
+  // `data-adsbygoogle-status`, and pushInOrder resolves the next *unprocessed* one in document
+  // order — leaving this one in place would send the new request to somebody else's slot.
+  wrap.querySelectorAll('ins.adsbygoogle').forEach((n) => n.remove());
+  delete wrap.dataset.adBuilt;
+  delete wrap.dataset.adFilledAt;
+  wrap.classList.remove('ad-filled', 'ad-unfilled');
+  wrap.hidden = false;
+  wrap.style.display = '';
+  fillPosition(wrap);
+  return true;
+}
+
+/**
+ * Markup for a position a screen renders inline, rather than one that sits in index.html.
+ *
+ * A screen that rebuilds its own list with innerHTML would wipe a wrapper that had been moved
+ * into it, so the ones that live inside a result list are emitted by that list's own template
+ * and requested straight after it is written.
+ */
+export function adSlotHtml(name, { label = 'Advertisement' } = {}) {
+  return `<section class="ad-slot-wrap ad-inline-wrap" aria-label="Advertisement"
+    data-ad-name="${name}" data-ad-slot="${DEFAULT_UNIT}" data-ad-format="auto" data-ad-full-width="1">
+    <p class="ad-label">${label}</p>
+  </section>`;
+}
+
+/*
+ * When each inline position was last *requested*, and how many times this visit.
+ *
+ * A list that rebuilds itself destroys its inline wrapper and creates a new one, and a brand new
+ * wrapper carries no fill history — so without this, re-running a search would mint a fresh
+ * impression every time and a rider drumming on "Find buses" would be one ad request per tap.
+ * That is exactly what MIN_REFRESH_MS exists to prevent, so an inline position answers to it too.
+ *
+ * This is counted at the request, not at the markup. A template that produces a list may be
+ * evaluated more than once for a single visible render — output that is built and then replaced
+ * — and gating inside the HTML builder meant a discarded render could spend the budget and the
+ * one the rider actually saw came back empty. Only an ad that is really asked for counts.
+ */
+const inlineAt = new Map();
+const inlineCount = new Map();
+
+/**
+ * How long after a grant a rebuild still counts as the same placement.
+ *
+ * A results list can be written more than once for a single search — rendered, then re-rendered
+ * a moment later as filters settle — and each pass destroys the wrapper and builds a new one.
+ * Without this window the first pass took the grant and the DOM the rider actually ended up
+ * looking at was refused, so the position was spent and invisible at the same time.
+ *
+ * The grant time is deliberately not moved forward inside the window: re-rendering repeatedly
+ * cannot hold it open, so tapping search over and over still lands on the floor below.
+ */
+const INLINE_RERENDER_MS = 3000;
+
+/** Whether this inline position may be requested now, recording it when the answer is yes. */
+function inlineRequestAllowed(name) {
+  const now = Date.now();
+  const granted = inlineAt.get(name) || 0;
+  if (granted && now - granted < INLINE_RERENDER_MS) return true;
+  if (now - granted < MIN_REFRESH_MS) return false;
+  if ((inlineCount.get(name) || 0) >= MAX_REFRESHES) return false;
+  inlineAt.set(name, now);
+  inlineCount.set(name, (inlineCount.get(name) || 0) + 1);
+  return true;
+}
+
+/**
+ * Requests every position on a screen.
+ *
+ * @param {string} [screen] The screen id, e.g. 'home'. Omitted means every position currently
+ *   laid out.
+ * @param {{refresh?: boolean}} [opts] `refresh` marks this as rider-initiated navigation, which
+ *   is the only circumstance in which an already-filled position may be replaced.
+ */
+export function initAds(screen, { refresh = false } = {}) {
   if (isFoundersEdition()) return;
   if (screen === 'settings') return;
   const root = screen ? document.getElementById(`s-${screen}`) : document;
   if (!root) return;
-  root.querySelectorAll('.ad-slot-wrap[data-ad-slot]').forEach(fillPosition);
+  root.querySelectorAll('.ad-slot-wrap[data-ad-slot]').forEach((wrap) => {
+    if (refresh && refreshPosition(wrap)) return;
+    fillPosition(wrap);
+  });
 }
 
 /* ------------------------------------------------------------------ anchor (retired) */
