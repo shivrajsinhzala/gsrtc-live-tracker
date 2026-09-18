@@ -19,7 +19,7 @@
  */
 
 import webpush from 'web-push';
-import { subscriptions, alerts } from './db.mjs';
+import { subscriptions, alerts, ownerSubs } from './db.mjs';
 import { haversineKm } from '../web/js/insight.js';
 
 const env = process.env;
@@ -47,25 +47,25 @@ export function publicKey() {
  * Sends one notification. Returns false when the subscription is dead, so the caller can
  * stop carrying it around.
  */
-async function send(sub, payload) {
+async function send(sub, payload, { store = subscriptions, ttl = 900 } = {}) {
   if (!enabled) return false;
   try {
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
-      { TTL: 900, urgency: 'high' },   // a bus alert is worthless fifteen minutes later
+      { TTL: ttl, urgency: 'high' },   // a bus alert is worthless fifteen minutes later
     );
-    subscriptions.markOk(sub.sub_id);
+    store.markOk(sub.sub_id);
     counters.sent += 1;
     return true;
   } catch (e) {
     // 404/410 mean the browser has thrown the subscription away — it is gone for good.
     if (e.statusCode === 404 || e.statusCode === 410) {
-      subscriptions.remove(sub.endpoint);
+      store.remove(sub.endpoint);
       counters.expired += 1;
       return false;
     }
-    subscriptions.markFailure(sub.sub_id);
+    store.markFailure(sub.sub_id);
     counters.failed += 1;
 
     // Say why. A push that fails is invisible from both ends — the rider is simply not told
@@ -84,6 +84,40 @@ async function send(sub, payload) {
     }));
     return false;
   }
+}
+
+/**
+ * Tells the owner something about the service itself.
+ *
+ * A longer TTL than a rider's alert and the opposite reasoning: "your bus is two stops away" is
+ * worthless fifteen minutes later, while "the site has been broken since 03:00" is worth having
+ * whenever the phone next comes online. `requireInteraction` keeps it on screen until it is
+ * actually looked at, and the tag makes a repeat replace the previous one rather than stack.
+ *
+ * Returns how many devices it reached, so a caller can tell "nothing to alert" apart from
+ * "nobody is listening" — the second is its own kind of outage.
+ */
+export async function notifyOwner({ title, body, tag = 'st-ops', url = '/admin' }) {
+  const devices = ownerSubs.all();
+  if (!enabled || !devices.length) return 0;
+  const payload = {
+    title, body, url, tag, kind: 'ops', ops: true, requireInteraction: true,
+  };
+  let reached = 0;
+  for (const device of devices) {
+    // eslint-disable-next-line no-await-in-loop
+    if (await send(device, payload, { store: ownerSubs, ttl: 6 * 60 * 60 })) reached += 1;
+  }
+  return reached;
+}
+
+/** A one-off "does this device actually receive anything" check from the dashboard. */
+export async function sendOwnerTest() {
+  return notifyOwner({
+    title: 'ST Tracker alerts are on',
+    body: 'This device will be told when the site or the operator’s API goes wrong.',
+    tag: 'st-ops-test',
+  });
 }
 
 /**

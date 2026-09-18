@@ -73,7 +73,11 @@ const GLOBALS = new Set(['document', 'window', 'fetch', 'location', 'setInterval
   'URLSearchParams', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date',
   'Set', 'Map', 'Promise', 'Error', 'RegExp', 'Symbol', 'parseInt', 'parseFloat', 'isNaN',
   'isFinite', 'encodeURIComponent', 'decodeURIComponent', 'Intl', 'console', 'structuredClone',
-  'queueMicrotask', 'ResizeObserver']);
+  'queueMicrotask', 'ResizeObserver',
+  // Both are needed to turn the base64url VAPID key into the BufferSource the Push API demands,
+  // which the dashboard has to do inline: it is one script in one page and cannot import the
+  // app's own copy of that conversion.
+  'atob', 'Uint8Array', 'Notification']);
 
 test('every function it calls is one it declares', () => {
   const code = scriptOf(adminPage('test-nonce'));

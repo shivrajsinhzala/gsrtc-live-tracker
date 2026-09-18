@@ -1067,6 +1067,125 @@ async function runTrigger(btnId, url, okMsg) {
   }
 }
 
+/* ----------------------------------------------------- operational alerts */
+
+/** base64url VAPID key to the Uint8Array the Push API insists on. */
+function urlBase64ToUint8Array(base64) {
+  var padding = '='.repeat((4 - (base64.length % 4)) % 4);
+  var raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
+  var out = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+/**
+ * Wires the "alert this device" card.
+ *
+ * The dashboard is served from the same origin as the app, so it shares the app's service
+ * worker registration and does not need one of its own — the push arrives at the handler in
+ * web/sw.js either way, and registering a second worker here would fight the first.
+ */
+async function mountOpsPush() {
+  var stateEl = $('#ops-push-state');
+  var btn = $('#btn-ops-push');
+  var testBtn = $('#btn-ops-test');
+  if (!stateEl || !btn) return;
+
+  var supported = 'serviceWorker' in navigator && 'PushManager' in window;
+  if (!supported) {
+    stateEl.textContent = 'not supported by this browser';
+    btn.disabled = true; if (testBtn) testBtn.disabled = true;
+    return;
+  }
+
+  async function currentSub() {
+    var reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return null;
+    return reg.pushManager.getSubscription();
+  }
+
+  async function refresh() {
+    var sub = await currentSub();
+    var qs = sub ? '?endpoint=' + encodeURIComponent(sub.endpoint) : '';
+    var res = await fetch('/admin/push/status' + qs, { credentials: 'same-origin' });
+    var d = await readJson(res);
+    var on = Boolean(d && d.thisDevice);
+    // "Someone is listening" and "this phone is listening" are different questions, and only
+    // the second one tells the person standing here whether they will be woken up.
+    stateEl.innerHTML = on
+      ? '<span class="badge good">on for this device</span>'
+      : (d && d.devices ? '<span class="badge warn">on for ' + d.devices + ' other device(s)</span>'
+        : '<span class="badge bad">nobody is being alerted</span>');
+    btn.textContent = on ? 'Turn off for this device' : 'Enable on this device';
+    btn.dataset.on = on ? '1' : '';
+    if (testBtn) testBtn.disabled = !(d && d.devices);
+    return on;
+  }
+
+  btn.addEventListener('click', async function () {
+    btn.disabled = true;
+    try {
+      var sub = await currentSub();
+      if (btn.dataset.on === '1') {
+        if (sub) {
+          await fetch('/admin/push/unsubscribe', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ endpoint: sub.endpoint }),
+          });
+        }
+        toast('Alerts off for this device', 'good');
+      } else {
+        if (Notification.permission !== 'granted') {
+          var perm = await Notification.requestPermission();
+          if (perm !== 'granted') { toast('Notification permission denied', 'bad'); return; }
+        }
+        var reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) { toast('No service worker registered — open the app once, then retry', 'bad'); return; }
+        var keyRes = await fetch('/api/push/key');
+        var keyData = await readJson(keyRes);
+        if (!keyData || !keyData.key) { toast('Push is not configured on the server (VAPID keys)', 'bad'); return; }
+        sub = sub || await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.key),
+        });
+        var json = sub.toJSON();
+        var res = await fetch('/admin/push/subscribe', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            endpoint: json.endpoint,
+            p256dh: json.keys && json.keys.p256dh,
+            auth: json.keys && json.keys.auth,
+            label: navigator.platform || '',
+          }),
+        });
+        toast(res.ok ? 'Alerts on for this device' : 'Could not enable alerts', res.ok ? 'good' : 'bad');
+      }
+    } catch (e) {
+      toast('Failed: ' + e.message, 'bad');
+    } finally {
+      btn.disabled = false;
+      refresh();
+    }
+  });
+
+  if (testBtn) {
+    testBtn.addEventListener('click', async function () {
+      testBtn.disabled = true;
+      try {
+        var res = await fetch('/admin/push/test', { method: 'POST', credentials: 'same-origin' });
+        var d = await readJson(res);
+        toast(d && d.reached ? 'Test sent to ' + d.reached + ' device(s)' : 'Nothing reached', d && d.reached ? 'good' : 'bad');
+      } catch (e) {
+        toast('Failed: ' + e.message, 'bad');
+      } finally { testBtn.disabled = false; }
+    });
+  }
+
+  refresh();
+}
+
 /* =================================================================== VIEWS */
 const VIEWS = {
   feedback: {
@@ -1227,6 +1346,14 @@ const VIEWS = {
       html += card('Background Probes & Routing', '<div class="kv"><span>Probe interval</span><b>' + d.probe.everySec + 's</b></div><div class="kv"><span>Checks / cycle</span><b>' + d.probe.checks + '</b></div><div class="kv"><span>Checks / day</span><b>' + num(d.probe.perDay) + '</b></div><div class="kv"><span>Geometry cache hits</span><b>' + num(d.geometry.hits) + '</b></div><div class="kv"><span>Geometry cache misses</span><b>' + num((d.geometry.fetched || 0) + (d.geometry.failed || 0)) + '</b></div>');
       html += card('SQLite Storage & Maintenance', '<div class="kv"><span>File size</span><b>' + d.server.dbInfo.dbSizeMb + ' MB</b></div><div class="kv"><span>WAL size</span><b>' + d.server.dbInfo.walSizeMb + ' MB</b></div><div class="kv"><span>Total rows</span><b>' + num(d.server.dbInfo.totalRows) + '</b></div><div class="table-actions" style="margin-top:10px">' + triggerBtn('btn-maintain', 'Run retention sweep now', 'broom') + '</div>');
       html += '</div>';
+      html += '<div class="grid one">' + card('Alerts to this device',
+        '<div id="ops-push"><div class="kv"><span>Status</span><b id="ops-push-state">checking…</b></div></div>'
+        + '<p class="hint" style="margin:8px 0 0">Told when a monitored upstream method stops answering, '
+        + 'and when riders’ browsers start throwing — the signal a bad deploy actually produces.</p>'
+        + '<div class="table-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
+        + '<button type="button" class="btn-sm" id="btn-ops-push">Enable on this device</button>'
+        + '<button type="button" class="btn-sm" id="btn-ops-test">Send test</button>'
+        + '</div>') + '</div>';
       html += '<div class="grid one">' + card('Active Watched Fleet (in memory)', '<div id="watched-fleet-table"></div>') + '</div>';
       return html;
     },
@@ -1245,6 +1372,7 @@ const VIEWS = {
         onRowClick: function (plate) { inspectPlate(plate); },
       });
       $('#btn-maintain').addEventListener('click', function () { runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete'); });
+      mountOpsPush();
     },
     update: function (d) {
       refreshStatusBanner(d, { hideAction: true });

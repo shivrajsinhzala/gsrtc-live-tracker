@@ -45,6 +45,7 @@ import * as geometry from './geometry.mjs';
 import * as admin from './admin.mjs';
 import * as uptime from './uptime.mjs';
 import * as probe from './probe.mjs';
+import * as watch from './watch.mjs';
 import * as harvest from './harvest.mjs';
 import * as geocode from './geocode.mjs';
 import * as gazetteer from './gazetteer.mjs';
@@ -2616,6 +2617,47 @@ async function handleAdmin(req, res, url) {
     return send(req, res, 200, { ok: true }, { 'cache-control': 'no-store' });
   }
 
+  /*
+   * Register or drop this browser as somewhere operational alerts can go.
+   *
+   * Behind the same auth as the rest of the dashboard, and storing exactly what Web Push needs:
+   * an endpoint and the two keys. That is the owner's own device by definition — whoever is
+   * signed in here — so there is no identity to attach and none is kept.
+   */
+  if (url.pathname === '/admin/push/subscribe' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    const { endpoint, p256dh, auth: authKey, label } = body || {};
+    if (!endpoint || !p256dh || !authKey) return send(req, res, 400, { error: 'incomplete subscription' });
+    db.ownerSubs.upsert({ endpoint, p256dh, auth: authKey, label: label || '' });
+    return send(req, res, 200, { ok: true, ...watch.status() }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/push/unsubscribe' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const body = await readJson(req).catch(() => null);
+    if (!body?.endpoint) return send(req, res, 400, { error: 'missing endpoint' });
+    db.ownerSubs.remove(body.endpoint);
+    return send(req, res, 200, { ok: true, ...watch.status() }, { 'cache-control': 'no-store' });
+  }
+
+  /* Proves the whole chain — keys, encryption, the push service, the service worker — reaches
+     the phone in the pocket. An alerting channel nobody has ever tested is not a channel. */
+  if (url.pathname === '/admin/push/test' && req.method === 'POST') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const reached = await push.sendOwnerTest();
+    return send(req, res, 200, { ok: reached > 0, reached }, { 'cache-control': 'no-store' });
+  }
+
+  if (url.pathname === '/admin/push/status' && req.method === 'GET') {
+    if (!authed) return send(req, res, 401, { error: 'not signed in' });
+    const endpoint = url.searchParams.get('endpoint') || '';
+    return send(req, res, 200, {
+      ...watch.status(),
+      thisDevice: endpoint ? db.ownerSubs.has(endpoint) : false,
+    }, { 'cache-control': 'no-store' });
+  }
+
   if (url.pathname === '/admin/maintain' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     // The same windows the scheduled sweep uses, and for the same reason: 90 days is what the
@@ -3177,6 +3219,8 @@ setTimeout(housekeeping, 60000).unref();
 setInterval(housekeeping, 6 * 3600 * 1000).unref();
 
 if (probe.config?.enabled) probe.start();
+// Only worth running when there is somewhere for an alert to go; start() is a no-op otherwise.
+watch.start();
 if (harvest.config?.enabled) harvest.start(db);
 if (geocode.config?.enabled) geocode.start(db);
 if (conductors.stats().enabled) conductors.start();

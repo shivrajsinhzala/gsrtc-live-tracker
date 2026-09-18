@@ -1,0 +1,188 @@
+/**
+ * Tells the owner when the app has gone wrong, without waiting for a rider to say so.
+ *
+ * On 14-15 September track failures ran at 59.8% and then 108.5% — more failures than attempts,
+ * counting retries — for two days, and the first anyone knew of it was a one-star review reading
+ * "API is dead / This is useless". Everything needed to see it was already being recorded. Nobody
+ * was told, because nothing here ever told anybody.
+ *
+ * Two rules, because that incident needed the second one:
+ *
+ *   1. An upstream method the app depends on stops answering. This is the obvious rule and the
+ *      one the probe already has the evidence for.
+ *
+ *   2. Riders' browsers start throwing. This is the rule that would actually have caught
+ *      September's outage. The operator's API was fine throughout — verified afterwards at 100%
+ *      uptime over 60 samples — and the fault was a ReferenceError in the bundle we had just
+ *      shipped. An uptime probe calls upstream directly and so is blind to it by construction:
+ *      it tests the thing that was working. The only place a bad deploy shows up server-side is
+ *      the crash reports arriving from the people it broke.
+ *
+ * Both rules are deliberately slow to fire and quick to recover. A pager that cries wolf gets
+ * muted, and a muted pager is the state this module exists to get out of.
+ */
+
+import * as uptime from './uptime.mjs';
+import * as push from './push.mjs';
+import { clientErrorBurst, ownerSubs } from './db.mjs';
+
+const env = process.env;
+
+/** How often to look. The probe runs about once a minute, so this adds no upstream traffic. */
+export const INTERVAL_MS = Number(env.WATCH_INTERVAL_MS || 120_000);
+
+/**
+ * Consecutive bad looks before saying anything.
+ *
+ * A single degraded reading is usually one slow request. Three in a row, two minutes apart, is
+ * six minutes of a method being unwell, which is long enough to be real and short enough to
+ * still be worth waking up for.
+ */
+const CONFIRM = Number(env.WATCH_CONFIRM || 3);
+
+/** Never repeat the same firing alert more often than this. */
+const REPEAT_MS = Number(env.WATCH_REPEAT_MS || 60 * 60 * 1000);
+
+/**
+ * What counts as a burst of client-side errors.
+ *
+ * The baseline is not zero: browser extensions, in-app webviews and genuinely odd devices throw
+ * a steady trickle that the shield in web/js/stats.js filters most, but not all, of. September's
+ * incident ran at about 170 in a day from a single fault, and normal days sit far below that, so
+ * the threshold is set per window rather than per day and requires several distinct devices —
+ * one person with a broken extension is not an outage.
+ */
+const ERROR_BURST = Number(env.WATCH_ERROR_BURST || 25);
+const ERROR_BURST_DEVICES = Number(env.WATCH_ERROR_DEVICES || 5);
+
+/** Rule state, in memory on purpose: a restart genuinely does not know what was happening. */
+const state = new Map();
+
+function ruleState(id) {
+  if (!state.has(id)) state.set(id, { bad: 0, good: 0, firing: false, notifiedAt: 0, since: 0 });
+  return state.get(id);
+}
+
+/**
+ * Advances one rule and returns the notification to send, or null.
+ *
+ * The asymmetry is the point: CONFIRM consecutive bad looks to start complaining, but a single
+ * good one to stop. Under-reporting a recovery is harmless; under-reporting a fault is the whole
+ * problem. A rule that has recovered is reset completely, so the next incident is judged fresh.
+ */
+function step(id, bad, { title, body, recoveredTitle, recoveredBody }) {
+  const s = ruleState(id);
+  const now = Date.now();
+
+  if (bad) {
+    s.bad += 1;
+    s.good = 0;
+    if (s.bad < CONFIRM) return null;
+    if (!s.firing) {
+      s.firing = true;
+      s.since = now;
+      s.notifiedAt = now;
+      return { title, body };
+    }
+    // Still broken. Say so again, but rarely — this is a reminder, not a new event.
+    if (now - s.notifiedAt >= REPEAT_MS) {
+      s.notifiedAt = now;
+      const mins = Math.round((now - s.since) / 60000);
+      return { title, body: `${body} — ongoing for ${mins} min` };
+    }
+    return null;
+  }
+
+  s.good += 1;
+  s.bad = 0;
+  if (!s.firing) return null;
+  s.firing = false;
+  const mins = Math.round((now - s.since) / 60000);
+  s.since = 0;
+  s.notifiedAt = 0;
+  return { title: recoveredTitle, body: `${recoveredBody} Lasted about ${mins} min.` };
+}
+
+/** Rule 1: an upstream method riders depend on is down or degraded. */
+function checkUpstream() {
+  const snap = uptime.snapshot();
+  const hurt = snap.services.filter((x) => x.state === 'down' || x.state === 'degraded');
+  const names = hurt.map((x) => x.name).join(', ');
+  return step('upstream', hurt.length > 0, {
+    title: hurt.some((x) => x.state === 'down') ? 'GSRTC API is down' : 'GSRTC API is degraded',
+    body: names ? `Affected: ${names}` : '',
+    recoveredTitle: 'GSRTC API recovered',
+    recoveredBody: 'All monitored methods are answering again.',
+  });
+}
+
+/**
+ * Rule 2: riders' browsers are throwing.
+ *
+ * Counted over the interval just gone rather than since the last run, so a slow or skipped cycle
+ * cannot inflate the window into a false alarm.
+ */
+function checkClientErrors() {
+  const until = Date.now();
+  const burst = clientErrorBurst(until - INTERVAL_MS, until);
+  const bad = burst.count >= ERROR_BURST && burst.devices >= ERROR_BURST_DEVICES;
+  const top = burst.top ? String(burst.top).slice(0, 80) : 'unknown error';
+  return step('client-errors', bad, {
+    title: 'Riders’ browsers are erroring',
+    body: `${burst.count} crashes from ${burst.devices} devices: ${top}`,
+    recoveredTitle: 'Browser errors back to normal',
+    recoveredBody: 'Client crash reports have dropped back.',
+  });
+}
+
+let timer = null;
+let running = false;
+
+/** One pass of every rule. Exported so a test, or the dashboard, can run it on demand. */
+export async function check() {
+  if (running) return [];
+  running = true;
+  const sent = [];
+  try {
+    for (const note of [checkUpstream(), checkClientErrors()]) {
+      if (!note) continue;
+      sent.push(note.title);
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await push.notifyOwner({ ...note, tag: 'st-ops' });
+      } catch (e) {
+        // A failed alert must never take the server with it, but it has to be visible somewhere:
+        // an alerting system that fails quietly is worse than none, because it is trusted.
+        console.error(JSON.stringify({
+          at: new Date().toISOString(), level: 'error', msg: 'owner alert failed',
+          error: e?.message || String(e),
+        }));
+      }
+    }
+  } finally {
+    running = false;
+  }
+  return sent;
+}
+
+export function start() {
+  if (timer || !push.enabled) return;
+  timer = setInterval(() => { check().catch(() => {}); }, INTERVAL_MS);
+  timer.unref?.();
+}
+
+export function stop() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+/** What the dashboard shows: whether anyone is listening, and what is firing right now. */
+export function status() {
+  return {
+    enabled: push.enabled,
+    devices: ownerSubs.count(),
+    rules: [...state.entries()].map(([id, s]) => ({
+      id, firing: s.firing, since: s.since || 0,
+    })),
+  };
+}

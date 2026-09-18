@@ -63,6 +63,21 @@ function migrate() {
       failures    INTEGER NOT NULL DEFAULT 0
     );
 
+    /* The owner's own devices, for operational alerts.
+       Deliberately not a flag on the subscriptions table: that one is riders, it is swept by
+       the failure rule and counted as reach on the dashboard, and an owner device belongs in
+       none of those. Keeping it separate also means no rider query can ever return it. */
+    CREATE TABLE IF NOT EXISTS owner_subs (
+      id          INTEGER PRIMARY KEY,
+      endpoint    TEXT NOT NULL UNIQUE,
+      p256dh      TEXT NOT NULL,
+      auth        TEXT NOT NULL,
+      label       TEXT NOT NULL DEFAULT '',
+      created_at  INTEGER NOT NULL,
+      last_ok_at  INTEGER,
+      failures    INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS alerts (
       id            INTEGER PRIMARY KEY,
       sub_id        INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
@@ -633,6 +648,55 @@ export const subscriptions = {
   },
   count: () => stmt('SELECT COUNT(*) AS n FROM subscriptions').get().n,
 };
+
+/* ------------------------------------------------------------ owner devices */
+/**
+ * Where an operational alert goes.
+ *
+ * The same shape as a rider subscription and deliberately a different table — see the schema.
+ * The failure rule is looser too: a rider's dead subscription is worth dropping quickly because
+ * there are thousands of them, while the owner's phone being unreachable over a weekend is not
+ * a reason to stop being able to tell them the site is down.
+ */
+export const ownerSubs = {
+  upsert({ endpoint, p256dh, auth, label = '' }) {
+    stmt(`INSERT INTO owner_subs (endpoint, p256dh, auth, label, created_at)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
+                                              label = excluded.label, failures = 0`)
+      .run(endpoint, p256dh, auth, String(label).slice(0, 60), Date.now());
+    return stmt('SELECT id FROM owner_subs WHERE endpoint = ?').get(endpoint).id;
+  },
+  remove(endpoint) {
+    stmt('DELETE FROM owner_subs WHERE endpoint = ?').run(endpoint);
+  },
+  all: () => stmt('SELECT id AS sub_id, endpoint, p256dh, auth, label, last_ok_at FROM owner_subs').all(),
+  has: (endpoint) => stmt('SELECT 1 FROM owner_subs WHERE endpoint = ?').get(endpoint) !== undefined,
+  markOk(id) {
+    stmt('UPDATE owner_subs SET last_ok_at = ?, failures = 0 WHERE id = ?').run(Date.now(), id);
+  },
+  markFailure(id) {
+    stmt('UPDATE owner_subs SET failures = failures + 1 WHERE id = ?').run(id);
+    // Twenty, not five: losing the alert channel silently is the failure mode that matters here.
+    stmt('DELETE FROM owner_subs WHERE id = ? AND failures >= 20').run(id);
+  },
+  count: () => stmt('SELECT COUNT(*) AS n FROM owner_subs').get().n,
+};
+
+/**
+ * How many client-side exceptions arrived in a window, and the loudest message in it.
+ *
+ * This is what a bad deploy looks like from the server: the operator's API stays green while
+ * riders' browsers throw. Reading it is how an alert can notice a fault the upstream probe
+ * cannot see, because the fault is in what we shipped.
+ */
+export function clientErrorBurst(sinceMs, untilMs = Date.now()) {
+  const row = stmt('SELECT COUNT(*) AS n, COUNT(DISTINCT device) AS devices FROM client_errors WHERE at >= ? AND at < ?')
+    .get(sinceMs, untilMs) || {};
+  const top = stmt(`SELECT message, COUNT(*) AS n FROM client_errors WHERE at >= ? AND at < ?
+                    GROUP BY message ORDER BY n DESC LIMIT 1`).get(sinceMs, untilMs) || null;
+  return { count: row.n || 0, devices: row.devices || 0, top: top?.message || '', topCount: top?.n || 0 };
+}
 
 /* ------------------------------------------------------------------ alerts */
 const ALERT_TTL_MS = 6 * 60 * 60 * 1000;   // nobody waits for a bus longer than this

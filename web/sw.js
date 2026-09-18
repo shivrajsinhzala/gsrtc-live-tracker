@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v2.9.5';
+const VERSION = 'v2.9.6';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.
@@ -189,6 +189,9 @@ async function tileCacheFirst(request) {
 const VIBRATE = {
   approaching: [90, 50, 90, 50, 200],
   departed: [200, 90, 90, 50, 90],
+  // Deliberately unlike either rider pattern: three long pulses, so the owner can tell an
+  // operational alert from a bus alert without taking the phone out.
+  ops: [300, 120, 300, 120, 300],
 };
 
 /**
@@ -201,13 +204,19 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { /* fall through to defaults */ }
 
   const title = data.title || 'Your bus is approaching';
+  /*
+   * An operational alert is not a rider alert. It is addressed to the owner, it stays on screen
+   * until it is looked at, and a repeat replaces the one before it rather than stacking — being
+   * told six times that the API is still down is how a pager gets muted. `renotify` is on so a
+   * genuinely new state still buzzes despite reusing the tag.
+   */
   const options = {
     body: data.body || '',
     icon: 'icons/icon-192.png',
     badge: 'icons/badge-96.png',
-    tag: data.plate ? `st-${data.plate}` : 'st-alert',
-    renotify: false,
-    requireInteraction: false,
+    tag: data.tag || (data.plate ? `st-${data.plate}` : 'st-alert'),
+    renotify: Boolean(data.ops),
+    requireInteraction: Boolean(data.requireInteraction),
     data: { url: data.url || './' },
   };
   if (!data.silent) {
