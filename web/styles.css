@@ -4395,12 +4395,23 @@ body.tour-open { overflow: hidden; }
  *
  * `::before` rather than `::after` throughout, since several of these already style `::after`.
  */
+/*
+ * `.od .swap` is deliberately absent from this list although it appears in the ::before list
+ * below. It is already `position: absolute` (see "swap control"), pinned to the right edge and
+ * vertically centred in the gap between the two station fields. Naming it here set it back to
+ * `relative` at equal specificity and — because this block comes later in the file — won: the
+ * button fell into normal flow below both fields and slid to the left edge, since `right: 8px`
+ * on a relatively-positioned element means "shift 8px left of where you'd otherwise sit" and
+ * `top: 50%` stops pinning to the parent's centre. An absolutely-positioned element is just as
+ * valid a containing block for the pseudo-element, so leaving it out costs the touch surface
+ * nothing. Every other selector here is statically positioned, which is why this was the only
+ * one the rule could break.
+ */
 .seg button,
 .chip,
 .btn.sm,
 .header-install,
 .status-dot,
-.od .swap,
 .av-by a,
 .av-coffee {
   position: relative;
