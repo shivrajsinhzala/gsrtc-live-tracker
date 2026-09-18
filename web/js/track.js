@@ -953,7 +953,7 @@ async function poll() {
     if (mine !== plate || !screenActive) return;
     stats.track(
       e instanceof ApiError && e.kind === 'timeout' ? 'err:timeout' : 'err:track-failed',
-      `${mine}:${e instanceof ApiError ? `${e.kind}${e.status ? `-${e.status}` : ''}` : 'unknown'}`,
+      `${mine}:${failureTag(e)}`,
     );
     clarity.event(clarity.SmartEvents.TRACK_BUS_ERROR);
     renderOfflineOrError(e);
@@ -3281,6 +3281,28 @@ function alertNudge(alerted) {
 function note(glyph, title, body) {
   return `<div class="note">${icon(glyph, 'i i-sm')}<div>${
     title ? `<strong>${esc(title)}</strong><br>` : ''}${esc(body)}</div></div>`;
+}
+
+/**
+ * A short, bounded name for why a track attempt failed.
+ *
+ * Anything that is not an ApiError used to be recorded as the single word "unknown", which is
+ * worth nothing at exactly the moment it matters. During the outage of 14-15 September that was
+ * 1,841 of 3,080 failures in one day — a third of the evidence, saying only that something went
+ * wrong. The shape of the incident had to be reconstructed afterwards from rider reports.
+ *
+ * Deliberately a classification rather than the error text. `message` is free text that can
+ * carry a URL or whatever a browser extension threw, and this table is telemetry: the one place
+ * in this app that stores a typed sentence is the feedback box, and it stays that way. `name` is
+ * a standard, bounded set, so it identifies the fault without recording anything about anyone.
+ */
+function failureTag(e) {
+  if (e instanceof ApiError) return `${e.kind}${e.status ? `-${e.status}` : ''}`;
+  const name = typeof e?.name === 'string' ? e.name.replace(/[^A-Za-z]/g, '').slice(0, 24) : '';
+  // A failed fetch is a TypeError in every engine, and it is the one non-ApiError worth telling
+  // apart by hand: it means the request never completed, not that the answer was bad.
+  if (name === 'TypeError' && /fetch|network|load failed/i.test(String(e?.message || ''))) return 'js-fetch-failed';
+  return name ? `js-${name}` : 'unknown';
 }
 
 /**
