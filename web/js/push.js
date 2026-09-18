@@ -71,6 +71,52 @@ async function currentSubscription() {
 }
 
 /**
+ * The VAPID key a subscription was created with, base64url, or '' if the browser will not say.
+ *
+ * A push subscription is bound to the key that made it. The push service verifies the signed
+ * JWT against that key and nothing else, so a subscription outliving a key rotation is not
+ * merely stale — it is permanently undeliverable, and fails with a 403 that looks like a server
+ * misconfiguration rather than an expired registration.
+ */
+function subscriptionKey(sub) {
+  try {
+    const raw = sub?.options?.applicationServerKey;
+    if (!raw) return '';
+    const bytes = new Uint8Array(raw);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch { return ''; }
+}
+
+/**
+ * A subscription that the current server keys can actually deliver to.
+ *
+ * Reusing whatever `getSubscription()` returns is the obvious thing and it is wrong across a key
+ * rotation: every alert that device ever asks for is accepted, stored, and then silently refused
+ * by the push service for as long as the browser keeps that registration. Observed live — a
+ * subscription from before a rotation produced "the VAPID credentials in the authorization
+ * header do not correspond to the credentials used to create the subscriptions" on every send,
+ * for weeks, while the rider saw a perfectly normal "alert set" confirmation.
+ *
+ * A browser that will not report the key (`options` is not universally exposed) keeps what it
+ * has: churning a working subscription on every call would be the worse guess.
+ */
+async function usableSubscription(reg, key) {
+  let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    const made = subscriptionKey(sub);
+    if (!made || made === key) return sub;
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
+  return reg.pushManager.subscribe({
+    userVisibleOnly: true,                       // required by Chrome, and honest anyway
+    applicationServerKey: urlBase64ToUint8Array(key),
+  }).catch(() => null);
+}
+
+/**
  * Registers an alert for a plate. Returns 'push' when it will arrive with the app closed,
  * or a reason string the caller can explain to the rider.
  */
@@ -87,14 +133,8 @@ export async function subscribe({ plate, label, lat, lng, radiusKm = 1, alertTyp
   if (permission !== 'granted') return permission === 'needs-install' ? 'install-first' : 'denied';
 
   const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,                       // required by Chrome, and honest anyway
-      applicationServerKey: urlBase64ToUint8Array(key),
-    }).catch(() => null);
-    if (!sub) return 'denied';
-  }
+  const sub = await usableSubscription(reg, key);
+  if (!sub) return 'denied';
 
   await api.pushSubscribe({
     subscription: sub.toJSON(),

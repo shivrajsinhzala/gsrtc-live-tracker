@@ -1078,6 +1078,21 @@ function urlBase64ToUint8Array(base64) {
   return out;
 }
 
+/** The VAPID key a subscription was made with, base64url, or '' if the browser will not say. */
+function subKeyOf(sub) {
+  try {
+    var raw = sub && sub.options && sub.options.applicationServerKey;
+    if (!raw) return '';
+    var bytes = new Uint8Array(raw);
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    // split/join rather than a regex on purpose: this file is interpolated into a template
+    // literal before it reaches the browser, so a backslash escape written here is consumed on
+    // the way out and /\+/ arrives as /+/, which is not a valid pattern.
+    return btoa(binary).split('+').join('-').split('/').join('_').split('=').join('');
+  } catch (e) { return ''; }
+}
+
 /**
  * Wires the "alert this device" card.
  *
@@ -1145,6 +1160,17 @@ async function mountOpsPush() {
         var keyRes = await fetch('/api/push/key');
         var keyData = await readJson(keyRes);
         if (!keyData || !keyData.key) { toast('Push is not configured on the server (VAPID keys)', 'bad'); return; }
+        /*
+         * Not "reuse whatever is already there". A push subscription is bound to the VAPID key
+         * that created it, and this dashboard shares the app's service worker — so the
+         * subscription sitting here is usually one the rider side made, possibly before a key
+         * rotation. Reusing it registers an endpoint the push service will refuse forever with
+         * a 403 about mismatched credentials, and the card cheerfully reports success.
+         */
+        if (sub && subKeyOf(sub) && subKeyOf(sub) !== keyData.key) {
+          await sub.unsubscribe().catch(function () {});
+          sub = null;
+        }
         sub = sub || await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(keyData.key),

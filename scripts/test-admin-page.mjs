@@ -77,7 +77,7 @@ const GLOBALS = new Set(['document', 'window', 'fetch', 'location', 'setInterval
   // Both are needed to turn the base64url VAPID key into the BufferSource the Push API demands,
   // which the dashboard has to do inline: it is one script in one page and cannot import the
   // app's own copy of that conversion.
-  'atob', 'Uint8Array', 'Notification']);
+  'atob', 'btoa', 'Uint8Array', 'Notification']);
 
 test('every function it calls is one it declares', () => {
   const code = scriptOf(adminPage('test-nonce'));

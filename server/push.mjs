@@ -60,7 +60,16 @@ async function send(sub, payload, { store = subscriptions, ttl = 900 } = {}) {
     return true;
   } catch (e) {
     // 404/410 mean the browser has thrown the subscription away — it is gone for good.
-    if (e.statusCode === 404 || e.statusCode === 410) {
+    //
+    // A 403 naming the VAPID credentials is the same verdict reached differently: the
+    // subscription was created against a key we no longer hold, the push service checks the
+    // signature against that key and nothing else, and so this endpoint can never be delivered
+    // to again. Counting it as a transient failure meant retrying it on every alert for weeks —
+    // observed live against FCM — while the rider saw a normal "alert set" and was never told
+    // anything. Dropping it is what lets the browser mint a replacement on the next subscribe.
+    const credentialsRejected = e.statusCode === 403
+      && /vapid|credential/i.test(String(e.body || e.message || ''));
+    if (e.statusCode === 404 || e.statusCode === 410 || credentialsRejected) {
       store.remove(sub.endpoint);
       counters.expired += 1;
       return false;
