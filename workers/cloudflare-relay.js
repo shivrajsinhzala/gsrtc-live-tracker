@@ -24,30 +24,38 @@
  * - Option B: Deploy using wrangler: `npx wrangler deploy workers/cloudflare-relay.js --name gsrtc-relay`
  *
  * Verify the new code is live:
- *   GET https://<worker>.workers.dev/healthz   -> {"status":"ok",...,"relay":"failover-v1"}
+ *   GET https://<worker>.workers.dev/healthz   -> {"status":"ok",...,"relay":"failover-v2"}
  * Check which upstream hosts currently serve the API (one tiny unauthenticated POST each):
  *   GET https://<worker>.workers.dev/healthz?probe=1
+ * Run the Play Integrity handshake experiment against the newer JSON API:
+ *   GET https://<worker>.workers.dev/healthz?integrity=1
  *
  * Configuration in ST Tracker .env:
  * GSRTC_RELAY_URL="https://gsrtc-relay.<your-subdomain>.workers.dev"
  */
 
-const RELAY_VERSION = 'failover-v1';
+const RELAY_VERSION = 'failover-v2';
 
-// Known Infinium API hosts, most-preferred first. Same list as ALLOWED_HOSTS in
-// worker/gsrtc-relay/index.js — keep the two in sync.
+// Known Infinium .asmx hosts, most-preferred first. When one retires the API it starts
+// answering 404 for every .asmx path and the relay walks to the next.
 const TARGET_HOSTS = [
   'gsrtcmobileapiios.infinium.management',
   'gujaratrajyamargvahanvyavaharcorporationmobileapi.infinium.management',
-  'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management',
 ];
+
+// The newer JSON API host (official GSRTC app): JSON bodies under /TransistService/*,
+// gated by a Play Integrity handshake at /api/integrity/*. Deliberately NOT in
+// TARGET_HOSTS — it 404s .asmx paths by design (different API shape), not by outage,
+// so failing .asmx traffic over to it would only add latency.
+const TRACKING_API_HOST = 'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management';
+const TRACKING_API = `https://${TRACKING_API_HOST}`;
 
 // Per-host attempt budget. Timetable calls legitimately take up to ~25s; past this the
 // attempt is abandoned and the next host is tried instead of stalling the request.
 const ATTEMPT_TIMEOUT_MS = 28000;
 
-// A host serving the API answers this in milliseconds; it is only ever fetched by a
-// human checking health, never in the request path.
+// Diagnostic probes answer in milliseconds; they are only ever fetched by a human
+// checking health, never in the request path.
 const PROBE_TIMEOUT_MS = 10000;
 
 const SCRUB_HEADERS = ['cf-connecting-ip', 'cf-ray', 'cf-visitor', 'x-forwarded-proto'];
@@ -71,6 +79,10 @@ function jsonResponse(obj, status = 200, headers = {}) {
     status,
     headers: { 'content-type': 'application/json', ...headers },
   });
+}
+
+function snippet(text) {
+  return String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 function passThrough(upstreamResponse, host) {
@@ -102,7 +114,7 @@ async function probeHost(host) {
       status: res.status,
       ms: Date.now() - started,
       alive: res.status !== 404,
-      hint: text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
+      hint: snippet(text),
     };
   } catch (err) {
     return {
@@ -115,6 +127,70 @@ async function probeHost(host) {
   }
 }
 
+/** One step of the handshake experiment: status + timing + a body snippet. */
+async function probeStep(url, opts) {
+  const started = Date.now();
+  try {
+    const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    const text = await res.text();
+    return { status: res.status, ms: Date.now() - started, body: snippet(text), raw: text };
+  } catch (err) {
+    return { status: 0, ms: Date.now() - started, body: String(err?.message || err).slice(0, 120), raw: '' };
+  }
+}
+
+const publicStep = ({ status, ms, body }) => ({ status, ms, body });
+
+async function integrityProbe() {
+  // Fixed-URL handshake experiment against the newer JSON API (see docs/API_RESEARCH.md
+  // "Auth flow"). Every URL is hardcoded and every credential sent is bogus — this can
+  // only ever talk to the operator's own integrity/session/vehicle endpoints, never an
+  // arbitrary target, so the endpoint is safe to leave deployed.
+  //
+  // The question it answers: does POST /api/integrity/session actually verify the
+  // X-Integrity-Token with Google, or does it mint sessions loosely? And do the
+  // /TransistService/* endpoints work without a Bearer at all? Five tiny requests,
+  // human-triggered only.
+  const report = {};
+
+  const nonceStep = await probeStep(`${TRACKING_API}/api/integrity/nonce`, { method: 'GET' });
+  report.nonce = publicStep(nonceStep);
+  let nonce = '';
+  try { nonce = JSON.parse(nonceStep.raw).nonce || ''; } catch { /* not JSON — reported as-is above */ }
+  report.nonceValue = nonce;
+
+  report.sessionBogusToken = publicStep(await probeStep(`${TRACKING_API}/api/integrity/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-Integrity-Token': 'bogus-token-for-diagnostics' },
+    body: JSON.stringify({ nonce }),
+  }));
+
+  report.sessionNoToken = publicStep(await probeStep(`${TRACKING_API}/api/integrity/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nonce }),
+  }));
+
+  const vehicleBody = JSON.stringify({
+    VehicleNo: 'GJ-18-ZT-1028',
+    scheduleDate: new Date().toISOString().slice(0, 10),
+  });
+  report.vehicleNoAuth = publicStep(await probeStep(
+    `${TRACKING_API}/TransistService/GetVehicleCurrentStatus_V1`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: vehicleBody },
+  ));
+  report.vehicleBogusBearer = publicStep(await probeStep(
+    `${TRACKING_API}/TransistService/GetVehicleCurrentStatus_V1`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: 'Bearer bogus-bearer-for-diagnostics' },
+      body: vehicleBody,
+    },
+  ));
+
+  return report;
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -125,6 +201,12 @@ export default {
         const hosts = [];
         for (const host of TARGET_HOSTS) hosts.push(await probeHost(host));
         return jsonResponse({ status: 'ok', service: 'gsrtc-relay', relay: RELAY_VERSION, hosts });
+      }
+      if (url.searchParams.get('integrity') === '1') {
+        return jsonResponse({
+          status: 'ok', service: 'gsrtc-relay', relay: RELAY_VERSION,
+          integrity: await integrityProbe(),
+        });
       }
       return jsonResponse({
         status: 'ok', service: 'gsrtc-relay', relay: RELAY_VERSION, hosts: TARGET_HOSTS.length,

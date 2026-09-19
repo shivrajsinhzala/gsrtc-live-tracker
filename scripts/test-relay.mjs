@@ -53,8 +53,8 @@ describe('relay health', () => {
     const body = await res.json();
     assert.equal(body.status, 'ok');
     assert.equal(body.service, 'gsrtc-relay');
-    assert.equal(body.relay, 'failover-v1');
-    assert.equal(body.hosts, 3);
+    assert.equal(body.relay, 'failover-v2');
+    assert.equal(body.hosts, 2);
     assert.equal(calls.length, 0);
   });
 
@@ -66,17 +66,73 @@ describe('relay health', () => {
     const res = await worker.fetch(new Request('https://relay.test/healthz?probe=1'));
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.hosts.length, 3);
+    assert.equal(body.hosts.length, 2);
     assert.equal(body.hosts[0].alive, false);
     assert.equal(body.hosts[0].status, 404);
     assert.equal(body.hosts[1].alive, true);
-    assert.equal(body.hosts[2].alive, true);
     // One small unauthenticated POST per host, nothing more.
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 2);
     for (const c of calls) {
       assert.match(c.url, /TransistService\.asmx\/GetStationList_V1$/);
       assert.equal(c.opts.method, 'POST');
     }
+  });
+});
+
+describe('relay integrity experiment', () => {
+  const stubIntegrity = () => stubFetch((url, opts) => {
+    if (url.endsWith('/api/integrity/nonce')) {
+      return upstream(JSON.stringify({ nonce: 'n-123' }), 200, 'application/json');
+    }
+    if (url.endsWith('/api/integrity/session')) {
+      assert.equal(opts.method, 'POST');
+      assert.ok(JSON.parse(opts.body).nonce !== undefined);
+      return upstream(JSON.stringify({ error: 'invalid integrity token' }), 401, 'application/json');
+    }
+    if (url.endsWith('/TransistService/GetVehicleCurrentStatus_V1')) {
+      assert.equal(opts.method, 'POST');
+      const body = JSON.parse(opts.body);
+      assert.equal(body.VehicleNo, 'GJ-18-ZT-1028');
+      assert.match(body.scheduleDate, /^\d{4}-\d{2}-\d{2}$/);
+      return upstream(JSON.stringify({ error: 'missing bearer' }), 401, 'application/json');
+    }
+    throw new Error(`unexpected url ${url}`);
+  });
+
+  it('runs the fixed handshake experiment and reports every step', async () => {
+    stubIntegrity();
+    const res = await worker.fetch(new Request('https://relay.test/healthz?integrity=1'));
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.relay, 'failover-v2');
+    const r = body.integrity;
+    assert.equal(r.nonce.status, 200);
+    assert.equal(r.nonceValue, 'n-123');
+    assert.equal(r.sessionBogusToken.status, 401);
+    assert.match(r.sessionBogusToken.body, /invalid integrity token/);
+    assert.equal(r.sessionNoToken.status, 401);
+    assert.equal(r.vehicleNoAuth.status, 401);
+    assert.equal(r.vehicleBogusBearer.status, 401);
+    // Five fixed requests, all to the tracking host — never anywhere else.
+    assert.equal(calls.length, 5);
+    for (const c of calls) {
+      assert.equal(new URL(c.url).host,
+        'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management');
+    }
+  });
+
+  it('threads the nonce into the session body and sends the bogus tokens as headers', async () => {
+    stubIntegrity();
+    await worker.fetch(new Request('https://relay.test/healthz?integrity=1'));
+    const session = calls.filter((c) => c.url.endsWith('/api/integrity/session'));
+    assert.equal(session.length, 2);
+    assert.equal(session[0].opts.headers['X-Integrity-Token'], 'bogus-token-for-diagnostics');
+    assert.equal(JSON.parse(session[0].opts.body).nonce, 'n-123');
+    assert.equal(session[1].opts.headers['X-Integrity-Token'], undefined);
+    const vehicle = calls.filter((c) => c.url.endsWith('/TransistService/GetVehicleCurrentStatus_V1'));
+    assert.equal(vehicle.length, 2);
+    assert.equal(vehicle[0].opts.headers.Authorization, undefined);
+    assert.equal(vehicle[1].opts.headers.Authorization, 'Bearer bogus-bearer-for-diagnostics');
   });
 });
 
@@ -151,8 +207,8 @@ describe('relay failover', () => {
     stubFetch((url) => upstream(`<html>404 from ${new URL(url).host}</html>`, 404, 'text/html'));
     const res = await worker.fetch(req('/TrackingService.asmx/GetVehicleCurrentStatus'));
     assert.equal(res.status, 404);
-    assert.equal(calls.length, 3);
-    assert.match(await res.text(), /trackingapi\.infinium\.management/);
+    assert.equal(calls.length, 2);
+    assert.match(await res.text(), /gujaratrajyamargvahanvyavaharcorporationmobileapi/);
     assert.equal(res.headers.get('x-relay-host'), 'none');
     assert.equal(res.headers.get('x-relayed-by'), 'st-tracker-edge');
   });
@@ -161,7 +217,7 @@ describe('relay failover', () => {
     stubFetch(() => { throw new TypeError('fetch failed'); });
     const res = await worker.fetch(req('/TrackingService.asmx/GetVehicleCurrentStatus'));
     assert.equal(res.status, 502);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 2);
     const body = await res.json();
     assert.equal(body.error, 'Relay failed to reach upstream');
   });
