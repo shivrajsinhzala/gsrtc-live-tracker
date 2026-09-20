@@ -6388,8 +6388,8 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 
 /* Track screen with no live position: the bus is dispatch-tracked (no GPS dot since attestation),
    so the map is empty. Collapse it and let the route + conductor card be the answer. */
-#s-track.no-live .map-wrap { display: none; }
-#s-track.no-live #track-status { margin-top: var(--space-2); }
+#s-track .map-wrap { display: none; }
+#s-track #track-status { margin-top: var(--space-2); }
 
 /* Departures sheet in the board world: flat amber-led rows, matching the timetable board
    rather than a stack of cards. */
@@ -6416,3 +6416,15 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 }
 .depot-route-title { font-weight: 620; letter-spacing: -0.005em; }
 .depot-plate-num { color: var(--board-label); }
+
+/* v3: home commute "next departures" adopt the board's amber tabular times, so the dashboard
+   speaks the same departure-board language as the timetable and station screens. */
+.dep-when .num {
+  color: var(--board-time);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: calc(15px * var(--step));
+  letter-spacing: -0.01em;
+}
+.dep-when .small.num { color: var(--board-label); font-weight: 600; }
+.dep-bus .plate-sm { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }

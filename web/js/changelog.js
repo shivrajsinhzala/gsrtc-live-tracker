@@ -8,9 +8,27 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '2.7.59',
+    version: '3.0.0',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'A ground-up redesign. GSRTC restricted live bus positions to its own official app, so ST Tracker is rebuilt around what it still does best — a clean departure board for timetables, station departures, and route + conductor lookup by bus number.',
+        gu: 'સંપૂર્ણ નવી ડિઝાઇન. GSRTC એ લાઇવ બસ લોકેશન ફક્ત તેમની પોતાની એપ પૂરતું મર્યાદિત કર્યું છે, એટલે ST Tracker ને તેની શ્રેષ્ઠ બાબતો આસપાસ ફરીથી બનાવ્યું — સમયપત્રક, સ્ટેશન પરથી ઉપડતી બસો અને પ્લેટ નંબરથી રૂટ અને કંડક્ટર માટે એક સ્વચ્છ ડિપાર્ચર બોર્ડ.',
+      },
+      {
+        en: 'Timetables and station departures now read like a real bus-stand board — big, clear times you can scan in a glance, in day and night themes.',
+        gu: 'સમયપત્રક અને સ્ટેશન પરથી ઉપડતી બસો હવે સાચા બસ સ્ટેન્ડના બોર્ડ જેવી દેખાય છે — મોટા, સ્પષ્ટ સમય જે એક નજરમાં વાંચી શકાય, દિવસ અને રાત બંને થીમમાં.',
+      },
+      {
+        en: 'Removed the parts that no longer work without live tracking, so you never tap into a dead end.',
+        gu: 'લાઇવ ટ્રેકિંગ વિના જે ભાગ કામ કરતા નથી તે દૂર કર્યા, જેથી તમે ક્યારેય બંધ રસ્તે ન પહોંચો.',
+      },
+    ],
+  },
+  {
+    version: '2.7.59',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Home now opens on your saved commute, above the search box, with the next departures already on screen — no waiting for them to load.',
