@@ -1333,6 +1333,21 @@ const routes = {
       data = [];
     }
 
+    // The live board is behind app attestation since 2026-09-19, so it returns nothing. Rebuild
+    // a scheduled board from the timetable searches we banked for this station while it worked:
+    // every service that departs here, once each, marked scheduled rather than dressed up as
+    // live. No plate is carried through — a months-old plate is not on the road today, and a
+    // "track live" button on it would only mislead.
+    if (data.length === 0) {
+      const scheduled = db.timetableSearches.departuresFrom(depotId);
+      data = scheduled.slice(0, pageSize).map((b) => ({
+        ...b,
+        BusNo: '',
+        BusRunningStatus: 'Scheduled',
+        isReferenceSchedule: true,
+      }));
+    }
+
     return { body: data, ttl: 20 };
   },
 

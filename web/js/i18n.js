@@ -333,9 +333,11 @@ const en = {
   radarNoBuses: 'No moving buses nearby right now',
   radarNoBusesB: 'No active GSRTC buses are currently transmitting GPS within this radius. Try widening your search or check again in a few minutes.',
   depotDepartures: 'Live departures',
-  depotDeparturesTitle: 'Live Departures from {name}',
-  depotDeparturesLoading: 'Loading live platform departures...',
-  depotDeparturesEmpty: 'No active departures reported for this depot right now.',
+  depotDeparturesTitle: 'Departures from {name}',
+  depotDeparturesLoading: 'Loading platform departures...',
+  depotDeparturesEmpty: 'No scheduled departures on record for this station yet.',
+  depotDeparturesReference: 'Scheduled departures from records. GSRTC restricted the live '
+    + 'board to its own app, so live platform times aren’t available.',
   trackLiveBtn: 'Track Live',
   nextStopLabel: 'Next Stop',
   lastPassedLabel: 'Last Passed',
@@ -384,6 +386,18 @@ const en = {
   statusBlurb_limited: 'GSRTC has restricted live bus positions to its own app, so the map and '
     + 'live ETA are unavailable for now. Schedules, routes and conductor details still work.',
   statusBlurb_unknown: 'Still checking.',
+  noticeTitle: 'Live tracking is unavailable',
+  noticeBody1: 'In September 2026, GSRTC moved its live bus location data behind a security '
+    + 'check (app attestation) that only its own official app can pass. Independent apps like ST '
+    + 'Tracker can no longer read live GPS positions or ETAs.',
+  noticeBody2: 'There is no workaround from our side \u2014 the live map can only return if GSRTC '
+    + 'grants official API access. Until then, it stays off.',
+  noticeStillTitle: 'What still works',
+  noticeStill1: 'Timetables between any two stations',
+  noticeStill2: 'Scheduled departures from a station',
+  noticeStill3: 'Look up a bus by plate for its route and conductor',
+  noticeStill4: 'Nearby stops, trips and PNR details',
+  noticeDismiss: 'Got it',
   statusFootnote: 'ST Tracker shows data from GSRTC\u2019s own tracking system. When that system '
     + 'is down there is nothing this app can do but say so.',
   privacyPolicy: 'Privacy policy', privacyPolicyHint: 'What is collected, and what is not',
@@ -887,9 +901,11 @@ const gu = {
   radarNoBuses: 'હાલમાં નજીકમાં કોઈ સક્રિય બસ નથી',
   radarNoBusesB: 'આ ત્રિજ્યામાં હાલમાં કોઈ GSRTC બસ GPS મોકલી રહી નથી. થોડીવાર પછી ફરી તપાસ કરો.',
   depotDepartures: 'લાઇવ ઉપડતી બસો',
-  depotDeparturesTitle: '{name} પરથી લાઈવ ઉપડતી બસો',
-  depotDeparturesLoading: 'લાઈવ પ્લેટફોર્મ બસો લોડ થઈ રહી છે...',
-  depotDeparturesEmpty: 'આ ડેપો માટે હાલમાં કોઈ લાઈવ બસ ઉપલબ્ધ નથી.',
+  depotDeparturesTitle: '{name} પરથી ઉપડતી બસો',
+  depotDeparturesLoading: 'પ્લેટફોર્મ બસો લોડ થઈ રહી છે...',
+  depotDeparturesEmpty: 'આ સ્ટેશન માટે હજુ કોઈ સમયપત્રક રેકોર્ડ પર નથી.',
+  depotDeparturesReference: 'રેકોર્ડમાંથી સમયપત્રક મુજબની બસો. GSRTC એ લાઈવ બોર્ડ ફક્ત તેમની '
+    + 'પોતાની એપ પૂરતું મર્યાદિત કર્યું છે, એટલે લાઈવ પ્લેટફોર્મ સમય ઉપલબ્ધ નથી.',
   trackLiveBtn: 'લાઈવ ટ્રેક કરો',
   nextStopLabel: 'આગળનું સ્ટોપ',
   lastPassedLabel: 'છેલ્લું સ્ટોપ',
@@ -937,6 +953,18 @@ const gu = {
   statusBlurb_limited: 'GSRTC એ લાઇવ બસ લોકેશન ફક્ત તેમની પોતાની એપ પૂરતું મર્યાદિત કર્યું છે, એટલે '
     + 'નકશો અને લાઇવ ETA હાલ ઉપલબ્ધ નથી. સમયપત્રક, રૂટ અને કંડક્ટર વિગતો હજુ ચાલે છે.',
   statusBlurb_unknown: 'હજુ તપાસી રહ્યા છીએ.',
+  noticeTitle: 'લાઇવ ટ્રેકિંગ ઉપલબ્ધ નથી',
+  noticeBody1: 'સપ્ટેમ્બર 2026 માં, GSRTC એ તેની લાઇવ બસ લોકેશન ડેટા એક સિક્યોરિટી ચેક '
+    + '(એપ એટેસ્ટેશન) પાછળ મૂકી છે, જે ફક્ત તેમની પોતાની ઓફિશિયલ એપ જ પસાર કરી શકે. ST Tracker '
+    + 'જેવી સ્વતંત્ર એપ હવે લાઇવ GPS લોકેશન કે ETA વાંચી શકતી નથી.',
+  noticeBody2: 'અમારી બાજુથી કોઈ રસ્તો નથી — GSRTC ઓફિશિયલ API એક્સેસ આપે તો જ લાઇવ નકશો પાછો '
+    + 'આવી શકે. ત્યાં સુધી તે બંધ રહેશે.',
+  noticeStillTitle: 'હજુ શું ચાલે છે',
+  noticeStill1: 'કોઈપણ બે સ્ટેશન વચ્ચે સમયપત્રક',
+  noticeStill2: 'સ્ટેશન પરથી સમયપત્રક મુજબ ઉપડતી બસો',
+  noticeStill3: 'પ્લેટ નંબરથી બસનો રૂટ અને કંડક્ટર શોધો',
+  noticeStill4: 'નજીકના સ્ટોપ, ટ્રિપ અને PNR વિગતો',
+  noticeDismiss: 'સમજ્યા',
   statusFootnote: 'ST Tracker GSRTC ની પોતાની ટ્રેકિંગ સિસ્ટમનો ડેટા બતાવે છે. તે સિસ્ટમ બંધ હોય '
     + 'ત્યારે આ એપ ફક્ત તે જણાવી શકે છે.',
   privacyPolicy: 'ગોપનીયતા નીતિ', privacyPolicyHint: 'શું એકત્ર થાય છે અને શું નહીં',

@@ -25,6 +25,7 @@ import * as services from './services.js';
 import * as feedback from './feedback.js';
 import * as haptics from './haptics.js';
 import * as changelog from './changelog.js';
+import * as notice from './notice.js';
 
 const SCREENS = { home, track, routes, nearby, settings, services };
 const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
@@ -434,6 +435,7 @@ function boot() {
   status.applyPlacement?.();
   dismissSplash();
   maybeOnboard();
+  notice.maybeShow();
 }
 
 /**

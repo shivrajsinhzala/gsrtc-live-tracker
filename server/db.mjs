@@ -956,6 +956,16 @@ const IST_DAY = new Intl.DateTimeFormat('en-CA', {
 });
 export const today = () => IST_DAY.format(new Date());
 
+/** Minutes since midnight from a "h:mm AM/PM" (or 24h "HH:mm") string; 1e9 sinks unparseable. */
+function timeToMin(str) {
+  const s = String(str || '').trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!m) return 1e9;
+  let h = Number(m[1]) % 12;
+  if (/PM/i.test(m[3] || '')) h += 12;
+  return h * 60 + Number(m[2]);
+}
+
 export const REPORT_KINDS = [...Object.keys(OCCUPANCY), ...STATUS_KINDS];
 
 /**
@@ -2581,6 +2591,45 @@ export const timetableSearches = {
         } catch {}
       }
       return Array.from(uniqueServices.values());
+    } catch {
+      return [];
+    }
+  },
+  /**
+   * A departures board for one station, rebuilt entirely from banked timetable searches.
+   *
+   * The live board (Page_GetDepotWiseBusList) died when GSRTC gated the tracking API behind
+   * app attestation on 2026-09-19. But every timetable search we ever answered for a corridor
+   * starting here was stored whole, so the union of those — one row per unique service, across
+   * all destinations this station departs to — reconstructs the scheduled board from records.
+   * Deduped by TripId (falling back to a time+route+destination signature), newest snapshot
+   * wins, sorted by departure time.
+   */
+  departuresFrom(fromId, { maxSnapshots = 60 } = {}) {
+    try {
+      const rows = stmt(`
+        SELECT results_json, date
+        FROM timetable_searches
+        WHERE from_id = ? AND total_buses > 0 AND results_json != '' AND results_json != '[]'
+        ORDER BY id DESC LIMIT ?
+      `).all(String(fromId || ''), maxSnapshots);
+      const services = new Map();
+      for (const row of rows) {
+        let list;
+        try { list = JSON.parse(row.results_json); } catch { continue; }
+        if (!Array.isArray(list)) continue;
+        for (const bus of list) {
+          const trip = String(bus.TripId || bus.TripCode || '').trim();
+          const time = String(bus.ArrivalTime || '').trim().toLowerCase();
+          const route = String(bus.RouteName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const dest = String(bus.ToStID || bus.ToStationName || '').trim().toLowerCase();
+          const key = trip ? `trip:${trip}` : `sig:${time}|${route}|${dest}`;
+          // Newest snapshot already came first (ORDER BY id DESC), so only take the first.
+          if (!services.has(key)) services.set(key, { ...bus, seenDate: row.date });
+        }
+      }
+      return Array.from(services.values())
+        .sort((a, b) => timeToMin(a.ArrivalTime) - timeToMin(b.ArrivalTime));
     } catch {
       return [];
     }

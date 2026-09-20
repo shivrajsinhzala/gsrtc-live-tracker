@@ -773,7 +773,9 @@ async function openDepotDepartures(station) {
       return;
     }
 
+    const isReference = departures.some((d) => d.isReferenceSchedule);
     bodyEl.innerHTML = `
+      ${isReference ? `<div class="depot-ref-note">${icon('info', 'i i-sm')}<span>${esc(t('depotDeparturesReference'))}</span></div>` : ''}
       <div class="depot-departure-list">
         ${departures.map((d) => {
           const route = localName(clean(d.RouteName), clean(d.RouteNameGuj)) || clean(d.RouteName);
