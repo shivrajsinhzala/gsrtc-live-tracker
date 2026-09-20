@@ -3561,6 +3561,10 @@ body.tour-open { overflow: hidden; }
 }
 .status-dot.degraded { color: var(--warn, #a8641c); border-color: color-mix(in srgb, var(--warn, #a8641c) 40%, transparent); }
 .status-dot.degraded .sd-light { background: var(--warn, #a8641c); }
+/* Live GPS is gated behind the operator's app; schedules and crew still work. Amber, not red —
+   the app is usable, just not the map, so it must not read as a full outage. */
+.status-dot.limited { color: var(--warn, #a8641c); border-color: color-mix(in srgb, var(--warn, #a8641c) 40%, transparent); }
+.status-dot.limited .sd-light { background: var(--warn, #a8641c); }
 .status-dot.down { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 /* Only a real outage animates. Motion is the loudest thing on a screen and it is spent here on
    the one state a rider must not miss. */

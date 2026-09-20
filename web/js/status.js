@@ -23,6 +23,7 @@ let timer = null;
 
 const LABEL = {
   ok: 'statusOk', degraded: 'statusDegraded', down: 'statusDown', unknown: 'statusUnknown',
+  limited: 'statusLimited',
 };
 
 /**

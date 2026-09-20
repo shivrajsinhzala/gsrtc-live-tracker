@@ -356,6 +356,21 @@ function readBanner() {
     : null;
 }
 
+/**
+ * Soften a whole-system "down" to "limited" when the reservation-fed fallback is genuinely
+ * carrying the app. Every probed tracking method is down because that API is now gated behind
+ * app attestation, but schedules, routes and conductor lookups still answer — so a flat "down"
+ * both overstates the outage and trains riders to ignore the dot. Only downgrade when the
+ * harvester is on and has actually indexed a meaningful slice of the fleet. Mutates in place.
+ */
+function limitedOverall(snap) {
+  const c = conductors.stats();
+  if (snap.overall === 'down' && c.enabled && c.cachedConductors > 200) {
+    snap.overall = 'limited';
+  }
+  return snap;
+}
+
 function keyParam(value, name) {
   const raw = String(value || '').trim();
   if (!/^[A-Za-z0-9_\-]{8,256}$/.test(raw)) throw new BadRequest(`invalid ${name}`);
@@ -694,11 +709,17 @@ const routes = {
     // this panel is the one moment the answer must be current — and also the worst moment to
     // make them wait on a backend that may be the very thing not responding.
     probe.refreshNow();
+    const snap = uptime.snapshot();
+    // GSRTC's live-tracking API sits behind app attestation since 2026-09-19, so every probed
+    // method reads down while schedules and conductor details still flow through the reservation
+    // harvester. When that fallback is genuinely alive, report "limited" rather than a flat
+    // "down" that overstates it; see limitedOverall().
+    limitedOverall(snap);
     // The owner's broadcast rides along here rather than on an endpoint of its own: the app
     // already polls this every 60s for the health dot, so a banner costs no extra request and
     // appears within a minute of being saved. It travels only when switched on and non-empty,
     // so the common case adds nothing to the payload.
-    return { body: { ...uptime.snapshot(), banner: readBanner() }, ttl: 15 };
+    return { body: { ...snap, banner: readBanner() }, ttl: 15 };
   },
 
   'GET /api/reports': async (segments, query) => {

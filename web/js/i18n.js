@@ -372,6 +372,7 @@ const en = {
   statusTitle: 'Service status', statusSubtitle: 'Live from GSRTC systems',
   statusOk: 'All systems normal', statusDegraded: 'Some services are slow',
   statusDown: 'GSRTC is not responding', statusUnknown: 'Checking…',
+  statusLimited: 'Live tracking unavailable',
   statusUptime: '{pct}% answering', statusNotChecked: 'not used recently',
   statusChecks: '{n} recent calls',
   statusLastOk: 'last worked {ago}',
@@ -380,6 +381,8 @@ const en = {
     + 'empty or out of date. Nothing is wrong with your connection.',
   statusBlurb_down: 'GSRTC\u2019s system is not answering. Bus positions and timetables come from '
     + 'them, so they cannot be shown until it recovers. This is not a problem with your phone.',
+  statusBlurb_limited: 'GSRTC has restricted live bus positions to its own app, so the map and '
+    + 'live ETA are unavailable for now. Schedules, routes and conductor details still work.',
   statusBlurb_unknown: 'Still checking.',
   statusFootnote: 'ST Tracker shows data from GSRTC\u2019s own tracking system. When that system '
     + 'is down there is nothing this app can do but say so.',
@@ -922,6 +925,7 @@ const gu = {
   statusTitle: 'સેવા સ્થિતિ', statusSubtitle: 'GSRTC સિસ્ટમમાંથી લાઇવ',
   statusOk: 'બધું બરાબર ચાલે છે', statusDegraded: 'કેટલીક સેવાઓ ધીમી છે',
   statusDown: 'GSRTC જવાબ આપતું નથી', statusUnknown: 'તપાસી રહ્યા છીએ…',
+  statusLimited: 'લાઇવ ટ્રેકિંગ ઉપલબ્ધ નથી',
   statusUptime: '{pct}% જવાબ આપે છે', statusNotChecked: 'હમણાં વપરાયું નથી',
   statusChecks: '{n} તાજેતરની કૉલ',
   statusLastOk: 'છેલ્લે ચાલ્યું {ago}',
@@ -930,6 +934,8 @@ const gu = {
     + 'જૂના દેખાઈ શકે. તમારા કનેક્શનમાં કોઈ વાંધો નથી.',
   statusBlurb_down: 'GSRTC ની સિસ્ટમ જવાબ આપતી નથી. બસનું લોકેશન અને સમયપત્રક તેમની પાસેથી જ આવે '
     + 'છે, એટલે તે ઠીક ન થાય ત્યાં સુધી બતાવી શકાય નહીં. તમારા ફોનમાં કોઈ સમસ્યા નથી.',
+  statusBlurb_limited: 'GSRTC એ લાઇવ બસ લોકેશન ફક્ત તેમની પોતાની એપ પૂરતું મર્યાદિત કર્યું છે, એટલે '
+    + 'નકશો અને લાઇવ ETA હાલ ઉપલબ્ધ નથી. સમયપત્રક, રૂટ અને કંડક્ટર વિગતો હજુ ચાલે છે.',
   statusBlurb_unknown: 'હજુ તપાસી રહ્યા છીએ.',
   statusFootnote: 'ST Tracker GSRTC ની પોતાની ટ્રેકિંગ સિસ્ટમનો ડેટા બતાવે છે. તે સિસ્ટમ બંધ હોય '
     + 'ત્યારે આ એપ ફક્ત તે જણાવી શકે છે.',
