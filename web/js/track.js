@@ -2317,6 +2317,13 @@ function render(row, pos) {
   lastRow = row;
   const el = $('#track-status');
 
+  // Live GPS is gone (attestation), so a bus tracked by dispatch has no dot to place. Collapse
+  // the empty map and let the route + conductor card lead, rather than parking dead map space
+  // above the only information we can actually show. The map layer stays initialised underneath
+  // for the rare row that still carries a position; it is only hidden.
+  const noLivePosition = !!(row && (row.gpsPaused || row.isDispatchFallback) && !pos);
+  document.getElementById('s-track')?.classList.toggle('no-live', noLivePosition);
+
   if (!row) {
     // "No data for this bus" needs a bus. With no plate entered there is nothing being asked
     // about, and reporting a failed lookup for a search nobody made is how pressing the locate

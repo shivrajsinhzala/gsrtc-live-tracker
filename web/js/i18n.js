@@ -3,7 +3,7 @@
 
 const en = {
   appName: 'ST Tracker',
-  tagline: 'Track any GSRTC bus, live',
+  tagline: 'Gujarat ST schedules & routes',
   // Kept separate from `tagline` on purpose: this one goes in <title> and the share
   // cards, where it is read by search engines and by someone deciding whether to tap a
   // link in WhatsApp. It carries the words people actually search for; `tagline` is the
@@ -65,7 +65,7 @@ const en = {
   retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search', adLabel: 'Advertisement',
 
   // home
-  firstRunTitle: 'Track any GSRTC bus, live',
+  firstRunTitle: 'Gujarat ST schedules & routes',
   firstRunBody: 'Type its number plate above to see it move on the map — or search a timetable between two stations from the Routes tab.',
   yourCommutes: 'Your commutes',
   savedBuses: 'Saved buses',
@@ -592,7 +592,7 @@ const en = {
 
 const gu = {
   appName: 'એસટી ટ્રેકર',
-  tagline: 'કોઈપણ GSRTC બસ લાઇવ ટ્રેક કરો',
+  tagline: 'ગુજરાત એસટી સમયપત્રક અને રૂટ',
   seoTagline: 'GSRTC બસ લાઇવ ટ્રેકિંગ',
 
   // Direct-sold sponsor banner (js/sponsor.js).

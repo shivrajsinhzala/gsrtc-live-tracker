@@ -26,6 +26,13 @@
   --accent-bg: #e8912f;
   --accent-soft: #fcefdd;
 
+  /* Departure-board world: the amber a real bus-stand board burns its times in, plus the
+     hairline rules and label ink that make a list read as a board rather than a feed. */
+  --board-time: #b45309;
+  --board-rule: #e4e1d8;
+  --board-label: #7a736a;
+  --board-head: #1a1712;
+
   --live: #05704a;
   --live-dot: #12b76a;
   --live-soft: #e2f5ec;
@@ -131,6 +138,12 @@
   --accent: #f0a44b;
   --accent-bg: #e8912f;
   --accent-soft: #2b2015;
+
+  /* Dark board: backlit amber on near-black, the flip-board at night. */
+  --board-time: #f5b45c;
+  --board-rule: #2b2f36;
+  --board-label: #8b8f98;
+  --board-head: #f2ede4;
 
   --live: #3ddda4;
   --live-dot: #12b76a;
@@ -6282,3 +6295,124 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 }
 .route-period[open] .rp-chev { transform: rotate(180deg); }
 .route-period-body { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-1); }
+
+/* ==========================================================================
+   Departure Board — the timetable results, read like a bus-stand board.
+   The live map view is gone (attestation), so this is the answer surface now:
+   a flat board of hairline-ruled rows, times burned in tabular amber on the
+   left the way a stand board leads with the clock, route and service beside it.
+   ========================================================================== */
+#routes-results .route-period-body { gap: 0; padding-top: 0; }
+
+#routes-results .bus-tile {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--board-rule);
+  border-radius: 0;
+  box-shadow: none;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 13px 6px;
+  animation: none;              /* a board does not fade its rows in one by one */
+}
+#routes-results .bus-tile:first-child { border-top: 1px solid var(--board-rule); }
+#routes-results .bus-tile:hover {
+  background: color-mix(in srgb, var(--board-time) 7%, transparent);
+  box-shadow: none;
+  border-color: var(--board-rule);
+}
+#routes-results .bus-tile:focus-visible {
+  outline: 2px solid var(--board-time);
+  outline-offset: -2px;
+}
+/* No per-row icon on a board. */
+#routes-results .bus-tile .glyph { display: none; }
+
+/* Time leads the row, in tabular amber — the one thing the eye lands on. */
+#routes-results .bus-tile .end { order: -1; flex: none; gap: 0; }
+#routes-results .bus-tile .end > .i { display: none; }   /* drop the chevron */
+#routes-results .bus-tile .end .time-col {
+  align-items: flex-start;
+  min-width: 74px;
+  gap: 1px;
+}
+#routes-results .bus-tile .end .big {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: calc(20px * var(--step));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--board-time);
+  line-height: 1.05;
+}
+#routes-results .bus-tile .end .small {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: calc(11px * var(--step));
+  letter-spacing: 0.01em;
+}
+
+/* Route reads as the destination line; service + duration become a quiet, spaced label row. */
+#routes-results .bus-tile .body { padding-top: 1px; }
+#routes-results .bus-tile .t1.route-title {
+  font-weight: 640;
+  letter-spacing: -0.005em;
+  font-size: calc(14.5px * var(--step));
+}
+#routes-results .bus-tile .meta {
+  margin-top: 3px;
+  color: var(--board-label);
+  font-size: calc(11.5px * var(--step));
+  letter-spacing: 0.02em;
+}
+#routes-results .bus-tile .meta .plate-ref {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* Section headers (Morning / Afternoon / Evening) become board dividers. */
+#routes-results .route-period > summary {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: calc(10.5px * var(--step));
+  font-weight: 700;
+  color: var(--board-label);
+  padding: var(--space-4) 6px var(--space-2);
+}
+
+/* Every board row is a reference schedule now, so a "Daily" tag on each is noise (and wraps the
+   line). The one reference note above the board says it once; drop the per-row badge here. */
+#routes-results .bus-tile .badge-daily { display: none; }
+#routes-results .bus-tile .line1 { flex-wrap: nowrap; }
+
+/* Track screen with no live position: the bus is dispatch-tracked (no GPS dot since attestation),
+   so the map is empty. Collapse it and let the route + conductor card be the answer. */
+#s-track.no-live .map-wrap { display: none; }
+#s-track.no-live #track-status { margin-top: var(--space-2); }
+
+/* Departures sheet in the board world: flat amber-led rows, matching the timetable board
+   rather than a stack of cards. */
+.depot-departure-list { gap: 0; }
+.depot-bus-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--board-rule);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px 4px;
+}
+.depot-bus-card:first-child { border-top: 1px solid var(--board-rule); }
+.depot-bus-card:hover { background: color-mix(in srgb, var(--board-time) 7%, transparent); box-shadow: none; }
+.depot-time-badge {
+  background: transparent;
+  color: var(--board-time);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: calc(16px * var(--step));
+  letter-spacing: -0.01em;
+  padding: 0;
+}
+.depot-route-title { font-weight: 620; letter-spacing: -0.005em; }
+.depot-plate-num { color: var(--board-label); }

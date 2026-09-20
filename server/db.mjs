@@ -2605,7 +2605,7 @@ export const timetableSearches = {
    * Deduped by TripId (falling back to a time+route+destination signature), newest snapshot
    * wins, sorted by departure time.
    */
-  departuresFrom(fromId, { maxSnapshots = 60 } = {}) {
+  departuresFrom(fromId, { maxSnapshots = 15 } = {}) {
     try {
       const rows = stmt(`
         SELECT results_json, date
