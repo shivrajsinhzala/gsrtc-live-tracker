@@ -1318,37 +1318,23 @@ const routes = {
    */
   'GET /api/depot/departures': async (_segments, query) => {
     const depotId = idParam(query.get('depotId'), 'depotId');
-    const page = intParam(query.get('page'), { min: 1, max: 100, fallback: 1 });
     const pageSize = intParam(query.get('pageSize'), { min: 1, max: 200, fallback: 50 });
-    const date = dateParam(query.get('date'));
-    const key = `depot_buses:${depotId}:${date}:${page}:${pageSize}`;
 
-    let data = [];
-    try {
-      const res = await cached(key, TTL.depotDepartures,
-        () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }),
-        { staleMs: STALE.depotDepartures });
-      data = Array.isArray(res.data) ? res.data : [];
-    } catch {
-      data = [];
-    }
-
-    // The live board is behind app attestation since 2026-09-19, so it returns nothing. Rebuild
-    // a scheduled board from the timetable searches we banked for this station while it worked:
-    // every service that departs here, once each, marked scheduled rather than dressed up as
-    // live. No plate is carried through — a months-old plate is not on the road today, and a
-    // "track live" button on it would only mislead. Cached hard: aggregating and parsing the
-    // banked snapshots is expensive and the records barely move, so it must not run per request.
-    if (data.length === 0) {
-      const { data: scheduled } = await cached(`depot_ref:${depotId}`, 3600,
-        async () => db.timetableSearches.departuresFrom(depotId), { staleMs: 6 * 3600 * 1000 });
-      data = (Array.isArray(scheduled) ? scheduled : []).slice(0, pageSize).map((b) => ({
-        ...b,
-        BusNo: '',
-        BusRunningStatus: 'Scheduled',
-        isReferenceSchedule: true,
-      }));
-    }
+    // The live board (Page_GetDepotWiseBusList) sits behind app attestation since 2026-09-19
+    // and never answers now — calling it only spent several seconds timing out against a dead
+    // host before the fallback ran. Go straight to the scheduled board rebuilt from the
+    // timetable searches we banked for this station: every service that departs here, once
+    // each, marked scheduled rather than dressed up as live. No plate is carried through — a
+    // months-old plate is not on the road today, and a "track live" button on it would mislead.
+    // Hard-cached: aggregating and parsing the banked snapshots must not run per request.
+    const { data: scheduled } = await cached(`depot_ref:${depotId}`, 3600,
+      async () => db.timetableSearches.departuresFrom(depotId), { staleMs: 6 * 3600 * 1000 });
+    const data = (Array.isArray(scheduled) ? scheduled : []).slice(0, pageSize).map((b) => ({
+      ...b,
+      BusNo: '',
+      BusRunningStatus: 'Scheduled',
+      isReferenceSchedule: true,
+    }));
 
     return { body: data, ttl: 20 };
   },
