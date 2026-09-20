@@ -19,7 +19,14 @@ const env = process.env;
 const SYNC_ENABLED = env.CONDUCTORS_SYNC_ENABLED === '1';
 const SYNC_INTERVAL_MS = Math.max(60000, Number(env.CONDUCTORS_SYNC_INTERVAL_MS) || (10 * 60 * 1000));
 const ENTRY_MAX_AGE_MS = 6 * 60 * 60 * 1000; // retain observed conductors for 6 hours
-const CONCURRENCY = Math.max(2, Number(env.CONDUCTORS_CONCURRENCY) || 12);
+// gsrtc.in is now the ONLY reachable upstream (the tracking API went behind Play
+// Integrity / App Attest on 2026-09-19), so this harvester must not hammer it. A full
+// sync is ~6,400 trips; without pacing that is a ~260 req/s burst. Keep concurrency low
+// and put a deliberate gap between batches so the average stays gentle (~10-15 req/s).
+const CONCURRENCY = Math.max(1, Number(env.CONDUCTORS_CONCURRENCY) || 5);
+const BATCH_DELAY_MS = Math.max(0, Number(env.CONDUCTORS_BATCH_DELAY_MS) || 250);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // normalizedPlate (e.g. 'GJ18ZT2586') -> ConductorRecord
 const conductors = new Map();
@@ -61,8 +68,10 @@ export async function syncLiveTrips() {
       if (code && !tripCodes.includes(code)) tripCodes.push(code);
     }
 
-    // Process in batches with bounded concurrency to protect upstream
+    // Process in batches with bounded concurrency to protect upstream, pausing between
+    // batches so a full sweep spreads over minutes rather than arriving as one burst.
     for (let i = 0; i < tripCodes.length; i += CONCURRENCY) {
+      if (i > 0 && BATCH_DELAY_MS) await sleep(BATCH_DELAY_MS);
       const batch = tripCodes.slice(i, i + CONCURRENCY);
       await Promise.allSettled(batch.map(async (tc) => {
         try {
