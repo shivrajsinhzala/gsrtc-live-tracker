@@ -365,7 +365,12 @@ function readBanner() {
  */
 function limitedOverall(snap) {
   const c = conductors.stats();
-  if (snap.overall === 'down' && c.enabled && c.cachedConductors > 200) {
+  // cachedConductors is the in-memory index, which empties on restart and takes a few minutes
+  // to refill — long enough to flash a red "GSRTC is not responding" after every deploy even
+  // though schedules and crew are answering. The persisted dispatch table survives the restart,
+  // so read whichever is larger to keep the status honest the moment the process comes back.
+  const dispatched = Math.max(c.cachedConductors || 0, db.liveDispatches.count());
+  if (snap.overall === 'down' && c.enabled && dispatched > 200) {
     snap.overall = 'limited';
   }
   return snap;
