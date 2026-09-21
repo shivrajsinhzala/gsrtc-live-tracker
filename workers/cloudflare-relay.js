@@ -24,17 +24,21 @@
  * - Option B: Deploy using wrangler: `npx wrangler deploy workers/cloudflare-relay.js --name gsrtc-relay`
  *
  * Verify the new code is live:
- *   GET https://<worker>.workers.dev/healthz   -> {"status":"ok",...,"relay":"failover-v2"}
+ *   GET https://<worker>.workers.dev/healthz   -> {"status":"ok",...,"relay":"failover-v3"}
  * Check which upstream hosts currently serve the API (one tiny unauthenticated POST each):
  *   GET https://<worker>.workers.dev/healthz?probe=1
  * Run the Play Integrity handshake experiment against the newer JSON API:
  *   GET https://<worker>.workers.dev/healthz?integrity=1
  *
+ * Path routing: `.asmx` paths fail over across TARGET_HOSTS (the old API), while the
+ * newer JSON API paths (`/TransistService/*` without `.asmx`, `/api/integrity/*`) route
+ * to TRACKING_API_HOST. The server therefore needs only this one base URL for both.
+ *
  * Configuration in ST Tracker .env:
  * GSRTC_RELAY_URL="https://gsrtc-relay.<your-subdomain>.workers.dev"
  */
 
-const RELAY_VERSION = 'failover-v2';
+const RELAY_VERSION = 'failover-v3';
 
 // Known Infinium .asmx hosts, most-preferred first. When one retires the API it starts
 // answering 404 for every .asmx path and the relay walks to the next.
@@ -49,6 +53,14 @@ const TARGET_HOSTS = [
 // so failing .asmx traffic over to it would only add latency.
 const TRACKING_API_HOST = 'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management';
 const TRACKING_API = `https://${TRACKING_API_HOST}`;
+
+// Newer JSON API paths. Matched with the trailing slash so `/TransistService.asmx/...`
+// (old API — note the dot, not a slash) never routes here; a test pins that boundary.
+const TRACKING_PREFIXES = ['/TransistService/', '/api/integrity/'];
+
+function isTrackingPath(pathname) {
+  return TRACKING_PREFIXES.some((p) => pathname === p.slice(0, -1) || pathname.startsWith(p));
+}
 
 // Per-host attempt budget. Timetable calls legitimately take up to ~25s; past this the
 // attempt is abandoned and the next host is tried instead of stalling the request.
@@ -216,6 +228,27 @@ export default {
     // The upstream path, preserved verbatim — the relay adds no prefix of its own.
     const path = `${url.pathname}${url.search}`;
     const body = await readBody(request);
+
+    // Newer JSON API: a single known host, so no failover — whatever it answers, even a
+    // 404 for a wrong path, is passed straight back as its own response.
+    if (isTrackingPath(url.pathname)) {
+      try {
+        const upstreamResponse = await fetch(`${TRACKING_API}${path}`, {
+          method: request.method,
+          headers: scrubbedHeaders(request, TRACKING_API_HOST),
+          body,
+          redirect: 'follow',
+          signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+        });
+        return passThrough(upstreamResponse, TRACKING_API_HOST);
+      } catch (err) {
+        return jsonResponse({
+          error: 'Relay failed to reach upstream',
+          host: TRACKING_API_HOST,
+          message: String(err?.message || err),
+        }, 502, { 'x-relayed-by': 'st-tracker-edge', 'x-relay-host': 'none' });
+      }
+    }
 
     let lastStatus = 502;
     let lastText = '';

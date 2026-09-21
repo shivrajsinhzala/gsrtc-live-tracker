@@ -53,7 +53,7 @@ describe('relay health', () => {
     const body = await res.json();
     assert.equal(body.status, 'ok');
     assert.equal(body.service, 'gsrtc-relay');
-    assert.equal(body.relay, 'failover-v2');
+    assert.equal(body.relay, 'failover-v3');
     assert.equal(body.hosts, 2);
     assert.equal(calls.length, 0);
   });
@@ -104,7 +104,7 @@ describe('relay integrity experiment', () => {
     const res = await worker.fetch(new Request('https://relay.test/healthz?integrity=1'));
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.relay, 'failover-v2');
+    assert.equal(body.relay, 'failover-v3');
     const r = body.integrity;
     assert.equal(r.nonce.status, 200);
     assert.equal(r.nonceValue, 'n-123');
@@ -159,6 +159,40 @@ describe('relay forwarding', () => {
     stubFetch(() => upstream('x'));
     await worker.fetch(new Request('https://relay.test/TransistService.asmx/Method'));
     assert.equal(calls[0].opts.body, undefined);
+  });
+});
+
+describe('relay path routing', () => {
+  it('newer JSON API paths route to the tracking host, returned as-is', async () => {
+    stubFetch(() => upstream(JSON.stringify([{ VehicleNo: 'GJ-18-ZT-1028' }]), 200, 'application/json'));
+    const res = await worker.fetch(new Request('https://relay.test/TransistService/GetVehicleCurrentStatus_V1', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: 'Bearer t' },
+      body: JSON.stringify({ VehicleNo: 'GJ-18-ZT-1028' }),
+    }));
+    assert.equal(res.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0].url).host,
+      'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management');
+    assert.equal(calls[0].opts.headers.get('authorization'), 'Bearer t');
+    assert.equal(res.headers.get('x-relay-host'),
+      'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management');
+  });
+
+  it('a 404 from the tracking host is its own answer — no failover, no rewrite', async () => {
+    stubFetch(() => upstream(JSON.stringify({ error: 'no such method' }), 404, 'application/json'));
+    const res = await worker.fetch(req('/TransistService/NoSuchMethod'));
+    assert.equal(res.status, 404);
+    assert.equal(calls.length, 1);
+    assert.equal(res.headers.get('x-relay-host'),
+      'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management');
+  });
+
+  it('/TransistService.asmx (old API — dot, not slash) still routes to the .asmx hosts', async () => {
+    stubFetch(() => upstream('<string>[]</string>'));
+    await worker.fetch(req('/TransistService.asmx/GetStationList_V1'));
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0].url).host, 'gsrtcmobileapiios.infinium.management');
   });
 });
 
