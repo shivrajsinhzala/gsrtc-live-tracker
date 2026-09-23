@@ -1,24 +1,21 @@
 /*
  * ST Tracker — Founders Edition.
  *
- * Served only on dev.tracker.shivrajsinh.in, layered over styles.css. Same app, same data,
- * same behaviour: this file changes nothing but how it looks, and it does that entirely by
- * re-declaring the tokens styles.css already reads. There is no component rewritten here and
- * no markup that exists only in this edition — anything added to the app renders in this theme
- * without being touched, which is the only way a re-skin survives contact with future work.
+ * Visual Direction: Modern Shivrajsinh.in identity for a transit app.
+ * Warm off-white paper, charcoal typography, ST signal yellow accents, and calm green status.
  *
- * The look is taken from shivrajsinh.in: bone paper, near-black ink, a signal yellow, and the
- * three type families that carry it. Flat, hard-edged, zero radius, offset shadows instead of
- * blurs. It reads as an instrument rather than a consumer app, which is the point.
+ * Refined structure:
+ *   - Background:   #F7F6F2 (warm off-white)
+ *   - Surface:      #FFFFFF (crisp white cards)
+ *   - Primary text: #151515 (charcoal, high legibility without harsh #000)
+ *   - Secondary:    #737373 (balanced neutral)
+ *   - Border:       #DEDDD8 (subtle, calm line)
+ *   - Brand Yellow: #FFE500 (ST signal yellow accent)
+ *   - Soft Yellow:  #FFF7B8 (pill highlights and focused states)
+ *   - Success:      #18A866 (calm status green)
  */
 
-/* ------------------------------------------------------------------ type */
-@font-face {
-  font-family: 'Bebas Neue';
-  src: url('vendor/fonts/bebas-neue-400.ttf') format('truetype');
-  font-weight: 400;
-  font-display: swap;
-}
+/* ------------------------------------------------------------------ typography */
 @font-face {
   font-family: 'Space Grotesk';
   src: url('vendor/fonts/space-grotesk-700.ttf') format('truetype');
@@ -32,174 +29,166 @@
   font-display: swap;
 }
 
-/* ------------------------------------------------------------------ light */
+/* ------------------------------------------------------------------ light palette */
 :root[data-edition="founders"] {
-  --bg: #f8f7f4;
+  --bg: #F7F6F2;
   --bg-grad: none;
-  --surface: #ffffff;
-  --surface-2: #f1efe9;
-  --surface-3: #e5e2d9;
-  --ink: #0a0a0a;
-  --ink-2: #3a3a3a;
-  --ink-3: #6b6b6b;
-  --line: #0a0a0a;
-  --line-2: #d6d2c6;
+  --surface: #FFFFFF;
+  --surface-2: #F0EFEB;
+  --surface-3: #E6E4DD;
+  --ink: #151515;
+  --ink-2: #737373;
+  --ink-3: #999893;
+  --line: #DEDDD8;
+  --line-2: #EAE9E4;
 
-  /*
-   * Ink is the brand, not yellow.
-   *
-   * Measured on shivrajsinh.in: white and ink cover 66.6% of the painted area and yellow
-   * 12.1% — about an eighth, used as a fill 24 times against 8 as text. Making yellow --brand
-   * put it on every button, indicator, section rule and tab marker here, which is a different
-   * design wearing the same hex. The structure is ink on bone; colour arrives where it means
-   * something, and yellow keeps the stamp and the accents.
-   */
-  --brand: #0a0a0a;
-  --brand-2: #1a1a1a;
-  --brand-ink: #f8f7f4;
-  --brand-soft: #ece9e1;
-  --brand-soft-ink: #0a0a0a;
+  /* Brand and highlights */
+  --brand: #151515;
+  --brand-2: #2A2A2A;
+  --brand-ink: #FFFFFF;
+  --brand-soft: #FFF7B8;
+  --brand-soft-ink: #151515;
 
-  /*
-   * The whole portfolio palette, with a job each rather than a yellow app with three unused
-   * swatches: cyan means a bus is moving, magenta means something is wrong, orange means late.
-   * Colour that carries meaning is easier to read at a glance than colour that decorates.
-   *
-   * Each one appears twice, and the split matters. The pure hues are FILLS — #00f5ff is 1.4:1
-   * against this paper and unreadable as text, #ffe900 is 1.2:1 — so they carry ink on top,
-   * exactly as the yellow header bar does on shivrajsinh.in. The darkened variants beside them
-   * are the text colours, chosen to clear 4.5:1 on bone.
-   */
-  --accent: #b03a00;          /* orange, as text */
-  --accent-bg: #ff5e00;       /* orange, as fill */
-  --accent-soft: #ffe7c9;
+  --accent: #B87500;
+  --accent-bg: #FFE500;
+  --accent-soft: #FFF7B8;
 
-  --live: #00663a;            /* green, as text */
-  --live-dot: #00ff88;        /* green, pure — a bus that is moving */
-  --live-soft: #d2ffe8;
+  --board-time: #B87500;
+  --board-rule: #DEDDD8;
+  --board-label: #737373;
+  --board-head: #151515;
 
-  --warn: #b03a00;
-  --warn-soft: #ffe7c9;
-  --danger: #c00054;          /* magenta, as text */
-  --danger-soft: #ffe0ec;
+  /* Calm, trustworthy status colors */
+  --live: #18A866;
+  --live-dot: #18A866;
+  --live-soft: #E8F8F0;
 
-  --fe-yellow: #ffe900;
-  --fe-cyan: #00f5ff;
-  --fe-magenta: #e00062;
-  --fe-orange: #ff5e00;
-  --fe-green: #00ff88;
-  --fe-blue: #3d5afe;
+  --warn: #D97706;
+  --warn-soft: #FEF3C7;
+  --danger: #DC2626;
+  --danger-soft: #FEE2E2;
 
-  /* Offset, not blurred. A brutalist shadow is a second edge, not a glow. */
-  --shadow-1: 2px 2px 0 #0a0a0a;
-  --shadow-2: 3px 3px 0 #0a0a0a;
-  --shadow-3: 6px 6px 0 #0a0a0a;
+  --fe-yellow: #FFE500;
+  --fe-yellow-soft: #FFF7B8;
+  --fe-charcoal: #151515;
+  --fe-border: #DEDDD8;
+  --fe-green: #18A866;
 
-  --r-lg: 0px;
-  --r: 0px;
-  --r-sm: 0px;
-  --r-pill: 0px;
-  --r-full: 0px;
+  /* Modern, subtle ambient shadows */
+  --shadow-1: 0 1px 2px rgba(21, 21, 21, 0.04);
+  --shadow-2: 0 2px 8px -1px rgba(21, 21, 21, 0.06), 0 1px 3px rgba(21, 21, 21, 0.03);
+  --shadow-3: 0 12px 32px -4px rgba(21, 21, 21, 0.08);
 
-  --font: 'Space Grotesk', system-ui, sans-serif;
+  /* Clean geometric corner radii — refined, never clumsy */
+  --r-lg: 12px;
+  --r: 8px;
+  --r-sm: 6px;
+  --r-pill: 999px;
+  --r-full: 999px;
+
+  --font: 'Space Grotesk', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --font-display: 'Bebas Neue', 'Space Grotesk', sans-serif;
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
 }
 
-/* ------------------------------------------------------------------ dark */
-/* The portfolio is a light design, so this is an interpretation rather than a copy: the same
-   ink and yellow with their roles swapped, keeping the edges and losing nothing. */
+/* ------------------------------------------------------------------ dark palette */
 :root[data-edition="founders"][data-theme="dark"] {
-  --bg: #0a0a0a;
+  --bg: #141414;
   --bg-grad: none;
-  --surface: #141414;
-  --surface-2: #1c1c1c;
-  --surface-3: #2a2a2a;
-  --ink: #f8f7f4;
-  --ink-2: #c4c4c4;
-  --ink-3: #8f8f8f;
-  --line: #f8f7f4;
-  --line-2: #333333;
+  --surface: #1E1E1E;
+  --surface-2: #272727;
+  --surface-3: #323232;
+  --ink: #F2F1ED;
+  --ink-2: #A3A29E;
+  --ink-3: #706F6B;
+  --line: #33322E;
+  --line-2: #242422;
 
-  /* Same inversion: paper is the brand here, not yellow. */
-  --brand: #f8f7f4;
-  --brand-2: #e4e1d9;
-  --brand-ink: #0a0a0a;
-  --brand-soft: #1c1c1c;
-  --brand-soft-ink: #f8f7f4;
+  --brand: #FFE500;
+  --brand-2: #FFF066;
+  --brand-ink: #151515;
+  --brand-soft: #2C2810;
+  --brand-soft-ink: #FFE500;
 
-  --accent: #ff8c42;
-  --accent-bg: #ff5e00;
-  --accent-soft: #2e1a00;
+  --accent: #FFB833;
+  --accent-bg: #FFE500;
+  --accent-soft: #2E250A;
 
-  /* On near-black the pure hues are readable as text, so they are used straight. */
-  --live: #00ff88;
-  --live-dot: #00ff88;
-  --live-soft: #06281a;
+  --board-time: #FFB833;
+  --board-rule: #33322E;
+  --board-label: #A3A29E;
+  --board-head: #F2F1ED;
 
-  --warn: #ff8c42;
-  --warn-soft: #2e1a06;
-  --danger: #ff4d8d;
-  --danger-soft: #2e0a1a;
+  --live: #22C55E;
+  --live-dot: #22C55E;
+  --live-soft: #0B2917;
 
-  --fe-yellow: #ffe900;
-  --fe-cyan: #00f5ff;
-  --fe-magenta: #ff4d8d;
-  --fe-orange: #ff8c42;
-  --fe-green: #00ff88;
-  --fe-blue: #6f83ff;
+  --warn: #F59E0B;
+  --warn-soft: #2B1E05;
+  --danger: #EF4444;
+  --danger-soft: #2B0B0B;
 
-  --shadow-1: 2px 2px 0 #f8f7f4;
-  --shadow-2: 3px 3px 0 #f8f7f4;
-  --shadow-3: 6px 6px 0 #f8f7f4;
+  --fe-yellow: #FFE500;
+  --fe-yellow-soft: #2C2810;
+  --fe-charcoal: #F2F1ED;
+  --fe-border: #33322E;
+  --fe-green: #22C55E;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-/* ------------------------------------------------------- brutalist edges */
-/*
- * styles.css draws its borders with `--line`, which is already re-declared above, so most of
- * the hard edges arrive on their own. What needs saying explicitly is weight: a 1px black line
- * is not the same gesture as a 3px one, and the difference is the whole style.
- */
+/* ------------------------------------------------------- refined surfaces */
 :root[data-edition="founders"] .card,
 :root[data-edition="founders"] .sheet,
 :root[data-edition="founders"] .field,
-:root[data-edition="founders"] .btn,
-:root[data-edition="founders"] .chip,
-:root[data-edition="founders"] .seg,
 :root[data-edition="founders"] .note,
-:root[data-edition="founders"] .toast,
-:root[data-edition="founders"] .tabbar {
-  border-width: 3px;
-  border-style: solid;
-  border-color: var(--line);
+:root[data-edition="founders"] .toast {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-1);
+}
+
+:root[data-edition="founders"] .sheet {
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-bottom: 0;
 }
 
 :root[data-edition="founders"] .btn:active,
 :root[data-edition="founders"] .chip:active {
-  transform: translate(2px, 2px);
+  transform: scale(0.97);
   box-shadow: none;
 }
 
-/* Headings and numerals carry the display and mono faces; body text stays Space Grotesk. */
+/* ------------------------------------------------------- typography hierarchy */
 :root[data-edition="founders"] h1,
 :root[data-edition="founders"] h2,
 :root[data-edition="founders"] .sec-title,
-:root[data-edition="founders"] #app-title,
 :root[data-edition="founders"] #sheet-title,
 :root[data-edition="founders"] .empty .t1,
 :root[data-edition="founders"] .fr-title,
 :root[data-edition="founders"] .commute-title .legs {
-  font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: .5px;
-  text-transform: uppercase;
+  font-family: var(--font);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-transform: none; /* remove excessive all-caps */
 }
-/* Bebas is a display face — it earns headings and loses its shape on dense UI text, so the
-   body copy under each of those headings deliberately stays Space Grotesk. */
+
 :root[data-edition="founders"] .empty .t2,
 :root[data-edition="founders"] .fr-body {
   font-family: var(--font);
   text-transform: none;
+  color: var(--ink-2);
+}
+
+:root[data-edition="founders"] .sec-title {
+  border-bottom: 1px solid var(--line-2);
+  padding-bottom: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
 }
 
 :root[data-edition="founders"] .num,
@@ -207,167 +196,117 @@
 :root[data-edition="founders"] .ad-label,
 :root[data-edition="founders"] .cap {
   font-family: var(--font-mono);
-  letter-spacing: -.01em;
+  letter-spacing: -0.01em;
 }
 
-/* The tab bar is the one surface that reads better as a hard slab than a floating capsule. */
+/* ------------------------------------------------------- tabbar redesign (calm & unified) */
 :root[data-edition="founders"] .tabbar {
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
-  box-shadow: none;
-  /* Opaque, not glass. The stock bar is 86% white over a 20px blur, which is the opposite
-     gesture to a hard-edged theme — and being see-through, page content scrolling underneath
-     showed through the bar instead of ending at it. */
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: var(--r-pill);
+  padding: 4px 8px;
+}
+
+:root[data-edition="founders"] .tabbar button {
+  border: 0;
+  box-shadow: none !important;
+  color: var(--ink-2);
+}
+
+:root[data-edition="founders"] .tabbar button.on {
+  color: var(--ink);
+  box-shadow: none !important; /* eliminates the awkward inset arc */
+}
+
+:root[data-edition="founders"] .tabbar button.on .cap {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+:root[data-edition="founders"] .tabbar button.on .i {
+  color: var(--ink);
+}
+
+/* Soft yellow capsule highlight behind active icon */
+:root[data-edition="founders"] .tabbar button.on::before {
+  background: var(--fe-yellow-soft);
+  opacity: 1;
+  border-radius: var(--r-pill);
+}
+
+:root[data-edition="founders"][data-theme="dark"] .tabbar button.on::before {
+  background: rgba(255, 229, 0, 0.16);
+}
+
+/* ------------------------------------------------------- header & edition stamp */
+:root[data-edition="founders"] .app-header {
   background: var(--surface);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
-/*
- * Nothing is rounded, including the parts that hardcode their own radius.
- *
- * Setting --r-lg/--r/--r-sm/--r-pill to 0 gets most of the way there, but a dozen components
- * write a literal px or 999px instead of reading the token — the tab bar, the seg indicator,
- * the install pill, the status dot, the sheet's top corners, the small glyph tiles. The result
- * was a theme that looked half-applied rather than deliberate: hard 3px boxes everywhere and
- * then a floating rounded capsule at the bottom of the screen.
- *
- * This is one place rather than twelve because the alternative is chasing each component's own
- * rule, and any component added later would arrive rounded again.
- */
-:root[data-edition="founders"] .tabbar,
-:root[data-edition="founders"] .sheet,
-:root[data-edition="founders"] .seg,
-:root[data-edition="founders"] .seg-indicator,
-:root[data-edition="founders"] .seg button,
-:root[data-edition="founders"] .header-install,
-:root[data-edition="founders"] .broadcast-x,
-:root[data-edition="founders"] .status-dot,
-:root[data-edition="founders"] .fr-glyph,
-:root[data-edition="founders"] .me-glyph,
-:root[data-edition="founders"] .sc-glyph,
-:root[data-edition="founders"] .fe-glyph,
-:root[data-edition="founders"] .row-glyph,
-:root[data-edition="founders"] .glyph,
-:root[data-edition="founders"] .iconbtn,
-:root[data-edition="founders"] .icon-btn,
-:root[data-edition="founders"] .chip,
-:root[data-edition="founders"] .badge,
-:root[data-edition="founders"] .btn,
-:root[data-edition="founders"] .input,
-:root[data-edition="founders"] .field,
-:root[data-edition="founders"] .card,
-:root[data-edition="founders"] .toast,
-:root[data-edition="founders"] .ad-slot-wrap ins {
-  border-radius: 0 !important;
+:root[data-edition="founders"] .app-header #app-title {
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  text-transform: none;
 }
 
-/*
- * The broadcast banner came through in the stock theme's colours — a mint block that belongs to
- * a different design. Given it is the owner's own announcement channel it should read as part
- * of the edition, so it takes the same ink-on-paper treatment with a hard rule under it.
- */
-:root[data-edition="founders"] .broadcast-in {
-  border-bottom: 3px solid var(--line);
+:root[data-edition="founders"] .app-header #app-title::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--fe-yellow);
+  border-radius: 50%;
+  margin-left: 5px;
+  vertical-align: baseline;
 }
 
-/* The edition's one piece of chrome: a mono strip naming the build, in the portfolio's voice. */
+:root[data-edition="founders"] .app-header .sub {
+  color: var(--ink-2);
+}
+
+:root[data-edition="founders"] .app-header .iconbtn,
+:root[data-edition="founders"] .app-header .header-install {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: var(--r-sm);
+}
+
+/* Edition build stamp: quiet, technical, understated */
 .fe-stamp {
   display: none;
   position: relative;
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  background: var(--fe-yellow);
-  color: #0a0a0a;
-  border-bottom: 3px solid var(--line);
-  padding: 6px var(--gut);
+  letter-spacing: 0.03em;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line);
+  padding: 5px var(--gut);
   text-align: center;
 }
-/* The four hues as one hard strip under the stamp — no gradient, four blocks, the way the
-   portfolio uses them. It is the edition's signature and the only purely decorative colour
-   in the build. */
+
 .fe-stamp::after {
   content: '';
-  position: absolute; left: 0; right: 0; bottom: -3px; height: 3px;
-  background: linear-gradient(90deg,
-    var(--fe-yellow) 0 25%, var(--fe-cyan) 25% 50%,
-    var(--fe-magenta) 50% 75%, var(--fe-orange) 75% 100%);
-}
-:root[data-edition="founders"] .fe-stamp { display: block; }
-
-/*
- * The yellow band, which is where the portfolio actually spends its yellow.
- *
- * Demoting yellow from --brand took it from everywhere to 1.3% of the painted area against the
- * portfolio's 12.1% — correct instinct, overshot. The difference is not how much yellow but
- * how it is spent: shivrajsinh.in puts it in a few large blocks, chiefly the header band, and
- * almost never on small controls. So it gets one big persistent surface here and stays off the
- * buttons. The stamp sits directly above and the two read as a single band.
- */
-:root[data-edition="founders"] .app-header {
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
   background: var(--fe-yellow);
-  border-bottom: 3px solid #0a0a0a;
-}
-:root[data-edition="founders"] .app-header,
-:root[data-edition="founders"] .app-header #app-title,
-:root[data-edition="founders"] .app-header .sub,
-:root[data-edition="founders"] .app-header a,
-:root[data-edition="founders"] .app-header button { color: #0a0a0a; }
-:root[data-edition="founders"] .app-header .iconbtn,
-:root[data-edition="founders"] .app-header .header-install {
-  border: 2px solid #0a0a0a;
-  background: transparent;
-  color: #0a0a0a;
-}
-/* The stamp loses its own bottom rule so the two yellows meet as one block. */
-:root[data-edition="founders"] .fe-stamp { border-bottom: 0; }
-:root[data-edition="founders"] .fe-stamp::after { bottom: 0; }
-
-/* ------------------------------------------------------- colour, applied */
-/*
- * Where the palette actually lands. Each rule uses a colour that already means something in
- * the token layer above, so these are not new decisions — they are the same four hues showing
- * up in the places a rider is already looking.
- */
-
-/* A live bus is cyan, and the dot is the one place the pure hue sits unaccompanied. */
-:root[data-edition="founders"] .live-dot,
-:root[data-edition="founders"] .sd-light {
-  box-shadow: 0 0 0 2px var(--line);
 }
 
-/* A hairline under each section heading, in ink. This was a 3px yellow rule on every heading
-   on the screen, which on a scrolling list meant yellow every few hundred pixels — the single
-   biggest source of the excess. */
-:root[data-edition="founders"] .sec-title {
-  border-bottom: 1px solid var(--line-2);
-  padding-bottom: 4px;
+:root[data-edition="founders"] .fe-stamp {
+  display: block;
 }
 
-/* The active tab is marked, not merely coloured — at 11px the colour alone was doing too much
-   work on a bar where every item is the same shape. */
-:root[data-edition="founders"] .tabbar button.on {
-  color: var(--ink);
-  box-shadow: inset 0 3px 0 0 var(--fe-yellow);
-}
-
-/* Destructive and warning rows take magenta and orange rather than the stock red/amber, so the
-   whole app speaks in the four hues. */
-:root[data-edition="founders"] .danger,
-:root[data-edition="founders"] .row-glyph.danger { color: var(--danger); }
-
-/*
- * The primary button is the yellow bar itself: yellow ground, near-black lettering.
- *
- * The first version set `background: var(--ink)` with yellow text, which reads well on the
- * light theme and inverts catastrophically on the dark one — `--ink` is #f8f7f4 there, so the
- * Track button came out cream with yellow lettering on top of it. Pinning both sides means the
- * one action a rider is looking for is the same high-contrast object in either theme, and it
- * is the treatment the portfolio's own header uses.
- */
+/* ------------------------------------------------------- buttons & controls */
+/* Primary Hero Action Buttons */
 :root[data-edition="founders"] .btn-primary-hero,
 :root[data-edition="founders"] .fe-cta,
 :root[data-edition="founders"] #track-go,
@@ -375,16 +314,110 @@
 :root[data-edition="founders"] #home-route-go,
 :root[data-edition="founders"] #pnr-go,
 :root[data-edition="founders"] #home-pnr-go {
-  background: var(--brand);
-  color: var(--brand-ink);
-  border: 3px solid var(--line);
-  font-weight: 750;
+  background: var(--fe-yellow);
+  color: #151515;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  font-weight: 700;
+  border-radius: var(--r);
+  box-shadow: 0 2px 6px rgba(255, 229, 0, 0.25);
+  text-transform: none;
+  letter-spacing: -0.01em;
 }
-:root[data-edition="founders"] .btn-primary-hero svg,
-:root[data-edition="founders"] .fe-cta svg { color: var(--brand-ink); }
 
-/* No ads in this edition: the server strips the loader, initAds() bails, and these make sure
-   the markup that remains takes up no room at all. */
+:root[data-edition="founders"] .btn-primary-hero:hover,
+:root[data-edition="founders"] .fe-cta:hover,
+:root[data-edition="founders"] #track-go:hover,
+:root[data-edition="founders"] #home-track-go:hover,
+:root[data-edition="founders"] #home-route-go:hover {
+  background: #F5DC00;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255, 229, 0, 0.35);
+}
+
+:root[data-edition="founders"] .btn-primary-hero svg,
+:root[data-edition="founders"] .fe-cta svg {
+  color: #151515;
+}
+
+/* Secondary Buttons */
+:root[data-edition="founders"] .btn {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-family: var(--font);
+  text-transform: none;
+}
+
+/* Segmented Controls */
+:root[data-edition="founders"] .seg {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 3px;
+}
+
+:root[data-edition="founders"] .seg-indicator {
+  background: var(--surface);
+  border-radius: calc(var(--r-sm) - 2px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-edition="founders"] .seg button {
+  border-radius: calc(var(--r-sm) - 2px);
+  font-family: var(--font);
+  color: var(--ink-2);
+}
+
+:root[data-edition="founders"] .seg button.on {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+/* Chips & Filters */
+:root[data-edition="founders"] .chip {
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-family: var(--font);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+
+:root[data-edition="founders"] .chip.on,
+:root[data-edition="founders"] .chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+/* Inputs & Form Fields */
+:root[data-edition="founders"] .field,
+:root[data-edition="founders"] .input {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+:root[data-edition="founders"] .field:focus-within,
+:root[data-edition="founders"] .input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+
+/* ------------------------------------------------------- status indicators */
+:root[data-edition="founders"] .live-dot {
+  background: var(--live);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--live-soft);
+}
+
+:root[data-edition="founders"] .sd-light.ok {
+  background: var(--live);
+}
+
+:root[data-edition="founders"] .broadcast-in {
+  border-bottom: 1px solid var(--line);
+}
+
+/* No ads in Founders Edition */
 :root[data-edition="founders"] .ad-slot-wrap {
   display: none !important;
 }
