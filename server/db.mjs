@@ -39,7 +39,7 @@ export function open() {
   // arrivals on its own loop while requests are being served.
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
-  db.exec('PRAGMA busy_timeout = 5000');
+  db.exec('PRAGMA busy_timeout = 15000');
   // Off by default in SQLite, which makes every ON DELETE CASCADE in the schema decorative:
   // removing a push subscription left its alerts behind as rows pointing at nothing.
   db.exec('PRAGMA foreign_keys = ON');

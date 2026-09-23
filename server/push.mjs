@@ -55,7 +55,7 @@ async function send(sub, payload, { store = subscriptions, ttl = 900 } = {}) {
       JSON.stringify(payload),
       { TTL: ttl, urgency: 'high' },   // a bus alert is worthless fifteen minutes later
     );
-    store.markOk(sub.sub_id);
+    try { store.markOk(sub.sub_id); } catch {}
     counters.sent += 1;
     return true;
   } catch (e) {
@@ -70,11 +70,11 @@ async function send(sub, payload, { store = subscriptions, ttl = 900 } = {}) {
     const credentialsRejected = e.statusCode === 403
       && /vapid|credential/i.test(String(e.body || e.message || ''));
     if (e.statusCode === 404 || e.statusCode === 410 || credentialsRejected) {
-      store.remove(sub.endpoint);
+      try { store.remove(sub.endpoint); } catch {}
       counters.expired += 1;
       return false;
     }
-    store.markFailure(sub.sub_id);
+    try { store.markFailure(sub.sub_id); } catch {}
     counters.failed += 1;
 
     // Say why. A push that fails is invisible from both ends — the rider is simply not told
@@ -149,6 +149,8 @@ export async function broadcastRiders({ title, body, tag = 'st-broadcast', url =
     if (onProgress && (i % 10 === 0 || i === allSubscribers.length - 1)) {
       onProgress({ total: allSubscribers.length, current: i + 1, sent, failed });
     }
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((r) => setTimeout(r, 25));
   }
   return { total: allSubscribers.length, sent, failed };
 }
