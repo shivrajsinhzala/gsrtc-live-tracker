@@ -1,0 +1,36 @@
+#!/system/bin/sh
+# KernelSU Late-Start Service Script
+# Executed automatically by KernelSU on Android boot
+
+MODDIR="$(cd "$(dirname "$0")" && pwd)"
+. "${MODDIR}/config.sh"
+
+# Wait until boot is completed
+until [ "$(getprop sys.boot_completed)" = "1" ]; do
+    sleep 3
+done
+
+# Wait another 15 seconds for network / Wi-Fi to initialize
+sleep 15
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] KernelSU ST Tracker Bridge service initializing..." >> "$LOG_FILE"
+
+# Make helper scripts executable
+chmod 755 "${MODDIR}"/*.sh
+
+# Symlink CLI command st-sync if possible
+if [ -d "/data/adb/ksu/bin" ]; then
+    ln -sf "${MODDIR}/sync.sh" "/data/adb/ksu/bin/st-sync"
+fi
+
+# Kill any existing background instances to avoid duplicates
+pkill -f "${MODDIR}/daemon.sh" 2>/dev/null
+pkill -f "${MODDIR}/listener.sh" 2>/dev/null
+
+# Launch daemon (periodic + demand sync)
+nohup sh "${MODDIR}/daemon.sh" >/dev/null 2>&1 &
+
+# Launch local HTTP on-demand listener on port 8789
+nohup sh "${MODDIR}/listener.sh" >/dev/null 2>&1 &
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] KernelSU ST Tracker Bridge service running (PID: $!)." >> "$LOG_FILE"
