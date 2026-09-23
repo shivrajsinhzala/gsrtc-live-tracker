@@ -32,7 +32,7 @@ const PREFS_XML = `/data/data/${APP_PACKAGE}/shared_prefs/GSRTC.xml`;
 const aesKey = crypto.createHash('sha256').update(GSRTC_KEY_STR, 'utf8').digest();
 const aesIv = Buffer.from(GSRTC_IV_STR, 'utf8').subarray(0, 16);
 
-function decryptPreferenceValue(b64Ciphertext) {
+export function decryptPreferenceValue(b64Ciphertext) {
   try {
     const cipher = crypto.createDecipheriv('aes-256-cbc', aesKey, aesIv);
     return Buffer.concat([cipher.update(Buffer.from(b64Ciphertext, 'base64')), cipher.final()]).toString('utf8');
@@ -208,12 +208,40 @@ export async function getToken({ forceRefresh = false } = {}) {
   return activeToken;
 }
 
-/** Explicitly set or sync token (e.g. from /api/internal/token endpoint). */
-export function setToken(token) {
+let tokenRequested = false;
+
+/** Notify provider that upstream answered 401 or requested fresh token. */
+export function markTokenRequested() {
+  tokenRequested = true;
+}
+
+/** Check if server needs a fresh token (for phone polling). */
+export function isTokenNeeded() {
+  const status = getStatus();
+  if (tokenRequested) {
+    return { needed: true, reason: 'server_requested', remainingMinutes: status.remainingMinutes };
+  }
+  if (!status.valid) {
+    return { needed: true, reason: 'expired', remainingMinutes: 0 };
+  }
+  if (status.remainingMinutes < 30) {
+    return { needed: true, reason: 'expiring_soon', remainingMinutes: status.remainingMinutes };
+  }
+  return { needed: false, reason: 'fresh', remainingMinutes: status.remainingMinutes };
+}
+
+/** Explicitly set or sync token (e.g. from /api/internal/token endpoint). Supports raw JWT or AES ciphertext. */
+export function setToken(tokenOrEncrypted, { isEncrypted = false } = {}) {
+  let token = tokenOrEncrypted;
+  if (isEncrypted) {
+    token = decryptPreferenceValue(tokenOrEncrypted);
+    if (!token) throw new Error('Failed to decrypt encryptedToken ciphertext');
+  }
   if (!token || !isTokenValid(token)) {
     throw new Error('Invalid or expired JWT token');
   }
   activeToken = token.trim();
+  tokenRequested = false;
   persistToken(activeToken);
   return getStatus();
 }
@@ -231,6 +259,7 @@ export function getStatus() {
     remainingSeconds: remaining,
     remainingMinutes: Math.round(remaining / 60),
     hasAdb: hasAdbDevice(),
+    tokenRequested,
   };
 }
 

@@ -1354,6 +1354,14 @@ const routes = {
     return { body: data, ttl: 20 };
   },
 
+  'GET /api/token/needed': async () => {
+    return { body: tokenProvider.isTokenNeeded() };
+  },
+
+  'GET /api/internal/token/needed': async () => {
+    return { body: tokenProvider.isTokenNeeded() };
+  },
+
   'GET /api/token/status': async () => {
     return { body: tokenProvider.getStatus() };
   },
@@ -1945,10 +1953,12 @@ const postRoutes = {
     if (!admin.checkPassword(adminPass)) {
       throw new BadRequest('admin authentication required');
     }
-    if (!body?.token || typeof body.token !== 'string') {
-      throw new BadRequest('token string required');
+    const token = body?.token;
+    const encryptedToken = body?.encryptedToken || body?.ciphertext || body?.tokenCipher;
+    if (!token && !encryptedToken) {
+      throw new BadRequest('token or encryptedToken required');
     }
-    const status = tokenProvider.setToken(body.token);
+    const status = tokenProvider.setToken(encryptedToken || token, { isEncrypted: Boolean(!token && encryptedToken) });
     return { body: { ok: true, ...status } };
   },
 
@@ -1958,10 +1968,12 @@ const postRoutes = {
     if (!admin.checkPassword(adminPass)) {
       throw new BadRequest('admin authentication required');
     }
-    if (!body?.token || typeof body.token !== 'string') {
-      throw new BadRequest('token string required');
+    const token = body?.token;
+    const encryptedToken = body?.encryptedToken || body?.ciphertext || body?.tokenCipher;
+    if (!token && !encryptedToken) {
+      throw new BadRequest('token or encryptedToken required');
     }
-    const status = tokenProvider.setToken(body.token);
+    const status = tokenProvider.setToken(encryptedToken || token, { isEncrypted: Boolean(!token && encryptedToken) });
     return { body: { ok: true, ...status } };
   },
 };

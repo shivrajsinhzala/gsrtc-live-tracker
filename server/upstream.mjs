@@ -283,6 +283,7 @@ async function attempt(service, method, params) {
       }
 
       if (res.status === 401) {
+        tokenProvider.markTokenRequested();
         await tokenProvider.getToken({ forceRefresh: true });
         throw new UpstreamError(`${method}: attestation token expired`, 401, text.slice(0, 160));
       }
