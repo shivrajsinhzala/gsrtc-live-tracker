@@ -23,6 +23,7 @@
     "qa": "node scripts/qa.mjs && node scripts/qa-browser.mjs",
     "qa:browser": "node scripts/qa-browser.mjs",
     "check:undefined": "node scripts/check-undefined.mjs",
+    "token-bridge": "node scripts/token-bridge.mjs",
     "symbolicate": "node scripts/symbolicate.mjs"
   },
   "dependencies": {

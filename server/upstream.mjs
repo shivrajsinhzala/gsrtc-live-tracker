@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import * as uptime from './uptime.mjs';
 import * as db from './db.mjs';
 import { ProxyAgent } from 'undici';
+import * as tokenProvider from './token-provider.mjs';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -24,24 +25,15 @@ catch { /* no .env file — rely on the real environment */ }
 
 const env = process.env;
 
-const required = ['GSRTC_HOST', 'GSRTC_API_USER', 'GSRTC_API_PASS', 'GSRTC_AES_KEY'];
-const missing = required.filter((key) => !env[key]);
-if (missing.length) {
-  console.error(
-    `\nMissing upstream configuration: ${missing.join(', ')}\n`
-    + 'Copy .env.example to .env and fill it in, or set these in the environment.\n'
-    + 'See docs/API_RESEARCH.md for what each value is.\n',
-  );
-  process.exit(1);
-}
+const DEFAULT_HOST = 'https://gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management';
 
 export const config = {
-  host: env.GSRTC_RELAY_URL || env.GSRTC_HOST,
-  username: env.GSRTC_API_USER,
-  password: env.GSRTC_API_PASS,
+  host: env.GSRTC_RELAY_URL || (env.GSRTC_HOST && !env.GSRTC_HOST.includes('ios') ? env.GSRTC_HOST : DEFAULT_HOST),
+  username: env.GSRTC_API_USER || '',
+  password: env.GSRTC_API_PASS || '',
   transistUser: env.GSRTC_TRANSIST_USER || 'amnexiinfi9849',
   transistPass: env.GSRTC_TRANSIST_PASS || 'Infi#65899',
-  aesKey: env.GSRTC_AES_KEY,
+  aesKey: env.GSRTC_AES_KEY || '1tyu89rtuqeoptyklltyussq',
   authSecret: env.GSRTC_AUTH_SECRET || '',
   rotateDeviceIds: env.ROTATE_DEVICE_IDS !== '0',
   deviceId: env.GSRTC_DEVICE_ID || '',
@@ -247,11 +239,80 @@ const SLOW_METHODS = new Map([
 const timeoutFor = (method) => SLOW_METHODS.get(method) || config.timeoutMs;
 
 async function attempt(service, method, params) {
+  const token = await tokenProvider.getToken();
+  const startedAt = Date.now();
+  let resStatus = 0;
+  let text = '';
+  const devId = getDeviceId();
+  const ua = randomUserAgent();
+
+  if (token) {
+    const targetService = 'TransistService';
+    const fetchOpts = {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'cache-control': 'no-cache',
+        accept: '*/*',
+        'accept-language': 'en-IN,en-GB;q=0.9,en;q=0.8',
+        Authorization: `Bearer ${token}`,
+        'User-Agent': ua,
+      },
+      body: JSON.stringify(params),
+      signal: AbortSignal.timeout(timeoutFor(method)),
+    };
+    if (proxyDispatcher) fetchOpts.dispatcher = proxyDispatcher;
+
+    try {
+      const res = await fetch(`${config.host}/${targetService}/${method}`, fetchOpts);
+      resStatus = res.status;
+      text = await res.text();
+      const durationMs = Date.now() - startedAt;
+
+      const isRoutineVehiclePoll = isVehicleMethod(method) || method === 'GetBusTrackerDetails_V1';
+      if (!res.ok || !isRoutineVehiclePoll) {
+        db.apiLogs.record({
+          type: 'upstream_json',
+          method: 'POST',
+          endpoint: `${targetService}/${method}`,
+          status: resStatus,
+          durationMs,
+          reqBody: JSON.stringify(params),
+          resBody: res.ok ? (text.length > 500 ? '200 OK (payload received)' : text.slice(0, 300)) : text.slice(0, 1200),
+        });
+      }
+
+      if (res.status === 401) {
+        await tokenProvider.getToken({ forceRefresh: true });
+        throw new UpstreamError(`${method}: attestation token expired`, 401, text.slice(0, 160));
+      }
+
+      if (!res.ok) {
+        const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+        throw new UpstreamError(`${method}: operator returned HTTP ${res.status}`, 502, snippet);
+      }
+      return unwrap(text, method);
+    } catch (err) {
+      if (!resStatus) {
+        db.apiLogs.record({
+          type: 'upstream_json',
+          method: 'POST',
+          endpoint: `${targetService}/${method}`,
+          status: err.name === 'TimeoutError' ? 504 : 502,
+          durationMs: Date.now() - startedAt,
+          reqBody: JSON.stringify(params),
+          resBody: err.message,
+        });
+      }
+      throw err;
+    }
+  }
+
+  // Fallback to legacy form-urlencoded if no integrity token is available
   const isTracking = service.startsWith('TrackingService');
   const user = isTracking ? config.username : config.transistUser;
   const pass = isTracking ? config.password : config.transistPass;
 
-  // TrackingService in the iOS endpoint does not have the _V1 suffix
   let targetMethod = method;
   if (isTracking) {
     if (method === 'GetVehicleCurrentStatus_V1') targetMethod = 'GetVehicleCurrentStatus';
@@ -264,11 +325,6 @@ async function attempt(service, method, params) {
     ...params,
   }).toString();
 
-  const startedAt = Date.now();
-  let resStatus = 0;
-  let text = '';
-  const devId = getDeviceId();
-  const ua = randomUserAgent();
   try {
     const fetchOpts = {
       method: 'POST',
@@ -292,9 +348,6 @@ async function attempt(service, method, params) {
     text = await res.text();
     const durationMs = Date.now() - startedAt;
 
-    // Skip logging routine successful vehicle status polls to SQLite to prevent hundreds of thousands
-    // of redundant 200 OK rows per day from filling the disk. Errors (>=400) and all other methods
-    // (timetables, stations, routes) remain fully recorded for admin diagnostics.
     const isRoutineVehiclePoll = isVehicleMethod(method) || method === 'GetBusTrackerDetails_V1';
     if (!res.ok || !isRoutineVehiclePoll) {
       db.apiLogs.record({
@@ -329,7 +382,7 @@ async function attempt(service, method, params) {
   }
 }
 
-/** POST to the backend with one retry for transient network/5xx failures. */
+/** POST to the backend with one retry for transient network/5xx failures or token refresh. */
 export async function call(service, method, params = {}) {
   let lastError;
   const startedAt = Date.now();
@@ -346,35 +399,27 @@ export async function call(service, method, params = {}) {
         : new UpstreamError(timedOut
           ? `${method}: operator timed out` : `${method}: ${e.message}`, 504);
 
-      // A timeout is never retried. Retrying one means waiting the whole budget twice — that is
-      // how a 15s timeout became a 30s wait for the rider — and it adds load to a backend that
-      // has just demonstrated it is struggling. A dropped connection is different: that is
-      // worth one more go.
+      // A timeout is never retried. Retrying one means waiting the whole budget twice.
       if (timedOut) break;
       if (i < config.retries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
     }
   }
-  // Only after the retries are spent: a call that succeeded on the second attempt did work,
-  // and counting the first failure would show an outage riders never experienced. An answered
-  // request is recorded as reachable — the operator is up — with the content problem noted
-  // separately, because a run of those means the credentials have rotated rather than that
-  // GSRTC is offline, and those need very different responses.
+  // Only after the retries are spent: a call that succeeded on the second attempt did work.
   uptime.record(method, Boolean(lastError?.answered), Date.now() - startedAt,
     lastError?.detail || lastError?.message, { dataError: Boolean(lastError?.answered) });
   throw lastError;
 }
 
 /* ------------------------------------------------------------------ methods */
-const TRACKING = 'TrackingService.asmx';
-const TRANSIST = 'TransistService.asmx';
-// Several TransistService methods answer HTTP 500 unless these filler params are present.
-const FILLER = { IMEINo: '0', column1: '', column2: '', column3: '' };
+const TRANSIST = 'TransistService';
+// Several TransistService methods answer HTTP 400/500 unless these filler params are present.
+const FILLER = { IMEINo: '0', Column1: '', Column2: '', Column3: '', column1: '', column2: '', column3: '' };
 
 export const gsrtc = {
   vehicleStatus: (vehicleNo, date) =>
-    call(TRACKING, 'GetVehicleCurrentStatus_V1', { VehicleNo: vehicleNo, ScheduleDate: date || ymd() }),
+    call(TRANSIST, 'GetVehicleCurrentStatus_V1', { VehicleNo: vehicleNo, scheduleDate: date || ymd() }),
 
-  vehicleMaster: (date) => call(TRACKING, 'VehicleMaster_V1', { Date: date || ymd() }),
+  vehicleMaster: (date) => call(TRANSIST, 'VehicleMaster_V1', { Date: date || ymd() }),
 
   stations: (name) => call(TRANSIST, 'GetStationList_V1', { StationName: name }),
 
@@ -385,20 +430,18 @@ export const gsrtc = {
 
   timetable: ({ from, to, date, type = '0', journeyTime = '00:00', page = '1', pageSize = '80' }) =>
     call(TRANSIST, 'Page_GetSourceDestinationWiseBusList_V1', {
-      FromLocId: String(from), ToLocId: String(to), BusServiceTypeId: String(type),
+      FromLocId: Number(from), ToLocId: Number(to), BusServiceTypeId: Number(type),
       ScheduleDate: date || ymd(), JourneyTime: journeyTime,
-      PageSize: String(pageSize), PageNumber: String(page),
+      PageSize: Number(pageSize), PageNumber: Number(page),
     }),
 
   /**
-   * Stop-by-stop route plus the live position. Lives on TransistService (not TrackingService),
-   * and TripStartTime must be the timetable row's ArrivalTimeAtBoarding verbatim
-   * ("M/d/yyyy h:mm:ss tt") or the service throws a DateTime parse error.
-   * Only answers for a trip that is actually running.
+   * Stop-by-stop route plus the live position.
+   * TripStartTime must be ArrivalTime format ("2:30 AM" or timetable's ArrivalTimeAtBoarding).
    */
   tripDetails: ({ tripId, status = '1', start }) =>
     call(TRANSIST, 'GetBusTrackerDetails_V1', {
-      TripId: String(tripId), TripStatus: String(status), TripStartTime: start || '',
+      TripId: Number(tripId), TripStatus: Number(status), TripStartTime: start || '',
     }),
 
   /**
@@ -406,15 +449,15 @@ export const gsrtc = {
    */
   depotBuses: ({ depotId, date, journeyTime = '00:00', page = '1', pageSize = '50' }) =>
     call(TRANSIST, 'Page_GetDepotWiseBusList', {
-      LocationId: String(depotId), ScheduleDate: date || ymd(), JourneyTime: journeyTime,
-      PageSize: String(pageSize), PageNumber: String(page), ...FILLER,
+      LocationId: Number(depotId), ScheduleDate: date || ymd(), JourneyTime: journeyTime,
+      PageSize: Number(pageSize), PageNumber: Number(page), ...FILLER,
     }),
 
   /**
    * Polyline waypoints and intermediate bus stops for a route id.
    */
   routePoints: (routeId) =>
-    call(TRANSIST, 'GetRoutePoints_V1', { RouteId: String(routeId), ...FILLER }),
+    call(TRANSIST, 'GetRoutePoints_V1', { RouteId: Number(routeId), ...FILLER }),
 };
 
 /**

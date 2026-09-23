@@ -3,12 +3,12 @@
 
 const en = {
   appName: 'ST Tracker',
-  tagline: 'Gujarat ST schedules & routes',
+  tagline: 'Track any GSRTC bus, live',
   // Kept separate from `tagline` on purpose: this one goes in <title> and the share
   // cards, where it is read by search engines and by someone deciding whether to tap a
   // link in WhatsApp. It carries the words people actually search for; `tagline` is the
   // in-app voice and does not have to.
-  seoTagline: 'GSRTC bus timetables & routes',
+  seoTagline: 'Live GSRTC bus tracking',
 
   // Direct-sold sponsor banner (js/sponsor.js).
   sponsorTag: 'Sponsored',
@@ -65,8 +65,8 @@ const en = {
   retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search', adLabel: 'Advertisement',
 
   // home
-  firstRunTitle: 'Gujarat ST schedules & routes',
-  firstRunBody: 'Type its number plate above to see its route and conductor — or search a timetable between two stations from the Routes tab.',
+  firstRunTitle: 'Track any GSRTC bus, live',
+  firstRunBody: 'Type its number plate above to see it move on the map — or search a timetable between two stations from the Routes tab.',
   yourCommutes: 'Your commutes',
   savedBuses: 'Saved buses',
   recent: 'Recent',
@@ -90,7 +90,7 @@ const en = {
   skipToContent: 'Skip to content',
   track: 'Track',
   trackEmptyT: 'Track any ST bus',
-  trackEmptyB: 'Type a number plate, or pick a bus from a timetable, to see its route, conductor and schedule.',
+  trackEmptyB: 'Type a number plate, or pick a bus from a timetable, and watch it move on the map.',
   live: 'Live', noFix: 'No GPS signal', offlineData: 'Offline copy', checking: 'Checking',
   updated: 'Updated', justNow: 'just now', secsAgo: '{n}s ago', minsAgo: '{n} min ago',
   status: 'Status', statusOnTrip: 'On trip', statusRunning: 'Running', statusIdle: 'Idle', statusHalted: 'Halted', statusBreakdown: 'Breakdown',
@@ -304,7 +304,7 @@ const en = {
   typicallyAt: 'usually {time}',
 
   // nearby & radar
-  nearbyT: 'Stations near you',
+  nearbyT: 'Stations & Buses near you',
   nearbyStationsMode: 'Stations',
   nearbyBusesMode: 'Live Radar',
   useLocation: 'Use my location',
@@ -410,7 +410,7 @@ const en = {
   tourHomeTitle: 'Your morning board',
   tourHomeBody: 'Save the trip you make every day and the next departures are waiting here when you open the app, counting down in real minutes.',
   tourTrackTitle: 'Track any bus',
-  tourTrackBody: 'Type a number plate here, or pick a bus from a timetable, to see its route, service type and conductor contact.',
+  tourTrackBody: 'Type a number plate here, or pick a bus from a timetable, and watch it move. You also get its speed, whether it is moving or stopped, and how far it is from you.',
   tourMapTitle: 'Find yourself on the map',
   tourMapBody: 'Recentre on the bus, or drop your own position alongside it to see the gap between you.',
   tourRoutesTitle: 'Buses between two stations',
@@ -592,8 +592,8 @@ const en = {
 
 const gu = {
   appName: 'એસટી ટ્રેકર',
-  tagline: 'ગુજરાત એસટી સમયપત્રક અને રૂટ',
-  seoTagline: 'GSRTC બસ સમયપત્રક અને રૂટ',
+  tagline: 'કોઈપણ GSRTC બસ લાઇવ ટ્રેક કરો',
+  seoTagline: 'GSRTC બસ લાઇવ ટ્રેકિંગ',
 
   // Direct-sold sponsor banner (js/sponsor.js).
   sponsorTag: 'જાહેરાત',
@@ -650,7 +650,7 @@ const gu = {
   retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો', adLabel: 'જાહેરાત',
 
   firstRunTitle: 'કોઈપણ GSRTC બસ, લાઈવ ટ્રેક કરો',
-  firstRunBody: 'તેનો રૂટ અને કંડક્ટર જોવા માટે ઉપર બસ નંબર પ્લેટ લખો — અથવા Routes ટેબમાં બે સ્ટેશન વચ્ચેનું ટાઈમટેબલ શોધો.',
+  firstRunBody: 'નકશા પર જોવા માટે ઉપર બસ નંબર પ્લેટ લખો — અથવા Routes ટેબમાં બે સ્ટેશન વચ્ચેનું ટાઈમટેબલ શોધો.',
   yourCommutes: 'તમારી મુસાફરી',
   savedBuses: 'સાચવેલી બસ',
   recent: 'તાજેતરના',
@@ -673,7 +673,7 @@ const gu = {
   skipToContent: 'મુખ્ય સામગ્રી પર જાઓ',
   track: 'ટ્રેક કરો',
   trackEmptyT: 'કોઈપણ એસટી બસ ટ્રેક કરો',
-  trackEmptyB: 'નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેનો રૂટ, કંડક્ટર અને સમયપત્રક જુઓ.',
+  trackEmptyB: 'નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેને નકશા પર ચાલતી જુઓ.',
   live: 'લાઇવ', noFix: 'GPS સિગ્નલ નથી', offlineData: 'ઓફલાઇન નકલ', checking: 'તપાસી રહ્યા છીએ',
   updated: 'અપડેટ', justNow: 'હમણાં જ', secsAgo: '{n} સેકન્ડ પહેલાં', minsAgo: '{n} મિનિટ પહેલાં',
   status: 'સ્થિતિ', statusOnTrip: 'મુસાફરીમાં', statusRunning: 'ચાલુ', statusIdle: 'સ્થિર', statusHalted: 'રોકાયેલ', statusBreakdown: 'બગડેલ',
@@ -872,7 +872,8 @@ const gu = {
   basedOn: '{n} ટ્રિપના આધારે',
   typicallyAt: 'સામાન્ય રીતે {time}',
 
-  nearbyT: 'તમારી નજીકના સ્ટેશનો',
+  // nearby & radar
+  nearbyT: 'તમારી નજીકના સ્ટેશનો અને બસો',
   nearbyStationsMode: 'સ્ટેશનો',
   nearbyBusesMode: 'લાઈવ રડાર',
   useLocation: 'મારું લોકેશન વાપરો',
@@ -975,7 +976,7 @@ const gu = {
   tourHomeTitle: 'તમારું સવારનું બોર્ડ',
   tourHomeBody: 'તમે રોજ જે મુસાફરી કરો છો તે સાચવો — એપ ખોલતાં જ આગળની બસો અહીં મિનિટની ગણતરી સાથે તૈયાર હશે.',
   tourTrackTitle: 'કોઈપણ બસ ટ્રેક કરો',
-  tourTrackBody: 'અહીં નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો, અને તેનો રૂટ, સેવા પ્રકાર અને કંડક્ટર સંપર્ક જુઓ.',
+  tourTrackBody: 'અહીં નંબર પ્લેટ લખો, અથવા ટાઇમટેબલમાંથી બસ પસંદ કરો. તેની ઝડપ, ચાલુ છે કે ઊભી, અને તમારાથી કેટલી દૂર છે તે પણ મળશે.',
   tourMapTitle: 'નકશા પર તમારું સ્થાન',
   tourMapBody: 'બસ પર પાછા આવો, અથવા તમારું લોકેશન બતાવીને વચ્ચેનું અંતર જુઓ.',
   tourRoutesTitle: 'બે સ્ટેશન વચ્ચેની બસો',
