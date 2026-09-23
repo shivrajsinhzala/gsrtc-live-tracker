@@ -6386,10 +6386,10 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
 #routes-results .bus-tile .badge-daily { display: none; }
 #routes-results .bus-tile .line1 { flex-wrap: nowrap; }
 
-/* Track screen with no live position: the bus is dispatch-tracked (no GPS dot since attestation),
+/* Track screen with no live position: the bus is dispatch-tracked (no GPS dot),
    so the map is empty. Collapse it and let the route + conductor card be the answer. */
-#s-track .map-wrap { display: none; }
-#s-track #track-status { margin-top: var(--space-2); }
+#s-track.no-live .map-wrap { display: none; }
+#s-track.no-live #track-status { margin-top: var(--space-2); }
 
 /* Departures sheet in the board world: flat amber-led rows, matching the timetable board
    rather than a stack of cards. */

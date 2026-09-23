@@ -8,9 +8,27 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.0.0',
+    version: '3.1.0',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Live Bus Tracking & GPS Restored! Watch Gujarat ST buses move on the live map in real time, with live speed, stop progress, and Live Radar.',
+        gu: 'લાઈવ બસ ટ્રેકિંગ અને જીપીએસ પુનઃ શરૂ! કોઈપણ GSRTC બસને રીઅલ-ટાઇમમાં લાઈવ નકશા પર દોડતી જુઓ, લાઈવ સ્પીડ, સ્ટોપ વિગતો અને લાઈવ રડાર સાથે.',
+      },
+      {
+        en: 'Live corridor route map restored for timetable searches between stations.',
+        gu: 'બે સ્ટેશન વચ્ચેના ટાઈમટેબલ સર્ચ માટે લાઈવ રૂટ મેપ પુનઃ શરૂ.',
+      },
+      {
+        en: 'Real-time depot departures and live platform boards restored.',
+        gu: 'ડેપો પરથી રીઅલ-ટાઈમ ઉપડતી બસોનું લાઈવ બોર્ડ પુનઃ શરૂ.',
+      },
+    ],
+  },
+  {
+    version: '3.0.0',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'A ground-up redesign. GSRTC restricted live bus positions to its own official app, so ST Tracker is rebuilt around what it still does best — a clean departure board for timetables, station departures, and route + conductor lookup by bus number.',

@@ -566,6 +566,8 @@ function renderFilters() {
   if (filter.runningOnly && runningCount === 0) filter.runningOnly = false;
 
   $('#routes-filters').innerHTML = `
+    ${hasSearched ? `<button class="chip${view === 'map' ? ' on' : ''}" data-view="${view === 'map' ? 'list' : 'map'}">
+      ${icon(view === 'map' ? 'layers' : 'pin', 'i i-sm')}${esc(view === 'map' ? t('viewList') : t('viewMap'))}</button>` : ''}
     ${hasSearched && runningCount > 0 ? `<button class="chip${filter.runningOnly ? ' on' : ''}" data-running>
       ${icon('play', 'i i-sm')}${esc(t('onlyRunning'))} <span class="chip-count">${runningCount}</span></button>` : ''}
     ${types.slice(0, 8).map((s) => `<button class="chip${filter.type === String(s.ServiceTypeID) ? ' on' : ''}"
