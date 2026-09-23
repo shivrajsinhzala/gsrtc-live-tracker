@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.1.0',
+    version: '3.1.1',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Refined Founders Edition design with a warm off-white palette, charcoal typography, ST yellow accents, and improved navigation contrast.',
+        gu: 'ફાઉન્ડર્સ એડિશનની નવી ડિઝાઇન: શાંત પેલેટ, ચારકોલ અક્ષરો, એસટી યલો એક્સેન્ટ્સ અને બહેતર નેવિગેશન.',
+      },
+      {
+        en: 'Strengthened upstream privacy safeguards and real-time announcement system.',
+        gu: 'વપરાશકર્તાની પ્રાઈવસી અને રીઅલ-ટાઇમ સૂચના પ્રણાલી વધુ સુરક્ષિત બનાવી.',
+      },
+    ],
+  },
+  {
+    version: '3.1.0',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Live Bus Tracking & GPS Restored! Watch Gujarat ST buses move on the live map in real time, with live speed, stop progress, and Live Radar.',
