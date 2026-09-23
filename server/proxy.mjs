@@ -1354,6 +1354,10 @@ const routes = {
     return { body: data, ttl: 20 };
   },
 
+  'GET /api/token/status': async () => {
+    return { body: tokenProvider.getStatus() };
+  },
+
   'GET /api/internal/token/status': async () => {
     return { body: tokenProvider.getStatus() };
   },
@@ -1933,6 +1937,19 @@ const postRoutes = {
         standingInFor: db.reports.replacementFor(plate),
       },
     };
+  },
+
+  'POST /api/token': async (_segments, _query, body, req) => {
+    const adminPass = req.headers['x-admin-password']
+      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (!admin.checkPassword(adminPass)) {
+      throw new BadRequest('admin authentication required');
+    }
+    if (!body?.token || typeof body.token !== 'string') {
+      throw new BadRequest('token string required');
+    }
+    const status = tokenProvider.setToken(body.token);
+    return { body: { ok: true, ...status } };
   },
 
   'POST /api/internal/token': async (_segments, _query, body, req) => {
@@ -3302,15 +3319,17 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === 'POST') {
-      // Nested paths like /api/push/subscribe need two segments to identify the route.
+      // Nested paths like /api/push/subscribe or /api/internal/token need two or three segments.
+      const threePart = `POST /api/${segments[1] || ''}/${segments[2] || ''}/${segments[3] || ''}`;
       const twoPart = `POST /api/${segments[1] || ''}/${segments[2] || ''}`;
       const onePart = `POST /api/${segments[1] || ''}`;
-      const handler = postRoutes[twoPart] || postRoutes[onePart];
+      const handler = postRoutes[threePart] || postRoutes[twoPart] || postRoutes[onePart];
       if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
       const isFeedback = segments[1] === 'feedback';
       const payload = await readJson(req, isFeedback ? 4 * 1024 * 1024 : MAX_BODY_BYTES);
-      const rest = postRoutes[twoPart] ? segments.slice(3) : segments.slice(2);
+      const sliceCount = postRoutes[threePart] ? 4 : (postRoutes[twoPart] ? 3 : 2);
+      const rest = segments.slice(sliceCount);
       const { body } = await handler(rest, url.searchParams, payload, req);
       return send(req, res, 200, body, { 'cache-control': 'no-store' });
     }
@@ -3333,13 +3352,14 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    const threePart = `GET /api/${segments[1] || ''}/${segments[2] || ''}/${segments[3] || ''}`;
     const twoPart = `GET /api/${segments[1] || ''}/${segments[2] || ''}`;
     const onePart = `GET /api/${segments[1] || ''}`;
-    const handler = routes[twoPart] || routes[onePart];
+    const handler = routes[threePart] || routes[twoPart] || routes[onePart];
     if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
-    const nested = Boolean(routes[twoPart]);
-    const { body, ttl, headers = {} } = await handler(segments.slice(nested ? 3 : 2), url.searchParams, null, req);
+    const sliceCount = routes[threePart] ? 4 : (routes[twoPart] ? 3 : 2);
+    const { body, ttl, headers = {} } = await handler(segments.slice(sliceCount), url.searchParams, null, req);
     return send(req, res, 200, body, {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
       ...headers,
