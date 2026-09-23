@@ -130,6 +130,30 @@ export async function sendOwnerTest() {
 }
 
 /**
+ * Broadcast an announcement notification to all registered riders.
+ */
+export async function broadcastRiders({ title, body, tag = 'st-broadcast', url = './' }, onProgress = null) {
+  const allSubscribers = subscriptions.all();
+  if (!enabled || !allSubscribers.length) return { total: 0, sent: 0, failed: 0 };
+  const payload = {
+    title, body, url, tag, kind: 'approaching',
+  };
+  let sent = 0;
+  let failed = 0;
+  for (let i = 0; i < allSubscribers.length; i += 1) {
+    const sub = allSubscribers[i];
+    // eslint-disable-next-line no-await-in-loop
+    const ok = await send(sub, payload, { store: subscriptions, ttl: 24 * 60 * 60 });
+    if (ok) sent += 1;
+    else failed += 1;
+    if (onProgress && (i % 10 === 0 || i === allSubscribers.length - 1)) {
+      onProgress({ total: allSubscribers.length, current: i + 1, sent, failed });
+    }
+  }
+  return { total: allSubscribers.length, sent, failed };
+}
+
+/**
  * Checks a fresh position against every alert waiting on that plate.
  *
  * Called from the tracker on each new fix, so it costs no extra upstream requests — the

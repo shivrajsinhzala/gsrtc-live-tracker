@@ -675,6 +675,7 @@ export const subscriptions = {
     stmt('UPDATE subscriptions SET last_ok_at = ?, failures = 0 WHERE id = ?').run(Date.now(), id);
   },
   count: () => stmt('SELECT COUNT(*) AS n FROM subscriptions').get().n,
+  all: () => stmt('SELECT id AS sub_id, endpoint, p256dh, auth, created_at, last_ok_at FROM subscriptions').all(),
 };
 
 /* ------------------------------------------------------------ owner devices */

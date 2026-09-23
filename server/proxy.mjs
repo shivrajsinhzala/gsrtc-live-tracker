@@ -1128,10 +1128,13 @@ const routes = {
     // barely changes between two riders a street apart, but at 3 decimals nearly every request
     // landed a fresh cache key and hit a flaky upstream method with no stale fallback to lean
     // on — that upstream call was failing with 502 more than any other endpoint in the logs.
-    const key = `near:${lat.toFixed(2)}:${lng.toFixed(2)}`;
+    // Coarse coordinates (~1.1km grid) protect rider privacy and maximize upstream cache hits
+    const coarseLat = Number(lat.toFixed(2));
+    const coarseLng = Number(lng.toFixed(2));
+    const key = `near:${coarseLat}:${coarseLng}`;
     let data;
     try {
-      const res = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(lat, lng),
+      const res = await cached(key, TTL.nearby, () => gsrtc.nearbyStations(coarseLat, coarseLng),
         { staleMs: STALE.nearby });
       data = res.data;
     } catch {
@@ -1172,7 +1175,8 @@ const routes = {
       // 1. Gather active running plates from nearby depots
       try {
         const depotKey = `near_depots:${lat.toFixed(2)}:${lng.toFixed(2)}`;
-        const { data: stations } = await cached(depotKey, 300, () => gsrtc.nearbyStations(lat, lng));
+        const { data: stations } = await cached(depotKey, 300, () =>
+          gsrtc.nearbyStations(Number(lat.toFixed(2)), Number(lng.toFixed(2))));
 
         if (Array.isArray(stations) && stations.length) {
           const topDepots = stations.slice(0, 4);

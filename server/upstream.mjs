@@ -65,9 +65,26 @@ const IOS_USER_AGENTS = [
   'GSRTC%20Live/2 CFNetwork/1490.0.4 Darwin/23.2.0',
 ];
 
-export function randomUserAgent() {
+/**
+ * Realistic contemporary Android Dalvik / Volley User-Agent rotation.
+ * Emulates various genuine Android devices commonly used across Gujarat (Samsung Galaxy,
+ * Redmi, OnePlus, Vivo, Pixel) matching the official Android app's Volley HTTP stack.
+ */
+const ANDROID_USER_AGENTS = [
+  'Dalvik/2.1.0 (Linux; U; Android 14; Pixel 7a Build/AP2A.240805.005)',
+  'Dalvik/2.1.0 (Linux; U; Android 14; SM-A546E Build/UP1A.231005.007)',
+  'Dalvik/2.1.0 (Linux; U; Android 13; SM-M336BU Build/TP1A.220624.014)',
+  'Dalvik/2.1.0 (Linux; U; Android 14; 2201117TI Build/UKQ1.230917.001)',
+  'Dalvik/2.1.0 (Linux; U; Android 14; CPH2581 Build/UKQ1.230924.001)',
+  'Dalvik/2.1.0 (Linux; U; Android 13; RMX3363 Build/TP1A.220905.001)',
+  'Dalvik/2.1.0 (Linux; U; Android 12; vivo 1906 Build/SP1A.210812.003)',
+  'Dalvik/2.1.0 (Linux; U; Android 14; NE2211 Build/UKQ1.230924.001)',
+];
+
+export function randomUserAgent(platform = 'ios') {
   if (config.userAgent) return config.userAgent;
-  return IOS_USER_AGENTS[Math.floor(Math.random() * IOS_USER_AGENTS.length)];
+  const pool = platform === 'android' ? ANDROID_USER_AGENTS : IOS_USER_AGENTS;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /** Generates standard uppercase UUIDv4 matching iOS identifierForVendor format. */
@@ -244,7 +261,7 @@ async function attempt(service, method, params) {
   let resStatus = 0;
   let text = '';
   const devId = getDeviceId();
-  const ua = randomUserAgent();
+  const ua = token ? randomUserAgent('android') : randomUserAgent('ios');
 
   if (token) {
     const targetService = 'TransistService';

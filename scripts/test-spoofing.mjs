@@ -27,8 +27,13 @@ test('authToken uses unique device IDs across requests', () => {
 });
 
 test('User-Agent rotates across genuine iOS CFNetwork signatures', () => {
-  const ua = _internals.randomUserAgent();
+  const ua = _internals.randomUserAgent('ios');
   assert.match(ua, /^GSRTC%20Live\/2 CFNetwork\/[0-9.]+ Darwin\/[0-9.]+$/, 'User-Agent must match genuine iOS pattern');
+});
+
+test('User-Agent rotates across genuine Android Dalvik signatures', () => {
+  const ua = _internals.randomUserAgent('android');
+  assert.match(ua, /^Dalvik\/2\.1\.0 \(Linux; U; Android [0-9]+; .+ Build\/.+\)$/, 'User-Agent must match genuine Android pattern');
 });
 
 test('Background harvesters, gazetteer crawlers, and sync workers default to disabled', () => {

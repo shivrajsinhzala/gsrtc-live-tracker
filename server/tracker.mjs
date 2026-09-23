@@ -269,7 +269,10 @@ function stop() {
 function intervalFor(entry) {
   // A bus that keeps failing gets progressively less attention rather than none.
   const base = entry.focused ? config.intervalMs : config.idleIntervalMs;
-  return base * Math.min(8, 2 ** entry.failures);
+  const scaled = base * Math.min(8, 2 ** entry.failures);
+  // Add subtle jitter (±10%, up to ±3s) so requests don't hit upstream with a robotic pulse
+  const jitter = Math.floor((Math.random() * 0.2 - 0.1) * scaled);
+  return Math.max(15000, scaled + jitter);
 }
 
 let lastAlertSync = 0;
