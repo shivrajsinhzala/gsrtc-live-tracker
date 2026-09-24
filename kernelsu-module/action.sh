@@ -17,7 +17,7 @@ RET=$?
 echo ""
 if [ "$RET" -eq 0 ]; then
     echo "[✓] Token sync completed successfully!"
-    echo "    Your production server now has a fresh 4-hour token."
+    echo "    Your production server now has a fresh Play Integrity token."
 else
     echo "[✗] Token sync failed (code: ${RET}). Check logs below."
 fi

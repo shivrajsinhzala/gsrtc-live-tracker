@@ -17,6 +17,8 @@ log() {
     fi
 }
 
+acquire_wakelock
+rotate_log
 log "=== Starting token refresh cycle ==="
 
 if [ ! -f "$PREFS_PATH" ]; then

@@ -226,7 +226,7 @@ export function isTokenNeeded() {
   if (!status.valid) {
     return { needed: true, reason: 'expired', remainingMinutes: 0 };
   }
-  if (status.remainingMinutes < 30) {
+  if (status.remainingMinutes <= 5) {
     return { needed: true, reason: 'expiring_soon', remainingMinutes: status.remainingMinutes };
   }
   return { needed: false, reason: 'fresh', remainingMinutes: status.remainingMinutes };

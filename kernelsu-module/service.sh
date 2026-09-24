@@ -5,13 +5,13 @@
 MODDIR="$(cd "$(dirname "$0")" && pwd)"
 . "${MODDIR}/config.sh"
 
-# Wait until boot is completed
-until [ "$(getprop sys.boot_completed)" = "1" ]; do
-    sleep 3
-done
-
-# Wait another 15 seconds for network / Wi-Fi to initialize
-sleep 15
+# If booting, wait until boot completed and network ready
+if [ "$(getprop sys.boot_completed)" != "1" ]; then
+    until [ "$(getprop sys.boot_completed)" = "1" ]; do
+        sleep 2
+    done
+    sleep 10
+fi
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] KernelSU ST Tracker Bridge service initializing..." >> "$LOG_FILE"
 

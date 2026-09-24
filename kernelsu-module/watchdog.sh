@@ -28,4 +28,6 @@ while true; do
         echo "[$(date '+%Y-%m-%d %H:%M:%S')] Watchdog: listener down -> relaunching." >> "$LOG_FILE"
         nohup sh "${DIR}/listener.sh" >/dev/null 2>&1 &
     fi
+
+    rotate_log
 done

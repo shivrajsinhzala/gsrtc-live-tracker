@@ -12,27 +12,16 @@ APP_PKG="com.infiniumsolutionzgsrtc.myapplication"
 PREFS_PATH="/data/data/${APP_PKG}/shared_prefs/GSRTC.xml"
 TOKEN_KEY="C+DTwooa4b+0iU3wv4CV3g=="
 
-# Mint cadence. Rather than refreshing on a fixed schedule (which the operator could fingerprint
-# by its regular cadence), the daemon re-mints on a RANDOM interval between these bounds — so the
-# token rotates every 5-10 minutes at unpredictable moments. The token itself lives ~180 min, so
-# minting this often keeps it permanently fresh with a wide margin; the point is jitter, not need.
-MINT_MIN_SEC=300       # 5 minutes
-MINT_MAX_SEC=600       # 10 minutes
+# Mint cadence. Upstream token expires in ~20 minutes, so we re-mint on a jittered
+# interval between 4 and 8 minutes. This ensures the server always has at least 12-16 minutes
+# of active token life remaining.
+MINT_MIN_SEC=240       # 4 minutes
+MINT_MAX_SEC=480       # 8 minutes
 
-# Between mints the daemon still answers an explicit server request (401 hit) quickly, checking
-# this often. Keep it well below MINT_MIN_SEC so on-demand refreshes are not delayed by the jitter.
-POLL_INTERVAL=60
+# Check for on-demand server requests (401 hit or expired) every 30 seconds
+POLL_INTERVAL=30
 
-# Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze —
-# which was the outage cause: `sleep` in the loop froze for hours, so the refresh was missed
-# and the token expired. This phone is dedicated tracker infrastructure (kept on power), so a
-# continuous partial wakelock is the correct trade; it keeps the CPU, not the screen, awake.
-WAKELOCK_TAG="st_token_bridge"
-
-# Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze —
-# which was the outage cause: `sleep` in the loop froze for hours, so the refresh was missed
-# and the token expired. This phone is dedicated tracker infrastructure (kept on power), so a
-# continuous partial wakelock is the correct trade; it keeps the CPU, not the screen, awake.
+# Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze.
 WAKELOCK_TAG="st_token_bridge"
 
 # Local on-demand HTTP trigger port (e.g. curl http://phone-ip:8789/sync)
@@ -60,14 +49,29 @@ protect_self() {
     echo -1000 > "/proc/$$/oom_score_adj" 2>/dev/null
 }
 
-# Exempt the GSRTC app from Doze/battery optimisation so minting is never throttled.
+# Exempt the GSRTC app from Doze/battery optimisation and background restrictions.
 whitelist_app() {
     dumpsys deviceidle whitelist "+${APP_PKG}" >/dev/null 2>&1
     cmd appops set "${APP_PKG}" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
+    cmd appops set "${APP_PKG}" RUN_IN_BACKGROUND allow >/dev/null 2>&1
+    cmd appops set "${APP_PKG}" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
+    cmd appops set "${APP_PKG}" WAKE_LOCK allow >/dev/null 2>&1
+    cmd appops set "${APP_PKG}" AUTO_START allow >/dev/null 2>&1
+    cmd appops set "${APP_PKG}" 10021 allow >/dev/null 2>&1
 }
 
 # Minutes of token life the server still reports, or empty on failure.
 remaining_minutes() {
     /system/bin/curl -k -s -m 8 "${SERVER_URL}/api/token/status" 2>/dev/null \
         | grep -o '"remainingMinutes":[0-9]*' | cut -d: -f2
+}
+
+# Keep bridge.log bounded under 500KB so it never fills internal storage.
+rotate_log() {
+    if [ -f "$LOG_FILE" ]; then
+        local size=$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)
+        if [ "$size" -gt 500000 ]; then
+            tail -n 500 "$LOG_FILE" > "${LOG_FILE}.tmp" 2>/dev/null && mv "${LOG_FILE}.tmp" "$LOG_FILE" 2>/dev/null
+        fi
+    fi
 }

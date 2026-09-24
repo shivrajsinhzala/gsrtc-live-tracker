@@ -25,31 +25,44 @@ next_interval() {
     awk -v a="$MINT_MIN_SEC" -v b="$MINT_MAX_SEC" 'BEGIN { srand(); print int(a + rand() * (b - a + 1)) }'
 }
 
+do_sync() {
+    acquire_wakelock
+    if sh "${DIR}/sync.sh"; then
+        NEXT=$(( $(date +%s) + $(next_interval) ))
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Next scheduled mint in $((NEXT - $(date +%s)))s." >> "$LOG_FILE"
+    else
+        NEXT=$(( $(date +%s) + 20 ))
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Mint failed, retrying in 20s..." >> "$LOG_FILE"
+    fi
+    rotate_log
+}
+
 # Mint once on startup so a freshly (re)launched daemon does not wait a full interval.
-sh "${DIR}/sync.sh"
-NEXT=$(( $(date +%s) + $(next_interval) ))
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] Next scheduled mint in $((NEXT - $(date +%s)))s." >> "$LOG_FILE"
+do_sync
 
 while true; do
     sleep "$POLL_INTERVAL"
     acquire_wakelock
 
+    # Ensure watchdog is always running
+    if ! pgrep -f "${DIR}/watchdog.sh" >/dev/null 2>&1; then
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Daemon: watchdog down -> relaunching." >> "$LOG_FILE"
+        nohup sh "${DIR}/watchdog.sh" >/dev/null 2>&1 &
+    fi
+
     NOW=$(date +%s)
 
     # Jittered scheduled mint.
     if [ "$NOW" -ge "$NEXT" ]; then
-        sh "${DIR}/sync.sh"
-        NEXT=$(( $(date +%s) + $(next_interval) ))
-        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Next scheduled mint in $((NEXT - $(date +%s)))s." >> "$LOG_FILE"
+        do_sync
         continue
     fi
 
-    # On-demand: server explicitly asked (e.g. it hit a 401). Mint now and reschedule.
+    # On-demand: server explicitly asked (e.g. it hit a 401, or token is expiring soon).
     CHECK=$(/system/bin/curl -k -s -m 8 "${SERVER_URL}/api/token/needed" 2>/dev/null)
     if echo "$CHECK" | grep -q '"needed":true'; then
         REASON=$(echo "$CHECK" | grep -o '"reason":"[^"]*"' | cut -d'"' -f4)
         echo "[$(date '+%Y-%m-%d %H:%M:%S')] Server requested token (reason: ${REASON}). Minting..." >> "$LOG_FILE"
-        sh "${DIR}/sync.sh"
-        NEXT=$(( $(date +%s) + $(next_interval) ))
+        do_sync
     fi
 done
