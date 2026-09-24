@@ -12,16 +12,22 @@ APP_PKG="com.infiniumsolutionzgsrtc.myapplication"
 PREFS_PATH="/data/data/${APP_PKG}/shared_prefs/GSRTC.xml"
 TOKEN_KEY="C+DTwooa4b+0iU3wv4CV3g=="
 
-# Automatic polling intervals
-POLL_INTERVAL=180      # Check server demand every 3 minutes (180s)
-FORCE_INTERVAL=9000    # Hard ceiling: force a refresh if none in 2.5h (9000s), even if the
-                       # server still reports the token valid. Backstop only — the primary
-                       # trigger below is remaining-life based.
+# Mint cadence. Rather than refreshing on a fixed schedule (which the operator could fingerprint
+# by its regular cadence), the daemon re-mints on a RANDOM interval between these bounds — so the
+# token rotates every 5-10 minutes at unpredictable moments. The token itself lives ~180 min, so
+# minting this often keeps it permanently fresh with a wide margin; the point is jitter, not need.
+MINT_MIN_SEC=300       # 5 minutes
+MINT_MAX_SEC=600       # 10 minutes
 
-# Proactive refresh threshold. The Play Integrity token lives ~180 min. We re-mint as soon as
-# the server reports fewer than this many minutes left, so a stalled loop or a slow mint never
-# reaches expiry. 75 min leaves a wide margin against Android Doze freezing the sleep loop.
-REFRESH_MARGIN_MIN=75
+# Between mints the daemon still answers an explicit server request (401 hit) quickly, checking
+# this often. Keep it well below MINT_MIN_SEC so on-demand refreshes are not delayed by the jitter.
+POLL_INTERVAL=60
+
+# Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze —
+# which was the outage cause: `sleep` in the loop froze for hours, so the refresh was missed
+# and the token expired. This phone is dedicated tracker infrastructure (kept on power), so a
+# continuous partial wakelock is the correct trade; it keeps the CPU, not the screen, awake.
+WAKELOCK_TAG="st_token_bridge"
 
 # Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze —
 # which was the outage cause: `sleep` in the loop froze for hours, so the refresh was missed
