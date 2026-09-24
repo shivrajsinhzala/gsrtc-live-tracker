@@ -51,6 +51,7 @@ import * as geocode from './geocode.mjs';
 import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
 import * as tokenProvider from './token-provider.mjs';
+import * as etaModel from './eta-model.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -1368,6 +1369,16 @@ const routes = {
 
   'GET /api/token/status': async () => {
     return { body: tokenProvider.getStatus() };
+  },
+
+  // Per-route slice of the learned segment-ETA model. The client fetches this once when it starts
+  // tracking a route and feeds it to insight.routeEtaMinutes; the full table stays on the server.
+  'GET /api/eta/segments': async (_segments, query) => {
+    const route = String(query.get('route') || '').trim().slice(0, 120);
+    if (!route) throw new BadRequest('route required');
+    const slice = etaModel.routeSlice(route);
+    if (!slice) return { body: { route: '', segments: {}, routeMedian: {}, globalMedian: null }, ttl: 300 };
+    return { body: slice, ttl: 3600 };  // model changes at most nightly; cache generously
   },
 
   'GET /api/internal/token/status': async () => {
