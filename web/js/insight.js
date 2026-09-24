@@ -407,6 +407,76 @@ export function etaToStop(stops, targetIndex, { busKm, delay, speedKmh } = {}) {
   };
 }
 
+/* ------------------------------------------------------- learned segment ETA */
+
+/* The geometric ETA above answers from distance and current speed. It cannot know that one
+ * 30 km stretch is a fast bypass and another is a town crawl — only history knows that. The
+ * functions below read an offline-built table of observed stop-to-stop travel times (see
+ * scripts/build-eta-model.mjs) so a live ETA can prefer what buses on this exact segment have
+ * actually done, and fall back to the geometric estimate wherever history is thin. The table is
+ * plain data passed in; this module still touches nothing but its arguments. */
+
+/** Stable lookup key for a route or stop name. The model builder and the runtime MUST derive
+    keys the same way, so both import this one function. */
+export function etaKey(name) {
+  return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** Read a stop's name whether the list holds strings or stop objects. */
+function stopNameOf(stop) {
+  if (typeof stop === 'string') return stop;
+  return stop?.name || stop?.LocationName || '';
+}
+
+/**
+ * Learned travel time, in minutes, for a single stop-to-stop segment — or null when the model
+ * has never seen that segment often enough to trust. Confidence is by sample count, so the
+ * caller can decide when to believe it over geometry.
+ */
+export function segmentEtaMinutes(model, route, fromStop, toStop) {
+  if (!model || !model.segments) return null;
+  const hit = model.segments[`${etaKey(route)}|${etaKey(fromStop)}|${etaKey(toStop)}`];
+  if (!hit) return null;
+  const minutes = Array.isArray(hit) ? hit[0] : hit;
+  const samples = Array.isArray(hit) ? (hit[1] ?? 0) : 0;
+  if (!Number.isFinite(minutes)) return null;
+  return { minutes, samples, confidence: samples >= 10 ? 'good' : samples >= 5 ? 'fair' : 'low' };
+}
+
+/**
+ * Learned ETA in minutes across an ordered stop list, from stop `fromIdx` up to `toIdx`. Each
+ * segment is answered from history where available and from `fallback(fromName, toName, i)`
+ * otherwise; a segment with neither makes the whole estimate refuse (null) rather than guess.
+ *
+ * Returns { minutes, confidence, coverage } — coverage being the share of segments that came
+ * from real data, which is what makes this honest: an ETA stitched mostly from fallbacks says so.
+ */
+export function routeEtaMinutes(model, route, stops, fromIdx, toIdx, fallback) {
+  if (!Array.isArray(stops)) return null;
+  if (!Number.isInteger(fromIdx) || !Number.isInteger(toIdx)) return null;
+  if (fromIdx < 0 || toIdx > stops.length - 1 || toIdx <= fromIdx) return null;
+
+  let total = 0;
+  let learned = 0;
+  const segments = toIdx - fromIdx;
+  for (let i = fromIdx; i < toIdx; i += 1) {
+    const from = stopNameOf(stops[i]);
+    const to = stopNameOf(stops[i + 1]);
+    const seg = segmentEtaMinutes(model, route, from, to);
+    if (seg) {
+      total += seg.minutes;
+      learned += 1;
+    } else {
+      const guess = typeof fallback === 'function' ? fallback(from, to, i) : null;
+      if (!Number.isFinite(guess)) return null;
+      total += guess;
+    }
+  }
+  const coverage = segments ? learned / segments : 0;
+  const confidence = coverage >= 0.8 ? 'good' : coverage >= 0.4 ? 'fair' : 'low';
+  return { minutes: Math.round(total), confidence, coverage };
+}
+
 /** The next stop the bus has not yet reached, when nothing better is known. */
 export function nextStopIndex(stops, busKm) {
   if (busKm == null) return -1;
