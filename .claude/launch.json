@@ -1,6 +1,11 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "st-tracker", "runtimeExecutable": "npm", "runtimeArgs": ["start"], "port": 8787 }
+    {
+      "name": "st-tracker",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
+      "port": 8787
+    }
   ]
 }

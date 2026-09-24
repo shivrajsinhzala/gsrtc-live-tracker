@@ -229,6 +229,10 @@ export const api = {
   routeReputation: (route, start) =>
     get(`/api/reputation?route=${q(route)}&start=${q(start || '')}`, { timeout: 8000 }),
 
+  /** Learned segment-ETA slice for one route (feeds insight.routeEtaMinutes). */
+  etaSegments: (route) =>
+    get(`/api/eta/segments?route=${q(route)}`, { timeout: 8000 }),
+
   /** Plate autocomplete over the cached fleet master. */
   plates: async (query, opts) => arr(await get(`/api/plates?q=${q(query)}`, opts)),
 

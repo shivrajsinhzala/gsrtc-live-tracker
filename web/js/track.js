@@ -135,6 +135,8 @@ let undoUntil = 0;           // epoch ms until which the last report can be take
 let occupancyOpen = false;   // the slider is revealed only on a deliberate tap
 let undoTimer = null;
 let repStops = {};           // stop name -> observed on-time reputation, for the current route
+let etaModel = null;         // learned segment-ETA slice for the current route, or null
+let etaModelRoute = null;    // the route etaModel was fetched for, to fetch once per route
 let lastAlertedIconState = null;   // the alert button's previous `alerted` value, for the morph
 // The live poll rebuilds the status card every ~20s. These two let render() tell a genuine
 // change from a repaint of identical markup, and a refresh of the same bus from a switch to a
@@ -1000,6 +1002,18 @@ async function refreshTrip(forPlate) {
     // What this route has actually done at each stop, on this same scheduled service — cheap,
     // local, and simply absent on a route nobody has tracked enough times yet. One fetch per
     // trip is enough; the same object is looked up per stop as the target changes.
+    // Learned stop-to-stop travel times for this route, so the ETA can prefer what buses have
+    // actually done over a straight-line estimate. One fetch per route; absent slice -> geometry.
+    if (trip.route && etaModelRoute !== trip.route) {
+      etaModelRoute = trip.route;
+      api.etaSegments(trip.route)
+        .then((slice) => {
+          if (forPlate !== plate || etaModelRoute !== trip.route) return;
+          etaModel = slice && slice.segments && Object.keys(slice.segments).length ? slice : null;
+          if (etaModel) render(lastRow, fixes[fixes.length - 1] || null);
+        })
+        .catch(() => { etaModel = null; });
+    }
     if (trip.route && !Object.keys(repStops).length) {
       api.routeReputation(trip.route, trip.start)
         .then((r) => {
@@ -1096,6 +1110,7 @@ function handleRow(row, trackData = lastTrack) {
 
   if (trip && !hasLiveRouteInfo(row)) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
+    etaModel = null; etaModelRoute = null;
     corridorResolvingFor = '';
     conductorData = null; conductorFetchedFor = '';
     detourRoadIndex = null;
@@ -1487,6 +1502,39 @@ function currentDelay(located = routeFix()) {
   return insight.delayMinutes(stops, located.km, located.confidence);
 }
 
+/**
+ * ETA in the shape etaToStop returns, but with the full stop-to-stop legs taken from the learned
+ * model (insight.routeEtaMinutes) and only the partial current leg estimated from speed. Returns
+ * null — leaving the geometric estimate in charge — when there is no model, no measured speed, the
+ * target is the immediate next stop (no full segments to learn from), or the model covers too
+ * little of the path to be worth trusting. This refines the distance/speed branch of etaToStop,
+ * which is the case the offline backtest showed learned times beat by ~3x on covered segments.
+ */
+function learnedEta(index, located, speedKmh, geo) {
+  if (!etaModel || !trip?.route) return null;
+  if (!speedKmh || speedKmh < 8) return null;
+  const nextIdx = located.nextIndex >= 0
+    ? located.nextIndex : insight.nextStopIndex(stops, located.km);
+  if (nextIdx < 0 || index <= nextIdx) return null;
+  const legKm = stops[nextIdx]?.km != null ? stops[nextIdx].km - located.km : null;
+  if (!(legKm >= 0)) return null;
+
+  const perSegment = (from, to, i) => {
+    const dKm = stops[i + 1]?.km != null && stops[i]?.km != null ? stops[i + 1].km - stops[i].km : null;
+    return dKm >= 0 ? (dKm / speedKmh) * 60 : null;
+  };
+  const learned = insight.routeEtaMinutes(etaModel, trip.route, stops, nextIdx, index, perSegment);
+  if (!learned || learned.coverage < 0.4) return null;
+
+  return {
+    minutes: Math.round((legKm / speedKmh) * 60 + learned.minutes),
+    remainingKm: geo?.remainingKm ?? (stops[index].km - located.km),
+    passed: false,
+    basis: 'learned',
+    confidence: learned.confidence,
+  };
+}
+
 /** ETA to the rider's chosen stop, or to the next stop on the line if they have not picked one. */
 function currentEta() {
   const located = routeFix();
@@ -1495,11 +1543,14 @@ function currentEta() {
     : located.nextIndex >= 0 ? located.nextIndex
       : insight.nextStopIndex(stops, located.km);
   if (index < 0 || !stops[index]) return null;
-  const eta = insight.etaToStop(stops, index, {
+  const speedKmh = insight.speedFrom(fixes).kmh;
+  const geo = insight.etaToStop(stops, index, {
     busKm: located.km,
     delay: currentDelay(located),
-    speedKmh: insight.speedFrom(fixes).kmh,
+    speedKmh,
   });
+  // A confident schedule-based estimate stands; otherwise prefer learned history over raw speed.
+  const eta = (geo && geo.basis === 'schedule') ? geo : (learnedEta(index, located, speedKmh, geo) || geo);
   return eta ? { ...eta, stop: stops[index], chosen: targetIndex >= 0 } : null;
 }
 
