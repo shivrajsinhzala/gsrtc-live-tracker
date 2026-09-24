@@ -476,6 +476,29 @@ function overlapsProtectedChrome(el) {
   } catch { return false; }
 }
 
+/**
+ * True when a fixed/sticky box is docked to the top or bottom edge of the viewport and spans most
+ * of its width — the shape of an anchor banner, whatever Google names it. This is what a rider
+ * means by "an ad stuck to the top of the screen": it catches the top anchor even when its class
+ * matches nothing in INTRUSIVE and it overlaps no element we happened to label as chrome. Same
+ * philosophy as overlapsProtectedChrome — describe the outcome we refuse, not the mechanism.
+ */
+function isViewportAnchor(el) {
+  try {
+    const pos = getComputedStyle(el).position;
+    if (pos !== 'fixed' && pos !== 'sticky') return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (!vw || !vh) return false;
+    const spansWidth = r.width >= vw * 0.6;      // a banner across the screen, not a small pill
+    const atTop = r.top <= 4;
+    const atBottom = r.bottom >= vh - 4;
+    return spansWidth && (atTop || atBottom);
+  } catch { return false; }
+}
+
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const isOurs = (el) => Boolean(el?.closest?.('.ad-slot-wrap'));
 
@@ -490,6 +513,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     // An auto-placed unit is only a problem where it does not belong.
     if (el.closest?.(NO_AD_ZONES)) return true;
     if (overlapsProtectedChrome(el)) return true;
+    if (isViewportAnchor(el)) return true;
     /*
      * Settings is off-limits, and `closest('#s-settings')` can never prove it. Auto Ads attach
      * their containers as *siblings* of the screen sections — in `main.wrap`, in `.brandmark`,
@@ -576,6 +600,23 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   } else {
     purge();
   }
+
+  /*
+   * The name-based rules fire the instant an anchor is inserted, but the geometric guards
+   * (overlapsProtectedChrome, isViewportAnchor) can only judge a box once it has been laid out and
+   * positioned — a frame or two later than the MutationObserver sees it. Auto Ads also inject the
+   * top anchor several seconds after load, and re-dock it on rotation/resize. So sweep again on a
+   * short schedule after load and whenever the viewport changes: cheap, and it closes the window in
+   * which a renamed top banner would otherwise sit until the next navigation.
+   */
+  [1500, 4000, 8000].forEach((ms) => setTimeout(() => purgeNow(), ms));
+  let resweep = null;
+  const onViewportChange = () => {
+    if (resweep) return;
+    resweep = setTimeout(() => { resweep = null; purgeNow(); }, 250);
+  };
+  window.addEventListener('resize', onViewportChange, { passive: true });
+  window.addEventListener('orientationchange', onViewportChange, { passive: true });
 }
 
 /* -------------------------------------------------- vignette disarm */
