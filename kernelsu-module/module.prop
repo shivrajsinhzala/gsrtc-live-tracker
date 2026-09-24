@@ -1,7 +1,7 @@
 id=st-token-bridge
 name=ST Tracker Token Bridge
-version=v1.0.0
-versionCode=100
+version=v1.1.0
+versionCode=110
 author=Shivrajsinh
 description=Autonomous GSRTC Play Integrity token extractor & sync service for ST Tracker. Refreshes automatically and on demand.
 action=true
