@@ -5370,6 +5370,21 @@ ins.adsbygoogle[data-anchor-status],
 [id*="vignette"],
 .adsbygoogle-anchor,
 .adsbygoogle-anchor-container,
+/* Catch the anchor by SHAPE, not name, so it never paints — this is what kills the "loads then
+   disappears" flash. The JS shield removes anchors a frame after insertion (hence the flash);
+   these rules match the moment the node is parsed. Any element AdSense renders fixed/sticky that
+   is, or wraps, an auto-placed unit is an anchor/overlay by construction. App chrome uses classes,
+   never inline `position: fixed`, and never contains an adsbygoogle <ins>, so nothing of ours is
+   caught. Both spacings of the inline value are matched because browsers may serialise either. */
+ins.adsbygoogle:not([data-st-slot])[style*="position: fixed"],
+ins.adsbygoogle:not([data-st-slot])[style*="position:fixed"],
+ins.adsbygoogle:not([data-st-slot])[style*="position: sticky"],
+.google-auto-placed[style*="position: fixed"],
+.google-auto-placed[style*="position:fixed"],
+[style*="position: fixed"]:has(> ins.adsbygoogle:not([data-st-slot])),
+[style*="position:fixed"]:has(> ins.adsbygoogle:not([data-st-slot])),
+[style*="position: fixed"]:has(> iframe[id^="aswift_"]),
+[style*="position: sticky"]:has(> ins.adsbygoogle:not([data-st-slot])),
 #s-settings ins.adsbygoogle,
 #s-settings .google-auto-placed,
 #s-settings iframe[id^="aswift_"],
