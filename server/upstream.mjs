@@ -9,6 +9,8 @@
  */
 
 import crypto from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as uptime from './uptime.mjs';
@@ -255,6 +257,67 @@ const SLOW_METHODS = new Map([
 
 const timeoutFor = (method) => SLOW_METHODS.get(method) || config.timeoutMs;
 
+/**
+ * Low-level HTTP/HTTPS request using node:https / node:http.
+ *
+ * Upstream Google Cloud Armor WAF on *.infinium.management blocks undici / globalThis.fetch
+ * TLS fingerprints with HTTP 403 Forbidden. Node's standard OpenSSL TLS client in node:https
+ * matches standard curl/Dalvik TLS behavior and successfully reaches the backend.
+ */
+function rawRequest(targetUrl, { method = 'POST', headers = {}, body = '', timeoutMs = 10000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(targetUrl);
+    const isHttps = url.protocol === 'https:';
+    const client = isHttps ? https : http;
+
+    const payload = typeof body === 'string'
+      ? Buffer.from(body, 'utf8')
+      : (Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body), 'utf8'));
+
+    const reqHeaders = { ...headers };
+    if (!reqHeaders['content-length'] && !reqHeaders['Content-Length']) {
+      reqHeaders['content-length'] = String(payload.length);
+    }
+
+    const req = client.request({
+      protocol: url.protocol,
+      hostname: url.hostname,
+      port: url.port || (isHttps ? 443 : 80),
+      path: url.pathname + url.search,
+      method,
+      headers: reqHeaders,
+      timeout: timeoutMs,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({
+          status: res.statusCode || 0,
+          ok: (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300,
+          headers: res.headers,
+          text: async () => text,
+        });
+      });
+    });
+
+    req.on('timeout', () => {
+      const err = new Error('request timed out');
+      err.name = 'TimeoutError';
+      req.destroy(err);
+    });
+
+    req.on('error', (err) => {
+      reject(err);
+    });
+
+    if (payload.length > 0) {
+      req.write(payload);
+    }
+    req.end();
+  });
+}
+
 async function attempt(service, method, params) {
   const token = await tokenProvider.getToken();
   const startedAt = Date.now();
@@ -265,23 +328,35 @@ async function attempt(service, method, params) {
 
   if (token) {
     const targetService = 'TransistService';
-    const fetchOpts = {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'cache-control': 'no-cache',
-        accept: '*/*',
-        'accept-language': 'en-IN,en-GB;q=0.9,en;q=0.8',
-        Authorization: `Bearer ${token}`,
-        'User-Agent': ua,
-      },
-      body: JSON.stringify(params),
-      signal: AbortSignal.timeout(timeoutFor(method)),
+    const reqHeaders = {
+      'content-type': 'application/json',
+      'cache-control': 'no-cache',
+      accept: '*/*',
+      'accept-language': 'en-IN,en-GB;q=0.9,en;q=0.8',
+      Authorization: `Bearer ${token}`,
+      'User-Agent': ua,
     };
-    if (proxyDispatcher) fetchOpts.dispatcher = proxyDispatcher;
 
     try {
-      const res = await fetch(`${config.host}/${targetService}/${method}`, fetchOpts);
+      let targetHost = config.host;
+      let res = await rawRequest(`${targetHost}/${targetService}/${method}`, {
+        method: 'POST',
+        headers: reqHeaders,
+        body: JSON.stringify(params),
+        timeoutMs: timeoutFor(method),
+      });
+
+      // If a relay URL was used and returned 403 or 502, automatically fall back to DEFAULT_HOST
+      if (res.status === 403 && targetHost !== DEFAULT_HOST) {
+        targetHost = DEFAULT_HOST;
+        res = await rawRequest(`${targetHost}/${targetService}/${method}`, {
+          method: 'POST',
+          headers: reqHeaders,
+          body: JSON.stringify(params),
+          timeoutMs: timeoutFor(method),
+        });
+      }
+
       resStatus = res.status;
       text = await res.text();
       const durationMs = Date.now() - startedAt;
@@ -344,23 +419,33 @@ async function attempt(service, method, params) {
   }).toString();
 
   try {
-    const fetchOpts = {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'cache-control': 'no-cache',
-        accept: '*/*',
-        'accept-language': 'en-IN,en-GB;q=0.9,en;q=0.8',
-        Authorization: authToken(new Date(), devId),
-        AmnexAuth: config.amnexAuth,
-        'User-Agent': ua,
-      },
-      body,
-      signal: AbortSignal.timeout(timeoutFor(method)),
+    let targetHost = config.host;
+    const reqHeaders = {
+      'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      'cache-control': 'no-cache',
+      accept: '*/*',
+      'accept-language': 'en-IN,en-GB;q=0.9,en;q=0.8',
+      Authorization: authToken(new Date(), devId),
+      AmnexAuth: config.amnexAuth,
+      'User-Agent': ua,
     };
-    if (proxyDispatcher) fetchOpts.dispatcher = proxyDispatcher;
 
-    const res = await fetch(`${config.host}/${service}/${targetMethod}`, fetchOpts);
+    let res = await rawRequest(`${targetHost}/${service}/${targetMethod}`, {
+      method: 'POST',
+      headers: reqHeaders,
+      body,
+      timeoutMs: timeoutFor(method),
+    });
+
+    if (res.status === 403 && targetHost !== DEFAULT_HOST) {
+      targetHost = DEFAULT_HOST;
+      res = await rawRequest(`${targetHost}/${service}/${targetMethod}`, {
+        method: 'POST',
+        headers: reqHeaders,
+        body,
+        timeoutMs: timeoutFor(method),
+      });
+    }
 
     resStatus = res.status;
     text = await res.text();

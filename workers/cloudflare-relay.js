@@ -18,7 +18,7 @@
  * GSRTC_RELAY_URL="https://gsrtc-relay.<your-subdomain>.workers.dev"
  */
 
-const TARGET_HOST = 'gsrtcmobileapiios.infinium.management';
+const TARGET_HOST = 'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management';
 
 export default {
   async fetch(request) {
