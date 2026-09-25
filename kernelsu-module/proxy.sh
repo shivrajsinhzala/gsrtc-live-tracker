@@ -24,6 +24,15 @@ rm -f "${TMP}"/job.* 2>/dev/null
 acquire_wakelock
 protect_self
 
+PROXY_LOG="${MODDIR}/proxy.log"
+plog() {
+    echo "[$(date '+%H:%M:%S')] $1" >> "$PROXY_LOG"
+    # keep it bounded
+    if [ -f "$PROXY_LOG" ] && [ "$(wc -c < "$PROXY_LOG" 2>/dev/null || echo 0)" -gt 200000 ]; then
+        tail -n 300 "$PROXY_LOG" > "${PROXY_LOG}.t" && mv "${PROXY_LOG}.t" "$PROXY_LOG"
+    fi
+}
+
 # Run one job end to end: curl the upstream from this phone, then post the response back. Called in
 # the background per job so a whole batch runs concurrently — otherwise the tail of a batch blows
 # past the server's per-job timeout (live vehicle polls only get 9s). Uses per-id temp files so
@@ -42,11 +51,12 @@ run_job() {
     case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
     _rbody_b64=$(printf '%s' "$_rbody" | base64 | tr -d '\n')
 
-    /system/bin/curl -k -s -m 15 \
+    _pr=$(/system/bin/curl -k -s -m 15 -w '|%{http_code}' \
         -X POST "${SERVER_URL}/api/internal/proxy/result" \
         -H "content-type: application/json" \
         -H "x-admin-password: ${ADMIN_PASSWORD}" \
-        -d "{\"id\":\"${_jid}\",\"status\":${_status},\"bodyB64\":\"${_rbody_b64}\"}" >/dev/null 2>&1
+        -d "{\"id\":\"${_jid}\",\"status\":${_status},\"bodyB64\":\"${_rbody_b64}\"}" 2>/dev/null)
+    plog "job ${_jid}: upstream=${_status} bodylen=${#_rbody} post=${_pr}"
     rm -f "$_cfg" "$_body" 2>/dev/null
 }
 
@@ -66,6 +76,9 @@ poll_once() {
         return 0
     fi
 
+    N=$(echo "$RESP" | grep -o '"n":[0-9]*' | cut -d: -f2)
+    [ "${N:-0}" -gt 0 ] && plog "poll: n=${N}"
+
     # Pull the base64 job blob out with a single grep (base64 has no quotes, so this is safe).
     JOBS_B64=$(echo "$RESP" | grep -o '"jobsB64":"[^"]*"' | sed 's/.*:"//;s/"$//')
     [ -z "$JOBS_B64" ] && return 0
@@ -79,9 +92,12 @@ poll_once() {
     # detached children get frozen by Doze's cgroup freezer when the screen is off — even with the
     # parent holding a wakelock — so results never post. Foreground curls survive Doze, the same
     # way the mint daemon does. Volume is low (a handful of jobs per cycle) so sequential is fine.
-    while read -r JID CFG_B64 BODY_B64; do
+    # `|| [ -n "$JID" ]` runs the body for a final line that has no trailing newline — without it,
+    # read returns false at EOF and the last (often only) job is silently skipped.
+    while read -r JID CFG_B64 BODY_B64 || [ -n "$JID" ]; do
         [ -z "$JID" ] && continue
         run_job "$JID" "$CFG_B64" "$BODY_B64"
+        JID=""
     done < "${TMP}/jobs.txt"
 
     return 0

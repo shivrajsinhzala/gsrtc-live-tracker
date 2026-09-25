@@ -2039,7 +2039,9 @@ const postRoutes = {
       const bodyB64 = Buffer.from(String(j.body || ''), 'utf8').toString('base64');
       return `${j.id} ${cfgB64} ${bodyB64}`;
     });
-    const jobsB64 = Buffer.from(lines.join('\n'), 'utf8').toString('base64');
+    // Trailing newline so a POSIX `while read` on the phone does not drop the final (unterminated)
+    // line — the phone also guards against this, but emitting a clean record stream is correct.
+    const jobsB64 = Buffer.from(lines.length ? `${lines.join('\n')}\n` : '', 'utf8').toString('base64');
     return { body: { n: jobs.length, jobsB64 } };
   },
 
