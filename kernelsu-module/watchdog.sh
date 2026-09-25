@@ -29,5 +29,10 @@ while true; do
         nohup sh "${DIR}/listener.sh" >/dev/null 2>&1 &
     fi
 
+    if ! pgrep -f "${DIR}/proxy.sh" >/dev/null 2>&1; then
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Watchdog: proxy down -> relaunching." >> "$LOG_FILE"
+        nohup sh "${DIR}/proxy.sh" >/dev/null 2>&1 &
+    fi
+
     rotate_log
 done

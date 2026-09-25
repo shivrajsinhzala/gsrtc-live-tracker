@@ -26,6 +26,16 @@ WAKELOCK_TAG="st_token_bridge"
 # Local on-demand HTTP trigger port (e.g. curl http://phone-ip:8789/sync)
 HTTP_PORT=8789
 
+# --- Residential-egress proxy (proxy.sh) ----------------------------------------------------
+# This phone long-polls the server for upstream jobs and runs them from its mobile IP, which the
+# operator's edge lets through (the datacenter server is blocked). PROXY_WAIT_MS is how long the
+# server holds each long-poll; PROXY_POLL_TIMEOUT must exceed it. PROXY_JOB_TIMEOUT bounds a single
+# upstream call (timetable queries are the slow ones).
+PROXY_POLL_MAX=8          # jobs pulled per cycle
+PROXY_WAIT_MS=25000       # server long-poll hold (ms)
+PROXY_POLL_TIMEOUT=35     # curl timeout for the poll itself (s) — must be > PROXY_WAIT_MS
+PROXY_JOB_TIMEOUT=28      # curl timeout for one upstream job (s)
+
 # Module path & log file
 MODDIR="/data/adb/modules/st-token-bridge"
 LOG_FILE="${MODDIR}/bridge.log"

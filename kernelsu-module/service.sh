@@ -32,6 +32,7 @@ fi
 pkill -f "${MODDIR}/watchdog.sh" 2>/dev/null
 pkill -f "${MODDIR}/daemon.sh" 2>/dev/null
 pkill -f "${MODDIR}/listener.sh" 2>/dev/null
+pkill -f "${MODDIR}/proxy.sh" 2>/dev/null
 
 # Launch daemon (periodic + demand sync)
 nohup sh "${MODDIR}/daemon.sh" >/dev/null 2>&1 &
@@ -39,7 +40,10 @@ nohup sh "${MODDIR}/daemon.sh" >/dev/null 2>&1 &
 # Launch local HTTP on-demand listener on port 8789
 nohup sh "${MODDIR}/listener.sh" >/dev/null 2>&1 &
 
-# Launch the watchdog that relaunches either of the above if they ever die.
+# Launch the residential-egress proxy loop (runs the server's upstream jobs from this phone's IP).
+nohup sh "${MODDIR}/proxy.sh" >/dev/null 2>&1 &
+
+# Launch the watchdog that relaunches any of the above if they ever die.
 nohup sh "${MODDIR}/watchdog.sh" >/dev/null 2>&1 &
 
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] KernelSU ST Tracker Bridge service running (daemon + listener + watchdog)." >> "$LOG_FILE"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] KernelSU ST Tracker Bridge service running (daemon + listener + proxy + watchdog)." >> "$LOG_FILE"

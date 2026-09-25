@@ -1,0 +1,81 @@
+#!/system/bin/sh
+# Residential-egress proxy loop for ST Tracker Token Bridge.
+#
+# The operator's edge 403s our datacenter server but lets this phone's mobile IP through. So the
+# server queues the upstream calls it cannot make itself, and this loop runs them here and posts
+# the responses back. It is a PULL tunnel because the phone (behind carrier NAT) can only make
+# outbound connections:
+#
+#   1. long-poll  POST /api/internal/proxy/poll   -> a batch of jobs (or empty after ~25s)
+#   2. run each   curl <job> straight to the GSRTC upstream, from this phone's residential IP
+#   3. return     POST /api/internal/proxy/result -> the raw response for that job id
+#
+# The server hands each job as two base64 blobs so we never have to parse or quote anything:
+# cfgB64 decodes to a curl -K config (url + POST + headers, incl. the Authorization the server
+# injected) and bodyB64 to the raw request body. We decode both to files and run curl.
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+. "${DIR}/config.sh"
+
+TMP="${MODDIR}/proxy_tmp"
+mkdir -p "$TMP" 2>/dev/null
+CFG_FILE="${TMP}/job.cfg"
+BODY_FILE="${TMP}/job.body"
+
+acquire_wakelock
+protect_self
+
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] Proxy loop up: pulling jobs from ${SERVER_URL} (residential egress)." >> "$LOG_FILE"
+
+# One poll cycle. Returns 0 always; sleeps briefly itself on a network miss so the caller can loop
+# tightly without hammering.
+poll_once() {
+    RESP=$(/system/bin/curl -k -s -m "$PROXY_POLL_TIMEOUT" \
+        -X POST "${SERVER_URL}/api/internal/proxy/poll" \
+        -H "content-type: application/json" \
+        -H "x-admin-password: ${ADMIN_PASSWORD}" \
+        -d "{\"max\":${PROXY_POLL_MAX},\"waitMs\":${PROXY_WAIT_MS}}" 2>/dev/null)
+
+    if [ -z "$RESP" ]; then
+        sleep 3
+        return 0
+    fi
+
+    # Pull the base64 job blob out with a single grep (base64 has no quotes, so this is safe).
+    JOBS_B64=$(echo "$RESP" | grep -o '"jobsB64":"[^"]*"' | sed 's/.*:"//;s/"$//')
+    [ -z "$JOBS_B64" ] && return 0
+
+    # Decode to newline-separated "id cfgB64 bodyB64" records, into a file so the read loop below
+    # runs in this shell (a piped `while read` would run in a subshell and lose nothing here, but
+    # a file is clearer and lets us reuse the temp files per job).
+    echo "$JOBS_B64" | base64 -d > "${TMP}/jobs.txt" 2>/dev/null || return 0
+
+    while read -r JID CFG_B64 BODY_B64; do
+        [ -z "$JID" ] && continue
+        echo "$CFG_B64"  | base64 -d > "$CFG_FILE"  2>/dev/null
+        echo "$BODY_B64" | base64 -d > "$BODY_FILE" 2>/dev/null
+
+        # Run the job against the real upstream from this phone's IP. -w appends the status code on
+        # its own final line so we can split it off even when the body has newlines.
+        OUT=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -w '\n%{http_code}' \
+            -K "$CFG_FILE" --data-binary @"$BODY_FILE" 2>/dev/null)
+        STATUS=$(echo "$OUT" | tail -n1)
+        RBODY=$(echo "$OUT" | sed '$d')
+        case "$STATUS" in ''|*[!0-9]*) STATUS=0 ;; esac
+
+        RBODY_B64=$(printf '%s' "$RBODY" | base64 | tr -d '\n')
+
+        /system/bin/curl -k -s -m 15 \
+            -X POST "${SERVER_URL}/api/internal/proxy/result" \
+            -H "content-type: application/json" \
+            -H "x-admin-password: ${ADMIN_PASSWORD}" \
+            -d "{\"id\":\"${JID}\",\"status\":${STATUS},\"bodyB64\":\"${RBODY_B64}\"}" >/dev/null 2>&1
+    done < "${TMP}/jobs.txt"
+
+    return 0
+}
+
+while true; do
+    acquire_wakelock
+    poll_once
+done

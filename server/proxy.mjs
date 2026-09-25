@@ -51,6 +51,7 @@ import * as geocode from './geocode.mjs';
 import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
 import * as tokenProvider from './token-provider.mjs';
+import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
@@ -553,6 +554,7 @@ const healthBody = () => ({
   harvest: harvest.stats(),
   geocode: geocode.stats(),
   conductors: conductors.stats(),
+  phoneProxy: phoneProxy.getStatus(),
 });
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -2006,6 +2008,53 @@ const postRoutes = {
     const text = String(body?.body || body?.message || '').slice(0, 300);
     const reached = await push.notifyOwner({ title, body: text, tag: 'st-bridge' });
     return { body: { ok: true, reached } };
+  },
+
+  // ---- Residential-egress proxy (phone pull tunnel) ---------------------------------------
+  // The bridge phone long-polls this for upstream jobs it should run from its residential IP,
+  // then posts each response back to /result. Both are admin-password guarded like the token
+  // endpoints. See server/phone-proxy.mjs for why this exists.
+  //
+  // Wire format: jobs are handed back base64-wrapped (jobsB64) so a POSIX-sh phone script can
+  // lift them with a single grep, with no JSON parsing. Each newline-separated record is
+  // "<id> <cfgB64> <bodyB64>", where cfgB64 decodes to a curl -K config (url + POST + headers)
+  // and bodyB64 to the raw request body. That keeps the phone from having to parse or quote
+  // anything — it decodes to two files and runs curl.
+  'POST /api/internal/proxy/poll': async (_segments, _query, body, req) => {
+    const adminPass = req.headers['x-admin-password']
+      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (!admin.checkPassword(adminPass)) {
+      throw new BadRequest('admin authentication required');
+    }
+    const max = Math.max(1, Math.min(20, Number(body?.max) || 8));
+    const waitMs = Math.max(0, Math.min(28000, Number(body?.waitMs) || 25000));
+    const jobs = await phoneProxy.poll({ max, waitMs });
+    const lines = jobs.map((j) => {
+      const cfg = [
+        `url = "https://${j.host}${j.path}"`,
+        'request = "POST"',
+        ...Object.entries(j.headers || {}).map(([k, v]) => `header = "${k}: ${String(v).replace(/(["\\])/g, '\\$1')}"`),
+      ].join('\n');
+      const cfgB64 = Buffer.from(cfg, 'utf8').toString('base64');
+      const bodyB64 = Buffer.from(String(j.body || ''), 'utf8').toString('base64');
+      return `${j.id} ${cfgB64} ${bodyB64}`;
+    });
+    const jobsB64 = Buffer.from(lines.join('\n'), 'utf8').toString('base64');
+    return { body: { n: jobs.length, jobsB64 } };
+  },
+
+  'POST /api/internal/proxy/result': async (_segments, _query, body, req) => {
+    const adminPass = req.headers['x-admin-password']
+      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (!admin.checkPassword(adminPass)) {
+      throw new BadRequest('admin authentication required');
+    }
+    const id = String(body?.id || '');
+    if (!id) throw new BadRequest('id required');
+    let text = '';
+    try { text = Buffer.from(String(body?.bodyB64 || ''), 'base64').toString('utf8'); } catch { text = ''; }
+    const ok = phoneProxy.complete(id, body?.status, text);
+    return { body: { ok } };
   },
 };
 

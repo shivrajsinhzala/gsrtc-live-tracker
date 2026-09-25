@@ -17,6 +17,7 @@ import * as uptime from './uptime.mjs';
 import * as db from './db.mjs';
 import { ProxyAgent } from 'undici';
 import * as tokenProvider from './token-provider.mjs';
+import * as phoneProxy from './phone-proxy.mjs';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -343,6 +344,19 @@ const targetHostname = () => {
  */
 async function sendUpstream({ path, headers, body, timeoutMs }) {
   const direct = () => rawRequest(`${config.host}${path}`, { method: 'POST', headers, body, timeoutMs });
+
+  // 1. Residential egress via the bridge phone. This is the only path that clears the operator's
+  //    datacenter-IP edge block (see phone-proxy.mjs). Used only when enabled AND the phone is
+  //    actively polling; otherwise fall straight through to the relay/direct path below.
+  if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
+    try {
+      const r = await phoneProxy.enqueue({ host: targetHostname(), path, headers, body }, timeoutMs);
+      return { status: r.status, ok: r.status >= 200 && r.status < 300, headers: {}, text: async () => r.body };
+    } catch {
+      // Phone timed out or went away mid-flight — fall back to relay/direct rather than fail hard.
+    }
+  }
+
   if (!config.relayUrl || !config.relaySecret) return direct();
 
   const relayHeaders = { ...headers, 'X-Relay-Secret': config.relaySecret, 'X-Target-Host': targetHostname() };
