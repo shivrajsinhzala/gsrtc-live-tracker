@@ -152,7 +152,8 @@ function rangeParams() {
   if (rangeKey === 'lastweek') { const lastMon = shiftDay(mondayOf(today), -7); const lastSun = shiftDay(lastMon, 6); return { from: lastMon, to: lastSun }; }
   if (rangeKey === 'custom') return (rangeFrom && rangeTo) ? { from: rangeFrom, to: rangeTo } : { days: '7' };
   if (rangeKey === 'all') return { days: '0' };
-  return { days: rangeKey };
+  const days = parseInt(rangeKey, 10) || 7;
+  return { from: shiftDay(today, -(days - 1)), to: today };
 }
 /** The concrete from/to dates the current preset resolves to, for the date-picker display —
  * separate from rangeParams() because numeric-day presets send {days:N} to the API but still
@@ -1611,9 +1612,12 @@ const VIEWS = {
       const gsrtcTotal = gsrtc.total || 0;
       const gsrtcLifetime = gsrtc.lifetime || 0;
       const savedRequests = Math.max(0, clientTotal - gsrtcTotal);
-      const cacheOffloadPct = clientTotal ? Math.round((savedRequests / clientTotal) * 100) : 0;
-      const errorCount = (d.apiLogs && d.apiLogs.errors) || 0;
-      const errorPct = clientTotal ? pct((errorCount / clientTotal) * 100) : '0%';
+      const cacheOffloadPct = clientTotal ? Math.min(100, Math.max(0, Math.round((savedRequests / clientTotal) * 100))) : 0;
+      const clientStats = (d.apiLogs && d.apiLogs.client) || {};
+      const errorCount = clientStats.errors ?? ((d.apiLogs && d.apiLogs.errors) || 0);
+      const clientReqs = clientTotal || clientStats.total || 0;
+      const errorPct = clientReqs ? pct((errorCount / clientReqs) * 100) : '0%';
+      const clientLatency = Math.round(clientStats.avgMs || (d.apiLogs && d.apiLogs.avgMs) || 0);
       const prevCompare = d.compare;
 
       let html = '';
@@ -1688,9 +1692,9 @@ const VIEWS = {
         '<div class="gsc-sc-sub">' + num(savedRequests) + ' requests saved</div>' +
         '</div>';
       html += '<div class="gsc-scorecard" id="sc-errors" style="--sc-color:var(--warn);cursor:default">' +
-        '<div class="gsc-sc-label"><span class="gsc-sc-dot"></span>Errors &amp; Latency</div>' +
-        '<div class="gsc-sc-val">' + num(errorCount) + '</div>' +
-        '<div class="gsc-sc-sub">' + Math.round((d.apiLogs && d.apiLogs.avgMs) || 0) + ' ms avg ' + String.fromCharCode(183) + ' ' + errorPct + '</div>' +
+        '<div class="gsc-sc-label"><span class="gsc-sc-dot"></span>Client Health &amp; Latency</div>' +
+        '<div class="gsc-sc-val">' + num(errorCount) + ' errors</div>' +
+        '<div class="gsc-sc-sub">' + clientLatency + ' ms avg ' + String.fromCharCode(183) + ' ' + errorPct + ' error rate</div>' +
         '</div>';
       html += '</div>';
 
@@ -1735,26 +1739,34 @@ const VIEWS = {
 
       function renderVolumeChart() {
         if (activeChart && activeChart.stop) activeChart.stop();
+        const filterPts = function (arr) {
+          if (!arr || !Array.isArray(arr)) return [];
+          let list = arr;
+          if (d.range && !d.range.isAll && d.range.from && d.range.to) {
+            list = list.filter(function (r) { return r.day >= d.range.from && r.day <= d.range.to; });
+          }
+          return list.map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; });
+        };
         const series = [];
         if (showGsrtc) {
           series.push({
             label: 'GSRTC Origin Calls',
             color: 'var(--accent)',
-            points: ((d.gsrtc && d.gsrtc.daily) || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; })
+            points: filterPts((d.gsrtc && d.gsrtc.daily) || [])
           });
         }
         if (showClient) {
           series.push({
             label: 'Commuter Hits',
             color: 'var(--purple)',
-            points: ((d.traffic && d.traffic.dailyRequests) || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; })
+            points: filterPts((d.traffic && d.traffic.dailyRequests) || [])
           });
         }
         if (!series.length) {
           series.push({
             label: 'GSRTC Origin Calls',
             color: 'var(--accent)',
-            points: ((d.gsrtc && d.gsrtc.daily) || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; })
+            points: filterPts((d.gsrtc && d.gsrtc.daily) || [])
           });
         }
         activeChart = Charts.line($('#chart-api-volume'), series, {
@@ -1885,6 +1897,10 @@ const VIEWS = {
       tableComp($('#apilogs-table'), {
         rows: (d.apiLogs && d.apiLogs.recent) || [], pageSize: 25,
         columns: [
+          { key: 'type', label: 'Type', width: '85px', render: function (r) {
+            const isClient = r.type === 'client_api' || r.type === 'client';
+            return '<span class="badge ' + (isClient ? 'good' : 'warn') + '">' + (isClient ? 'Client' : 'GSRTC') + '</span>';
+          } },
           { key: 'endpoint', label: 'Endpoint' },
           { key: 'method', label: 'Method', width: '70px' },
           { key: 'status', label: 'Status', width: '70px', render: function (r) { return '<span class="badge ' + (r.status >= 500 ? 'bad' : r.status >= 400 ? 'warn' : 'good') + '">' + r.status + '</span>'; } },
@@ -1998,10 +2014,10 @@ Object.assign(VIEWS, {
       const p = d?.telemetry?.punctuality;
       if (p) {
         html += '<div class="grid kpis">';
-        html += kpiCard('On-Time Arrival (OTP)', p.onTimePct + '%', 'within 5 min of published schedule');
-        html += kpiCard('Minor Delays (5-30m)', p.delayedShortPct + '%', 'traffic & roadside halts');
-        html += kpiCard('Severe Delays (>30m)', p.delayedLongPct + '%', 'long-distance & breakdowns');
-        html += kpiCard('Arrivals Analyzed', num(p.total), 'from live tracker sightings');
+        html += kpiCard('High Consistency (\\u226415m)', p.onTimePct + '%', 'arrivals within predictable \\u00b115m window');
+        html += kpiCard('Moderate Variance (15-30m)', p.delayedShortPct + '%', 'traffic & roadside halts');
+        html += kpiCard('High Variance (>30m)', p.delayedLongPct + '%', 'long-distance & corridor delays');
+        html += kpiCard('Arrivals Analyzed', num(p.total), (p.groupsAnalyzed ? num(p.groupsAnalyzed) + ' corridors from ' : 'from ') + 'live sightings');
         html += '</div>';
       }
       html += '<div class="grid">';
@@ -2516,7 +2532,18 @@ Object.assign(VIEWS, {
       });
       tableComp($('#arrivals-table'), {
         rows: d.telemetry.arrivalsTopRoutes, pageSize: 10,
-        columns: [{ key: 'route', label: 'Route' }, { key: 'stop_name', label: 'Stop' }, { key: 'observations', label: 'Obs.', width: '60px' }, { key: 'avg_delay_min', label: 'Avg delay', width: '90px', render: function (r) { return r.avg_delay_min == null ? String.fromCharCode(8212) : r.avg_delay_min + ' min'; } }],
+        columns: [
+          { key: 'route', label: 'Route' },
+          { key: 'stop_name', label: 'Stop' },
+          { key: 'observations', label: 'Obs.', width: '60px' },
+          { key: 'typical_arrival', label: 'Typical Arrival', width: '110px', render: function (r) { return r.typical_arrival ? '<b style="color:var(--text)">' + esc(r.typical_arrival) + '</b>' : String.fromCharCode(8212); } },
+          { key: 'window', label: 'Variance Window', width: '120px', render: function (r) {
+            const w = r.window || (r.avg_delay_min != null ? '\\u00b1' + r.avg_delay_min + 'm' : String.fromCharCode(8212));
+            const spread = r.spread_min != null ? r.spread_min : (r.avg_delay_min != null ? r.avg_delay_min : 0);
+            const cls = spread <= 15 ? 'good' : spread <= 30 ? 'warn' : 'bad';
+            return '<span class="badge ' + cls + '">' + esc(w) + '</span>';
+          } },
+        ],
       });
       loadTelemetryTable($('#timetable-searches-table'), {
         table: 'timetable', seed: d.telemetry.recentTimetableSearches, pageSize: 25,

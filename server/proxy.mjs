@@ -3159,7 +3159,7 @@ function adminStats({ from, to, isAll }) {
     devices: db.analytics.overviewRange(prev.from, prev.to).devices,
     sessions: db.analytics.overviewRange(prev.from, prev.to).sessions,
     requests: db.metrics.totalRange('endpoint', prev.from, prev.to),
-    gsrtcRequests: db.metrics.totalRange('gsrtc_api', prev.from, prev.to),
+    gsrtcRequests: db.gsrtcCalls.stats(prev.from, prev.to).total,
   } : null;
   return {
     day,
@@ -3207,13 +3207,13 @@ function adminStats({ from, to, isAll }) {
     },
     people: {
       ...db.analytics.overviewRange(from, to),
-      retention: db.analytics.retention(day),
+      retention: db.analytics.retention(from, to),
       cohorts: db.analytics.cohorts(isAll ? 365 : 14),
       daily: db.analytics.daily(isAll ? 365 : 30),
       hours: db.analytics.hoursRange(from, to),
       platforms: db.analytics.platformsRange(from, to),
       entries: db.analytics.entriesRange(from, to),
-      firstScreens: db.analytics.firstScreens(day),
+      firstScreens: db.analytics.firstScreens(from, to),
       // What riders came to do, and what they looked up first. Written on every session since
       // the columns existed and, until now, read by nothing.
       firstActions: db.analytics.firstActions(from, to),
@@ -3231,10 +3231,9 @@ function adminStats({ from, to, isAll }) {
           ['Installed', 'onboard:install-accepted'],
         ], from, to),
         alerts: db.analytics.funnelRange([
-          ['Opened Track', 'screen:track'],
-          ['Viewed a route', 'act:route-view'],
-          ['Chose a stop', 'act:set-stop'],
-          ['Set an alert', 'act:alert-on'],
+          ['Tracked a bus', 'screen:track'],
+          ['Saw alert option', 'act:alert-nudge-shown'],
+          ['Turned on alert', 'act:alert-on'],
         ], from, to),
       },
     },
@@ -3245,9 +3244,9 @@ function adminStats({ from, to, isAll }) {
       dailyEvents: db.metrics.daily('event', isAll ? 365 : 14),
     },
     community: {
-      occupancy: db.occupancyToday(day),
-      replacements: db.replacementsToday(day),
-      reportKinds: db.reportKindsToday?.() || [],
+      occupancy: db.occupancyToday(from, to),
+      replacements: db.replacementsToday(from, to),
+      reportKinds: db.reportKindsToday?.(from, to) || [],
       ...db.stats(),
     },
     conductors: {

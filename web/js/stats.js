@@ -59,6 +59,7 @@ const FLUSH_AFTER_MS = 12000;
 let queue = [];
 let timer = null;
 let session = '';
+let lastActivityAt = Date.now();
 let entry = '';
 let firstSearch = '';
 let firstAction = '';
@@ -158,6 +159,14 @@ export function reportError(err, context = '') {
 
 export function track(name, detail = '') {
   if (!enabled() || !name) return;
+  const now = Date.now();
+  if (session && now - lastActivityAt > 30 * 60 * 1000) {
+    session = randomId();
+    entry = 'entry:resume';
+    firstSearch = '';
+    firstAction = '';
+  }
+  lastActivityAt = now;
   if (!firstAction && !name.startsWith('app:') && !name.startsWith('entry:') && !name.startsWith('set:') && !name.startsWith('perf:') && !name.startsWith('net:') && !name.startsWith('screen:')) {
     firstAction = name;
   }
@@ -288,7 +297,16 @@ export function init(entryKind = 'entry:direct') {
 
   // On a phone a visit ends by being hidden far more often than by a proper unload.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { leaveScreen(); flush(); }
+    if (document.hidden) {
+      leaveScreen();
+      flush();
+    } else if (Date.now() - lastActivityAt > 30 * 60 * 1000) {
+      session = randomId();
+      entry = 'entry:resume';
+      firstSearch = '';
+      firstAction = '';
+      lastActivityAt = Date.now();
+    }
   });
   window.addEventListener('pagehide', () => { leaveScreen(); flush(); });
 }

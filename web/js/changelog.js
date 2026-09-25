@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.13',
+    version: '3.2.14',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Admin metrics accuracy & data quality audit: aligned IST timezone ranges, bounded active session metrics, and segregated client API health from upstream operator logs.',
+        gu: 'ડેટા ગુણવત્તા અને ચોકસાઈ સુધારાઓ: IST સમયગાળો ગોઠવ્યો, સચોટ સત્ર સમયગાળો, અને ક્લાયન્ટ API સ્કોરકાર્ડ અપસ્ટ્રીમ ભૂલોથી અલગ કરી વધુ સચોટ બનાવ્યા.',
+      },
+      {
+        en: 'Enhanced arrival intelligence: multi-day empirical arrival window and consistency tracking for top commuter routes.',
+        gu: 'આગમન ચોકસાઈ અપગ્રેડ: મુખ્ય રૂટો માટે મલ્ટિ-ડે હિસ્ટોરિકલ સમયપાલન અને વાસ્તવિક આગમન સમયગાળો દર્શાવ્યો.',
+      },
+    ],
+  },
+  {
+    version: '3.2.13',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Historical commute data restoration: recovered and mapped 100% of saved commute corridors and starred buses.',

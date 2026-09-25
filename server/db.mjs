@@ -634,6 +634,25 @@ function backfillSavedItems(d) {
         insert.run(r.device, r.detail, fromId, toId, r.saved_at);
       }
     }
+
+    // 4. Backfill metrics for gsrtc_api from api_logs if metrics table lacks historical GSRTC calls
+    const hasGsrtcMetrics = d.prepare("SELECT COUNT(*) AS c FROM metrics WHERE kind = 'gsrtc_api'").get()?.c || 0;
+    if (hasGsrtcMetrics === 0) {
+      d.exec(`
+        INSERT OR IGNORE INTO metrics (day, kind, key, n)
+        SELECT day, 'gsrtc_api', endpoint, COUNT(*)
+        FROM api_logs
+        WHERE type LIKE 'upstream_%' AND endpoint != ''
+        GROUP BY day, endpoint
+      `);
+      d.exec(`
+        INSERT OR IGNORE INTO metrics (day, kind, key, n)
+        SELECT day, 'gsrtc_status', CAST(status AS TEXT), COUNT(*)
+        FROM api_logs
+        WHERE type LIKE 'upstream_%' AND status IS NOT NULL
+        GROUP BY day, status
+      `);
+    }
   } catch {}
 }
 
@@ -1406,19 +1425,25 @@ export function crowdingFor(route, hour, { minSamples = 4, days = 30 } = {}) {
   };
 }
 
-/** Occupancy reported across the whole fleet today, as a distribution rather than per bus. */
-export function occupancyToday(day = today()) {
+/** Occupancy reported across the whole fleet, as a distribution rather than per bus. */
+export function occupancyToday(from = today(), to = null) {
+  const start = from;
+  const end = to || from;
   return stmt(`SELECT level, COUNT(*) AS n FROM reports
-               WHERE service_day = ? AND level IS NOT NULL
-               GROUP BY level ORDER BY level`).all(day);
+               WHERE service_day BETWEEN ? AND ? AND level IS NOT NULL
+               GROUP BY level ORDER BY level`).all(start, end);
 }
 
 /** Distribution of crowd reports by category (wrong location, full, cancelled, etc.) */
-export function reportKindsToday(day = null) {
+export function reportKindsToday(from = null, to = null) {
   try {
-    return day
-      ? stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports WHERE service_day = ? GROUP BY kind ORDER BY n DESC`).all(day)
-      : stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports GROUP BY kind ORDER BY n DESC`).all();
+    if (from && to) {
+      return stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports WHERE service_day BETWEEN ? AND ? GROUP BY kind ORDER BY n DESC`).all(from, to);
+    }
+    if (from) {
+      return stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports WHERE service_day = ? GROUP BY kind ORDER BY n DESC`).all(from);
+    }
+    return stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports GROUP BY kind ORDER BY n DESC`).all();
   } catch {
     return [];
   }
@@ -1555,12 +1580,14 @@ export const sponsors = {
   },
 };
 
-/** Every replacement claimed today, for the admin view. Plates only — no reporters. */
-export function replacementsToday(day = today()) {
+/** Every replacement claimed, for the admin view. Plates only — no reporters. */
+export function replacementsToday(from = today(), to = null) {
+  const start = from;
+  const end = to || from;
   return stmt(`SELECT plate, detail AS replacement, COUNT(*) AS n
                FROM reports
-               WHERE service_day = ? AND kind = 'replaced' AND detail <> ''
-               GROUP BY plate, detail ORDER BY n DESC LIMIT 40`).all(day);
+               WHERE service_day BETWEEN ? AND ? AND kind = 'replaced' AND detail <> ''
+               GROUP BY plate, detail ORDER BY n DESC LIMIT 40`).all(start, end);
 }
 
 /**
@@ -2107,18 +2134,20 @@ export const analytics = {
       const from = firstRow?.minDay || '2020-01-01';
       return { from, to, days: 0, isAll: true };
     }
-    const from = new Date(Date.now() - (Number(days) - 1) * 86400000)
-      .toISOString().slice(0, 10);
+    const [y, m, d] = to.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d - (Number(days) - 1), 12, 0, 0));
+    const from = dt.toISOString().slice(0, 10);
     return { from, to, days: Number(days), isAll: false };
   },
 
   overviewRange(from, to) {
     const s = stmt(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT device) AS devices,
                            COALESCE(SUM(events), 0) AS events,
-                           COALESCE(AVG(last_at - started_at), 0) AS avgMs
+                           COALESCE(AVG(MIN(MAX(last_at - started_at, 0), 7200000)), 0) AS avgMs
                     FROM sessions WHERE day BETWEEN ? AND ?`).get(from, to);
     const bounced = stmt(`SELECT COUNT(*) AS n FROM (
                             SELECT s.id, SUM(CASE
+                              WHEN e.name IS NULL THEN 0
                               WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
                                 OR e.name LIKE 'perf:%' OR e.name LIKE 'net:%' OR e.name LIKE 'screen:%'
                               THEN 0 ELSE 1 END) AS acted
@@ -2130,7 +2159,7 @@ export const analytics = {
       devices: s.devices,
       events: s.events,
       avgSessionSec: Math.round(s.avgMs / 1000),
-      bouncedPct: s.sessions ? Math.round((bounced / s.sessions) * 100) : 0,
+      bouncedPct: s.sessions ? Math.min(100, Math.max(0, Math.round((bounced / s.sessions) * 100))) : 0,
     };
   },
 
@@ -2210,7 +2239,7 @@ export const analytics = {
   overview(day = today()) {
     const s = stmt(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT device) AS devices,
                            COALESCE(SUM(events), 0) AS events,
-                           COALESCE(AVG(last_at - started_at), 0) AS avgMs
+                           COALESCE(AVG(MIN(MAX(last_at - started_at, 0), 7200000)), 0) AS avgMs
                     FROM sessions WHERE day = ?`).get(day);
     // A bounce is a visit that did nothing, and "nothing" is not zero events: every session
     // opens with a burst of five or six describing the device and its settings. Counting raw
@@ -2225,6 +2254,7 @@ export const analytics = {
     // not drift.
     const bounced = stmt(`SELECT COUNT(*) AS n FROM (
                             SELECT s.id, SUM(CASE
+                              WHEN e.name IS NULL THEN 0
                               WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
                                 OR e.name LIKE 'perf:%' OR e.name LIKE 'net:%' OR e.name LIKE 'screen:%'
                               THEN 0 ELSE 1 END) AS acted
@@ -2236,7 +2266,7 @@ export const analytics = {
       devices: s.devices,
       events: s.events,
       avgSessionSec: Math.round(s.avgMs / 1000),
-      bouncedPct: s.sessions ? Math.round((bounced / s.sessions) * 100) : 0,
+      bouncedPct: s.sessions ? Math.min(100, Math.max(0, Math.round((bounced / s.sessions) * 100))) : 0,
     };
   },
 
@@ -2244,22 +2274,20 @@ export const analytics = {
    * Returning devices, which is the only measure that says whether the app is actually useful.
    * A device counts as returning when it was seen on an earlier day, not merely earlier today.
    */
-  retention(day = today()) {
-    // Done entirely in SQL. Reading today's devices out and binding them back one parameter each
-    // put a hard ceiling on this — SQLite refuses past 32,766 bind parameters, so on a busy
-    // enough day the dashboard's retention panel would simply start throwing.
-    const total = stmt('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE day = ?').get(day).n;
+  retention(from = today(), to = null) {
+    const start = from;
+    const end = to || from;
+    const total = stmt('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE day BETWEEN ? AND ?').get(start, end)?.n || 0;
     if (!total) return { total: 0, returning: 0, new: 0, returningPct: 0 };
-    const returning = stmt(`SELECT COUNT(*) AS n FROM (
-                              SELECT device FROM sessions WHERE day = ?
-                              INTERSECT
+    const returning = stmt(`SELECT COUNT(DISTINCT device) AS n FROM sessions
+                            WHERE day BETWEEN ? AND ? AND device IN (
                               SELECT device FROM sessions WHERE day < ?
-                            )`).get(day, day).n;
+                            )`).get(start, end, start)?.n || 0;
     return {
       total,
       returning,
-      new: total - returning,
-      returningPct: Math.round((returning / total) * 100),
+      new: Math.max(0, total - returning),
+      returningPct: Math.min(100, Math.max(0, Math.round((returning / total) * 100))),
     };
   },
 
@@ -2324,15 +2352,14 @@ export const analytics = {
   },
 
   /** Which screen people go to first, and which they leave from. */
-  firstScreens(day = today()) {
-    // Ordered by row id, not by timestamp. A batch arrives in one insert loop, so several
-    // events routinely share a millisecond — and every one of them then ties for MIN(at),
-    // making a single visit count as having started on three different screens.
+  firstScreens(from = today(), to = null) {
+    const start = from;
+    const end = to || from;
     return stmt(`SELECT name AS key, COUNT(*) AS n FROM events e
-                 WHERE day = ? AND name LIKE 'screen:%'
+                 WHERE day BETWEEN ? AND ? AND name LIKE 'screen:%'
                    AND id = (SELECT MIN(id) FROM events
                              WHERE session = e.session AND name LIKE 'screen:%')
-                 GROUP BY name ORDER BY n DESC`).all(day);
+                 GROUP BY name ORDER BY n DESC`).all(start, end);
   },
 
   /** Which buses a device looks up, and how often — the per-device history. */
@@ -2441,41 +2468,84 @@ export const analytics = {
     }
   },
 
-  /** Top routes with the most observed arrival times — shows which data we have for delays. */
+  /** Top routes with the most observed arrival times — shows empirical typical arrivals & consistency. */
   arrivalsTopRoutes(limit = 15) {
     try {
-      return stmt(`
+      const rows = stmt(`
         SELECT route, stop_name,
                COUNT(*) AS observations,
-               ROUND(AVG(CASE WHEN sched_min >= 0 THEN ((((arrived_min - sched_min + 720) % 1440) + 1440) % 1440) - 720 ELSE NULL END), 1) AS avg_delay_min
+               ROUND(AVG(arrived_min)) AS avg_arrived_min,
+               MIN(arrived_min) AS min_arr,
+               MAX(arrived_min) AS max_arr
         FROM arrivals
-        GROUP BY route, stop_name
+        WHERE sched_min >= 0
+        GROUP BY route, stop_name, sched_min
         ORDER BY observations DESC LIMIT ?
       `).all(limit);
+
+      const fmtClock = (min) => {
+        const m = (((Math.round(min) % 1440) + 1440) % 1440);
+        const h = Math.floor(m / 60);
+        const mins = m % 60;
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        const displayH = h % 12 || 12;
+        return `${displayH}:${mins.toString().padStart(2, '0')} ${ampm}`;
+      };
+
+      return rows.map((r) => {
+        const spread = Math.max(0, Math.round((r.max_arr - r.min_arr) / 2));
+        return {
+          route: r.route,
+          stop_name: r.stop_name,
+          observations: r.observations,
+          typical_arrival: fmtClock(r.avg_arrived_min),
+          spread_min: spread,
+          window: `±${spread}m`,
+          avg_delay_min: spread,
+        };
+      });
     } catch {
       return [];
     }
   },
 
-  /** Aggregate fleet punctuality and On-Time Performance (OTP) */
+  /** Aggregate fleet schedule consistency and arrival predictability based on real repeated sightings */
   punctualityStats() {
     try {
-      const row = stmt(`
-        SELECT COUNT(*) AS total,
-               SUM(CASE WHEN (arrived_min - sched_min) <= 5 THEN 1 ELSE 0 END) AS on_time,
-               SUM(CASE WHEN (arrived_min - sched_min) > 5 AND (arrived_min - sched_min) <= 30 THEN 1 ELSE 0 END) AS delayed_short,
-               SUM(CASE WHEN (arrived_min - sched_min) > 30 THEN 1 ELSE 0 END) AS delayed_long,
-               ROUND(AVG(CASE WHEN sched_min >= 0 THEN ((((arrived_min - sched_min + 720) % 1440) + 1440) % 1440) - 720 ELSE NULL END), 1) AS avg_delay
+      const groups = stmt(`
+        SELECT COUNT(*) AS obs,
+               MIN(arrived_min) AS min_arr,
+               MAX(arrived_min) AS max_arr
         FROM arrivals
         WHERE sched_min >= 0
-      `).get();
-      if (!row || !row.total) return null;
+        GROUP BY route, stop_name, sched_min
+        HAVING obs >= 2
+      `).all();
+
+      const totalArrivals = stmt('SELECT COUNT(*) AS total FROM arrivals WHERE sched_min >= 0').get()?.total || 0;
+      if (!totalArrivals) return null;
+
+      let consistent = 0, moderate = 0, variable = 0;
+      let totalSpread = 0;
+      for (const g of groups) {
+        const spread = Math.max(0, g.max_arr - g.min_arr);
+        totalSpread += spread;
+        if (spread <= 15) consistent++;
+        else if (spread <= 30) moderate++;
+        else variable++;
+      }
+
+      const totalGroups = groups.length || 1;
+      const avgWindow = Math.round(totalSpread / totalGroups);
+
       return {
-        total: row.total,
-        onTimePct: Math.round((row.on_time / row.total) * 100),
-        delayedShortPct: Math.round((row.delayed_short / row.total) * 100),
-        delayedLongPct: Math.round((row.delayed_long / row.total) * 100),
-        avgDelay: row.avg_delay || 0,
+        total: totalArrivals,
+        groupsAnalyzed: totalGroups,
+        onTimePct: Math.round((consistent / totalGroups) * 100),
+        delayedShortPct: Math.round((moderate / totalGroups) * 100),
+        delayedLongPct: Math.round((variable / totalGroups) * 100),
+        avgWindow,
+        avgDelay: avgWindow,
       };
     } catch {
       return null;
@@ -2570,32 +2640,70 @@ export const apiLogs = {
   stats(from = null, to = null) {
     flushLogs();
     try {
-      let sqlTotal = 'SELECT COUNT(*) AS c FROM api_logs';
-      let sqlErrors = 'SELECT COUNT(*) AS c FROM api_logs WHERE status >= 400';
-      let sqlAvg = 'SELECT AVG(duration_ms) AS avg FROM api_logs';
-      let sqlStatus = 'SELECT status, COUNT(*) AS n FROM api_logs';
+      let whereClause = '';
       const binds = [];
       if (from && to) {
-        sqlTotal += ' WHERE day BETWEEN ? AND ?';
-        sqlErrors += ' AND day BETWEEN ? AND ?';
-        sqlAvg += ' WHERE day BETWEEN ? AND ?';
-        sqlStatus += ' WHERE day BETWEEN ? AND ?';
+        whereClause = ' WHERE day BETWEEN ? AND ?';
         binds.push(from, to);
       } else if (from) {
-        sqlTotal += ' WHERE day = ?';
-        sqlErrors += ' AND day = ?';
-        sqlAvg += ' WHERE day = ?';
-        sqlStatus += ' WHERE day = ?';
+        whereClause = ' WHERE day = ?';
         binds.push(from);
       }
-      sqlStatus += ' GROUP BY status ORDER BY n DESC';
-      const total = stmt(sqlTotal).get(...binds)?.c || 0;
-      const errors = stmt(sqlErrors).get(...binds)?.c || 0;
-      const avgMs = stmt(sqlAvg).get(...binds)?.avg || 0;
-      const byStatus = stmt(sqlStatus).all(...binds);
-      return { total, errors, avgMs: Math.round(avgMs), byStatus };
+
+      const clientWhere = whereClause ? `${whereClause} AND type = 'client_api'` : " WHERE type = 'client_api'";
+      const upstreamWhere = whereClause ? `${whereClause} AND type LIKE 'upstream_%'` : " WHERE type LIKE 'upstream_%'";
+
+      const clientRow = stmt(`
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors,
+               AVG(duration_ms) AS avgMs
+        FROM api_logs ${clientWhere}
+      `).get(...binds) || { total: 0, errors: 0, avgMs: 0 };
+
+      const upstreamRow = stmt(`
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors,
+               AVG(duration_ms) AS avgMs
+        FROM api_logs ${upstreamWhere}
+      `).get(...binds) || { total: 0, errors: 0, avgMs: 0 };
+
+      const totalRow = stmt(`
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors,
+               AVG(duration_ms) AS avgMs
+        FROM api_logs ${whereClause}
+      `).get(...binds) || { total: 0, errors: 0, avgMs: 0 };
+
+      const byStatus = stmt(`
+        SELECT status, COUNT(*) AS n FROM api_logs
+        ${whereClause}
+        GROUP BY status ORDER BY n DESC
+      `).all(...binds);
+
+      return {
+        total: totalRow.total || 0,
+        errors: totalRow.errors || 0,
+        avgMs: Math.round(totalRow.avgMs || 0),
+        byStatus,
+        client: {
+          total: clientRow.total || 0,
+          errors: clientRow.errors || 0,
+          avgMs: Math.round(clientRow.avgMs || 0),
+          errorPct: clientRow.total ? Math.round(((clientRow.errors || 0) / clientRow.total) * 1000) / 10 : 0,
+        },
+        upstream: {
+          total: upstreamRow.total || 0,
+          errors: upstreamRow.errors || 0,
+          avgMs: Math.round(upstreamRow.avgMs || 0),
+          errorPct: upstreamRow.total ? Math.round(((upstreamRow.errors || 0) / upstreamRow.total) * 1000) / 10 : 0,
+        },
+      };
     } catch {
-      return { total: 0, errors: 0, avgMs: 0, byStatus: [] };
+      return {
+        total: 0, errors: 0, avgMs: 0, byStatus: [],
+        client: { total: 0, errors: 0, avgMs: 0, errorPct: 0 },
+        upstream: { total: 0, errors: 0, avgMs: 0, errorPct: 0 },
+      };
     }
   },
 
