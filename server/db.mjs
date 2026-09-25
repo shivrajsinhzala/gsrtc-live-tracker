@@ -414,7 +414,6 @@ function migrate() {
     const seed = db.prepare('INSERT OR IGNORE INTO blocklist (kind, target, reason, created_at) VALUES (?, ?, ?, ?)');
     seed.run('device', '82c0ea4e4fef7e97f5737895', 'Abusive conduct and profanity against developer', Date.now());
     seed.run('ip', '2409:40c1:6006:1b6b:2900:15c6:e7bc:141e', 'Abusive conduct and profanity against developer', Date.now());
-    seed.run('subnet', '2409:40c1:6006:1b6b:', 'Abusive conduct and profanity against developer', Date.now());
   } catch {}
 
   // Which build a crash came from. Added after a release where confirming a fix meant reading
