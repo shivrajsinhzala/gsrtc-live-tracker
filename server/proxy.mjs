@@ -402,7 +402,10 @@ function mobileParam(value) {
 }
 
 /* ------------------------------------------------------------------ fleet cache */
-const FLEET_TTL = 6 * 3600 * 1000;
+// The fleet/plate list barely changes day to day, and fetching it is a ~900KB upstream call, so
+// cache it hard — a full day. Plate search reads this, and it must keep working even when the
+// upstream is briefly unreachable.
+const FLEET_TTL = 24 * 3600 * 1000;
 const normPlate = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export function parsePlateComponents(raw) {
@@ -3421,7 +3424,12 @@ const server = http.createServer(async (req, res) => {
       if (!handler) return send(req, res, 404, { error: 'unknown endpoint' });
 
       const isFeedback = segments[1] === 'feedback';
-      const payload = await readJson(req, isFeedback ? 4 * 1024 * 1024 : MAX_BODY_BYTES);
+      // The phone proxy posts whole upstream responses back here (base64). VehicleMaster alone is
+      // ~900KB (~1.2MB encoded), so the default 8KB cap would silently reject every large response
+      // — which is exactly what left fleet/plate-search empty and timetables timing out.
+      const isProxyResult = segments[1] === 'internal' && segments[2] === 'proxy' && segments[3] === 'result';
+      const bodyLimit = (isFeedback || isProxyResult) ? 8 * 1024 * 1024 : MAX_BODY_BYTES;
+      const payload = await readJson(req, bodyLimit);
       const sliceCount = postRoutes[threePart] ? 4 : (postRoutes[twoPart] ? 3 : 2);
       const rest = segments.slice(sliceCount);
       const { body } = await handler(rest, url.searchParams, payload, req);
