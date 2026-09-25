@@ -20,6 +20,7 @@ test('blocklist seeds the abusive device + exact IP (no subnet to avoid collater
   assert.equal(ip.kind, 'ip');
 
   // Subnet is NOT seeded — multiple Jio users on the same cell tower share the /64 prefix
+  assert.equal(B.isBlocked({ ip: '2409:40c1:6006:1b6b:dead:beef:cafe:0001' }), null);
 });
 
 test('unblocked devices and IPs pass through normally', () => {
