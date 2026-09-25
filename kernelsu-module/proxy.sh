@@ -92,11 +92,13 @@ poll_once() {
     # detached children get frozen by Doze's cgroup freezer when the screen is off — even with the
     # parent holding a wakelock — so results never post. Foreground curls survive Doze, the same
     # way the mint daemon does. Volume is low (a handful of jobs per cycle) so sequential is fine.
-    # `|| [ -n "$JID" ]` runs the body for a final line that has no trailing newline — without it,
-    # read returns false at EOF and the last (often only) job is silently skipped.
+    # Run jobs concurrently (background) so a slow method (timetable upstream can take 10-25s) does
+    # not block the fast live-vehicle polls queued behind it. The parent loop holds a wakelock, so
+    # keep the phone awake/plugged in for these to run reliably. `|| [ -n "$JID" ]` runs the body for
+    # a final line with no trailing newline (otherwise read returns false at EOF and drops it).
     while read -r JID CFG_B64 BODY_B64 || [ -n "$JID" ]; do
         [ -z "$JID" ] && continue
-        run_job "$JID" "$CFG_B64" "$BODY_B64"
+        run_job "$JID" "$CFG_B64" "$BODY_B64" &
         JID=""
     done < "${TMP}/jobs.txt"
 
