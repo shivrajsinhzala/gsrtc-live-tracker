@@ -3565,11 +3565,16 @@ function onStatusClick(e) {
     case 'route':
       stats.track('act:route-view');
       clarity.event(clarity.SmartEvents.TRIP_VIEW_OPEN);
-      if (trip?.tripId) {
-        emit('open-trip', { plate, trip });
-      } else {
-        openAlertSheet();
-      }
+      // Always open the route/trip sheet — never the alert sheet. A dispatch-tracked bus has no
+      // live tripId, so instead of silently opening alerts (which is what this used to do and read
+      // as a broken button), pass the route corridor we do have from the current row so the sheet
+      // shows "MORBI OLD → RAJKOT" with an honest "not live yet" state.
+      emit('open-trip', {
+        plate,
+        trip: trip?.tripId
+          ? trip
+          : { ...(trip || {}), route: trip?.route || localRouteName(clean(lastRow?.RouteName)) },
+      });
       break;
     default: break;
   }
