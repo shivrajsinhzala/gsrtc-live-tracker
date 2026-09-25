@@ -20,7 +20,10 @@
 
 const env = process.env;
 
-let ENABLED = env.PROXY_VIA_PHONE === '1';
+// Read from process.env lazily, not captured at import time: this module is evaluated during the
+// import graph, before upstream.mjs's body runs loadEnvFile(), so a value captured here would miss
+// a flag that lives only in .env. `override` lets an admin toggle it at runtime.
+let override = null;
 // The phone counts as reachable if it has polled within this window. When it has not (off, offline,
 // Doze), sendUpstream falls back to the direct path so behaviour degrades predictably.
 const PHONE_ALIVE_MS = Number(env.PROXY_PHONE_ALIVE_MS || 45000);
@@ -31,8 +34,8 @@ let waiters = [];          // long-poll wakeups waiting for the next enqueue
 let lastPollAt = 0;
 const stats = { enqueued: 0, dispatched: 0, completed: 0, timedOut: 0 };
 
-export function isEnabled() { return ENABLED; }
-export function setEnabled(v) { ENABLED = Boolean(v); }
+export function isEnabled() { return override !== null ? override : process.env.PROXY_VIA_PHONE === '1'; }
+export function setEnabled(v) { override = Boolean(v); }
 export function isPhoneAlive() { return lastPollAt > 0 && (Date.now() - lastPollAt) < PHONE_ALIVE_MS; }
 
 export function getStatus() {
