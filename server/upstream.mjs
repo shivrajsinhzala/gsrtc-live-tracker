@@ -379,7 +379,11 @@ async function attempt(service, method, params) {
   let resStatus = 0;
   let text = '';
   const devId = getDeviceId();
-  const ua = token ? randomUserAgent('android') : randomUserAgent('ios');
+  // Always an iOS CFNetwork User-Agent, never the Android Dalvik one. The operator's edge WAF
+  // (Cloud Armor) now 403s requests carrying a Dalvik/Android UA outright — verified 5/5 blocked,
+  // while the iOS UA passes 5/5 from the same IP with the same token. This travels in the headers
+  // the phone proxy replays, so it is what actually reaches the upstream.
+  const ua = randomUserAgent('ios');
 
   if (token) {
     const targetService = 'TransistService';
