@@ -738,6 +738,22 @@ function advanceWarningHtml() {
     </div>`;
 }
 
+function tomorrowFallbackBannerHtml() {
+  if (!results.length || !results[0]?.isTomorrowFallback) return '';
+  return `
+    <div class="note info" style="margin-bottom: var(--space-3); border-color: var(--line-2); align-items: flex-start; gap: 10px;">
+      <span style="color: var(--brand); flex: none; margin-top: 2px;">${icon('clock', 'i i-sm')}</span>
+      <div style="flex: 1; min-width: 0;">
+        <div style="font-weight: 650; color: var(--ink); font-size: calc(13px * var(--step));">
+          ${esc(t('todayBusesFinishedTitle'))}
+        </div>
+        <div style="font-size: calc(12px * var(--step)); color: var(--ink-2); margin-top: 2px; line-height: 1.45;">
+          ${esc(t('todayBusesFinishedDesc'))}
+        </div>
+      </div>
+    </div>`;
+}
+
 function renderResults() {
   const rows = visibleRows();
   if (rows.length) install.markEngaged();
@@ -788,6 +804,7 @@ function renderResults() {
   container.innerHTML = `
     ${referenceNoteHtml()}
     ${advanceWarningHtml()}
+    ${tomorrowFallbackBannerHtml()}
     ${parentNoteHtml()}
     <h2 class="sec-title">
       <span class="sec-title-count">${esc(t('servicesFound', { n: rows.length }))}</span>

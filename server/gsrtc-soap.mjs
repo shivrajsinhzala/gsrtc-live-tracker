@@ -2,6 +2,8 @@
  * SOAP client module for the GSRTC reservation API.
  */
 
+import * as db from './db.mjs';
+
 export const config = {
   endpoint: 'https://gsrtc.in/GSRTCWSAnd/reservationservice',
   timeoutMs: 12000,
@@ -138,6 +140,8 @@ async function send(method, fetchUrl, fetchOpts) {
         ...fetchOpts,
         signal: AbortSignal.timeout(config.timeoutMs),
       });
+
+      db.gsrtcCalls.record('SOAP/' + method, res.status);
 
       const text = await res.text();
 

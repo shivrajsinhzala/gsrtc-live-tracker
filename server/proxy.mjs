@@ -907,9 +907,11 @@ const routes = {
     const buses = services.map((row) => {
       const tracked = tracker.get(row.BusNo);
       const fallback = !tracked ? (cache.get(`veh:${String(row.BusNo).toUpperCase()}:${date}`) || [])[0] : null;
-      const lat = parseFloat(tracked?.lat ?? fallback?.Latitude);
-      const lng = parseFloat(tracked?.lng ?? fallback?.Longitude);
-      if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return null;
+      const rawLat = tracked?.lat ?? fallback?.Latitude;
+      const rawLng = tracked?.lng ?? fallback?.Longitude;
+      const norm = tracker.normalizeGpsCoordinate(rawLat, rawLng);
+      if (!norm) return null;
+      const { lat, lng } = norm;
       return {
         plate: row.BusNo,
         tripId: row.TripId,
@@ -1258,9 +1260,9 @@ const routes = {
           const { data } = await cached(`vehicle:${plate}`, 20, () => gsrtc.vehicleStatus(plate));
           const item = Array.isArray(data) ? data[0] : data;
           if (!item) return null;
-          const bLat = Number(item.Latitude);
-          const bLng = Number(item.Longitude);
-          if (!bLat || !bLng || bLat === 0 || bLng === 0) return null;
+          const norm = tracker.normalizeGpsCoordinate(item.Latitude, item.Longitude);
+          if (!norm) return null;
+          const { lat: bLat, lng: bLng } = norm;
           const dist = haversineKm(lat, lng, bLat, bLng);
           if (dist <= radiusKm) {
             const isOnTrip = item.Status === 'OnTrip' || item.Status === 'Running';
@@ -1419,6 +1421,10 @@ const routes = {
     const forceReference = query.get('reference') === '1';
     const combine = query.get('combine') !== '0';
 
+    if (from && to && from === to) {
+      return { body: [], ttl: 3600 };
+    }
+
     let rows = [];
     let isReferenceSchedule = false;
     const isToday = date === ymd();
@@ -1451,7 +1457,7 @@ const routes = {
         });
       }
     } else {
-      // 3. 0 buses found for this date — fallback gracefully to standard daily schedule / history
+      // 3. 0 buses found for this date — fallback gracefully to tomorrow (if today) or standard daily schedule / history
       let fallbackRows = [];
       if (!isToday) {
         try {
@@ -1463,31 +1469,50 @@ const routes = {
             fallbackRows = todayData;
           }
         } catch {}
+      } else {
+        // Late evening deadzone: today's departures have concluded. Recover by querying tomorrow's schedule.
+        try {
+          const tmrwDate = ymd(new Date(Date.now() + 86400000));
+          const tmrwKey = `tt:${from}:${to}:${tmrwDate}:${type}:${page}:${pageSize}`;
+          const { data: tmrwData } = await cached(tmrwKey, TTL.timetable,
+            () => gsrtc.timetable({ from, to, date: tmrwDate, type, page, pageSize }),
+            { staleMs: STALE.timetable });
+          if (Array.isArray(tmrwData) && tmrwData.length > 0) {
+            rows = tmrwData.map((r) => ({
+              ...r,
+              dayStatus: 'tomorrow',
+              isTomorrowFallback: true,
+            }));
+            rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
+          }
+        } catch {}
       }
 
-      if (fallbackRows.length === 0) {
-        const stored = db.timetableSearches.findLatest(from, to);
-        if (stored?.rows?.length > 0) fallbackRows = stored.rows;
-      }
-
-      if (fallbackRows.length === 0) {
-        fallbackRows = db.timetableSearches.findCorridorHistory(from, to, 10);
-      }
-
-      if (fallbackRows.length > 0) {
-        if (type !== '0') {
-          fallbackRows = fallbackRows.filter((r) =>
-            String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
+      if (rows.length === 0) {
+        if (fallbackRows.length === 0) {
+          const stored = db.timetableSearches.findLatest(from, to);
+          if (stored?.rows?.length > 0) fallbackRows = stored.rows;
         }
+
+        if (fallbackRows.length === 0) {
+          fallbackRows = db.timetableSearches.findCorridorHistory(from, to, 10);
+        }
+
         if (fallbackRows.length > 0) {
-          rows = fallbackRows.map((r) => ({
-            ...r,
-            BusRunningStatus: 'Scheduled',
-            isReferenceSchedule: true,
-            dayStatus: 'daily',
-          }));
-          isReferenceSchedule = true;
-          rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
+          if (type !== '0') {
+            fallbackRows = fallbackRows.filter((r) =>
+              String(r.ServiceTypeID) === type || String(r.BusServiceType) === type);
+          }
+          if (fallbackRows.length > 0) {
+            rows = fallbackRows.map((r) => ({
+              ...r,
+              BusRunningStatus: 'Scheduled',
+              isReferenceSchedule: true,
+              dayStatus: 'daily',
+            }));
+            isReferenceSchedule = true;
+            rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
+          }
         }
       }
     }
@@ -3110,6 +3135,7 @@ function adminStats({ from, to, isAll }) {
     devices: db.analytics.overviewRange(prev.from, prev.to).devices,
     sessions: db.analytics.overviewRange(prev.from, prev.to).sessions,
     requests: db.metrics.totalRange('endpoint', prev.from, prev.to),
+    gsrtcRequests: db.metrics.totalRange('gsrtc_api', prev.from, prev.to),
   } : null;
   return {
     day,
@@ -3131,6 +3157,12 @@ function adminStats({ from, to, isAll }) {
       requests: isRange ? db.metrics.totalRange('endpoint', from, to) : db.metrics.totalFor('endpoint', day),
       byEndpoint: isRange ? db.metrics.topOverRange('endpoint', { from, to, limit: 50 }) : db.metrics.top('endpoint', { day, limit: 50 }),
       dailyRequests: db.metrics.daily('endpoint', isAll ? 365 : 30),
+    },
+    gsrtc: db.gsrtcCalls.stats(from, to, isAll),
+    subsystems: {
+      token: tokenProvider.getStatus?.() || null,
+      phone: phoneProxy.getStatus?.() || null,
+      prewarmer: corridorPrewarmer.config?.enabled ? { enabled: true, isCommuterHours: corridorPrewarmer.isCommuterHours?.() } : null,
     },
     buses: {
       lookupsToday: isRange ? db.metrics.totalRange('plate', from, to) : db.metrics.totalFor('plate', day),

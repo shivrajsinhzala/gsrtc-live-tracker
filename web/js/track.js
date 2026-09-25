@@ -2141,6 +2141,8 @@ function renderFabs() {
     const hasFix = fixes.length > 0;
     const isFollowing = Boolean(map && !map._stUserMoved);
     el.innerHTML = `
+      ${hasFix ? `<button class="iconbtn bordered" data-act="refresh-track" title="${esc(t('refreshTrack'))}"
+        aria-label="${esc(t('refreshTrack'))}">${icon('refresh')}</button>` : ''}
       ${hasFix ? `<button class="iconbtn bordered${isFollowing ? ' on' : ''}" data-act="recentre" title="${esc(t('recenter'))}"
         aria-label="${esc(t('recenter'))}">${icon('crosshair')}</button>` : ''}
       <button class="iconbtn bordered" data-act="me" title="${esc(t('fromYou'))}"
@@ -3187,6 +3189,9 @@ function head(state, row = null) {
         <div class="head-meta">
           <span class="badge ${cls}">${label}</span>
           ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
+          <button class="iconbtn borderless refresh-live-btn" data-act="refresh-track" title="${esc(t('refreshTrack'))}" aria-label="${esc(t('refreshTrack'))}" style="padding: 2px 4px; min-height: 24px; min-width: 24px; color: var(--ink-2);">
+            ${icon('refresh', 'i i-xs')}
+          </button>
         </div>
       </div>
     </div>`;
@@ -3646,11 +3651,17 @@ function onStatusClick(e) {
       }
       break;
     }
-    case 'refresh-track':
+    case 'refresh-track': {
       clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
       consecutive404 = 0;
-      poll();
+      const refIcon = btn.querySelector('.i');
+      if (refIcon) refIcon.classList.add('spin');
+      toast(t('refreshing'), 'refresh');
+      poll().finally(() => {
+        if (refIcon) refIcon.classList.remove('spin');
+      });
       break;
+    }
     case 'resume-tracking':
       resumeTracking();
       break;

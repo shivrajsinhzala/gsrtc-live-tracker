@@ -308,6 +308,48 @@ function tick() {
   for (const entry of due) poll(entry);
 }
 
+/**
+ * Normalises GPS coordinates, repairing raw NMEA DDMM.MMMM and DDDMM.MMMM
+ * format emitted by buggy on-board GPS trackers.
+ */
+export function normalizeGpsCoordinate(lat, lng) {
+  let cleanLat = Number(lat);
+  let cleanLng = Number(lng);
+  if (!Number.isFinite(cleanLat) || !Number.isFinite(cleanLng)) return null;
+  if (cleanLat === 0 && cleanLng === 0) return null;
+
+  // Raw NMEA latitude DDMM.MMMM (e.g. 2238.0378 -> 22 deg + 38.0378' = 22.63396 deg)
+  if (cleanLat > 90 && cleanLat < 9000) {
+    const deg = Math.floor(cleanLat / 100);
+    const min = cleanLat - deg * 100;
+    cleanLat = deg + min / 60;
+  } else if (cleanLat < -90 && cleanLat > -9000) {
+    const absLat = Math.abs(cleanLat);
+    const deg = Math.floor(absLat / 100);
+    const min = absLat - deg * 100;
+    cleanLat = -(deg + min / 60);
+  }
+
+  // Raw NMEA longitude DDDMM.MMMM (e.g. 7211.71 -> 72 deg + 11.71' = 72.19517 deg)
+  if (cleanLng > 180 && cleanLng < 18000) {
+    const deg = Math.floor(cleanLng / 100);
+    const min = cleanLng - deg * 100;
+    cleanLng = deg + min / 60;
+  } else if (cleanLng < -180 && cleanLng > -18000) {
+    const absLng = Math.abs(cleanLng);
+    const deg = Math.floor(absLng / 100);
+    const min = absLng - deg * 100;
+    cleanLng = -(deg + min / 60);
+  }
+
+  // Final sanity clamp: valid latitude is -90..90, longitude is -180..180
+  if (cleanLat < -90 || cleanLat > 90 || cleanLng < -180 || cleanLng > 180) {
+    return null;
+  }
+
+  return { lat: cleanLat, lng: cleanLng };
+}
+
 async function poll(entry) {
   entry.lastPolled = Date.now();
   inFlight += 1;
@@ -321,8 +363,9 @@ async function poll(entry) {
     if (!row) return;
     entry.row = row;
 
-    const lat = parseFloat(row.Latitude), lng = parseFloat(row.Longitude);
-    if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return;
+    const norm = normalizeGpsCoordinate(row.Latitude, row.Longitude);
+    if (!norm) return;
+    const { lat, lng } = norm;
 
     const previous = entry.fixes[entry.fixes.length - 1];
     // Identical coordinates still count as evidence the bus has not moved, but there is no

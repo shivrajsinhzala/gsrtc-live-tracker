@@ -36,7 +36,7 @@ export const NAV = [
     { id: 'overview', title: 'Overview', sub: 'Everything at a glance', icon: 'grid' },
     { id: 'health', title: 'Fleet & uptime', sub: 'Buses on the map, upstream health', icon: 'activity' },
     { id: 'capacity', title: 'Capacity', sub: 'Headroom and limits', icon: 'gauge' },
-    { id: 'apilogs', title: 'API traffic', sub: 'Requests, errors, latency', icon: 'bars' },
+    { id: 'apilogs', title: 'API & GSRTC', sub: 'Origin calls, cache, telemetry', icon: 'bars' },
   ] },
   { group: 'Riders', items: [
     { id: 'people', title: 'Audience', sub: 'Who showed up, and from where', icon: 'users' },
@@ -1460,12 +1460,14 @@ const VIEWS = {
         kpiCard('Server memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'up ' + fmtDur(d.server.uptimeSec), 'memory'),
       ]);
       html += bandLabel('Selected range', rangeLabelText());
+      const gsrtcTotal = (d.gsrtc && d.gsrtc.total) || 0;
+      const gsrtcLifetime = (d.gsrtc && d.gsrtc.lifetime) || 0;
       html += kpiGrid([
         kpiCard('Unique devices', num(d.people.devices), num(d.people.sessions) + ' sessions ' + deltaBadge(d.people.devices, d.compare && d.compare.devices), 'devices'),
         kpiCard('Avg time in app', fmtDur(d.people.avgSessionSec), 'per session ' + String.fromCharCode(183) + ' ' + pct(d.people.bouncedPct) + ' bounced', 'avgsession'),
         kpiCard('Returning rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total), 'returning'),
-        kpiCard('API requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests), 'requests'),
-        kpiCard('Rider reports', num(d.community.reports), num(d.community.subscriptions) + ' push subscribers', 'reports'),
+        kpiCard('Commuter requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests), 'requests'),
+        kpiCard('GSRTC origin calls', num(gsrtcTotal), num(gsrtcLifetime) + ' lifetime ' + deltaBadge(gsrtcTotal, d.compare && d.compare.gsrtcRequests), 'gsrtccalls'),
       ]);
       html += '<div class="grid">';
       html += card('Daily Growth & Traffic', '<div class="chart-head"><span>Devices &amp; sessions</span><div class="chart-legend"><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--accent)"></i>Devices</span><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--purple)"></i>Sessions</span></div></div>' + chartCanvas('chart-growth'));
@@ -1508,6 +1510,7 @@ const VIEWS = {
       setKpi('avgsession', fmtDur(d.people.avgSessionSec));
       setKpi('returning', pct(d.people.retention.returningPct));
       setKpi('requests', num(d.traffic.requests));
+      setKpi('gsrtccalls', num(d.gsrtc ? d.gsrtc.total : 0), num(d.gsrtc ? d.gsrtc.lifetime : 0) + ' lifetime');
       setKpi('reports', num(d.community.reports));
       if (activeMaps['map-overview-fleet']) {
         updateFleetMapMarkers(activeMaps['map-overview-fleet'], d.buses.activeWatched);
@@ -1601,22 +1604,272 @@ const VIEWS = {
 
   apilogs: {
     render: function (d) {
-      let html = '<div class="grid kpis">';
-      html += kpiCard('API Requests', num(d.apiLogs.total), 'this range');
-      html += kpiCard('Errors (4xx/5xx)', num(d.apiLogs.errors), d.apiLogs.total ? pct((d.apiLogs.errors / d.apiLogs.total) * 100) + ' of requests' : '');
-      html += kpiCard('Avg Latency', Math.round(d.apiLogs.avgMs || 0) + ' ms', '');
+      const gsrtc = d.gsrtc || { total: 0, lifetime: 0, byMethod: [], byStatus: [], daily: [] };
+      const clientTotal = (d.traffic && d.traffic.requests) || 0;
+      const gsrtcTotal = gsrtc.total || 0;
+      const gsrtcLifetime = gsrtc.lifetime || 0;
+      const savedRequests = Math.max(0, clientTotal - gsrtcTotal);
+      const cacheOffloadPct = clientTotal ? Math.round((savedRequests / clientTotal) * 100) : 0;
+      const errorCount = (d.apiLogs && d.apiLogs.errors) || 0;
+      const errorPct = clientTotal ? pct((errorCount / clientTotal) * 100) : '0%';
+      const prevCompare = d.compare;
+
+      let html = '';
+
+      // 1. Subsystem Telemetry Pills
+      const sub = d.subsystems || {};
+      const token = sub.token || {};
+      const phone = sub.phone || {};
+      const pre = sub.prewarmer || {};
+      html += '<div class="subsystem-bar">';
+      if (token.valid) {
+        html += '<span class="subsystem-pill"><span class="dot live"></span>Play Integrity: <b>Valid (' + (token.remainingMinutes || 0) + 'm remaining)</b></span>';
+      } else if (token.hasToken) {
+        html += '<span class="subsystem-pill"><span class="dot warn"></span>Play Integrity: <b>Refreshing token</b></span>';
+      } else {
+        html += '<span class="subsystem-pill"><span class="dot off"></span>Play Integrity: <b>Unconfigured / Legacy</b></span>';
+      }
+      if (token.hasAdb) {
+        html += '<span class="subsystem-pill"><span class="dot live"></span>ADB Hardware Device: <b>Connected</b></span>';
+      }
+      if (phone.phoneAlive) {
+        html += '<span class="subsystem-pill"><span class="dot live"></span>Residential Phone Bridge: <b>Online (' + (phone.lastPollAgoSeconds || 0) + 's ping)</b></span>';
+      } else if (phone.enabled) {
+        html += '<span class="subsystem-pill"><span class="dot warn"></span>Residential Phone Bridge: <b>Waiting for phone</b></span>';
+      } else {
+        html += '<span class="subsystem-pill"><span class="dot live"></span>Egress: <b>Direct / Cloudflare Relay</b></span>';
+      }
+      if (pre.enabled) {
+        html += '<span class="subsystem-pill"><span class="dot live"></span>Corridor Pre-warmer: <b>' + (pre.isCommuterHours ? 'Active' : 'Idle (Night)') + '</b></span>';
+      }
       html += '</div>';
-      html += '<div class="grid one">' + card('Daily API Request Volume', chartCanvas('chart-api-volume')) + '</div>';
-      html += '<div class="grid one">' + card('Live GSRTC Probe', '<div class="probe-box"><div class="card-sub">Send a live request straight to the upstream operator API, bypassing cache.</div><div class="probe-form">' +
+
+      // 2. Cloudflare Edge vs Origin Pipeline Cards
+      html += '<div class="cf-pipeline-wrap">';
+      html += '<div class="cf-pipe-card">';
+      html += '<div class="cf-pipe-icon">' + (ICONS.users || '') + '</div>';
+      html += '<div class="cf-pipe-body"><div class="cf-pipe-label">1. Commuter Edge Traffic</div><div class="cf-pipe-val">' + num(clientTotal) + '</div><div class="cf-pipe-sub">Incoming rider app hits ' + (prevCompare ? deltaBadge(clientTotal, prevCompare.requests) : '') + '</div></div>';
+      html += '</div>';
+
+      html += '<div class="cf-pipe-card">';
+      html += '<div class="cf-pipe-icon" style="color:var(--good)">' + (ICONS.shield || ICONS.activity || '') + '</div>';
+      html += '<div class="cf-pipe-body"><div class="cf-pipe-label">2. Origin Cache Shield</div><div class="cf-pipe-val">' + pct(cacheOffloadPct) + ' <span style="font-size:11.5px;font-weight:600;color:var(--good)">absorbed</span></div><div class="cf-pipe-sub">' + num(savedRequests) + ' calls spared from GSRTC</div></div>';
+      html += '</div>';
+
+      html += '<div class="cf-pipe-card">';
+      html += '<div class="cf-pipe-icon" style="color:var(--accent)">' + (ICONS.server || ICONS.bars || '') + '</div>';
+      html += '<div class="cf-pipe-body"><div class="cf-pipe-label">3. GSRTC Origin Calls</div><div class="cf-pipe-val">' + num(gsrtcTotal) + '</div><div class="cf-pipe-sub">Dispatched to GSRTC servers ' + (prevCompare ? deltaBadge(gsrtcTotal, prevCompare.gsrtcRequests) : '') + '</div></div>';
+      html += '</div>';
+
+      html += '<div class="cf-pipe-card">';
+      html += '<div class="cf-pipe-icon" style="color:var(--purple)">' + (ICONS.database || '') + '</div>';
+      html += '<div class="cf-pipe-body"><div class="cf-pipe-label">Total GSRTC Calls (All-Time)</div><div class="cf-pipe-val">' + num(gsrtcLifetime) + '</div><div class="cf-pipe-sub">Lifetime calls to operator</div></div>';
+      html += '</div>';
+      html += '</div>';
+
+      // 3. Google Search Console Performance Scorecards Bar (Interactive Tabs above Chart)
+      html += '<div class="card" style="padding:0;overflow:hidden;margin-bottom:12px">';
+      html += '<div class="gsc-scorecards-bar" style="margin-bottom:0;border:none;border-radius:0;border-bottom:1px solid var(--border)">';
+      html += '<div class="gsc-scorecard active" id="sc-gsrtc" style="--sc-color:var(--accent)">' +
+        '<div class="gsc-sc-label"><span class="gsc-sc-dot"></span>Total GSRTC Calls</div>' +
+        '<div class="gsc-sc-val">' + num(gsrtcTotal) + '</div>' +
+        '<div class="gsc-sc-sub">' + num(gsrtcLifetime) + ' lifetime all-time</div>' +
+        '</div>';
+      html += '<div class="gsc-scorecard active" id="sc-commuter" style="--sc-color:var(--purple)">' +
+        '<div class="gsc-sc-label"><span class="gsc-sc-dot"></span>Commuter Requests</div>' +
+        '<div class="gsc-sc-val">' + num(clientTotal) + '</div>' +
+        '<div class="gsc-sc-sub">Internal app traffic</div>' +
+        '</div>';
+      html += '<div class="gsc-scorecard" id="sc-shield" style="--sc-color:var(--good);cursor:default">' +
+        '<div class="gsc-sc-label"><span class="gsc-sc-dot"></span>Cache Shield %</div>' +
+        '<div class="gsc-sc-val">' + pct(cacheOffloadPct) + '</div>' +
+        '<div class="gsc-sc-sub">' + num(savedRequests) + ' requests saved</div>' +
+        '</div>';
+      html += '<div class="gsc-scorecard" id="sc-errors" style="--sc-color:var(--warn);cursor:default">' +
+        '<div class="gsc-sc-label"><span class="gsc-sc-dot"></span>Errors &amp; Latency</div>' +
+        '<div class="gsc-sc-val">' + num(errorCount) + '</div>' +
+        '<div class="gsc-sc-sub">' + Math.round((d.apiLogs && d.apiLogs.avgMs) || 0) + ' ms avg ' + String.fromCharCode(183) + ' ' + errorPct + '</div>' +
+        '</div>';
+      html += '</div>';
+
+      // Chart area
+      html += '<div style="padding:16px 18px">' +
+        '<div class="chart-head"><span>Daily Volume Trend</span>' +
+        '<div class="chart-legend">' +
+        '<span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--accent)"></i>GSRTC Origin Calls</span>' +
+        '<span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--purple)"></i>Commuter Requests</span>' +
+        '</div></div>' +
+        chartCanvas('chart-api-volume') +
+        '</div>';
+      html += '</div>';
+
+      // 4. Dimension Sub-Tabs
+      html += '<div class="card">' +
+        '<div class="dim-tabs" id="traffic-dim-tabs">' +
+        '<button type="button" class="dim-tab active" data-tab="tab-methods">GSRTC Upstream Methods (' + ((gsrtc.byMethod && gsrtc.byMethod.length) || 0) + ')</button>' +
+        '<button type="button" class="dim-tab" data-tab="tab-status">Status Codes (' + ((gsrtc.byStatus && gsrtc.byStatus.length) || 0) + ')</button>' +
+        '<button type="button" class="dim-tab" data-tab="tab-endpoints">Commuter API Endpoints (' + ((d.traffic && d.traffic.byEndpoint && d.traffic.byEndpoint.length) || 0) + ')</button>' +
+        '<button type="button" class="dim-tab" data-tab="tab-logs">Recent Traffic Log</button>' +
+        '<button type="button" class="dim-tab" data-tab="tab-probe">Live GSRTC Probe</button>' +
+        '</div>' +
+        '<div id="traffic-tab-methods" class="dim-tab-panel"><div id="methods-table"></div></div>' +
+        '<div id="traffic-tab-status" class="dim-tab-panel" style="display:none"><div id="status-table"></div></div>' +
+        '<div id="traffic-tab-endpoints" class="dim-tab-panel" style="display:none"><div id="endpoints-table"></div></div>' +
+        '<div id="traffic-tab-logs" class="dim-tab-panel" style="display:none"><div id="apilogs-table"></div></div>' +
+        '<div id="traffic-tab-probe" class="dim-tab-panel" style="display:none">' +
+        '<div class="probe-box"><div class="card-sub" style="margin-bottom:8px">Send a live request straight to the upstream GSRTC API, bypassing cache.</div><div class="probe-form">' +
         '<select class="field-select" id="probe-target"><option value="plate">Track a plate</option><option value="timetable">Timetable lookup</option></select>' +
         '<input class="field-input" id="probe-plate" placeholder="GJ-18-ZT-1234" style="min-width:160px">' +
-        '<button class="btn-sm primary" type="button" id="probe-send">Send</button></div><div id="probe-result" style="margin-top:10px"></div></div>') + '</div>';
-      html += '<div class="grid one">' + card('API Traffic Log', '<div id="apilogs-table"></div>') + '</div>';
+        '<button class="btn-sm primary" type="button" id="probe-send">Send Probe</button></div><div id="probe-result" style="margin-top:10px"></div></div>' +
+        '</div>' +
+        '</div>';
+
       return html;
     },
     mount: function (d) {
-      const chart = Charts.line($('#chart-api-volume'), [{ label: 'Requests', color: 'var(--accent)', points: d.traffic.dailyRequests.map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; }) }], { formatY: function (v) { return Math.round(v).toLocaleString(); } });
-      mountedCleanups.push(chart.stop);
+      let showGsrtc = true;
+      let showClient = true;
+      let activeChart = null;
+
+      function renderVolumeChart() {
+        if (activeChart && activeChart.stop) activeChart.stop();
+        const series = [];
+        if (showGsrtc) {
+          series.push({
+            label: 'GSRTC Origin Calls',
+            color: 'var(--accent)',
+            points: ((d.gsrtc && d.gsrtc.daily) || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; })
+          });
+        }
+        if (showClient) {
+          series.push({
+            label: 'Commuter Hits',
+            color: 'var(--purple)',
+            points: ((d.traffic && d.traffic.dailyRequests) || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; })
+          });
+        }
+        if (!series.length) {
+          series.push({
+            label: 'GSRTC Origin Calls',
+            color: 'var(--accent)',
+            points: ((d.gsrtc && d.gsrtc.daily) || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; })
+          });
+        }
+        activeChart = Charts.line($('#chart-api-volume'), series, {
+          formatY: function (v) { return Math.round(v).toLocaleString(); }
+        });
+        mountedCleanups.push(activeChart.stop);
+      }
+      renderVolumeChart();
+
+      const scGsrtc = $('#sc-gsrtc');
+      if (scGsrtc) {
+        scGsrtc.addEventListener('click', function () {
+          showGsrtc = !showGsrtc;
+          scGsrtc.classList.toggle('active', showGsrtc);
+          renderVolumeChart();
+        });
+      }
+      const scCommuter = $('#sc-commuter');
+      if (scCommuter) {
+        scCommuter.addEventListener('click', function () {
+          showClient = !showClient;
+          scCommuter.classList.toggle('active', showClient);
+          renderVolumeChart();
+        });
+      }
+
+      $all('#traffic-dim-tabs .dim-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          $all('#traffic-dim-tabs .dim-tab').forEach(function (t) { t.classList.remove('active'); });
+          tab.classList.add('active');
+          const targetId = tab.dataset.tab;
+          $all('.dim-tab-panel').forEach(function (p) { p.style.display = 'none'; });
+          const targetPanel = $('#traffic-' + targetId);
+          if (targetPanel) targetPanel.style.display = 'block';
+        });
+      });
+
+      const methodTotal = (d.gsrtc && d.gsrtc.total) || 1;
+      const methodRows = ((d.gsrtc && d.gsrtc.byMethod) || []).map(function (m) {
+        const sharePct = Math.round((m.n / methodTotal) * 100);
+        return { method: m.key, n: m.n, share: sharePct };
+      });
+      tableComp($('#methods-table'), {
+        rows: methodRows, pageSize: 25, defaultSort: 'n', defaultDir: 'desc',
+        columns: [
+          { key: 'method', label: 'Upstream GSRTC Method / Endpoint' },
+          { key: 'n', label: 'Calls', width: '110px', render: function (r) { return '<b style="font-family:var(--font-mono)">' + num(r.n) + '</b>'; } },
+          {
+            key: 'share', label: 'Share of Traffic', width: '180px',
+            render: function (r) {
+              return '<div class="inline-share-bar">' +
+                '<div class="share-track"><div class="share-fill" style="width:' + Math.max(3, r.share) + '%"></div></div>' +
+                '<span class="share-num">' + r.share + '%</span>' +
+                '</div>';
+            }
+          },
+        ],
+      });
+
+      const statusTotal = (d.gsrtc && d.gsrtc.total) || 1;
+      const statusRows = ((d.gsrtc && d.gsrtc.byStatus) || []).map(function (s) {
+        const sharePct = Math.round((s.n / statusTotal) * 100);
+        let desc = 'Operator responded';
+        if (s.key === '200') desc = '200 OK — Successful upstream response';
+        else if (s.key === '401') desc = '401 Unauthorized — Attestation token expired / refreshed';
+        else if (s.key === '502') desc = '502 Bad Gateway — Upstream operator backend fault';
+        else if (s.key === '504') desc = '504 Timeout — Operator server exceeded response limit';
+        else if (s.key === '403') desc = '403 Forbidden — Edge WAF Cloud Armor filter';
+        return { status: s.key, n: s.n, share: sharePct, desc: desc };
+      });
+      tableComp($('#status-table'), {
+        rows: statusRows, pageSize: 25, defaultSort: 'n', defaultDir: 'desc',
+        columns: [
+          {
+            key: 'status', label: 'HTTP Status', width: '120px',
+            render: function (r) {
+              const code = Number(r.status);
+              const cls = code >= 500 ? 'bad' : (code >= 400 ? 'warn' : 'good');
+              return '<span class="badge ' + cls + '">' + r.status + '</span>';
+            }
+          },
+          { key: 'desc', label: 'Description & Meaning' },
+          { key: 'n', label: 'Count', width: '100px', render: function (r) { return '<b style="font-family:var(--font-mono)">' + num(r.n) + '</b>'; } },
+          {
+            key: 'share', label: 'Share', width: '160px',
+            render: function (r) {
+              return '<div class="inline-share-bar">' +
+                '<div class="share-track"><div class="share-fill" style="width:' + Math.max(3, r.share) + '%;background:var(--warn)"></div></div>' +
+                '<span class="share-num">' + r.share + '%</span>' +
+                '</div>';
+            }
+          },
+        ],
+      });
+
+      const endTotal = (d.traffic && d.traffic.requests) || 1;
+      const endpointRows = ((d.traffic && d.traffic.byEndpoint) || []).map(function (e) {
+        const sharePct = Math.round((e.n / endTotal) * 100);
+        return { endpoint: e.key, n: e.n, share: sharePct };
+      });
+      tableComp($('#endpoints-table'), {
+        rows: endpointRows, pageSize: 25, defaultSort: 'n', defaultDir: 'desc',
+        columns: [
+          { key: 'endpoint', label: 'Client /api/* Route' },
+          { key: 'n', label: 'Hits', width: '110px', render: function (r) { return '<b style="font-family:var(--font-mono)">' + num(r.n) + '</b>'; } },
+          {
+            key: 'share', label: 'Share', width: '160px',
+            render: function (r) {
+              return '<div class="inline-share-bar">' +
+                '<div class="share-track"><div class="share-fill" style="width:' + Math.max(3, r.share) + '%;background:var(--purple)"></div></div>' +
+                '<span class="share-num">' + r.share + '%</span>' +
+                '</div>';
+            }
+          },
+        ],
+      });
+
       $('#probe-send').addEventListener('click', async function () {
         const target = $('#probe-target').value, plate = $('#probe-plate').value.trim();
         $('#probe-result').innerHTML = '<div class="empty">Sending' + String.fromCharCode(8230) + '</div>';
@@ -1626,8 +1879,9 @@ const VIEWS = {
           $('#probe-result').innerHTML = '<div class="code-box">' + esc(JSON.stringify(data, null, 2)) + '</div>';
         } catch (e) { $('#probe-result').innerHTML = '<div class="empty">Probe failed</div>'; }
       });
+
       tableComp($('#apilogs-table'), {
-        rows: d.apiLogs.recent, pageSize: 25,
+        rows: (d.apiLogs && d.apiLogs.recent) || [], pageSize: 25,
         columns: [
           { key: 'endpoint', label: 'Endpoint' },
           { key: 'method', label: 'Method', width: '70px' },
@@ -1635,7 +1889,11 @@ const VIEWS = {
           { key: 'duration_ms', label: 'Time', width: '70px', render: function (r) { return Math.round(r.duration_ms) + 'ms'; } },
           { key: 'at', label: 'When', render: function (r) { return fmtDate(r.at); } },
         ],
-        onRowClick: function (id) { const row = d.apiLogs.recent.filter(function (r) { return String(r.id) === id; })[0]; if (row) inspectRawRow('api_logs', row); },
+        onRowClick: function (id) {
+          const rows = (d.apiLogs && d.apiLogs.recent) || [];
+          const row = rows.filter(function (r) { return String(r.id) === id; })[0];
+          if (row) inspectRawRow('api_logs', row);
+        },
       });
     },
   },

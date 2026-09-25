@@ -408,6 +408,8 @@ async function attempt(service, method, params) {
       text = await res.text();
       const durationMs = Date.now() - startedAt;
 
+      db.gsrtcCalls.record(method, resStatus);
+
       const isRoutineVehiclePoll = isVehicleMethod(method) || method === 'GetBusTrackerDetails_V1';
       if (!res.ok || !isRoutineVehiclePoll) {
         db.apiLogs.record({
@@ -434,6 +436,7 @@ async function attempt(service, method, params) {
       return unwrap(text, method);
     } catch (err) {
       if (!resStatus) {
+        db.gsrtcCalls.record(method, err.name === 'TimeoutError' ? 504 : 502);
         db.apiLogs.record({
           type: 'upstream_json',
           method: 'POST',
@@ -487,6 +490,8 @@ async function attempt(service, method, params) {
     text = await res.text();
     const durationMs = Date.now() - startedAt;
 
+    db.gsrtcCalls.record(targetMethod, resStatus);
+
     const isRoutineVehiclePoll = isVehicleMethod(method) || method === 'GetBusTrackerDetails_V1';
     if (!res.ok || !isRoutineVehiclePoll) {
       db.apiLogs.record({
@@ -507,6 +512,7 @@ async function attempt(service, method, params) {
     return unwrap(text, method);
   } catch (err) {
     if (!resStatus) {
+      db.gsrtcCalls.record(targetMethod, err.name === 'TimeoutError' ? 504 : 502);
       db.apiLogs.record({
         type: 'upstream_asmx',
         method: 'POST',

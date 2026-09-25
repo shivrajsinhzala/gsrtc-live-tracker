@@ -535,6 +535,15 @@ function migrate() {
   db.exec(`UPDATE reports SET level = ${OCCUPANCY.seats} WHERE kind = 'seats' AND level IS NULL`);
   db.exec("UPDATE reports SET kind = 'cancelled' WHERE kind = 'no_show'");
 
+  // Seed lifetime GSRTC request counter if not yet set
+  try {
+    const existing = db.prepare("SELECT value FROM state WHERE key = 'gsrtc_requests_lifetime'").get();
+    if (!existing) {
+      const pastUpstream = db.prepare("SELECT COUNT(*) AS c FROM api_logs WHERE type LIKE 'upstream%'").get()?.c || 0;
+      db.prepare("INSERT INTO state (key, value) VALUES ('gsrtc_requests_lifetime', ?)").run(String(pastUpstream));
+    }
+  } catch {}
+
   seedColloquialAliases();
 }
 
@@ -868,47 +877,55 @@ export const arrivals = {
    */
   reputation(route, stopName, schedMin, { minSamples = 5, days = 60 } = {}) {
     if (!Number.isFinite(schedMin) || schedMin < 0) return null;
+    const roundedSched = Math.round(schedMin);
     const rows = stmt(`SELECT arrived_min FROM arrivals
                        WHERE route = ? COLLATE NOCASE AND stop_name = ?
-                         AND sched_min = ? AND observed_at > ?
-                       ORDER BY arrived_min`)
-      .all(tidyRoute(route), stopName, Math.round(schedMin), Date.now() - days * 86400000);
+                         AND sched_min = ? AND observed_at > ?`)
+      .all(tidyRoute(route), stopName, roundedSched, Date.now() - days * 86400000);
     if (rows.length < minSamples) return null;
 
-    const values = rows.map((r) => r.arrived_min);
-    const at = (q) => values[Math.min(values.length - 1, Math.floor(q * values.length))];
-    const median = at(0.5);
+    // Continuous circular minute relative to schedMin, preserving midnight crossings:
+    // e.g. 23:55 sched (1435) and 00:05 arr (5) -> diff +10 -> 1445 continuous min
+    const circularDiff = (arr, sch) => ((((arr - sch + 720) % 1440) + 1440) % 1440) - 720;
+    const contValues = rows.map((r) => roundedSched + circularDiff(r.arrived_min, roundedSched)).sort((a, b) => a - b);
+    const at = (q) => contValues[Math.min(contValues.length - 1, Math.floor(q * contValues.length))];
+    const normClock = (m) => (((Math.round(m) % 1440) + 1440) % 1440);
+
     return {
-      samples: values.length,
-      typicalArrivalMin: median,
-      earliestMin: values[0],
-      latestMin: values[values.length - 1],
+      samples: contValues.length,
+      typicalArrivalMin: normClock(at(0.5)),
+      earliestMin: normClock(contValues[0]),
+      latestMin: normClock(contValues[contValues.length - 1]),
       // How tightly the service clusters. A wide spread means the timetable is a suggestion.
-      spreadMin: at(0.9) - at(0.1),
+      spreadMin: Math.max(0, Math.round(at(0.9) - at(0.1))),
     };
   },
   /** Every stop on a route we have enough observations for, in one query. */
   reputationForRoute(route, schedMin, { minSamples = 5, days = 60 } = {}) {
     if (!Number.isFinite(schedMin) || schedMin < 0) return {};
+    const roundedSched = Math.round(schedMin);
     const rows = stmt(`SELECT stop_name, arrived_min FROM arrivals
-                       WHERE route = ? COLLATE NOCASE AND sched_min = ? AND observed_at > ?
-                       ORDER BY stop_name, arrived_min`)
-      .all(tidyRoute(route), Math.round(schedMin), Date.now() - days * 86400000);
+                       WHERE route = ? COLLATE NOCASE AND sched_min = ? AND observed_at > ?`)
+      .all(tidyRoute(route), roundedSched, Date.now() - days * 86400000);
+
+    const circularDiff = (arr, sch) => ((((arr - sch + 720) % 1440) + 1440) % 1440) - 720;
+    const normClock = (m) => (((Math.round(m) % 1440) + 1440) % 1440);
 
     const byStop = new Map();
     for (const row of rows) {
       if (!byStop.has(row.stop_name)) byStop.set(row.stop_name, []);
-      byStop.get(row.stop_name).push(row.arrived_min);
+      byStop.get(row.stop_name).push(roundedSched + circularDiff(row.arrived_min, roundedSched));
     }
 
     const out = {};
     for (const [stop, values] of byStop) {
       if (values.length < minSamples) continue;
+      values.sort((a, b) => a - b);
       const at = (q) => values[Math.min(values.length - 1, Math.floor(q * values.length))];
       out[stop] = {
         samples: values.length,
-        typicalArrivalMin: at(0.5),
-        spreadMin: at(0.9) - at(0.1),
+        typicalArrivalMin: normClock(at(0.5)),
+        spreadMin: Math.max(0, Math.round(at(0.9) - at(0.1))),
       };
     }
     return out;
@@ -1321,6 +1338,10 @@ export const state = {
   set(key, value) {
     stmt(`INSERT INTO state (key, value) VALUES (?, ?)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, String(value));
+  },
+  increment(key, delta = 1) {
+    stmt(`INSERT INTO state (key, value) VALUES (?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = PRINTF('%d', CAST(COALESCE(value, '0') AS INTEGER) + ?)`).run(key, String(delta), delta);
   },
 };
 
@@ -2325,7 +2346,7 @@ export const analytics = {
       return stmt(`
         SELECT route, stop_name,
                COUNT(*) AS observations,
-               ROUND(AVG(CASE WHEN sched_min >= 0 THEN arrived_min - sched_min ELSE NULL END), 1) AS avg_delay_min
+               ROUND(AVG(CASE WHEN sched_min >= 0 THEN ((((arrived_min - sched_min + 720) % 1440) + 1440) % 1440) - 720 ELSE NULL END), 1) AS avg_delay_min
         FROM arrivals
         GROUP BY route, stop_name
         ORDER BY observations DESC LIMIT ?
@@ -2458,6 +2479,69 @@ export const apiLogs = {
       const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
       stmt('DELETE FROM api_logs WHERE day < ?').run(cutoff);
     } catch {}
+  },
+};
+
+/**
+ * Dedicated telemetry for outbound API calls made directly to GSRTC servers.
+ *
+ * Keeps internal commuter requests (served by our proxy) strictly separate from
+ * the actual volume of requests dispatched to GSRTC's backend services.
+ */
+export const gsrtcCalls = {
+  record(method, status = 200, day = today()) {
+    try {
+      const cleanMethod = String(method || 'unknown').slice(0, 120);
+      metrics.bump('gsrtc_api', cleanMethod, day);
+      if (status) {
+        metrics.bump('gsrtc_status', String(status), day);
+      }
+      state.increment('gsrtc_requests_lifetime', 1);
+    } catch {}
+  },
+
+  stats(from = null, to = null, isAll = false) {
+    try {
+      const day = today();
+      const isRange = !(from === to && from === day);
+      let rangeCalls = 0;
+      if (isAll) {
+        rangeCalls = metrics.totalRange('gsrtc_api');
+      } else if (isRange && from && to) {
+        rangeCalls = metrics.totalRange('gsrtc_api', from, to);
+      } else {
+        rangeCalls = metrics.totalFor('gsrtc_api', day);
+      }
+
+      const storedLifetime = Number(state.get('gsrtc_requests_lifetime', 0)) || 0;
+      const allTimeFromMetrics = metrics.totalRange('gsrtc_api');
+      const lifetime = Math.max(storedLifetime, allTimeFromMetrics);
+
+      let byMethod = [];
+      let byStatus = [];
+      if (isAll) {
+        byMethod = stmt("SELECT key, SUM(n) AS n FROM metrics WHERE kind = 'gsrtc_api' GROUP BY key ORDER BY n DESC LIMIT 30").all();
+        byStatus = stmt("SELECT key, SUM(n) AS n FROM metrics WHERE kind = 'gsrtc_status' GROUP BY key ORDER BY n DESC LIMIT 10").all();
+      } else if (isRange && from && to) {
+        byMethod = metrics.topOverRange('gsrtc_api', { from, to, limit: 30 });
+        byStatus = metrics.topOverRange('gsrtc_status', { from, to, limit: 10 });
+      } else {
+        byMethod = metrics.top('gsrtc_api', { day, limit: 30 });
+        byStatus = metrics.top('gsrtc_status', { day, limit: 10 });
+      }
+
+      const daily = metrics.daily('gsrtc_api', isAll ? 365 : 30);
+
+      return {
+        total: rangeCalls,
+        lifetime,
+        byMethod,
+        byStatus,
+        daily,
+      };
+    } catch {
+      return { total: 0, lifetime: 0, byMethod: [], byStatus: [], daily: [] };
+    }
   },
 };
 
