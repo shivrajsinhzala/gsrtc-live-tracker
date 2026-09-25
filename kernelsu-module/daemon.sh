@@ -38,6 +38,7 @@ do_sync
 while true; do
     sleep "$MINT_INTERVAL_SEC"
     acquire_wakelock
+    check_battery
 
     # Ensure watchdog is always running.
     if ! pgrep -f "${DIR}/watchdog.sh" >/dev/null 2>&1; then

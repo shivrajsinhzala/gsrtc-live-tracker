@@ -61,6 +61,10 @@ function isTokenValid(token, bufferSeconds = 60) {
 }
 
 let activeToken = null;
+// Epoch ms of the last token the phone actually POSTed to us. This is the reference the
+// server-side dead-man's switch (server/watch.mjs) reads: if it goes stale, the phone has
+// stopped delivering — the one failure the phone itself can never report.
+let lastPushAt = 0;
 
 // Load persisted token on startup if available
 function loadPersistedToken() {
@@ -89,6 +93,7 @@ function persistToken(token) {
       exp: payload?.exp,
       expDate: payload?.exp ? new Date(payload.exp * 1000).toISOString() : null,
       savedAt: new Date().toISOString(),
+      lastPushAt: lastPushAt || null,
     }, null, 2), 'utf8');
   } catch (err) {
     console.error('[token-provider] Failed to persist token:', err.message);
@@ -244,6 +249,7 @@ export function setToken(tokenOrEncrypted, { isEncrypted = false } = {}) {
   }
   activeToken = token.trim();
   tokenRequested = false;
+  lastPushAt = Date.now();
   persistToken(activeToken);
   return getStatus();
 }
@@ -262,8 +268,24 @@ export function getStatus() {
     remainingMinutes: Math.round(remaining / 60),
     hasAdb: hasAdbDevice(),
     tokenRequested,
+    lastPushAt: lastPushAt || null,
+    lastPushAgoSeconds: lastPushAt ? Math.round((Date.now() - lastPushAt) / 1000) : null,
   };
 }
 
-// Initialise active token
+// Initialise active token and the dead-man's-switch reference from the persisted file.
 activeToken = loadPersistedToken();
+try {
+  if (fs.existsSync(TOKEN_FILE)) {
+    const data = JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8'));
+    lastPushAt = Number(data?.lastPushAt) || 0;
+  }
+} catch {
+  // Ignore read errors — lastPushAt stays 0 and the grace window below covers startup.
+}
+// Booted with a valid token but no recorded push time (first run after this change, or a token
+// seeded via env/ADB)? Treat "now" as the reference so a restart never false-alarms before the
+// phone's next 3-minute push lands and sets the real time.
+if (!lastPushAt && activeToken && isTokenValid(activeToken, 10)) {
+  lastPushAt = Date.now();
+}

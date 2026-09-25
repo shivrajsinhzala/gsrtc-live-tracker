@@ -1991,6 +1991,22 @@ const postRoutes = {
     const status = tokenProvider.setToken(encryptedToken || token, { isEncrypted: Boolean(!token && encryptedToken) });
     return { body: { ok: true, ...status } };
   },
+
+  // The token bridge phone reports a problem it can still see (repeated mint/push failures, low
+  // battery) and asks the server to Web-Push it to the owner. Failures the phone cannot report —
+  // it being off or offline — are caught by the dead-man's switch in server/watch.mjs instead, so
+  // the two directions together cover every case.
+  'POST /api/internal/alert': async (_segments, _query, body, req) => {
+    const adminPass = req.headers['x-admin-password']
+      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (!admin.checkPassword(adminPass)) {
+      throw new BadRequest('admin authentication required');
+    }
+    const title = String(body?.title || 'ST Tracker bridge alert').slice(0, 120);
+    const text = String(body?.body || body?.message || '').slice(0, 300);
+    const reached = await push.notifyOwner({ title, body: text, tag: 'st-bridge' });
+    return { body: { ok: true, reached } };
+  },
 };
 
 /** "4:59PM" / " 4:59:14 PM" -> minutes past midnight, or null. */

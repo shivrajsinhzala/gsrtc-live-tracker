@@ -31,6 +31,20 @@ MODDIR="/data/adb/modules/st-token-bridge"
 LOG_FILE="${MODDIR}/bridge.log"
 LAST_SYNC_FILE="${MODDIR}/last_sync"
 STATUS_FILE="${MODDIR}/status.json"
+FAIL_COUNT_FILE="${MODDIR}/fail_count"
+BATT_ALERT_FILE="${MODDIR}/batt_alerted"
+
+# --- Alerting -------------------------------------------------------------------------------
+# Problems the phone can still see (repeated mint/push failures, low battery) are Web-Pushed to
+# the owner via the server. Problems the phone CANNOT report (it being off/offline) are caught by
+# the server's own dead-man's switch, so both directions are covered.
+
+# Alert after this many consecutive failed sync cycles (~3 min each), then re-alert every N more.
+FAIL_ALERT_AT=2
+FAIL_ALERT_EVERY=5
+
+# Warn when the phone drops to/below this battery % while NOT charging (it should stay plugged in).
+BATTERY_MIN_PCT=25
 
 # ------------------------------------------------------------------ helpers
 
@@ -63,6 +77,35 @@ whitelist_app() {
 remaining_minutes() {
     /system/bin/curl -k -s -m 8 "${SERVER_URL}/api/token/status" 2>/dev/null \
         | grep -o '"remainingMinutes":[0-9]*' | cut -d: -f2
+}
+
+# Ask the server to Web-Push an alert to the owner's phone. $1 = title, $2 = body.
+# Best-effort: if the phone is offline this simply fails and the server's dead-man's switch is
+# what tells the owner instead.
+notify_owner() {
+    /system/bin/curl -k -s -m 10 -X POST "${SERVER_URL}/api/internal/alert" \
+        -H "content-type: application/json" \
+        -H "x-admin-password: ${ADMIN_PASSWORD}" \
+        -d "{\"title\":\"$1\",\"body\":\"$2\"}" >/dev/null 2>&1
+}
+
+# Battery watch: warn once when the phone is running low on battery and NOT charging, and clear
+# the latch when it is charging again so the next low event can alert afresh.
+check_battery() {
+    local pct status
+    pct=$(dumpsys battery 2>/dev/null | grep -i "level:" | head -1 | grep -o '[0-9]*')
+    status=$(dumpsys battery 2>/dev/null | grep -i "status:" | head -1 | grep -o '[0-9]*')
+    [ -z "$pct" ] && return 0
+    # BatteryManager status: 2 = charging, 5 = full. Anything else = running on battery.
+    if [ "$pct" -le "$BATTERY_MIN_PCT" ] && [ "$status" != "2" ] && [ "$status" != "5" ]; then
+        if [ ! -f "$BATT_ALERT_FILE" ]; then
+            notify_owner "ST Tracker phone battery low (${pct}%)" \
+                "The minting phone is on battery at ${pct}% and will die if not charged. Plug it in."
+            date +%s > "$BATT_ALERT_FILE"
+        fi
+    else
+        rm -f "$BATT_ALERT_FILE" 2>/dev/null
+    fi
 }
 
 # Keep bridge.log bounded under 500KB so it never fills internal storage.

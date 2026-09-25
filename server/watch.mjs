@@ -24,6 +24,7 @@
 
 import * as uptime from './uptime.mjs';
 import * as push from './push.mjs';
+import * as tokenProvider from './token-provider.mjs';
 import { clientErrorBurst, ownerSubs } from './db.mjs';
 
 const env = process.env;
@@ -55,6 +56,19 @@ const REPEAT_MS = Number(env.WATCH_REPEAT_MS || 60 * 60 * 1000);
 const ERROR_BURST = Number(env.WATCH_ERROR_BURST || 25);
 const ERROR_BURST_DEVICES = Number(env.WATCH_ERROR_DEVICES || 5);
 
+/**
+ * Token dead-man's switch thresholds.
+ *
+ * The rooted phone mints and POSTs a fresh Play Integrity token every 3 minutes. Allow two
+ * missed pushes plus a buffer (7 min) before calling the bridge stale, and escalate regardless
+ * of push timing once the live token is within LOW_MIN minutes of death. START_GRACE_MS gives a
+ * freshly (re)started server time for the phone's next push to land before this rule can fire.
+ */
+const TOKEN_STALE_SEC = Number(env.WATCH_TOKEN_STALE_SEC || 7 * 60);
+const TOKEN_LOW_MIN = Number(env.WATCH_TOKEN_LOW_MIN || 6);
+const START_GRACE_MS = Number(env.WATCH_START_GRACE_MS || 4 * 60 * 1000);
+const startedAt = Date.now();
+
 /** Rule state, in memory on purpose: a restart genuinely does not know what was happening. */
 const state = new Map();
 
@@ -70,14 +84,14 @@ function ruleState(id) {
  * good one to stop. Under-reporting a recovery is harmless; under-reporting a fault is the whole
  * problem. A rule that has recovered is reset completely, so the next incident is judged fresh.
  */
-function step(id, bad, { title, body, recoveredTitle, recoveredBody }) {
+function step(id, bad, { title, body, recoveredTitle, recoveredBody, confirm = CONFIRM }) {
   const s = ruleState(id);
   const now = Date.now();
 
   if (bad) {
     s.bad += 1;
     s.good = 0;
-    if (s.bad < CONFIRM) return null;
+    if (s.bad < confirm) return null;
     if (!s.firing) {
       s.firing = true;
       s.since = now;
@@ -135,6 +149,35 @@ function checkClientErrors() {
   });
 }
 
+/**
+ * Rule 3: the token bridge has stopped delivering — the dead-man's switch.
+ *
+ * The phone's 3-minute push is the only thing keeping live GSRTC calls authorised, so if it stops
+ * for any reason — phone off, battery dead, offline, daemon wedged, minting broken — the app is
+ * minutes from breaking. This rule fires on the *absence* of a push, which is the one failure the
+ * phone can never report itself. Confirm is 1 because the 7-minute staleness window is already the
+ * debounce, and the last good push bought ~20 min of token life, so there is real time to react
+ * when it fires. It also catches a token quietly aging out even if pushes look recent.
+ */
+function checkToken() {
+  // Let a freshly (re)started server wait for the phone's next push before judging it.
+  if (Date.now() - startedAt < START_GRACE_MS) return null;
+  const st = tokenProvider.getStatus();
+  const ago = st.lastPushAgoSeconds;
+  const stale = ago == null || ago > TOKEN_STALE_SEC;
+  const dying = !st.valid || (st.remainingMinutes != null && st.remainingMinutes <= TOKEN_LOW_MIN);
+
+  const agoTxt = ago == null ? 'never since restart' : `${Math.round(ago / 60)} min ago`;
+  const lifeTxt = st.valid ? `${st.remainingMinutes} min of token life left` : 'the token has expired';
+  return step('token', stale || dying, {
+    confirm: 1,
+    title: 'Token bridge stopped — live tracking about to break',
+    body: `Phone last delivered a token ${agoTxt}; ${lifeTxt}. Check the minting phone.`,
+    recoveredTitle: 'Token bridge recovered',
+    recoveredBody: 'The phone is delivering fresh tokens again.',
+  });
+}
+
 let timer = null;
 let running = false;
 
@@ -144,7 +187,7 @@ export async function check() {
   running = true;
   const sent = [];
   try {
-    for (const note of [checkUpstream(), checkClientErrors()]) {
+    for (const note of [checkUpstream(), checkClientErrors(), checkToken()]) {
       if (!note) continue;
       sent.push(note.title);
       try {
