@@ -40,7 +40,7 @@ export function isPhoneAlive() { return lastPollAt > 0 && (Date.now() - lastPoll
 
 export function getStatus() {
   return {
-    enabled: ENABLED,
+    enabled: isEnabled(),
     phoneAlive: isPhoneAlive(),
     lastPollAgoSeconds: lastPollAt ? Math.round((Date.now() - lastPollAt) / 1000) : null,
     pending: pending.size,
