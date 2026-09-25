@@ -31,7 +31,8 @@ HTTP_PORT=8789
 # operator's edge lets through (the datacenter server is blocked). PROXY_WAIT_MS is how long the
 # server holds each long-poll; PROXY_POLL_TIMEOUT must exceed it. PROXY_JOB_TIMEOUT bounds a single
 # upstream call (timetable queries are the slow ones).
-PROXY_POLL_MAX=8          # jobs pulled per cycle
+PROXY_POLL_MAX=4          # jobs pulled per cycle (kept small so sequential execution stays under
+                          # the server's 9s per-job timeout for live vehicle polls)
 PROXY_WAIT_MS=25000       # server long-poll hold (ms)
 PROXY_POLL_TIMEOUT=35     # curl timeout for the poll itself (s) — must be > PROXY_WAIT_MS
 PROXY_JOB_TIMEOUT=28      # curl timeout for one upstream job (s)

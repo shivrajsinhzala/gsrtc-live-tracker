@@ -19,11 +19,36 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 TMP="${MODDIR}/proxy_tmp"
 mkdir -p "$TMP" 2>/dev/null
-CFG_FILE="${TMP}/job.cfg"
-BODY_FILE="${TMP}/job.body"
+rm -f "${TMP}"/job.* 2>/dev/null
 
 acquire_wakelock
 protect_self
+
+# Run one job end to end: curl the upstream from this phone, then post the response back. Called in
+# the background per job so a whole batch runs concurrently — otherwise the tail of a batch blows
+# past the server's per-job timeout (live vehicle polls only get 9s). Uses per-id temp files so
+# parallel jobs never clash.
+run_job() {
+    _jid="$1"; _cfg_b64="$2"; _body_b64="$3"
+    _cfg="${TMP}/job.${_jid}.cfg"
+    _body="${TMP}/job.${_jid}.body"
+    echo "$_cfg_b64"  | base64 -d > "$_cfg"  2>/dev/null
+    echo "$_body_b64" | base64 -d > "$_body" 2>/dev/null
+
+    _out=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -w '\n%{http_code}' \
+        -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
+    _status=$(echo "$_out" | tail -n1)
+    _rbody=$(echo "$_out" | sed '$d')
+    case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
+    _rbody_b64=$(printf '%s' "$_rbody" | base64 | tr -d '\n')
+
+    /system/bin/curl -k -s -m 15 \
+        -X POST "${SERVER_URL}/api/internal/proxy/result" \
+        -H "content-type: application/json" \
+        -H "x-admin-password: ${ADMIN_PASSWORD}" \
+        -d "{\"id\":\"${_jid}\",\"status\":${_status},\"bodyB64\":\"${_rbody_b64}\"}" >/dev/null 2>&1
+    rm -f "$_cfg" "$_body" 2>/dev/null
+}
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Proxy loop up: pulling jobs from ${SERVER_URL} (residential egress)." >> "$LOG_FILE"
 
@@ -50,26 +75,13 @@ poll_once() {
     # a file is clearer and lets us reuse the temp files per job).
     echo "$JOBS_B64" | base64 -d > "${TMP}/jobs.txt" 2>/dev/null || return 0
 
+    # Run jobs in the foreground, one after another. Backgrounding them (&) is faster but the
+    # detached children get frozen by Doze's cgroup freezer when the screen is off — even with the
+    # parent holding a wakelock — so results never post. Foreground curls survive Doze, the same
+    # way the mint daemon does. Volume is low (a handful of jobs per cycle) so sequential is fine.
     while read -r JID CFG_B64 BODY_B64; do
         [ -z "$JID" ] && continue
-        echo "$CFG_B64"  | base64 -d > "$CFG_FILE"  2>/dev/null
-        echo "$BODY_B64" | base64 -d > "$BODY_FILE" 2>/dev/null
-
-        # Run the job against the real upstream from this phone's IP. -w appends the status code on
-        # its own final line so we can split it off even when the body has newlines.
-        OUT=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -w '\n%{http_code}' \
-            -K "$CFG_FILE" --data-binary @"$BODY_FILE" 2>/dev/null)
-        STATUS=$(echo "$OUT" | tail -n1)
-        RBODY=$(echo "$OUT" | sed '$d')
-        case "$STATUS" in ''|*[!0-9]*) STATUS=0 ;; esac
-
-        RBODY_B64=$(printf '%s' "$RBODY" | base64 | tr -d '\n')
-
-        /system/bin/curl -k -s -m 15 \
-            -X POST "${SERVER_URL}/api/internal/proxy/result" \
-            -H "content-type: application/json" \
-            -H "x-admin-password: ${ADMIN_PASSWORD}" \
-            -d "{\"id\":\"${JID}\",\"status\":${STATUS},\"bodyB64\":\"${RBODY_B64}\"}" >/dev/null 2>&1
+        run_job "$JID" "$CFG_B64" "$BODY_B64"
     done < "${TMP}/jobs.txt"
 
     return 0
