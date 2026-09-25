@@ -44,6 +44,7 @@ export function getStatus() {
     phoneAlive: isPhoneAlive(),
     lastPollAgoSeconds: lastPollAt ? Math.round((Date.now() - lastPollAt) / 1000) : null,
     pending: pending.size,
+    idleWaiters: waiters.size,
     ...stats,
   };
 }
@@ -82,6 +83,14 @@ export async function poll({ max = 8, waitMs = 25000 } = {}) {
       stats.dispatched++;
       out.push(p.job);
       if (out.length >= max) break;
+    }
+    // If undispatched jobs still remain in pending and other workers are waiting, wake the next worker
+    let hasMore = false;
+    for (const p of pending.values()) {
+      if (!p.dispatchedAt) { hasMore = true; break; }
+    }
+    if (hasMore) {
+      for (const wake of waiters) { wake(); break; }
     }
     return out;
   };

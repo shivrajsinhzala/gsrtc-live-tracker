@@ -359,7 +359,63 @@ async function fetchTrailMatch(points, key) {
   return null;
 }
 
+const etaMemory = new Map();
+
+/**
+ * Calculates realistic road distance and driving duration between two points using OSRM.
+ * Accounts for GSRTC bus speed limitations (max 75 km/h, city transitions).
+ */
+export async function routeEta(fromLat, fromLng, toLat, toLng) {
+  if (!config.enabled) return null;
+  const fLat = Number(fromLat), fLng = Number(fromLng), tLat = Number(toLat), tLng = Number(toLng);
+  if (!Number.isFinite(fLat) || !Number.isFinite(fLng) || !Number.isFinite(tLat) || !Number.isFinite(tLng)) return null;
+
+  // Key rounded to ~100m for high cache hit rate
+  const key = `${fLat.toFixed(3)},${fLng.toFixed(3)}_${tLat.toFixed(3)},${tLng.toFixed(3)}`;
+  if (etaMemory.has(key)) {
+    counters.hits += 1;
+    return etaMemory.get(key);
+  }
+
+  const hosts = getHosts();
+  const coords = `${fLng.toFixed(5)},${fLat.toFixed(5)};${tLng.toFixed(5)},${tLat.toFixed(5)}`;
+
+  for (const host of hosts) {
+    const url = `${host}/route/v1/driving/${coords}?overview=false`;
+    try {
+      const res = await fetch(url, {
+        headers: { 'user-agent': config.userAgent, accept: 'application/json' },
+        signal: AbortSignal.timeout(config.timeoutMs),
+      });
+      if (!res.ok) continue;
+      const body = await res.json();
+      const route = body?.routes?.[0];
+      if (!route || typeof route.distance !== 'number' || typeof route.duration !== 'number') continue;
+
+      const distanceKm = Number((route.distance / 1000).toFixed(1));
+      // Car duration adjusted for bus physics (GSRTC buses have speed governors set to 75 km/h and take ~18% longer than passenger cars)
+      const busMinutes = Math.max(
+        Math.ceil((distanceKm / 75) * 60),
+        Math.round((route.duration / 60) * 1.18),
+      );
+
+      const result = { distanceKm, durationMinutes: busMinutes, source: 'osrm' };
+      etaMemory.set(key, result);
+      if (etaMemory.size > 2000) {
+        etaMemory.delete(etaMemory.keys().next().value);
+      }
+      counters.fetched += 1;
+      return result;
+    } catch {
+      continue;
+    }
+  }
+
+  counters.failed += 1;
+  return null;
+}
+
 export function stats() {
-  return { enabled: config.enabled, ...counters, cached: memory.size };
+  return { enabled: config.enabled, ...counters, cached: memory.size, etaCached: etaMemory.size };
 }
 

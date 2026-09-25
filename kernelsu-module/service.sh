@@ -23,6 +23,11 @@ chmod 755 "${MODDIR}"/*.sh
 acquire_wakelock
 whitelist_app
 
+# Hardware battery charge protection: prevents battery swelling when phone is plugged in 24/7
+if [ "${ENABLE_CHARGE_LIMIT:-1}" = "1" ] && [ -w /sys/class/power_supply/battery/charge_control_limit ]; then
+    echo 8 > /sys/class/power_supply/battery/charge_control_limit 2>/dev/null
+fi
+
 # Symlink CLI command st-sync if possible
 if [ -d "/data/adb/ksu/bin" ]; then
     ln -sf "${MODDIR}/sync.sh" "/data/adb/ksu/bin/st-sync"

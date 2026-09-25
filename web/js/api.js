@@ -150,6 +150,49 @@ export const api = {
     return body?.line || null;
   },
 
+  /** Realistic road distance (km) and driving duration (minutes) between two points using OSRM. */
+  roadEta: async (from, to, opts = {}) => {
+    if (!from || !to) return null;
+    const fLat = parseFloat(from.lat ?? from.Latitude ?? from[0]);
+    const fLng = parseFloat(from.lng ?? from.Longitude ?? from[1]);
+    const tLat = parseFloat(to.lat ?? to.Latitude ?? to[0]);
+    const tLng = parseFloat(to.lng ?? to.Longitude ?? to[1]);
+    if (!isFinite(fLat) || !isFinite(fLng) || !isFinite(tLat) || !isFinite(tLng)) return null;
+
+    // 1. Try server proxy endpoint first (cached in memory)
+    try {
+      const body = await get(`/api/geometry/eta?fromLat=${fLat}&fromLng=${fLng}&toLat=${tLat}&toLng=${tLng}`, { timeout: 3500, ...opts });
+      if (body && typeof body.durationMinutes === 'number') return body;
+    } catch { /* proceed to direct client fallback */ }
+
+    // 2. Direct client-side fetch: public OSRM / OSM routers
+    const coords = `${fLng.toFixed(5)},${fLat.toFixed(5)};${tLng.toFixed(5)},${tLat.toFixed(5)}`;
+    const routers = [
+      `https://router.project-osrm.org/route/v1/driving/${coords}?overview=false`,
+      `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=false`,
+    ];
+
+    for (const url of routers) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const route = data?.routes?.[0];
+        if (route && typeof route.distance === 'number' && typeof route.duration === 'number') {
+          const distanceKm = Number((route.distance / 1000).toFixed(1));
+          const busMinutes = Math.max(
+            Math.ceil((distanceKm / 75) * 60),
+            Math.round((route.duration / 60) * 1.18),
+          );
+          return { distanceKm, durationMinutes: busMinutes, source: 'osrm_client' };
+        }
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  },
+
   /** Snaps GPS fixes to the real road network using OSRM with median loop pruning. */
   matchTrail: async (points, opts = {}) => {
     if (!Array.isArray(points) || points.length < 2) return null;

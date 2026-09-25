@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import {
   speedFrom, movementFrom, parseStopTime, parseDurationMinutes, calcDestinationTime, normaliseStops,
   locateOnRoute, delayMinutes, etaToStop, nextStopIndex, freshness, pollInterval,
-  calculateBearing, isBackwardGlitch,
+  calculateBearing, isBackwardGlitch, physicalEta,
 } from '../web/js/insight.js';
 
 /* A straight west-bound line, roughly Ahmedabad -> Rajkot, one degree of longitude apart. */
@@ -423,5 +423,32 @@ test('isBackwardGlitch correctly flags out-of-order and backward packets while p
   // 6. Complete trip switch or repositioning (> 40km away) is not treated as a 200m glitch
   const tripSwitch = { lat: 21.00, lng: 70.00 };
   assert.equal(isBackwardGlitch(trailFixes, tripSwitch), false);
+});
+
+test('etaToStop clamps an impossible schedule (e.g. 30 km in 9 min) to realistic physical bus speed', () => {
+  // Mock stop: Limbdi is at 100km, bus is at 70km -> remainingKm is 30km.
+  // Schedule offset is set to only 9 minutes ahead.
+  const stops = stopsRelativeToNow([-60, 9, 120]);
+  const eta = etaToStop(stops, 1, { busKm: 70, delay: 0, speedKmh: 45 });
+
+  assert.equal(eta.basis, 'speed_clamped');
+  assert.equal(eta.confidence, 'fair');
+  // 30 km cannot physically be covered in 9 minutes (200 km/h).
+  // At 45-50 km/h, expected time is ~36-40 minutes (min physical at 100km/h is 18 min).
+  assert.ok(eta.minutes >= 18, `expected at least 18 minutes, got ${eta.minutes}`);
+  assert.ok(Math.abs(eta.minutes - 40) <= 5, `expected ~40 minutes, got ${eta.minutes}`);
+});
+
+test('physicalEta calculates realistic road travel time and distance between coordinates', () => {
+  // Sardhar (22.1147, 71.0068) to Rajkot (22.3039, 70.8022)
+  const sardhar = { lat: 22.1147, lng: 71.0068 };
+  const rajkot = { lat: 22.3039, lng: 70.8022 };
+  const eta = physicalEta(sardhar, rajkot, 50);
+
+  assert.ok(eta !== null);
+  // Real road distance is ~30-38km
+  assert.ok(eta.remainingKm >= 28 && eta.remainingKm <= 40, `expected ~32-38km, got ${eta.remainingKm}`);
+  // Realistic travel time at 50 km/h is ~35-50 minutes
+  assert.ok(eta.minutes >= 30 && eta.minutes <= 55, `expected ~35-50 min, got ${eta.minutes}`);
 });
 

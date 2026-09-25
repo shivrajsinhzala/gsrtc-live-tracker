@@ -387,24 +387,58 @@ export function etaToStop(stops, targetIndex, { busKm, delay, speedKmh } = {}) {
   const remainingKm = target.km - busKm;
   if (remainingKm <= 0) return { minutes: 0, remainingKm: 0, passed: true, confidence: 'good' };
 
+  // Physical minimum duration constraint:
+  // GSRTC buses cannot physically exceed 100 km/h on open expressways (governed at 75-80 km/h).
+  // Any estimate that implies a higher speed is physically impossible and must be clamped.
+  const minPhysicalMinutes = Math.ceil((remainingKm / 100) * 60);
+  const effectiveSpeed = (speedKmh && speedKmh >= 25 && speedKmh <= 80) ? speedKmh : 48;
+  const realisticMinutes = Math.max(minPhysicalMinutes, Math.round((remainingKm / effectiveSpeed) * 60));
+
   if (target.scheduled != null && delay != null) {
-    const minutes = Math.round(target.scheduled + delay - nowMinutes(stops));
+    let minutes = Math.round(target.scheduled + delay - nowMinutes(stops));
     if (minutes >= 0) {
+      if (remainingKm > 3 && minutes < minPhysicalMinutes) {
+        minutes = Math.max(minPhysicalMinutes, realisticMinutes);
+        return { minutes, remainingKm, passed: false, basis: 'speed_clamped', confidence: 'fair' };
+      }
       return { minutes, remainingKm, passed: false, basis: 'schedule', confidence: 'good' };
     }
   }
 
   // No usable schedule. Distance over speed can still answer it — but only with a speed we
-  // have actually measured. Falling back to the timetable's average speed here would mean
-  // deriving an ETA from the very schedule we just decided not to trust.
+  // have actually measured. Falling back to an invented speed here would mean guessing.
   if (!speedKmh || speedKmh < MIN_USABLE_KMH) return null;
   return {
-    minutes: Math.round((remainingKm / speedKmh) * 60),
+    minutes: Math.max(minPhysicalMinutes, Math.round((remainingKm / speedKmh) * 60)),
     remainingKm,
     passed: false,
     basis: 'speed',
     confidence: 'fair',
   };
+}
+
+/**
+ * Direct physical road ETA calculation between two GPS coordinates.
+ * Multiplies straight-line Haversine by 1.25x road curvature factor and computes realistic driving time.
+ */
+export function physicalEta(fromPos, toPos, measuredSpeedKmh = null) {
+  if (!fromPos || !toPos) return null;
+  const fLat = parseFloat(fromPos.lat ?? fromPos.Latitude ?? fromPos[0]);
+  const fLng = parseFloat(fromPos.lng ?? fromPos.Longitude ?? fromPos[1]);
+  const tLat = parseFloat(toPos.lat ?? toPos.Latitude ?? toPos[0]);
+  const tLng = parseFloat(toPos.lng ?? toPos.Longitude ?? toPos[1]);
+  if (!Number.isFinite(fLat) || !Number.isFinite(fLng) || !Number.isFinite(tLat) || !Number.isFinite(tLng)) return null;
+
+  const straightKm = haversineKm({ lat: fLat, lng: fLng }, { lat: tLat, lng: tLng });
+  if (straightKm <= 0.25) return { minutes: 0, remainingKm: 0, passed: true, confidence: 'good' };
+
+  // Road distance is typically 20-30% longer than straight-line in Gujarat
+  const roadKm = Number((straightKm * 1.25).toFixed(1));
+  const minMinutes = Math.ceil((roadKm / 100) * 60);
+  const effectiveSpeed = (measuredSpeedKmh && measuredSpeedKmh >= 25 && measuredSpeedKmh <= 80)
+    ? measuredSpeedKmh : 48;
+  const minutes = Math.max(minMinutes, Math.round((roadKm / effectiveSpeed) * 60));
+  return { minutes, remainingKm: roadKm, passed: false, basis: 'road_physics', confidence: 'fair' };
 }
 
 /* ------------------------------------------------------- learned segment ETA */

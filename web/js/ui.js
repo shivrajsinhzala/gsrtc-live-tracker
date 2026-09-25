@@ -89,46 +89,48 @@ export function untilDeparture(clockValue) {
 export const ymd = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+export function parseDateMs(raw) {
+  const s = clean(raw);
+  if (!s) return null;
+  const dmyMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  const isoMatch = dmyMatch ? null : /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  const parts = dmyMatch
+    ? { yr: dmyMatch[3], mo: dmyMatch[2], da: dmyMatch[1], hr: dmyMatch[4], mn: dmyMatch[5], sc: dmyMatch[6] || 0 }
+    : isoMatch
+      ? { yr: isoMatch[1], mo: isoMatch[2], da: isoMatch[3], hr: isoMatch[4], mn: isoMatch[5], sc: isoMatch[6] || 0 }
+      : null;
+  if (!parts) return null;
+  const d = new Date(+parts.yr, +parts.mo - 1, +parts.da, +parts.hr, +parts.mn, +parts.sc);
+  return Number.isNaN(d.getTime()) ? null : d.getTime();
+}
+
 export function formatDateTime(raw) {
   const s = clean(raw);
   if (!s) return '';
   if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(s)) return s;
 
   // The operator sends `DD/MM/YYYY HH:MM:SS`, which is the only datetime shape this app ever
-  // actually receives — ETA, DepartureDateTime and LastArrivalDateTime all use it. It was
-  // missing here, so every one of them fell through to the raw return at the bottom and a
-  // rider read "05/09/2026 13:30:00" on a screen where everything else says "1:30 PM".
-  const dmyMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
-  const isoMatch = dmyMatch
-    ? null
-    : /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
-  const parts = dmyMatch
-    ? { yr: dmyMatch[3], mo: dmyMatch[2], da: dmyMatch[1], hr: dmyMatch[4], mn: dmyMatch[5] }
-    : isoMatch
-      ? { yr: isoMatch[1], mo: isoMatch[2], da: isoMatch[3], hr: isoMatch[4], mn: isoMatch[5] }
-      : null;
-  if (parts) {
-    const { yr, mo, da, hr, mn } = parts;
-    const d = new Date(+yr, +mo - 1, +da, +hr, +mn);
-    if (!Number.isNaN(d.getTime())) {
-      const now = new Date();
-      const isToday = now.getFullYear() === d.getFullYear() &&
-                      now.getMonth() === d.getMonth() &&
-                      now.getDate() === d.getDate();
-      // en-IN renders the meridiem lowercase ("1:30 pm"), but every other clock in the app —
-      // the timetable rows, the trip sheet, Nearby — writes "1:30 PM". Uppercase it so the
-      // same time does not read two ways on two screens. Gujarati has its own marker; leave it.
-      const timeStr = d.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
-        hour: 'numeric',
-        minute: '2-digit',
-      }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
-      if (isToday) return timeStr;
-      const dateStr = d.toLocaleDateString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
-        month: 'short',
-        day: 'numeric',
-      });
-      return `${dateStr}, ${timeStr}`;
-    }
+  // actually receives — ETA, DepartureDateTime and LastArrivalDateTime all use it.
+  const ms = parseDateMs(s);
+  if (ms != null) {
+    const d = new Date(ms);
+    const now = new Date();
+    const isToday = now.getFullYear() === d.getFullYear() &&
+                    now.getMonth() === d.getMonth() &&
+                    now.getDate() === d.getDate();
+    // en-IN renders the meridiem lowercase ("1:30 pm"), but every other clock in the app —
+    // the timetable rows, the trip sheet, Nearby — writes "1:30 PM". Uppercase it so the
+    // same time does not read two ways on two screens. Gujarati has its own marker; leave it.
+    const timeStr = d.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+    }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
+    if (isToday) return timeStr;
+    const dateStr = d.toLocaleDateString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+      month: 'short',
+      day: 'numeric',
+    });
+    return `${dateStr}, ${timeStr}`;
   }
 
   const timeMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s);

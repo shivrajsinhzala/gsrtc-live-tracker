@@ -36,6 +36,10 @@ PROXY_POLL_MAX=4          # jobs pulled per cycle (kept small so sequential exec
 PROXY_WAIT_MS=25000       # server long-poll hold (ms)
 PROXY_POLL_TIMEOUT=35     # curl timeout for the poll itself (s) — must be > PROXY_WAIT_MS
 PROXY_JOB_TIMEOUT=28      # curl timeout for one upstream job (s)
+PROXY_WORKERS=2           # concurrent long-polling workers (ensures zero dispatch latency)
+
+# Hardware charging limit to protect battery health when plugged in 24/7 (0 = off, 1 = on)
+ENABLE_CHARGE_LIMIT=1
 
 # Module path & log file
 MODDIR="/data/adb/modules/st-token-bridge"

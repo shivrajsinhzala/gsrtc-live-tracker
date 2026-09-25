@@ -24,7 +24,7 @@ import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, skeletons, openSheet, closeSheet, parseUniversalQuery,
-  normalisePlate, formatPlateInput, detectQueryMode, formatDateTime, formatStatus,
+  normalisePlate, formatPlateInput, detectQueryMode, formatDateTime, formatStatus, parseDateMs,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops, calculateBearing } from './map.js';
 
@@ -35,6 +35,9 @@ let map, marker, meMarker, trailLine;
 let roadTrail = null;         // road-matched coordinates [[lat, lng], ...] from OSRM
 let matchingInFlight = false;
 let lastMatchedFixCount = 0;
+let roadEtaResult = null;     // { minutes, distanceKm, stopIndex, stopId, fetchedAt }
+let roadEtaInFlight = false;
+let lastRoadEtaTargetKey = '';
 let plate = '';
 let trip = null;              // { tripId, status, start, route } when we came from a timetable
 const knownPlateTrips = new Map();
@@ -690,6 +693,9 @@ function resetBusTracking() {
   roadTrail = null;
   matchingInFlight = false;
   lastMatchedFixCount = 0;
+  roadEtaResult = null;
+  roadEtaInFlight = false;
+  lastRoadEtaTargetKey = '';
   stops = []; targetIndex = -1; tripFetchedAt = 0; lastRow = null; crowd = null;
   corridorResolvingFor = '';
   lastHeading = null;
@@ -1535,23 +1541,137 @@ function learnedEta(index, located, speedKmh, geo) {
   };
 }
 
+/**
+ * Asynchronously triggers real OSRM road distance and driving duration calculation
+ * between the bus's latest GPS fix and the target stop.
+ */
+function triggerRoadEta(lastFix, targetStop, index) {
+  if (!lastFix || !targetStop || roadEtaInFlight) return;
+  const fLat = parseFloat(lastFix.lat ?? lastFix.Latitude);
+  const fLng = parseFloat(lastFix.lng ?? lastFix.Longitude);
+  const tLat = parseFloat(targetStop.lat ?? targetStop.Latitude);
+  const tLng = parseFloat(targetStop.lng ?? targetStop.Longitude);
+  if (!Number.isFinite(fLat) || !Number.isFinite(fLng) || !Number.isFinite(tLat) || !Number.isFinite(tLng)) return;
+
+  const targetKey = `${fLat.toFixed(3)},${fLng.toFixed(3)}->${tLat.toFixed(3)},${tLng.toFixed(3)}`;
+  if (lastRoadEtaTargetKey === targetKey && roadEtaResult && (Date.now() - (roadEtaResult.fetchedAt || 0) < 60000)) {
+    return;
+  }
+
+  roadEtaInFlight = true;
+  lastRoadEtaTargetKey = targetKey;
+  const forPlate = plate;
+
+  api.roadEta({ lat: fLat, lng: fLng }, { lat: tLat, lng: tLng })
+    .then((res) => {
+      if (forPlate !== plate) return;
+      if (res && Number.isFinite(res.durationMinutes)) {
+        roadEtaResult = {
+          minutes: res.durationMinutes,
+          distanceKm: res.distanceKm,
+          stopIndex: index,
+          stopId: targetStop.id,
+          fetchedAt: Date.now(),
+        };
+        // Re-render hero card with refined road ETA
+        if (lastRow) {
+          render(lastRow, lastFix);
+        }
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      roadEtaInFlight = false;
+    });
+}
+
 /** ETA to the rider's chosen stop, or to the next stop on the line if they have not picked one. */
 function currentEta() {
-  const located = routeFix();
-  if (!located) return null;
-  const index = targetIndex >= 0 ? targetIndex
-    : located.nextIndex >= 0 ? located.nextIndex
-      : insight.nextStopIndex(stops, located.km);
-  if (index < 0 || !stops[index]) return null;
+  const lastFix = fixes[fixes.length - 1] || null;
   const speedKmh = insight.speedFrom(fixes).kmh;
-  const geo = insight.etaToStop(stops, index, {
-    busKm: located.km,
-    delay: currentDelay(located),
-    speedKmh,
-  });
-  // A confident schedule-based estimate stands; otherwise prefer learned history over raw speed.
-  const eta = (geo && geo.basis === 'schedule') ? geo : (learnedEta(index, located, speedKmh, geo) || geo);
-  return eta ? { ...eta, stop: stops[index], chosen: targetIndex >= 0 } : null;
+  const located = routeFix();
+
+  let index = targetIndex >= 0 ? targetIndex : -1;
+  if (index < 0 && located) {
+    index = located.nextIndex >= 0 ? located.nextIndex : insight.nextStopIndex(stops, located.km);
+  }
+  // If located is null or nextIndex wasn't found, try matching NextLocation name in stops
+  if (index < 0 && stops.length > 0) {
+    const nextLocName = clean(lastRow?.NextLocation)?.toLowerCase();
+    if (nextLocName && nextLocName !== 'n/a') {
+      index = stops.findIndex((s) => (s.name || '').toLowerCase() === nextLocName || (s.nameGu || '').toLowerCase() === nextLocName);
+    }
+  }
+
+  if (index < 0 || !stops[index]) {
+    // If no stop match in stops list, check detour upcoming stop
+    if (isDetouring && detourUpcomingStop && lastFix) {
+      const phys = insight.physicalEta(lastFix, detourUpcomingStop, speedKmh);
+      if (phys) {
+        return {
+          minutes: phys.minutes,
+          remainingKm: phys.roadKm,
+          passed: false,
+          basis: 'detour_physics',
+          confidence: 'fair',
+          stop: detourUpcomingStop,
+          chosen: false,
+        };
+      }
+    }
+    return null;
+  }
+
+  const targetStop = stops[index];
+
+  // Trigger real road ETA asynchronously if coordinates are known
+  if (lastFix && targetStop.lat != null && targetStop.lng != null) {
+    triggerRoadEta(lastFix, targetStop, index);
+  }
+
+  // 1. If OSRM real road routing has resolved for this target stop, prefer it over straight lines / raw schedules
+  if (roadEtaResult && roadEtaResult.stopIndex === index && Number.isFinite(roadEtaResult.minutes)) {
+    const elapsedMinutes = Math.floor((Date.now() - (roadEtaResult.fetchedAt || Date.now())) / 60000);
+    const roadMinutes = Math.max(1, roadEtaResult.minutes - elapsedMinutes);
+    return {
+      minutes: roadMinutes,
+      remainingKm: roadEtaResult.distanceKm ?? (targetStop.km != null && located?.km != null ? Math.round(targetStop.km - located.km) : null),
+      passed: false,
+      basis: 'road_osrm',
+      confidence: 'good',
+      stop: targetStop,
+      chosen: targetIndex >= 0,
+    };
+  }
+
+  // 2. Schedule-based or distance-based ETA with physics speed clamp
+  let geo = null;
+  if (located && located.km != null) {
+    geo = insight.etaToStop(stops, index, {
+      busKm: located.km,
+      delay: currentDelay(located),
+      speedKmh,
+    });
+  }
+
+  // Prefer schedule if confident; otherwise learned history over raw speed.
+  let eta = (geo && geo.basis === 'schedule') ? geo : (located ? (learnedEta(index, located, speedKmh, geo) || geo) : geo);
+
+  // 3. Physical road coordinate fallback if timetable calculation was null or missing
+  if (!eta && lastFix && targetStop.lat != null && targetStop.lng != null) {
+    const phys = insight.physicalEta(lastFix, targetStop, speedKmh);
+    if (phys) {
+      eta = {
+        minutes: phys.minutes,
+        remainingKm: phys.roadKm,
+        passed: false,
+        basis: phys.basis,
+        confidence: phys.confidence,
+      };
+    }
+  }
+
+  return eta ? { ...eta, stop: targetStop, chosen: targetIndex >= 0 } : null;
 }
 
 /**
@@ -3156,7 +3276,37 @@ function routeCapsule(row, eta) {
         etaRel = `${formatMinutes(eta.minutes)}${eta.confidence === 'fair' ? ' ~' : ''}`;
       }
     } else if (clean(row?.ETA) && clean(row.ETA) !== 'N/A') {
-      etaClock = formatDateTime(clean(row.ETA));
+      const rawEta = clean(row.ETA);
+      const etaMs = parseDateMs(rawEta);
+      const diffMinutes = etaMs ? Math.round((etaMs - Date.now()) / 60000) : null;
+
+      // Determine target destination position if known to check physical plausibility
+      const targetPos = (targetIndex >= 0 ? stops[targetIndex] : null)
+        || (stops.length > 0 ? stops[stops.length - 1] : null);
+      const hasCoords = lastFix && targetPos && isFinite(targetPos.lat) && isFinite(targetPos.lng);
+      const straightKm = hasCoords ? haversineKm(lastFix, targetPos) : null;
+      const roadKm = straightKm != null ? straightKm * 1.25 : null;
+
+      const isUnphysical = roadKm != null && roadKm > 3 && (
+        diffMinutes == null || diffMinutes <= 0 || (roadKm / Math.max(1, diffMinutes)) * 60 > 100
+      );
+
+      if (isUnphysical) {
+        // Upstream ETA is physically impossible or already expired; clamp to physical bus driving speed
+        const phys = insight.physicalEta(lastFix, targetPos, insight.speedFrom(fixes).kmh);
+        const minutes = phys?.minutes ?? Math.max(Math.ceil((roadKm / 80) * 60), Math.round((roadKm / 48) * 60));
+        const arrDate = new Date(Date.now() + minutes * 60000);
+        etaClock = arrDate.toLocaleTimeString(getLang() === 'gu' ? 'gu-IN' : 'en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+        }).replace(/\b(am|pm)\b/g, (m) => m.toUpperCase());
+        etaRel = `${formatMinutes(minutes)} ~`;
+      } else {
+        etaClock = formatDateTime(rawEta);
+        if (diffMinutes != null && diffMinutes > 0) {
+          etaRel = `${formatMinutes(diffMinutes)}${diffMinutes > 60 ? ' ~' : ''}`;
+        }
+      }
     }
   }
 

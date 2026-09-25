@@ -100,6 +100,23 @@ function persistToken(token) {
   }
 }
 
+function getAdbPrefix() {
+  if (process.env.ADB_SERIAL) return `adb -s ${process.env.ADB_SERIAL}`;
+  try {
+    const out = execSync('adb devices', { timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    const lines = out.split('\n').filter((l) => l.trim() && !l.startsWith('List of devices'));
+    const ipDev = lines.find((l) => l.includes('\tdevice') && /^\d+\.\d+\.\d+\.\d+:\d+/.test(l));
+    if (ipDev) {
+      return `adb -s ${ipDev.split('\t')[0].trim()}`;
+    }
+    const anyDev = lines.find((l) => l.includes('\tdevice'));
+    if (anyDev) {
+      return `adb -s ${anyDev.split('\t')[0].trim()}`;
+    }
+  } catch {}
+  return 'adb';
+}
+
 /** Check whether an ADB device is connected and reachable. */
 export function hasAdbDevice() {
   try {
@@ -114,7 +131,8 @@ export function hasAdbDevice() {
 /** Read and decrypt GINTEGRETYTOKEN directly from the connected rooted Android device. */
 export function extractTokenFromDevice() {
   try {
-    const xml = execSync(`adb shell "su -c 'cat ${PREFS_XML}'"`, {
+    const adb = getAdbPrefix();
+    const xml = execSync(`${adb} shell "su -c 'cat ${PREFS_XML}'"`, {
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).toString();
@@ -137,10 +155,11 @@ export function extractTokenFromDevice() {
 /** Trigger fresh Play Integrity token generation on connected device via SplashActivity. */
 export async function refreshDeviceToken(timeoutMs = 8000) {
   if (!hasAdbDevice()) return null;
+  const adb = getAdbPrefix();
   try {
     // 1. If KernelSU sync script is installed on device, invoke it directly
     try {
-      execSync(`adb shell "su -c 'sh /data/adb/modules/st-token-bridge/sync.sh'"`, {
+      execSync(`${adb} shell "su -c 'sh /data/adb/modules/st-token-bridge/sync.sh'"`, {
         timeout: 6000,
         stdio: ['ignore', 'pipe', 'ignore'],
       });
@@ -153,9 +172,9 @@ export async function refreshDeviceToken(timeoutMs = 8000) {
     }
 
     // 2. Fallback: Force stop and restart SplashActivity with su
-    execSync(`adb shell "su -c 'am force-stop ${APP_PACKAGE}'"`, { timeout: 3000, stdio: 'ignore' });
-    execSync(`adb shell "su -c 'sed -i /${GSRTC_TOKEN_KEY_B64.replace(/\+/g, '\\+')}/d ${PREFS_XML}'"`, { timeout: 3000, stdio: 'ignore' });
-    execSync(`adb shell "su -c 'am start -n ${APP_PACKAGE}/.activites.SplashActivity'"`, { timeout: 3000, stdio: 'ignore' });
+    execSync(`${adb} shell "su -c 'am force-stop ${APP_PACKAGE}'"`, { timeout: 3000, stdio: 'ignore' });
+    execSync(`${adb} shell "su -c 'sed -i /${GSRTC_TOKEN_KEY_B64.replace(/\+/g, '\\+')}/d ${PREFS_XML}'"`, { timeout: 3000, stdio: 'ignore' });
+    execSync(`${adb} shell "su -c 'am start -n ${APP_PACKAGE}/.activites.SplashActivity'"`, { timeout: 3000, stdio: 'ignore' });
 
     // 3. Poll until the token is minted
     const started = Date.now();

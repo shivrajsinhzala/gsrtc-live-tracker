@@ -57,7 +57,7 @@ run_job() {
     # Assemble the result JSON as a file: {"id":..,"status":..,"bodyB64":"<base64 of response>"}.
     {
         printf '{"id":"%s","status":%s,"bodyB64":"' "$_jid" "$_status"
-        base64 "$_resp" 2>/dev/null | tr -d '\n'
+        base64 -w 0 "$_resp" 2>/dev/null
         printf '"}'
     } > "$_res"
 
@@ -70,52 +70,52 @@ run_job() {
     rm -f "$_cfg" "$_body" "$_resp" "$_res" 2>/dev/null
 }
 
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] Proxy loop up: pulling jobs from ${SERVER_URL} (residential egress)." >> "$LOG_FILE"
+NUM_WORKERS="${PROXY_WORKERS:-2}"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] Proxy loop up: pulling jobs from ${SERVER_URL} (${NUM_WORKERS} workers)." >> "$LOG_FILE"
 
-# One poll cycle. Returns 0 always; sleeps briefly itself on a network miss so the caller can loop
-# tightly without hammering.
-poll_once() {
-    RESP=$(/system/bin/curl -k -s -m "$PROXY_POLL_TIMEOUT" \
-        -X POST "${SERVER_URL}/api/internal/proxy/poll" \
-        -H "content-type: application/json" \
-        -H "x-admin-password: ${ADMIN_PASSWORD}" \
-        -d "{\"max\":${PROXY_POLL_MAX},\"waitMs\":${PROXY_WAIT_MS}}" 2>/dev/null)
+# One poll worker loop. Runs independently so multiple workers can hold long-poll connections
+# on the server simultaneously, ensuring zero queue wait when jobs arrive.
+poll_worker() {
+    _wid="$1"
+    _jobs_file="${TMP}/jobs_w${_wid}.txt"
+    while true; do
+        acquire_wakelock
+        RESP=$(/system/bin/curl -k -s -m "$PROXY_POLL_TIMEOUT" \
+            -X POST "${SERVER_URL}/api/internal/proxy/poll" \
+            -H "content-type: application/json" \
+            -H "x-admin-password: ${ADMIN_PASSWORD}" \
+            -d "{\"worker\":${_wid},\"max\":${PROXY_POLL_MAX},\"waitMs\":${PROXY_WAIT_MS}}" 2>/dev/null)
 
-    if [ -z "$RESP" ]; then
-        sleep 3
-        return 0
-    fi
+        if [ -z "$RESP" ]; then
+            sleep 2
+            continue
+        fi
 
-    N=$(echo "$RESP" | grep -o '"n":[0-9]*' | cut -d: -f2)
-    [ "${N:-0}" -gt 0 ] && plog "poll: n=${N}"
+        N=$(echo "$RESP" | grep -o '"n":[0-9]*' | cut -d: -f2)
+        [ "${N:-0}" -gt 0 ] && plog "[w${_wid}] poll: n=${N}"
 
-    # Pull the base64 job blob out with a single grep (base64 has no quotes, so this is safe).
-    JOBS_B64=$(echo "$RESP" | grep -o '"jobsB64":"[^"]*"' | sed 's/.*:"//;s/"$//')
-    [ -z "$JOBS_B64" ] && return 0
+        # Pull the base64 job blob out with a single grep (base64 has no quotes, so this is safe).
+        JOBS_B64=$(echo "$RESP" | grep -o '"jobsB64":"[^"]*"' | sed 's/.*:"//;s/"$//')
+        [ -z "$JOBS_B64" ] && continue
 
-    # Decode to newline-separated "id cfgB64 bodyB64" records, into a file so the read loop below
-    # runs in this shell (a piped `while read` would run in a subshell and lose nothing here, but
-    # a file is clearer and lets us reuse the temp files per job).
-    echo "$JOBS_B64" | base64 -d > "${TMP}/jobs.txt" 2>/dev/null || return 0
+        # Decode to newline-separated "id cfgB64 bodyB64" records into this worker's temp file
+        echo "$JOBS_B64" | base64 -d > "$_jobs_file" 2>/dev/null || continue
 
-    # Run jobs in the foreground, one after another. Backgrounding them (&) is faster but the
-    # detached children get frozen by Doze's cgroup freezer when the screen is off — even with the
-    # parent holding a wakelock — so results never post. Foreground curls survive Doze, the same
-    # way the mint daemon does. Volume is low (a handful of jobs per cycle) so sequential is fine.
-    # Run jobs concurrently (background) so a slow method (timetable upstream can take 10-25s) does
-    # not block the fast live-vehicle polls queued behind it. The parent loop holds a wakelock, so
-    # keep the phone awake/plugged in for these to run reliably. `|| [ -n "$JID" ]` runs the body for
-    # a final line with no trailing newline (otherwise read returns false at EOF and drops it).
-    while read -r JID CFG_B64 BODY_B64 || [ -n "$JID" ]; do
-        [ -z "$JID" ] && continue
-        run_job "$JID" "$CFG_B64" "$BODY_B64" &
-        JID=""
-    done < "${TMP}/jobs.txt"
-
-    return 0
+        # Run jobs concurrently in the background. The parent holds a wakelock so curls finish cleanly.
+        while read -r JID CFG_B64 BODY_B64 || [ -n "$JID" ]; do
+            [ -z "$JID" ] && continue
+            run_job "$JID" "$CFG_B64" "$BODY_B64" &
+            JID=""
+        done < "$_jobs_file"
+    done
 }
 
-while true; do
-    acquire_wakelock
-    poll_once
+# Start additional workers in the background
+_i=2
+while [ "$_i" -le "$NUM_WORKERS" ]; do
+    poll_worker "$_i" &
+    _i=$((_i + 1))
 done
+
+# Run worker 1 in the foreground to keep the parent script alive
+poll_worker 1

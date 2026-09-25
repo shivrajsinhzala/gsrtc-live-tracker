@@ -53,6 +53,7 @@ import * as conductors from './conductors.mjs';
 import * as tokenProvider from './token-provider.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
+import * as corridorPrewarmer from './corridor-prewarmer.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -558,6 +559,7 @@ const healthBody = () => ({
   geocode: geocode.stats(),
   conductors: conductors.stats(),
   phoneProxy: phoneProxy.getStatus(),
+  prewarmer: corridorPrewarmer.getStatus(),
 });
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -776,6 +778,20 @@ const routes = {
     const line = await geometry.forStops(points);
     // Road shape does not change; let the browser keep it for a day.
     return { body: { line }, ttl: line ? 86400 : 60 };
+  },
+
+  'GET /api/geometry/eta': async (_segments, query) => {
+    const fromLat = parseFloat(query.get('fromLat') || query.get('fLat'));
+    const fromLng = parseFloat(query.get('fromLng') || query.get('fLng'));
+    const toLat = parseFloat(query.get('toLat') || query.get('tLat'));
+    const toLng = parseFloat(query.get('toLng') || query.get('tLng'));
+
+    if (!Number.isFinite(fromLat) || !Number.isFinite(fromLng) || !Number.isFinite(toLat) || !Number.isFinite(toLng)) {
+      throw new BadRequest('valid fromLat, fromLng, toLat, toLng required');
+    }
+
+    const eta = await geometry.routeEta(fromLat, fromLng, toLat, toLng);
+    return { body: eta || { error: 'routing unavailable' }, ttl: eta ? 300 : 0 };
   },
 
   /** When this service typically reaches a stop, from what we have actually observed. */
@@ -3532,6 +3548,26 @@ watch.start();
 if (harvest.config?.enabled) harvest.start(db);
 if (geocode.config?.enabled) geocode.start(db);
 if (conductors.stats().enabled) conductors.start();
+if (corridorPrewarmer.config?.enabled) {
+  corridorPrewarmer.start(async (from, to, date) => {
+    const key = `tt:${from}:${to}:${date}:0:1:80`;
+    const { data } = await cached(key, TTL.timetable,
+      () => gsrtc.timetable({ from, to, date, type: '0', page: 1, pageSize: 80 }),
+      { staleMs: STALE.timetable });
+    if (Array.isArray(data) && data.length > 0) {
+      db.timetableSearches.record({
+        fromId: from,
+        toId: to,
+        date,
+        totalBuses: data.length,
+        resultsJson: JSON.stringify(data),
+        ip: 'prewarmer',
+      });
+      return true;
+    }
+    return false;
+  });
+}
 
 const restored = tracker.restore();
 
