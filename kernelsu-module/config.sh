@@ -12,14 +12,13 @@ APP_PKG="com.infiniumsolutionzgsrtc.myapplication"
 PREFS_PATH="/data/data/${APP_PKG}/shared_prefs/GSRTC.xml"
 TOKEN_KEY="C+DTwooa4b+0iU3wv4CV3g=="
 
-# Mint cadence. Upstream token expires in ~20 minutes, so we re-mint on a jittered
-# interval between 4 and 8 minutes. This ensures the server always has at least 12-16 minutes
-# of active token life remaining.
-MINT_MIN_SEC=240       # 4 minutes
-MINT_MAX_SEC=480       # 8 minutes
-
-# Check for on-demand server requests (401 hit or expired) every 30 seconds
-POLL_INTERVAL=30
+# Mint cadence. Upstream token expires in ~20 minutes. We re-mint and push on a FIXED
+# 3-minute schedule so the server always has ~17 minutes of active token life remaining
+# and never has to ask for one. A steady proactive push is far more robust than the old
+# reactive model, where the phone only minted once the server was already failing (a 401
+# or a near-dead token) and a Doze/busy moment could stop the fresh token from arriving
+# in time -- which is what broke the app.
+MINT_INTERVAL_SEC=180  # 3 minutes, fixed
 
 # Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze.
 WAKELOCK_TAG="st_token_bridge"
