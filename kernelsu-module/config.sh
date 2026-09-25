@@ -77,15 +77,18 @@ protect_self() {
     echo -1000 > "/proc/$$/oom_score_adj" 2>/dev/null
 }
 
-# Exempt the GSRTC app from Doze/battery optimisation and background restrictions.
+# Exempt the GSRTC app and Play Services from Doze/battery optimisation and background restrictions.
 whitelist_app() {
+    dumpsys deviceidle disable >/dev/null 2>&1
     dumpsys deviceidle whitelist "+${APP_PKG}" >/dev/null 2>&1
+    dumpsys deviceidle whitelist "+com.google.android.gms" >/dev/null 2>&1
     cmd appops set "${APP_PKG}" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" RUN_IN_BACKGROUND allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" WAKE_LOCK allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" AUTO_START allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" 10021 allow >/dev/null 2>&1
+    svc power stayon true >/dev/null 2>&1
 }
 
 # Minutes of token life the server still reports, or empty on failure.

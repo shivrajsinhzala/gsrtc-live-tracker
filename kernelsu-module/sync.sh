@@ -55,13 +55,17 @@ sed -i "/${TOKEN_KEY}/d" "$PREFS_PATH" 2>/dev/null
 am force-stop "$APP_PKG" 2>/dev/null
 sleep 1
 
+# Ensure device idle / Doze is disabled and wake up display if asleep
+dumpsys deviceidle disable >/dev/null 2>&1
+input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+
 # 2. Launch SplashActivity to trigger Play Integrity check
 log "Triggering SplashActivity to mint new token..."
 am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
 
 # 3. Wait for token to be written
 MINTED=0
-for i in 1 2 3 4 5 6 7 8; do
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
     sleep 1
     CIPHER=$(grep "name=\"${TOKEN_KEY}\"" "$PREFS_PATH" 2>/dev/null | sed "s/.*<string[^>]*>//;s/<\/string>.*//" | tr -d "\r\n ")
     if [ -n "$CIPHER" ] && [ "${#CIPHER}" -gt 100 ]; then

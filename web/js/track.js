@@ -3191,9 +3191,9 @@ function head(state, row = null) {
         </div>
         <div class="head-meta">
           <span class="badge ${cls}">${label}</span>
-          ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
-          <button class="iconbtn borderless refresh-live-btn" data-act="refresh-track" title="${esc(t('refreshTrack'))}" aria-label="${esc(t('refreshTrack'))}" style="padding: 2px 4px; min-height: 24px; min-width: 24px; color: var(--ink-2);">
-            ${icon('refresh', 'i i-xs')}
+          <button type="button" class="when-wrap" data-act="refresh-track" title="${esc(t('refreshTrack'))}" aria-label="${esc(t('refreshTrack'))}">
+            ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
+            <span class="refresh-live-icon">${icon('refresh', 'i i-xs')}</span>
           </button>
         </div>
       </div>

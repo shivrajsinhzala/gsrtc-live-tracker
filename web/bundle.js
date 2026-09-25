@@ -625,9 +625,9 @@ tickets, passes and refunds.`,secAppearance:"Appearance",secLive:"Live tracking"
         </div>
         <div class="head-meta">
           <span class="badge ${s}">${i}</span>
-          ${n?`<span class="when">${l(o("updated"))} ${l(Ce(n.at))}</span>`:""}
-          <button class="iconbtn borderless refresh-live-btn" data-act="refresh-track" title="${l(o("refreshTrack"))}" aria-label="${l(o("refreshTrack"))}" style="padding: 2px 4px; min-height: 24px; min-width: 24px; color: var(--ink-2);">
-            ${h("refresh","i i-xs")}
+          <button type="button" class="when-wrap" data-act="refresh-track" title="${l(o("refreshTrack"))}" aria-label="${l(o("refreshTrack"))}">
+            ${n?`<span class="when">${l(o("updated"))} ${l(Ce(n.at))}</span>`:""}
+            <span class="refresh-live-icon">${h("refresh","i i-xs")}</span>
           </button>
         </div>
       </div>
