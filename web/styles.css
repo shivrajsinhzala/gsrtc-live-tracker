@@ -1868,6 +1868,13 @@ select.input {
 .rc-marquee.is-overflowing .rc-marquee-text {
   animation: rc-marquee-pingpong var(--marquee-dur, 7s) cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
+/* Let a reader stop the scroll and read at their own pace: hovering or focusing the name pauses
+   the ping-pong. The auto-scroll stays for touch devices, where an overlong station name has no
+   other way to be read in full. */
+.rc-marquee.is-overflowing:hover .rc-marquee-text,
+.rc-marquee.is-overflowing:focus-within .rc-marquee-text {
+  animation-play-state: paused;
+}
 
 @keyframes rc-marquee-pingpong {
   0%, 25% {

@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "extreme-negative-tracking",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-09-25T01:08:17.570Z",
+        "reason": "owner design: mild optical tightening on large display/splash type (max ~-0.03em), not crushed"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-09-25T01:08:17.586Z",
+        "reason": "owner design: station-name marquee runs only on overflow, reduced-motion-guarded, and now pauses on hover/focus; auto-scroll is the only way overlong names read in full on touch"
+      }
+    ]
+  }
+}
