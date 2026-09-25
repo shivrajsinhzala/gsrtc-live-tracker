@@ -8,10 +8,14 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.10',
+    version: '3.2.11',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
     items: [
+      {
+        en: 'Unified app-wide version synchronization across frontend, service worker, and telemetry.',
+        gu: 'સમગ્ર એપ્લિકેશનમાં વર્ઝન સિંક્રોનાઇઝેશન અને સર્વિસ વર્કર કેશ સુધારો.',
+      },
       {
         en: 'Integrated live update timestamp and 1-tap refresh button side-by-side in the live tracking header.',
         gu: 'લાઈવ ટ્રેકિંગ હેડરમાં રીઅલ-ટાઇમ બસ લોકેશન તાજું કરવા માટે અપડેટ ટાઈમ અને રિફ્રેશ બટન એક જ લાઇનમાં સુવ્યવસ્થિત ગોઠવ્યા.',
