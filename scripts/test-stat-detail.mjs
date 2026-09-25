@@ -75,6 +75,10 @@ test('nothing can smuggle a message through a plate-shaped event', () => {
 test('the other detail-carrying events keep only their own shape', () => {
   assert.equal(safeDetail('act:search-route', '462>470'), '462>470');
   assert.equal(safeDetail('act:search-route', 'Morbi>Rajkot'), '');
+  assert.equal(safeDetail('act:commute-add', '462>470'), '462>470');
+  assert.equal(safeDetail('act:commute-add', 'Morbi>Rajkot'), '');
+  assert.equal(safeDetail('act:commute-remove', '462>470'), '462>470');
+  assert.equal(safeDetail('act:unsave', 'GJ-18-ZT-1028'), 'GJ-18-ZT-1028');
   assert.equal(safeDetail('act:alert-on', 'approaching'), 'approaching');
   assert.equal(safeDetail('act:alert-on', 'anything else'), '');
   assert.equal(safeDetail('first-search:route', 'Ahmedabad to Morbi'), 'Ahmedabad to Morbi');

@@ -596,6 +596,10 @@ function onClick(e) {
     return;
   }
   if (act === 'drop-commute') {
+    const commute = store.commutes.list().find((c) => c.id === id);
+    if (commute && commute.fromId && commute.toId) {
+      stats.track('act:commute-remove', `${commute.fromId}>${commute.toId}`);
+    }
     store.commutes.remove(id);
     directionOverrides.delete(id);
     clarity.event(clarity.SmartEvents.ROUTES_COMMUTE_REMOVE);

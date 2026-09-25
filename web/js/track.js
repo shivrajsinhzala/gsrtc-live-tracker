@@ -3739,9 +3739,7 @@ function onStatusClick(e) {
     }
     case 'save': {
       const added = store.buses.toggle({ plate });
-      // Declared in STAT_EVENTS since the allowlist was written, but never actually emitted —
-      // so "nobody saves buses" was a measurement gap, not a fact about riders.
-      if (added) stats.track('act:save', plate);
+      stats.track(added ? 'act:save' : 'act:unsave', plate);
       clarity.event(added ? clarity.SmartEvents.TRACK_BUS_SAVE : clarity.SmartEvents.TRACK_BUS_UNSAVE);
       toast(added ? t('savedBus') : t('remove'), added ? 'star' : 'trash');
       render(lastRow, fixes[fixes.length - 1] || null);

@@ -1800,6 +1800,10 @@ const postRoutes = {
       });
     }
 
+    if (Array.isArray(body?.savedBuses) || Array.isArray(body?.savedCommutes)) {
+      db.savedItems.sync(device, body?.savedBuses, body?.savedCommutes);
+    }
+
     const events = Array.isArray(body?.events) ? body.events.slice(0, 100) : [];
     let counted = 0;
     for (const raw of events) {
@@ -1823,6 +1827,15 @@ const postRoutes = {
           ip: req ? clientIp(req) : '',
         });
       }
+      if (name === 'act:save' && detail) {
+        db.savedItems.saveBus(device, detail);
+      } else if (name === 'act:unsave' && detail) {
+        db.savedItems.unsaveBus(device, detail);
+      } else if (name === 'act:commute-add' && detail) {
+        db.savedItems.saveCommute(device, detail);
+      } else if (name === 'act:commute-remove' && detail) {
+        db.savedItems.removeCommute(device, detail);
+      }
       counted += 1;
     }
     return { body: { ok: true, counted } };
@@ -1834,6 +1847,7 @@ const postRoutes = {
   'POST /api/stat/forget': async (_segments, _query, body) => {
     const device = idish(body?.device);
     if (!device) throw new BadRequest('device is required');
+    db.savedItems.forget(device);
     return { body: { ok: true, ...db.analytics.forget(device) } };
   },
 
@@ -2546,7 +2560,7 @@ const TRACK_FAIL_RE = /^GJ-?\d{1,2}-?[A-Z]{1,3}-?\d{1,4}:[a-z]+(-\d{3})?$/;
 const STATION_PAIR_RE = /^[A-Za-z઀-૿][A-Za-z઀-૿ ().-]{0,60} to [A-Za-z઀-૿][A-Za-z઀-૿ ().-]{0,60}$/;
 
 const PLATE_DETAIL_EVENTS = new Set([
-  'act:track', 'act:track-from-home', 'first-search:plate', 'act:share', 'act:share-whatsapp', 'act:save',
+  'act:track', 'act:track-from-home', 'first-search:plate', 'act:share', 'act:share-whatsapp', 'act:save', 'act:unsave',
 ]);
 
 function safeDetail(name, raw) {
@@ -2568,7 +2582,7 @@ function safeDetail(name, raw) {
     const candidate = `${plate}:${rest.join(':')}`;
     return TRACK_FAIL_RE.test(candidate) ? candidate : '';
   }
-  if (name === 'act:search-route' || name === 'inactive:no-buses-found' || name === 'miss:no-buses') {
+  if (name === 'act:search-route' || name === 'inactive:no-buses-found' || name === 'miss:no-buses' || name === 'act:commute-add' || name === 'act:commute-remove') {
     return ROUTE_PAIR_RE.test(value) ? value : '';
   }
   if (name === 'first-search:route') return STATION_PAIR_RE.test(value) ? value : '';
@@ -2583,9 +2597,9 @@ const STAT_EVENTS = new Set([
   // which screens get used
   'screen:home', 'screen:track', 'screen:routes', 'screen:nearby', 'screen:settings',
   // what people actually do
-  'act:alert-on', 'act:alert-off', 'act:alert-nudge-shown', 'act:alert-nudge-off', 'act:save', 'act:share', 'act:share-whatsapp', 'act:route-view', 'act:open-maps',
+  'act:alert-on', 'act:alert-off', 'act:alert-nudge-shown', 'act:alert-nudge-off', 'act:save', 'act:unsave', 'act:share', 'act:share-whatsapp', 'act:route-view', 'act:open-maps',
   'act:report-occupancy', 'act:report-status', 'act:report-undo', 'act:report-open', 'act:report-resolve',
-  'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add',
+  'act:pnr', 'act:helpline', 'act:locate', 'act:set-stop', 'act:commute-add', 'act:commute-remove',
   // onboarding, which is where people are lost or kept
   'onboard:tour-start', 'onboard:tour-done', 'onboard:tour-skip',
   'onboard:primer-shown', 'onboard:install-shown', 'onboard:install-accepted', 'act:install-from-header',
@@ -2986,6 +3000,8 @@ async function handleAdmin(req, res, url) {
       timetable: (opts) => db.timetableSearches.page(opts),
       missed: (opts) => db.missedSearches.page(opts),
       dispatches: (opts) => db.liveDispatches.page(opts),
+      saved_buses: (opts) => db.savedItems.pageBuses(opts),
+      saved_commutes: (opts) => db.savedItems.pageCommutes(opts),
     };
     const source = SOURCES[url.searchParams.get('table') || ''];
     if (!source) return send(req, res, 400, { error: 'unknown table' }, { 'cache-control': 'no-store' });
@@ -3238,6 +3254,7 @@ function adminStats({ from, to, isAll }) {
       stats: db.liveDispatches.stats?.() || { total: 0, phones: 0, depots: 0, topDepots: [], topDivisions: [] },
       recent: db.liveDispatches.recent?.(50) || [],
     },
+    saved: db.savedItems.stats(),
     // Not scoped to the selected range on purpose: feedback arrives in ones and twos, and a
     // suggestion box you only see this week's entries in is one that loses things.
     feedback: {

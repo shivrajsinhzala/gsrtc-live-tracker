@@ -1131,11 +1131,13 @@ function onResultClick(e) {
   }
   if (act === 'more') { page += 1; return search(); }
   if (act === 'save-commute') {
+    const fromId = $('#from').dataset.val;
+    const toId = $('#to').dataset.val;
     const added = store.commutes.add({
-      fromId: $('#from').dataset.val, fromName: $('#from').dataset.en || $('#from').value, fromGu: $('#from').dataset.gu,
-      toId: $('#to').dataset.val, toName: $('#to').dataset.en || $('#to').value, toGu: $('#to').dataset.gu,
+      fromId, fromName: $('#from').dataset.en || $('#from').value, fromGu: $('#from').dataset.gu,
+      toId, toName: $('#to').dataset.en || $('#to').value, toGu: $('#to').dataset.gu,
     });
-    if (added) stats.track('act:commute-add');
+    if (added && fromId && toId) stats.track('act:commute-add', `${fromId}>${toId}`);
     clarity.event(added ? clarity.SmartEvents.ROUTES_COMMUTE_ADD : clarity.SmartEvents.ROUTES_COMMUTE_REMOVE);
     toast(t(added ? 'commuteSaved' : 'commuteRemoved'), added ? 'check' : 'trash');
     renderResults();

@@ -41,6 +41,7 @@ export const NAV = [
   { group: 'Riders', items: [
     { id: 'people', title: 'Audience', sub: 'Who showed up, and from where', icon: 'users' },
     { id: 'sessions', title: 'Sessions', sub: 'Individual visits, end to end', icon: 'clock' },
+    { id: 'saved', title: 'Saved & Commutes', sub: 'Starred buses & saved routes', icon: 'bookmark' },
     { id: 'userflows', title: 'Funnels', sub: 'Where riders drop off', icon: 'branch' },
   ] },
   { group: 'Network', items: [
@@ -2067,6 +2068,84 @@ Object.assign(VIEWS, {
           }},
           { key: 'trip_code', label: 'Trip Code' },
           { key: 'at', label: 'Updated', render: function (r) { return timeAgo(r.at); } },
+        ],
+      });
+    },
+  },
+
+  saved: {
+    render: function (d) {
+      const s = d.saved || { totalStarredBuses: 0, totalBusStars: 0, busSavers: 0, totalSavedCommutes: 0, totalCommuteSaves: 0, commuteSavers: 0, totalSavers: 0, topBuses: [], topCommutes: [], recent: [] };
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Starred Buses', num(s.totalStarredBuses), num(s.totalBusStars) + ' stars across ' + num(s.busSavers) + ' riders');
+      html += kpiCard('Saved Commutes', num(s.totalSavedCommutes), num(s.totalCommuteSaves) + ' saves across ' + num(s.commuteSavers) + ' commuters');
+      html += kpiCard('Riders with Saves', num(s.totalSavers), 'active daily regulars bookmarking buses & routes');
+      html += kpiCard('Total Saved Items', num(s.totalBusStars + s.totalCommuteSaves), 'buses + commute pairs stored on devices');
+      html += '</div>';
+
+      html += '<div class="grid">';
+      html += card('Top Starred Buses by Commuters', '<div id="bars-saved-buses"></div>');
+      html += card('Top Saved Commute Routes', '<div id="bars-saved-commutes"></div>');
+      html += '</div>';
+
+      html += '<div class="grid">';
+      html += card('Starred Buses Directory', '<div id="saved-buses-table"></div>');
+      html += card('Saved Commutes Directory', '<div id="saved-commutes-table"></div>');
+      html += '</div>';
+
+      html += '<div class="grid one">' + card('Recent Save & Commute Activity', '<div id="saved-recent-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      const s = d.saved || { topBuses: [], topCommutes: [], recent: [] };
+      Charts.bars($('#bars-saved-buses'), (s.topBuses || []).map(function (x) { return { key: x.plate, n: x.riders || x.total_saves }; }), {
+        onClick: function (plate) { inspectPlate(plate); },
+      });
+      Charts.bars($('#bars-saved-commutes'), (s.topCommutes || []).map(function (x) { return { key: x.resolved_route || x.route, n: x.riders || x.total_saves }; }));
+
+      loadTelemetryTable($('#saved-buses-table'), {
+        table: 'saved_buses',
+        seed: s.topBuses || [],
+        pageSize: 15,
+        columns: [
+          { key: 'plate', label: 'Plate', render: function (r) { return '<span class="cell-primary" style="cursor:pointer" data-plate="' + esc(r.plate || '') + '" onclick="inspectPlate(this.dataset.plate)">' + esc(r.plate || '') + '</span>'; } },
+          { key: 'riders', label: 'Riders', width: '80px', render: function (r) { return num(r.riders || 1); } },
+          { key: 'total_saves', label: 'Stars', width: '80px', render: function (r) { return num(r.total_saves || 1); } },
+          { key: 'depot', label: 'Depot', render: function (r) { return esc(r.depot || String.fromCharCode(8212)); } },
+          { key: 'division', label: 'Division', render: function (r) { return esc(r.division || String.fromCharCode(8212)); } },
+          { key: 'last_saved', label: 'Last Starred', width: '120px', render: function (r) { return r.last_saved ? timeAgo(r.last_saved) : String.fromCharCode(8212); } },
+        ],
+      });
+
+      loadTelemetryTable($('#saved-commutes-table'), {
+        table: 'saved_commutes',
+        seed: s.topCommutes || [],
+        pageSize: 15,
+        columns: [
+          { key: 'resolved_route', label: 'Route Corridor', render: function (r) { return '<span class="cell-primary">' + esc(r.resolved_route || r.route || '') + '</span>'; } },
+          { key: 'riders', label: 'Commuters', width: '90px', render: function (r) { return num(r.riders || 1); } },
+          { key: 'total_saves', label: 'Saves', width: '80px', render: function (r) { return num(r.total_saves || 1); } },
+          { key: 'last_saved', label: 'Last Saved', width: '120px', render: function (r) { return r.last_saved ? timeAgo(r.last_saved) : String.fromCharCode(8212); } },
+        ],
+      });
+
+      tableComp($('#saved-recent-table'), {
+        rows: s.recent || [],
+        pageSize: 15,
+        columns: [
+          { key: 'action', label: 'Action', width: '130px', render: function (r) {
+            let cls = 'badge-good';
+            if (r.action && (r.action.includes('Unstar') || r.action.includes('Remove'))) cls = 'badge-warn';
+            return '<span class="badge ' + cls + '">' + esc(r.action || 'Save') + '</span>';
+          } },
+          { key: 'target', label: 'Target', render: function (r) {
+            if (r.name === 'act:save' || r.name === 'act:unsave') {
+              return '<span class="cell-primary" style="cursor:pointer" data-plate="' + esc(r.detail || '') + '" onclick="inspectPlate(this.dataset.plate)">' + esc(r.target || r.detail || '') + '</span>';
+            }
+            return '<span class="cell-primary">' + esc(r.target || r.detail || '') + '</span>';
+          } },
+          { key: 'device', label: 'Device', width: '140px', render: function (r) { return '<span class="mono-code">' + (r.device ? esc(r.device.slice(0, 10)) + '…' : '-') + '</span>'; } },
+          { key: 'at', label: 'When', width: '120px', render: function (r) { return r.at ? timeAgo(r.at) : '-'; } },
         ],
       });
     },

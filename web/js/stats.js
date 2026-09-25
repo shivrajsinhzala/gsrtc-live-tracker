@@ -193,6 +193,14 @@ export function flush() {
     lat: userLat,
     lng: userLng,
     accuracy: userAccuracy,
+    savedBuses: (store.buses?.list?.() || []).map((b) => b.plate).filter(Boolean),
+    savedCommutes: (store.commutes?.list?.() || []).map((c) => ({
+      route: `${c.fromId}>${c.toId}`,
+      fromId: c.fromId,
+      toId: c.toId,
+      fromName: c.fromName || '',
+      toName: c.toName || '',
+    })),
     events,
   });
 

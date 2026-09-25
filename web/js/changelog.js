@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.12',
+    version: '3.2.13',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Historical commute data restoration: recovered and mapped 100% of saved commute corridors and starred buses.',
+        gu: 'સાચવેલ મુસાફરી ડેટા પુનઃસ્થાપિત: સાચવેલા રૂટ અને સ્ટાર કરેલી બસોનો સંપૂર્ણ ડેટા મેપ કરી પુનઃ પ્રાપ્ત કર્યો.',
+      },
+      {
+        en: 'Real-time saved items telemetry: live sync for starred buses and saved commute corridors directly in admin dashboard.',
+        gu: 'રીઅલ-ટાઇમ સેવ કરેલી મુસાફરી અને બસ વિશ્લેષણ: એડમિન ડેશબોર્ડમાં લોકપ્રિય બસો અને મુસાફરી રૂટનું લાઈવ ટ્રેકિંગ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.12',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Dynamic animated search placeholder rotating between popular bus plates, travel routes, and PNR lookups.',

@@ -407,6 +407,30 @@ function migrate() {
       created_at  INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS blocklist_target ON blocklist (target);
+
+    /* Commuters' starred / saved buses */
+    CREATE TABLE IF NOT EXISTS user_saved_buses (
+      device      TEXT NOT NULL,
+      plate       TEXT NOT NULL,
+      saved_at    INTEGER NOT NULL,
+      PRIMARY KEY (device, plate)
+    );
+    CREATE INDEX IF NOT EXISTS user_saved_buses_plate ON user_saved_buses (plate, saved_at DESC);
+    CREATE INDEX IF NOT EXISTS user_saved_buses_device ON user_saved_buses (device);
+
+    /* Commuters' saved daily commute route corridors */
+    CREATE TABLE IF NOT EXISTS user_saved_commutes (
+      device      TEXT NOT NULL,
+      route       TEXT NOT NULL,
+      from_id     TEXT NOT NULL DEFAULT '',
+      to_id       TEXT NOT NULL DEFAULT '',
+      from_name   TEXT NOT NULL DEFAULT '',
+      to_name     TEXT NOT NULL DEFAULT '',
+      saved_at    INTEGER NOT NULL,
+      PRIMARY KEY (device, route)
+    );
+    CREATE INDEX IF NOT EXISTS user_saved_commutes_route ON user_saved_commutes (route, saved_at DESC);
+    CREATE INDEX IF NOT EXISTS user_saved_commutes_device ON user_saved_commutes (device);
   `);
 
   try {
@@ -560,6 +584,57 @@ function migrate() {
   } catch {}
 
   seedColloquialAliases();
+  backfillSavedItems(db);
+}
+
+function backfillSavedItems(d) {
+  try {
+    // 1. Backfill events.detail for act:commute-add if empty
+    const unbackfilled = d.prepare(
+      "SELECT id, session, at FROM events WHERE name = 'act:commute-add' AND (detail IS NULL OR detail = '')"
+    ).all();
+    if (unbackfilled.length) {
+      const findPreceding = d.prepare(
+        "SELECT detail FROM events WHERE session = ? AND name IN ('act:search-route', 'first-search:route') AND detail != '' AND at <= ? ORDER BY at DESC LIMIT 1"
+      );
+      const updateEvt = d.prepare("UPDATE events SET detail = ? WHERE id = ?");
+      for (const ev of unbackfilled) {
+        const match = findPreceding.get(ev.session, ev.at);
+        if (match?.detail) {
+          updateEvt.run(match.detail, ev.id);
+        }
+      }
+    }
+
+    // 2. Seed user_saved_buses from historical events if empty
+    const busCount = d.prepare('SELECT COUNT(*) AS c FROM user_saved_buses').get()?.c || 0;
+    if (busCount === 0) {
+      d.exec(`
+        INSERT OR IGNORE INTO user_saved_buses (device, plate, saved_at)
+        SELECT device, detail, MAX(at)
+        FROM events
+        WHERE name = 'act:save' AND detail != ''
+        GROUP BY device, detail
+      `);
+    }
+
+    // 3. Seed user_saved_commutes from historical events if empty
+    const commuteCount = d.prepare('SELECT COUNT(*) AS c FROM user_saved_commutes').get()?.c || 0;
+    if (commuteCount === 0) {
+      const rows = d.prepare(
+        "SELECT device, detail, MAX(at) as saved_at FROM events WHERE name = 'act:commute-add' AND detail != '' GROUP BY device, detail"
+      ).all();
+      const insert = d.prepare(
+        "INSERT OR IGNORE INTO user_saved_commutes (device, route, from_id, to_id, saved_at) VALUES (?, ?, ?, ?, ?)"
+      );
+      for (const r of rows) {
+        const parts = r.detail.split('>');
+        const fromId = parts[0] || '';
+        const toId = parts[1] || '';
+        insert.run(r.device, r.detail, fromId, toId, r.saved_at);
+      }
+    }
+  } catch {}
 }
 
 const SEED_COLLOQUIAL_ALIASES = [
@@ -3400,6 +3475,279 @@ export const blocklist = {
   }
 };
 
+const GJ_PLATE_RE = /^GJ-?\d{1,2}-?[A-Z]{1,3}-?\d{1,4}$/;
+
+export const savedItems = {
+  saveBus(device, plate, at = Date.now()) {
+    if (!device || !plate) return;
+    try {
+      stmt('INSERT OR REPLACE INTO user_saved_buses (device, plate, saved_at) VALUES (?, ?, ?)').run(device, plate, at);
+    } catch {}
+  },
+
+  unsaveBus(device, plate) {
+    if (!device || !plate) return;
+    try {
+      stmt('DELETE FROM user_saved_buses WHERE device = ? AND plate = ?').run(device, plate);
+    } catch {}
+  },
+
+  saveCommute(device, route, fromId = '', toId = '', fromName = '', toName = '', at = Date.now()) {
+    if (!device || !route) return;
+    try {
+      let fid = fromId, tid = toId;
+      if ((!fid || !tid) && route.includes('>')) {
+        const parts = route.split('>');
+        fid = parts[0] || '';
+        tid = parts[1] || '';
+      }
+      stmt(`INSERT OR REPLACE INTO user_saved_commutes (device, route, from_id, to_id, from_name, to_name, saved_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`).run(device, route, fid, tid, fromName, toName, at);
+    } catch {}
+  },
+
+  removeCommute(device, route) {
+    if (!device || !route) return;
+    try {
+      stmt('DELETE FROM user_saved_commutes WHERE device = ? AND route = ?').run(device, route);
+    } catch {}
+  },
+
+  forget(device) {
+    if (!device) return;
+    try {
+      stmt('DELETE FROM user_saved_buses WHERE device = ?').run(device);
+      stmt('DELETE FROM user_saved_commutes WHERE device = ?').run(device);
+    } catch {}
+  },
+
+  sync(device, buses = [], commutes = [], at = Date.now()) {
+    if (!device) return;
+    try {
+      if (Array.isArray(buses)) {
+        const validPlates = [];
+        for (const raw of buses) {
+          const plate = String(raw || '').trim().toUpperCase();
+          if (plate && (GJ_PLATE_RE.test(plate) || /^[A-Z0-9-]{6,15}$/.test(plate))) {
+            validPlates.push(plate);
+            this.saveBus(device, plate, at);
+          }
+        }
+        if (validPlates.length > 0) {
+          const placeholders = validPlates.map(() => '?').join(',');
+          stmt(`DELETE FROM user_saved_buses WHERE device = ? AND plate NOT IN (${placeholders})`).run(device, ...validPlates);
+        }
+      }
+      if (Array.isArray(commutes)) {
+        const validRoutes = [];
+        for (const item of commutes) {
+          const route = typeof item === 'string' ? item : item?.route;
+          const fromId = item?.fromId || '';
+          const toId = item?.toId || '';
+          const fromName = item?.fromName || '';
+          const toName = item?.toName || '';
+          if (route && (route.includes('>') || route.includes(' to '))) {
+            validRoutes.push(route);
+            this.saveCommute(device, route, fromId, toId, fromName, toName, at);
+          }
+        }
+        if (validRoutes.length > 0) {
+          const placeholders = validRoutes.map(() => '?').join(',');
+          stmt(`DELETE FROM user_saved_commutes WHERE device = ? AND route NOT IN (${placeholders})`).run(device, ...validRoutes);
+        }
+      }
+    } catch {}
+  },
+
+  topBuses(limit = 50) {
+    try {
+      return stmt(`
+        SELECT 
+          b.plate,
+          COUNT(DISTINCT b.device) AS riders,
+          COUNT(*) AS total_saves,
+          MAX(b.saved_at) AS last_saved,
+          COALESCE(d.depot, '') AS depot,
+          COALESCE(d.division, '') AS division
+        FROM user_saved_buses b
+        LEFT JOIN live_dispatches d ON d.plate = b.plate
+        GROUP BY b.plate
+        ORDER BY riders DESC, total_saves DESC, last_saved DESC
+        LIMIT ?
+      `).all(limit);
+    } catch {
+      return [];
+    }
+  },
+
+  topCommutes(limit = 50) {
+    try {
+      const rows = stmt(`
+        SELECT 
+          c.route,
+          c.from_id,
+          c.to_id,
+          c.from_name,
+          c.to_name,
+          COUNT(DISTINCT c.device) AS riders,
+          COUNT(*) AS total_saves,
+          MAX(c.saved_at) AS last_saved
+        FROM user_saved_commutes c
+        GROUP BY c.route
+        ORDER BY riders DESC, total_saves DESC, last_saved DESC
+        LIMIT ?
+      `).all(limit);
+      return rows.map((r) => {
+        const label = (r.from_name && r.to_name) ? `${r.from_name} → ${r.to_name}` : resolveSearchQuery(r.route);
+        return { ...r, resolved_route: label };
+      });
+    } catch {
+      return [];
+    }
+  },
+
+  stats() {
+    try {
+      const busRow = stmt('SELECT COUNT(DISTINCT plate) AS distinct_buses, COUNT(*) AS total_saves, COUNT(DISTINCT device) AS riders FROM user_saved_buses').get() || {};
+      const commuteRow = stmt('SELECT COUNT(DISTINCT route) AS distinct_routes, COUNT(*) AS total_saves, COUNT(DISTINCT device) AS riders FROM user_saved_commutes').get() || {};
+      const saverRow = stmt(`
+        SELECT COUNT(DISTINCT device) AS total_savers FROM (
+          SELECT device FROM user_saved_buses
+          UNION
+          SELECT device FROM user_saved_commutes
+        )
+      `).get() || {};
+      return {
+        totalStarredBuses: busRow.distinct_buses || 0,
+        totalBusStars: busRow.total_saves || 0,
+        busSavers: busRow.riders || 0,
+        totalSavedCommutes: commuteRow.distinct_routes || 0,
+        totalCommuteSaves: commuteRow.total_saves || 0,
+        commuteSavers: commuteRow.riders || 0,
+        totalSavers: saverRow.total_savers || 0,
+        topBuses: this.topBuses(10),
+        topCommutes: this.topCommutes(10),
+        recent: this.recent(15),
+      };
+    } catch {
+      return {
+        totalStarredBuses: 0,
+        totalBusStars: 0,
+        busSavers: 0,
+        totalSavedCommutes: 0,
+        totalCommuteSaves: 0,
+        commuteSavers: 0,
+        totalSavers: 0,
+        topBuses: [],
+        topCommutes: [],
+        recent: [],
+      };
+    }
+  },
+
+  recent(limit = 50) {
+    try {
+      const rows = stmt(`
+        SELECT id, name, detail, device, at
+        FROM events
+        WHERE name IN ('act:save', 'act:unsave', 'act:commute-add', 'act:commute-remove')
+        ORDER BY at DESC
+        LIMIT ?
+      `).all(limit);
+      return rows.map((r) => {
+        let action = 'Star Bus';
+        if (r.name === 'act:unsave') action = 'Unstar Bus';
+        else if (r.name === 'act:commute-add') action = 'Save Commute';
+        else if (r.name === 'act:commute-remove') action = 'Remove Commute';
+
+        let target = r.detail;
+        if (r.name.includes('commute')) {
+          target = resolveSearchQuery(r.detail);
+        }
+        return {
+          id: r.id,
+          name: r.name,
+          action,
+          target: target || r.detail || '-',
+          detail: r.detail,
+          device: r.device,
+          at: r.at,
+        };
+      });
+    } catch {
+      return [];
+    }
+  },
+
+  pageBuses({ page = 1, limit = 50, search = '' } = {}) {
+    try {
+      const clause = search ? 'WHERE (b.plate LIKE ? OR d.depot LIKE ? OR d.division LIKE ?)' : '';
+      const q = `%${search}%`;
+      const args = search ? [q, q, q] : [];
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`
+        SELECT COUNT(DISTINCT b.plate) AS n 
+        FROM user_saved_buses b
+        LEFT JOIN live_dispatches d ON d.plate = b.plate
+        ${clause}
+      `).get(...args)?.n || 0;
+      const rows = stmt(`
+        SELECT 
+          b.plate,
+          COUNT(DISTINCT b.device) AS riders,
+          COUNT(*) AS total_saves,
+          MAX(b.saved_at) AS last_saved,
+          COALESCE(d.depot, '') AS depot,
+          COALESCE(d.division, '') AS division
+        FROM user_saved_buses b
+        LEFT JOIN live_dispatches d ON d.plate = b.plate
+        ${clause}
+        GROUP BY b.plate
+        ORDER BY riders DESC, total_saves DESC, last_saved DESC
+        LIMIT ? OFFSET ?
+      `).all(...args, lim, (pg - 1) * lim);
+      return { total, page: pg, limit: lim, rows };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
+    }
+  },
+
+  pageCommutes({ page = 1, limit = 50, search = '' } = {}) {
+    try {
+      const clause = search ? 'WHERE (route LIKE ? OR from_name LIKE ? OR to_name LIKE ?)' : '';
+      const q = `%${search}%`;
+      const args = search ? [q, q, q] : [];
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`SELECT COUNT(DISTINCT route) AS n FROM user_saved_commutes ${clause}`).get(...args)?.n || 0;
+      const rows = stmt(`
+        SELECT 
+          route,
+          from_id,
+          to_id,
+          from_name,
+          to_name,
+          COUNT(DISTINCT device) AS riders,
+          COUNT(*) AS total_saves,
+          MAX(saved_at) AS last_saved
+        FROM user_saved_commutes
+        ${clause}
+        GROUP BY route
+        ORDER BY riders DESC, total_saves DESC, last_saved DESC
+        LIMIT ? OFFSET ?
+      `).all(...args, lim, (pg - 1) * lim);
+      const mapped = rows.map((r) => ({
+        ...r,
+        resolved_route: (r.from_name && r.to_name) ? `${r.from_name} → ${r.to_name}` : resolveSearchQuery(r.route),
+      }));
+      return { total, page: pg, limit: lim, rows: mapped };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
+    }
+  },
+};
+
 const ALLOWED_TABLES = [
   'api_logs',
   'sessions',
@@ -3420,6 +3768,9 @@ const ALLOWED_TABLES = [
   'state',
   'station_aliases',
   'feedback',
+  'live_dispatches',
+  'user_saved_buses',
+  'user_saved_commutes',
 ];
 
 export function databaseInfo() {
