@@ -163,6 +163,9 @@ let isPausedForInactivity = false;
 let consecutive404 = 0;
 let lastCrowdFetchedAt = 0;
 const CROWD_REFRESH_MS = 60 * 1000; // 1 minute between crowd report polls
+const MANUAL_REFRESH_COOLDOWN_MS = 6000; // 6 seconds cooldown between manual polls to prevent spam
+let lastManualRefreshAt = 0;
+let isManualRefreshing = false;
 
 function recordUserActivity() {
   lastUserActivity = Date.now();
@@ -3652,13 +3655,54 @@ function onStatusClick(e) {
       break;
     }
     case 'refresh-track': {
+      const now = Date.now();
+      const elapsed = now - lastManualRefreshAt;
+
+      // 1. Guard against concurrent in-flight requests from rapid tapping
+      if (isManualRefreshing) {
+        toast(t('refreshing'), 'refresh');
+        return;
+      }
+
+      // 2. Cooldown delay so impatient users cannot spam upstream APIs
+      if (elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+        const waitSec = Math.ceil((MANUAL_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+        toast(t('refreshCooldown', { s: waitSec }), 'clock');
+        return;
+      }
+
+      isManualRefreshing = true;
+      lastManualRefreshAt = now;
       clarity.event(clarity.SmartEvents.TRACK_BUS_SUBMIT);
       consecutive404 = 0;
-      const refIcon = btn.querySelector('.i');
-      if (refIcon) refIcon.classList.add('spin');
+
+      // 3. Tactile feedback: spin icon, disable buttons, and toast
+      const refButtons = document.querySelectorAll('[data-act="refresh-track"]');
+      refButtons.forEach((b) => {
+        b.classList.add('loading');
+        b.setAttribute('disabled', 'true');
+        const iconEl = b.querySelector('.i');
+        if (iconEl) iconEl.classList.add('spin');
+      });
+
       toast(t('refreshing'), 'refresh');
+
+      // Clear any pending automatic timer so this manual poll becomes the authoritative cycle
+      stopPolling();
+
       poll().finally(() => {
-        if (refIcon) refIcon.classList.remove('spin');
+        isManualRefreshing = false;
+        refButtons.forEach((b) => {
+          b.classList.remove('loading');
+          const iconEl = b.querySelector('.i');
+          if (iconEl) iconEl.classList.remove('spin');
+        });
+
+        // Keep buttons disabled until the remaining cooldown duration has elapsed
+        const remainingCooldown = Math.max(0, MANUAL_REFRESH_COOLDOWN_MS - (Date.now() - lastManualRefreshAt));
+        setTimeout(() => {
+          refButtons.forEach((b) => b.removeAttribute('disabled'));
+        }, remainingCooldown);
       });
       break;
     }
