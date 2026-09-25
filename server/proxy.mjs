@@ -3292,6 +3292,43 @@ function send(req, res, status, body, extra = {}) {
     { 'content-type': 'application/json; charset=utf-8', ...noStore, ...extra });
 }
 
+function renderBlockedHtml() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Access Blocked — ST Tracker</title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b0f19; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+.card { background: #131c2e; border: 1px solid #ef4444; border-radius: 18px; padding: 32px 28px; max-width: 520px; width: 100%; box-shadow: 0 20px 40px -15px rgba(239,68,68,0.25); text-align: center; box-sizing: border-box; }
+.tag { display: inline-block; padding: 5px 12px; background: rgba(239,68,68,0.18); color: #fca5a5; border-radius: 9999px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 18px; }
+.icon { width: 64px; height: 64px; margin: 0 auto 18px; color: #ef4444; }
+h1 { margin: 0 0 14px; font-size: 22px; font-weight: 700; color: #f87171; line-height: 1.3; }
+p { margin: 0 0 16px; font-size: 14.5px; line-height: 1.65; color: #e2e8f0; text-align: left; }
+.gu { margin: 0 0 20px; font-size: 14px; line-height: 1.65; color: #cbd5e1; border-top: 1px solid #24324d; padding-top: 16px; text-align: left; }
+.sub { font-size: 11.5px; color: #64748b; background: #0c1322; padding: 10px 14px; border-radius: 8px; border: 1px solid #1e293b; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="tag">Access Permanently Blocked</div>
+  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"></circle>
+    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+  </svg>
+  <h1>Access Revoked / ઍક્સેસ પ્રતિબંધિત છે</h1>
+  <p>Your access to ST Tracker has been permanently terminated due to abusive behavior, harassment, and severe profanity directed at the developer and the application. Verbal abuse and harassment are strictly prohibited under terms of service and applicable laws.</p>
+  <p class="gu">ડેવલપર અને સેવા પ્રત્યે અસભ્ય વર્તન, અત્યંત અભદ્ર ભાષા/ગાળાગાળી અને હેરાનગતિના કારણે તમારા ડિવાઇસ અને નેટવર્ક પર ST Tracker નો ઉપયોગ કાયમ માટે પ્રતિબંધિત કરવામાં આવ્યો છે. અપશબ્દો અને ગેરવર્તણૂક કોઈપણ સંજોગોમાં સહન કરવામાં આવશે નહીં.</p>
+  <div class="sub"><strong>Status:</strong> Permanently Terminated &bull; Zero Tolerance Policy</div>
+</div>
+<script>
+try { localStorage.setItem('st_banned', '1'); sessionStorage.setItem('st_banned', '1'); document.cookie = 'st_banned=1; Path=/; Max-Age=315360000; SameSite=Lax'; } catch(e){}
+</script>
+</body>
+</html>`;
+}
+
 /* ------------------------------------------------------------------ server */
 const server = http.createServer(async (req, res) => {
   const started = process.hrtime.bigint();
@@ -3353,6 +3390,41 @@ const server = http.createServer(async (req, res) => {
     return send(req, res, 200, body, {
       'cache-control': ttl ? `public, max-age=${ttl}` : 'no-store',
     });
+  }
+
+  const clientIpAddr = clientIp(req);
+  const cookieHeader = String(req.headers.cookie || '');
+  const cookieBanned = cookieHeader.includes('st_banned=1');
+  const deviceHeader = req.headers['x-device-id'] || req.headers['x-device'];
+  const queryDevice = url.searchParams.get('device');
+  const cookieDeviceMatch = cookieHeader.match(/st_device(?:_id)?=([a-f0-9]{16,64})/i);
+  const deviceCandidate = (typeof deviceHeader === 'string' ? deviceHeader : '') ||
+    (typeof queryDevice === 'string' ? queryDevice : '') ||
+    (cookieDeviceMatch ? cookieDeviceMatch[1] : '');
+
+  const blockCheck = (url.pathname !== '/health' && url.pathname !== '/api/health') && (
+    cookieBanned
+      ? { blocked: true, reason: 'Abusive conduct and profanity against developer' }
+      : db.blocklist.isBlocked({ ip: clientIpAddr, device: deviceCandidate })
+  );
+
+  if (blockCheck) {
+    res.setHeader('Set-Cookie', 'st_banned=1; Path=/; Max-Age=315360000; SameSite=Lax');
+    if (url.pathname.startsWith('/api/')) {
+      return send(req, res, 403, {
+        error: 'access_blocked',
+        blocked: true,
+        reason: 'Your access to ST Tracker has been permanently revoked due to abusive conduct, harassment, and severe profanity directed at the developer.',
+        reason_gu: 'ડેવલપર અને સેવા પ્રત્યે અસભ્ય વર્તન, અત્યંત અભદ્ર ભાષા અને હેરાનગતિના કારણે તમારા ડિવાઇસ અને નેટવર્ક પર ST Tracker નો ઉપયોગ કાયમ માટે પ્રતિબંધિત કરવામાં આવ્યો છે.'
+      });
+    }
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      return sendBuffer(req, res, 403, Buffer.from(renderBlockedHtml()), {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store'
+      });
+    }
+    return send(req, res, 403, { error: 'access_blocked', blocked: true });
   }
 
   // Digital Asset Links: proves to Android that this site and the TWA app are the same

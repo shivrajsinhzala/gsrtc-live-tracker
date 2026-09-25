@@ -19,16 +19,31 @@ export class ApiError extends Error {
   }
 }
 
+function deviceHeader() {
+  try {
+    const id = localStorage.getItem('st_device_id');
+    return id ? { 'x-device-id': id } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function once(path, { timeout = DEFAULT_TIMEOUT, signal } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
   const onOuterAbort = () => ctl.abort();
   signal?.addEventListener('abort', onOuterAbort);
   try {
-    const res = await fetch(BASE + path, { signal: ctl.signal, headers: { accept: 'application/json' } });
+    const headers = { accept: 'application/json', ...deviceHeader() };
+    const res = await fetch(BASE + path, { signal: ctl.signal, headers });
     const text = await res.text();
     let body;
     try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+    if (res.status === 403 && body?.blocked) {
+      if (typeof window !== 'undefined' && typeof /** @type {any} */ (window).__handleBlockedAccess === 'function') {
+        /** @type {any} */ (window).__handleBlockedAccess(body.reason || '');
+      }
+    }
     if (!res.ok) {
       const msg = body?.error || `HTTP ${res.status}`;
       throw new ApiError(res.status === 502 || res.status === 504 ? 'upstream' : 'http', msg, res.status);
@@ -77,14 +92,20 @@ async function post(path, payload, { timeout = 12000 } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeout);
   try {
+    const headers = { 'content-type': 'application/json', accept: 'application/json', ...deviceHeader() };
     const res = await fetch(BASE + path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      headers,
       body: JSON.stringify(payload ?? {}),
       signal: ctl.signal,
     });
     const text = await res.text();
     const body = text ? JSON.parse(text) : null;
+    if (res.status === 403 && body?.blocked) {
+      if (typeof window !== 'undefined' && typeof /** @type {any} */ (window).__handleBlockedAccess === 'function') {
+        /** @type {any} */ (window).__handleBlockedAccess(body.reason || '');
+      }
+    }
     if (!res.ok) throw new ApiError('http', body?.error || `HTTP ${res.status}`, res.status);
     return body;
   } catch (e) {

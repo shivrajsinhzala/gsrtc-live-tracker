@@ -398,7 +398,24 @@ function migrate() {
       at          INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS live_dispatches_at ON live_dispatches (at DESC);
+
+    /* Banned devices, IPs, and subnets due to severe abuse or attacks */
+    CREATE TABLE IF NOT EXISTS blocklist (
+      id          INTEGER PRIMARY KEY,
+      kind        TEXT NOT NULL,
+      target      TEXT NOT NULL UNIQUE,
+      reason      TEXT NOT NULL DEFAULT '',
+      created_at  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS blocklist_target ON blocklist (target);
   `);
+
+  try {
+    const seed = db.prepare('INSERT OR IGNORE INTO blocklist (kind, target, reason, created_at) VALUES (?, ?, ?, ?)');
+    seed.run('device', '82c0ea4e4fef7e97f5737895', 'Abusive conduct and profanity against developer', Date.now());
+    seed.run('ip', '2409:40c1:6006:1b6b:2900:15c6:e7bc:141e', 'Abusive conduct and profanity against developer', Date.now());
+    seed.run('subnet', '2409:40c1:6006:1b6b:', 'Abusive conduct and profanity against developer', Date.now());
+  } catch {}
 
   // Which build a crash came from. Added after a release where confirming a fix meant reading
   // crash timestamps against deploy times — which cannot distinguish "fixed" from "that rider is
@@ -3162,6 +3179,71 @@ export const clientErrors = {
       return 0;
     }
   },
+};
+
+/* ------------------------------------------------------------------ blocklist */
+const blockedDevices = new Map();
+const blockedIps = new Map();
+const blockedSubnets = new Map();
+
+function refreshBlocklistMemory() {
+  blockedDevices.clear();
+  blockedIps.clear();
+  blockedSubnets.clear();
+  try {
+    const rows = stmt('SELECT kind, target, reason FROM blocklist').all();
+    for (const r of rows) {
+      if (r.kind === 'device') blockedDevices.set(r.target, r.reason);
+      else if (r.kind === 'ip') blockedIps.set(r.target, r.reason);
+      else if (r.kind === 'subnet') blockedSubnets.set(r.target, r.reason);
+    }
+  } catch {}
+}
+
+export const blocklist = {
+  refresh() {
+    refreshBlocklistMemory();
+  },
+
+  add({ kind, target, reason = '' }) {
+    if (!target || !['device', 'ip', 'subnet'].includes(kind)) return false;
+    stmt(`INSERT INTO blocklist (kind, target, reason, created_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(target) DO UPDATE SET reason = excluded.reason`).run(kind, target, reason, Date.now());
+    refreshBlocklistMemory();
+    return true;
+  },
+
+  remove(target) {
+    if (!target) return false;
+    stmt('DELETE FROM blocklist WHERE target = ?').run(target);
+    refreshBlocklistMemory();
+    return true;
+  },
+
+  list() {
+    return stmt('SELECT id, kind, target, reason, created_at FROM blocklist ORDER BY created_at DESC').all();
+  },
+
+  isBlocked({ ip = '', device = '' } = {}) {
+    if (blockedDevices.size === 0 && blockedIps.size === 0 && blockedSubnets.size === 0) {
+      refreshBlocklistMemory();
+    }
+    if (device && blockedDevices.has(device)) {
+      return { blocked: true, reason: blockedDevices.get(device), kind: 'device' };
+    }
+    if (ip) {
+      if (blockedIps.has(ip)) {
+        return { blocked: true, reason: blockedIps.get(ip), kind: 'ip' };
+      }
+      for (const [sub, reason] of blockedSubnets.entries()) {
+        if (ip.startsWith(sub)) {
+          return { blocked: true, reason, kind: 'subnet' };
+        }
+      }
+    }
+    return null;
+  }
 };
 
 const ALLOWED_TABLES = [

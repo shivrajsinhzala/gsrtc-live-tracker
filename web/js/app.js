@@ -25,6 +25,11 @@ import * as services from './services.js';
 import * as feedback from './feedback.js';
 import * as haptics from './haptics.js';
 import * as changelog from './changelog.js';
+import * as ban from './ban.js';
+
+if (ban.isBanned()) {
+  ban.enforceBan();
+}
 
 const SCREENS = { home, track, routes, nearby, settings, services };
 const TABS = ['services', 'track', 'home', 'routes', 'nearby'];
@@ -343,6 +348,10 @@ function initBatteryMonitoring() {
 }
 
 function boot() {
+  if (ban.isBanned()) {
+    ban.enforceBan();
+    return;
+  }
   // First, before any DOM painting that a stale shell could throw on. Whatever else goes wrong
   // on this load, the worker still installs, re-caches the shell and reloads when safe — so a
   // mismatched build is one bad load rather than a permanently dead app.
