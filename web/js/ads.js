@@ -79,11 +79,12 @@ const MAX_REFRESHES = 5;
  * this can be filled in one row at a time with nothing breaking in between.
  */
 const DEFAULT_UNIT = '8460038937';
+// Only the bottom position on each screen serves now. The in-content inline units (home-inline,
+// routes-inline) were removed to keep the content unobstructed — ads sit at the end of a screen,
+// never in the middle of what a rider came to read.
 const AD_UNITS = {
-  'home-inline': '5213571252',      // Home — in-content, under the search controls (above the fold)
   'home-bottom': '6237686340',      // Home — below the saved/recent sections
   'track-bottom': '4042767848',     // Track — under the live status card
-  'routes-inline': '',              // Routes — between the open period group and the rest
   'routes-bottom': '1274326246',    // Routes — under the timetable results
   'nearby-bottom': '4782326418',    // Nearby — under the stations/radar list
   'services-bottom': '2729686170',  // Services — under the directory

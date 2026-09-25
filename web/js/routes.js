@@ -937,25 +937,21 @@ function groupedResultsHtml(rows) {
    * `routes-bottom` with only a button between them — two ads in a row, which is worse than the
    * placement it was meant to improve. In that case it leads the group instead.
    */
-  const nonEmpty = PERIOD_ORDER.filter((key) => buckets.get(key).length);
-  const openIsLast = nonEmpty[nonEmpty.length - 1] === openPeriod;
-
+  // The in-content inline ad on this screen was removed: only the single `routes-bottom` unit
+  // under the whole list remains, so nothing interrupts the timetable a rider is reading.
   return PERIOD_ORDER.map((key) => {
     const items = buckets.get(key);
     if (!items.length) return '';
     const open = key === openPeriod;
     const count = items.length === 1 ? t('periodCountOne') : t('periodCount', { n: items.length });
-    const slot = open ? ads.adSlotHtml('routes-inline', { label: t('adLabel') }) : '';
-    const leader = open && openIsLast ? slot : '';
-    const trailer = open && !openIsLast ? slot : '';
-    return `${leader}<details class="route-period"${open ? ' open' : ''}>
+    return `<details class="route-period"${open ? ' open' : ''}>
       <summary class="route-period-head">
         <span class="rp-name">${esc(t(PERIOD_LABEL[key]))}</span>
         <span class="rp-count">${esc(count)}</span>
         ${icon('down', 'i i-sm rp-chev')}
       </summary>
       <div class="route-period-body">${items.map(({ r, i }) => rowHtml(r, i)).join('')}</div>
-    </details>${trailer}`;
+    </details>`;
   }).join('');
 }
 
