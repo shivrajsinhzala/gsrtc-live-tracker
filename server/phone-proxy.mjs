@@ -30,7 +30,7 @@ const PHONE_ALIVE_MS = Number(env.PROXY_PHONE_ALIVE_MS || 45000);
 
 let seq = 0;
 const pending = new Map(); // id -> { job, resolve, reject, timer, dispatchedAt }
-let waiters = [];          // long-poll wakeups waiting for the next enqueue
+const waiters = new Set(); // live long-poll wakeups waiting for the next enqueue
 let lastPollAt = 0;
 const stats = { enqueued: 0, dispatched: 0, completed: 0, timedOut: 0 };
 
@@ -61,8 +61,9 @@ export function enqueue({ host, path, headers, body }, timeoutMs = 9000) {
     }, timeoutMs);
     pending.set(id, { job: { id, host, path, headers, body }, resolve, reject, timer, dispatchedAt: 0 });
     stats.enqueued++;
-    const wake = waiters.shift();
-    if (wake) wake();
+    // Wake one waiting poll so the phone picks the job up immediately instead of after its
+    // long-poll times out (which would be well past this job's own timeout).
+    for (const wake of waiters) { wake(); break; }
   });
 }
 
@@ -88,14 +89,18 @@ export async function poll({ max = 8, waitMs = 25000 } = {}) {
   let jobs = collect();
   if (jobs.length) return jobs;
 
+  // No work yet — wait for the next enqueue (or waitMs). The waiter removes itself from the set
+  // when it fires, so `waiters` never accumulates stale callbacks that would swallow a wake.
   await new Promise((res) => {
-    let done = false;
-    const finish = () => { if (!done) { done = true; res(); } };
-    waiters.push(finish);
-    setTimeout(finish, waitMs);
+    const finish = () => {
+      if (!waiters.has(finish)) return;
+      waiters.delete(finish);
+      clearTimeout(t);
+      res();
+    };
+    const t = setTimeout(finish, waitMs);
+    waiters.add(finish);
   });
-  // Drop our (possibly already-fired) waiter so the array cannot grow unbounded.
-  waiters = waiters.filter(Boolean);
   lastPollAt = Date.now();
   return collect();
 }
