@@ -2324,8 +2324,27 @@ Object.assign(VIEWS, {
         columns: [
           { key: 'message', label: 'Message' },
           { key: 'count', label: 'Count', width: '70px' },
-          { key: 'unresolved', label: 'Unresolved', width: '90px', render: function (r) { return r.unresolved ? '<span class="badge warn">' + r.unresolved + ' new</span>' : '<span class="badge good">all triaged</span>'; } },
+          {
+            key: 'unresolved', label: 'Triage', width: '130px', render: function (r) {
+              if (!r.unresolved) return '<span class="badge good">all triaged</span>';
+              return '<button class="btn sm ghost" data-triage-msg="' + esc(r.message) + '" style="font-size:11px;padding:2px 8px;min-height:24px">Mark ' + r.unresolved + ' fixed</button>';
+            },
+          },
         ],
+        afterRender: function (container) {
+          container.querySelectorAll('[data-triage-msg]').forEach(function (btn) {
+            btn.addEventListener('click', async function (e) {
+              e.stopPropagation();
+              const msg = btn.dataset.triageMsg;
+              btn.disabled = true;
+              try {
+                await fetch('/admin/client-error-status', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: msg, status: 'fixed' }) });
+                toast('Marked all as fixed', 'good');
+                btn.outerHTML = '<span class="badge good">all triaged</span>';
+              } catch (err) { btn.disabled = false; toast('Failed to update status', 'bad'); }
+            });
+          });
+        },
       });
       const chart = Charts.line($('#chart-missed-trend'), [{ label: 'Zero-result searches', color: 'var(--bad)', points: (d.telemetry.missedSearchDaily || []).map(function (r) { return { x: r.day, y: r.n, xLabel: r.day.slice(5) }; }) }]);
       mountedCleanups.push(chart.stop);

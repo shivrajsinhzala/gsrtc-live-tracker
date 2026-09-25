@@ -2830,7 +2830,14 @@ async function handleAdmin(req, res, url) {
   if (url.pathname === '/admin/client-error-status' && req.method === 'POST') {
     if (!authed) return send(req, res, 401, { error: 'not signed in' });
     const body = await readJson(req).catch(() => null);
-    const ok = db.clientErrors.updateStatus(body?.id, body?.status);
+    let ok = false;
+    if (body?.all && body?.status) {
+      ok = db.clientErrors.markAllFixed() >= 0;
+    } else if (body?.message && body?.status) {
+      ok = db.clientErrors.updateStatusByMessage(body.message, body.status);
+    } else {
+      ok = db.clientErrors.updateStatus(body?.id, body?.status);
+    }
     return send(req, res, ok ? 200 : 400, { ok }, { 'cache-control': 'no-store' });
   }
 

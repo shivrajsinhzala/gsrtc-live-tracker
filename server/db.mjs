@@ -3171,6 +3171,13 @@ export const clientErrors = {
     if (!['new', 'viewed', 'fixed'].includes(status)) return false;
     return stmt('UPDATE client_errors SET status = ? WHERE id = ?').run(status, Number(id)).changes > 0;
   },
+  updateStatusByMessage(message, status) {
+    if (!['new', 'viewed', 'fixed'].includes(status) || !message) return false;
+    return stmt('UPDATE client_errors SET status = ? WHERE message = ?').run(status, String(message)).changes > 0;
+  },
+  markAllFixed() {
+    return stmt("UPDATE client_errors SET status = 'fixed' WHERE status = 'new'").run().changes;
+  },
   count() {
     try {
       return stmt('SELECT COUNT(*) AS c FROM client_errors').get()?.c || 0;
