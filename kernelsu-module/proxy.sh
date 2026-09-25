@@ -41,23 +41,33 @@ run_job() {
     _jid="$1"; _cfg_b64="$2"; _body_b64="$3"
     _cfg="${TMP}/job.${_jid}.cfg"
     _body="${TMP}/job.${_jid}.body"
+    _resp="${TMP}/job.${_jid}.resp"
+    _res="${TMP}/job.${_jid}.res"
     echo "$_cfg_b64"  | base64 -d > "$_cfg"  2>/dev/null
     echo "$_body_b64" | base64 -d > "$_body" 2>/dev/null
 
-    _out=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -w '\n%{http_code}' \
+    # Stream the upstream response straight to a file and read the status via -w. Everything after
+    # goes through files, never shell variables or inline -d args: VehicleMaster is ~900KB (~1.2MB
+    # base64), which would blow past the command-line ARG_MAX if posted inline — that silently broke
+    # every large response (fleet/plate-search, timetables) while small ones worked.
+    _status=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -o "$_resp" -w '%{http_code}' \
         -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
-    _status=$(echo "$_out" | tail -n1)
-    _rbody=$(echo "$_out" | sed '$d')
     case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
-    _rbody_b64=$(printf '%s' "$_rbody" | base64 | tr -d '\n')
 
-    _pr=$(/system/bin/curl -k -s -m 15 -w '|%{http_code}' \
+    # Assemble the result JSON as a file: {"id":..,"status":..,"bodyB64":"<base64 of response>"}.
+    {
+        printf '{"id":"%s","status":%s,"bodyB64":"' "$_jid" "$_status"
+        base64 "$_resp" 2>/dev/null | tr -d '\n'
+        printf '"}'
+    } > "$_res"
+
+    _pr=$(/system/bin/curl -k -s -m 30 -w '|%{http_code}' \
         -X POST "${SERVER_URL}/api/internal/proxy/result" \
         -H "content-type: application/json" \
         -H "x-admin-password: ${ADMIN_PASSWORD}" \
-        -d "{\"id\":\"${_jid}\",\"status\":${_status},\"bodyB64\":\"${_rbody_b64}\"}" 2>/dev/null)
-    plog "job ${_jid}: upstream=${_status} bodylen=${#_rbody} post=${_pr}"
-    rm -f "$_cfg" "$_body" 2>/dev/null
+        --data-binary @"$_res" 2>/dev/null)
+    plog "job ${_jid}: upstream=${_status} bodylen=$(wc -c < "$_resp" 2>/dev/null) post=${_pr}"
+    rm -f "$_cfg" "$_body" "$_resp" "$_res" 2>/dev/null
 }
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Proxy loop up: pulling jobs from ${SERVER_URL} (residential egress)." >> "$LOG_FILE"
