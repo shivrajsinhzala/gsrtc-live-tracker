@@ -18,11 +18,12 @@ import * as chime from './chime.js';
 import * as haptics from './haptics.js';
 import * as clarity from './clarity.js';
 import * as changelog from './changelog.js';
+import { APP_VERSION } from './version.js';
 import { MAP_STYLES, styleId, getTileCacheStats, clearTileCache } from './map.js';
 
 // Shared with the crash reporter (stats.js) so the version shown here and the version stamped
 // on a crash report can never disagree — they drifted once, and the crash log lost its stamp.
-const SCRIPT_V = stats.appVersion();
+const SCRIPT_V = stats.appVersion() || APP_VERSION;
 
 /**
  * The Founders Edition lives on its own host and is linked from here rather than advertised.
@@ -42,7 +43,7 @@ export function init() {
   window.addEventListener('beforeinstallprompt', () => setTimeout(render, 0));
   window.addEventListener('appinstalled', render);
 
-  api.health().then((h) => { version = h?.version || version || ''; render(); }).catch(() => {});
+  api.health().then((h) => { version = h?.version || version || APP_VERSION; render(); }).catch(() => {});
   render();
 }
 
@@ -85,7 +86,7 @@ function render() {
       <div class="list-row">
         <span class="row-glyph">${icon('refresh')}</span>
         <span class="lbl">${esc(t('appUpdates'))}
-          <span class="hint" id="update-status-hint">${esc(updateStatusText || (version ? t('currentVersion', { v: version }) : ''))}</span>
+          <span class="hint" id="update-status-hint">${esc(updateStatusText || t('currentVersion', { v: version || APP_VERSION }))}</span>
         </span>
         <button class="btn ghost sm" data-act="check-update" type="button" id="btn-check-update" aria-label="${esc(t('checkUpdates'))}">
           ${icon('refresh', 'i i-xs')} ${esc(t('checkNow'))}
@@ -96,7 +97,7 @@ function render() {
         <span class="lbl">${esc(t('changelog'))}
           <span class="hint">${esc(t('changelogHint'))}</span>
         </span>
-        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${esc(version || '2.7.45')}</span>
+        <span class="badge" style="font-size:11px;font-weight:700;margin-right:4px;">v${esc(version || APP_VERSION)}</span>
         <span class="row-tail">${icon('right')}</span>
       </button>
     </div>
@@ -272,7 +273,7 @@ function render() {
       </a>` : ''}
 
     <div class="app-version">
-      <span>${esc(t('appName'))}${version ? ` · ${esc(t('version'))} ${esc(version)}` : ''}</span>
+      <span>${esc(t('appName'))} · ${esc(t('version'))} ${esc(version || APP_VERSION)}</span>
       <span class="av-by">${esc(t('builtBy'))}
         <a href="https://shivrajsinh.in" target="_blank" rel="noopener noreferrer"
           >shivrajsinh.in${icon('external', 'i i-xs')}</a></span>
@@ -335,7 +336,7 @@ function handleCheckUpdate(btn) {
       responded = true;
       svg?.classList.remove('spin');
       btn.disabled = false;
-      if (hintEl) hintEl.textContent = version ? t('currentVersion', { v: version }) : '';
+      if (hintEl) hintEl.textContent = t('currentVersion', { v: version || APP_VERSION });
     }
   }, 10000);
 
@@ -353,7 +354,7 @@ function handleCheckUpdate(btn) {
       updateStatusText = t('updateFound');
       if (hintEl) hintEl.textContent = updateStatusText;
     } else {
-      const v = res?.version || version || '';
+      const v = res?.version || version || APP_VERSION;
       updateStatusText = t('upToDate');
       if (hintEl) hintEl.textContent = updateStatusText + (v ? ` (v${v})` : '');
       toast(t('toastUpToDate', { v: v || 'latest' }), 'check');

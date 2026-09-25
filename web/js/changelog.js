@@ -8,9 +8,91 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.1.1',
+    version: '3.2.10',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Integrated live update timestamp and 1-tap refresh button side-by-side in the live tracking header.',
+        gu: 'લાઈવ ટ્રેકિંગ હેડરમાં રીઅલ-ટાઇમ બસ લોકેશન તાજું કરવા માટે અપડેટ ટાઈમ અને રિફ્રેશ બટન એક જ લાઇનમાં સુવ્યવસ્થિત ગોઠવ્યા.',
+      },
+      {
+        en: 'Refined security filtering to device ID and exact IP to protect commuter privacy on mobile networks.',
+        gu: 'મોબાઇલ નેટવર્ક પર મુસાફરોની સુરક્ષા માટે બ્લોકલિસ્ટ ફિલ્ટરિંગ માત્ર ડિવાઇસ અને ચોક્કસ IP સુધી સીમિત કરી વધુ સચોટ બનાવ્યું.',
+      },
+    ],
+  },
+  {
+    version: '3.2.8 - 3.2.9',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Manual live tracking refresh with a 6-second cooldown and anti-spam protection.',
+        gu: '૬ સેકન્ડના કૂલડાઉન અને એન્ટી-સ્પામ સુરક્ષા સાથે બસનું લાઈવ સ્ટેટસ ગમે ત્યારે મેન્યુઅલી રિફ્રેશ કરવાની સુવિધા.',
+      },
+      {
+        en: 'Permanent ban enforcement and clear status notice against abusive automated scraping.',
+        gu: 'સિસ્ટમનો દુરુપયોગ કરનાર સ્ક્રૅપિંગ ટ્રાફિક સામે કાયમી પ્રતિબંધ અને સ્પષ્ટ સ્ટેટસ સૂચના.',
+      },
+      {
+        en: 'Expanded test coverage verifying live tracking, edge proxy resilience, and timetable routing.',
+        gu: 'લાઈવ ટ્રેકિંગ, એજ પ્રોક્સી અને સમયપત્રક માટે વ્યાપક ગુણવત્તા ચકાસણી ટેસ્ટિંગ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.6 - 3.2.7',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Real highway road ETAs: arrival time predictions now follow actual road geometry via OSRM instead of straight lines.',
+        gu: 'સચોટ હાઇવે રોડ ETAs: સીધા અંતરને બદલે વાસ્તવિક OSRM રોડ રૂટના આધારે બસ પહોંચવાના સમયની સચોટ ગણતરી.',
+      },
+      {
+        en: 'Multi-worker proxy architecture and corridor pre-warming for faster timetable responses.',
+        gu: 'ઝડપી સમયપત્રક પરિણામો માટે મલ્ટી-વર્કર પ્રોક્સી અને કોરિડોર પ્રી-વોર્મિંગ આર્કિટેક્ચર.',
+      },
+      {
+        en: 'Upstream request telemetry and search performance scorecards in the admin dashboard.',
+        gu: 'એડમિન પેનલમાં અપસ્ટ્રીમ GSRTC વિનંતીઓનું રીઅલ-ટાઇમ મોનિટરિંગ અને સર્ચ પર્ફોર્મન્સ સ્કોરકાર્ડ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.1 - 3.2.5',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Removed top anchor overlay banners and in-content ads across screens for an unobstructed, zero-jump view.',
+        gu: 'લેઆઉટ શિફ્ટ વગર સ્વચ્છ વાંચન અનુભવ માટે સ્ક્રીન પરથી ટોપ ઓવરલે બેનર્સ અને જાહેરાતો દૂર કર્યા.',
+      },
+      {
+        en: 'Fixed route button on the live track screen so it opens the stop sheet without triggering arrival alerts.',
+        gu: 'લાઈવ ટ્રૅક સ્ક્રીન પર રૂટ બટન સુધાર્યું જેથી તે એલર્ટ ડાયલોગ ખોલ્યા વિના સ્ટોપ શીટ સરળતાથી ખોલે.',
+      },
+      {
+        en: 'Station name marquee now pauses smoothly on hover or touch focus for effortless reading.',
+        gu: 'રૂટ કેપ્સ્યુલમાં લાંબા સ્ટેશનના નામ સરળતાથી વાંચવા માટે કર્સર અથવા ટચ કરવા પર માર્કી આપમેળે થોભી જાય છે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.0',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
+    items: [
+      {
+        en: 'Learned segment travel-time ETA model delivering road-calibrated arrival predictions on the track screen.',
+        gu: 'વાસ્તવિક મુસાફરી સમયના આધારે બસ ક્યારે પહોંચશે તેનો સચોટ અંદાજ આપતું લર્ન્ડ સેગમેન્ટ-ETA મોડેલ.',
+      },
+      {
+        en: 'Doze-proof background token architecture ensuring 24/7 uninterrupted live bus tracking.',
+        gu: 'ફોન સ્લીપ મોડમાં હોય ત્યારે પણ લાઈવ બસ ટ્રેકિંગ અટક્યા વગર ચાલુ રહે તે માટે ટોકન બ્રિજ સિસ્ટમ સુધારો.',
+      },
+    ],
+  },
+  {
+    version: '3.1.1',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Refined Founders Edition design with a warm off-white palette, charcoal typography, ST yellow accents, and improved navigation contrast.',

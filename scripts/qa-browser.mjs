@@ -370,21 +370,20 @@ async function runFullQA(baseUrl) {
     // ---------------------------------------------------- TEST 8: Route Stops Sheet & Alert Interaction
     console.log(`\n--- 8. Trip Route Stops Sheet & Stop Alert Flow ---`);
     const stopsCheck = await session.evalInPage(async () => {
-      // Find route button if trip is attached
-      const routeBtn = document.querySelector('[data-act="route"]');
+      // Find route button if trip is attached and enabled
+      const routeBtn = document.querySelector('[data-act="route"]:not([disabled])');
       if (!routeBtn) return { skipped: true };
 
       routeBtn.click();
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 600));
 
-      const sheetOpen = document.body.classList.contains('sheet-open')
-        || document.querySelector('#sheet')?.classList.contains('on');
+      const sheetOpen = Boolean(document.querySelector('#sheet')?.classList.contains('on'));
       const stopRows = document.querySelectorAll('.stop-row, .timeline-stop');
 
       // Close sheet
       document.querySelector('#sheet-close')?.click();
-      await new Promise((r) => setTimeout(r, 300));
-      const sheetClosed = !document.body.classList.contains('sheet-open');
+      await new Promise((r) => setTimeout(r, 400));
+      const sheetClosed = !document.querySelector('#sheet')?.classList.contains('on');
 
       return { sheetOpen, sheetClosed, stopRowsCount: stopRows.length };
     });

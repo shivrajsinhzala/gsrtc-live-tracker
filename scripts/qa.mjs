@@ -102,6 +102,51 @@ async function runQA() {
     fail('sw.js verification', e);
   }
 
+  // 3b. App-Wide Version Consistency Verification
+  console.log('\n--- 3b. Version Consistency Verification ---');
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve('./package.json'), 'utf8'));
+    const expectedVer = pkg.version;
+    assert.ok(expectedVer, 'package.json version missing');
+
+    const swContent = fs.readFileSync(path.resolve('./web/sw.js'), 'utf8');
+    const swMatch = swContent.match(/const VERSION = 'v([^']+)'/);
+    assert.strictEqual(swMatch?.[1], expectedVer, `sw.js version (${swMatch?.[1]}) does not match package.json (${expectedVer})`);
+
+    const verJsContent = fs.readFileSync(path.resolve('./web/js/version.js'), 'utf8');
+    const verJsMatch = verJsContent.match(/APP_VERSION = '([^']+)'/);
+    assert.strictEqual(verJsMatch?.[1], expectedVer, `version.js APP_VERSION (${verJsMatch?.[1]}) does not match package.json (${expectedVer})`);
+
+    for (const file of ['web/index.html', 'web/privacy.html', 'web/404.html']) {
+      const html = fs.readFileSync(path.resolve(file), 'utf8');
+      const matches = [...html.matchAll(/(?:styles\.css|(?<![.\w])bundle\.js)\?v=([^"&'\s]+)/g)];
+      assert.ok(matches.length > 0, `No versioned assets found in ${file}`);
+      for (const m of matches) {
+        assert.strictEqual(m[1], expectedVer, `Asset query in ${file} (${m[1]}) does not match package.json (${expectedVer})`);
+      }
+    }
+
+    const claudeMd = fs.readFileSync(path.resolve('./CLAUDE.md'), 'utf8');
+    const claudeMatch = claudeMd.match(/Current version\*\*: \*\*([^*]+)\*\*/);
+    assert.strictEqual(claudeMatch?.[1], expectedVer, `CLAUDE.md version (${claudeMatch?.[1]}) does not match package.json (${expectedVer})`);
+
+    const agentsMd = fs.readFileSync(path.resolve('./AGENTS.md'), 'utf8');
+    const agentsMatch = agentsMd.match(/Current version\*\*: \*\*([^*]+)\*\*/);
+    assert.strictEqual(agentsMatch?.[1], expectedVer, `AGENTS.md version (${agentsMatch?.[1]}) does not match package.json (${expectedVer})`);
+
+    const changelogModule = await import('../web/js/changelog.js');
+    const latestRelease = changelogModule.RELEASES?.[0];
+    assert.strictEqual(latestRelease?.version, expectedVer, `changelog.js latest release (${latestRelease?.version}) does not match package.json (${expectedVer})`);
+    assert.strictEqual(latestRelease?.badge, 'latest', 'changelog.js latest release missing badge: "latest"');
+
+    const settingsContent = fs.readFileSync(path.resolve('./web/js/settings.js'), 'utf8');
+    assert.ok(!settingsContent.includes('2.7.45'), 'stale version 2.7.45 still found in settings.js');
+
+    pass(`Version ${expectedVer} verified across package.json, sw.js, version.js, HTML assets, CLAUDE.md, AGENTS.md, and changelog.js`);
+  } catch (e) {
+    fail('Version consistency verification', e);
+  }
+
   // 4. Production API Endpoints Verification
   console.log('\n--- 4. Live Production API Tests ---');
   async function testEndpoint(name, url, { expectedStatus = 200, validator } = {}) {

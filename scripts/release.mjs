@@ -61,6 +61,14 @@ for (const file of ['web/index.html', 'web/privacy.html', 'web/404.html']) {
   if (after !== before) { write(file, after); touched.push(file); }
 }
 
+// web/js/version.js
+write('web/js/version.js', `/**
+ * Single canonical source of truth for the application version in frontend JavaScript.
+ * Automatically kept in sync by \`scripts/release.mjs\`.
+ */
+export const APP_VERSION = '${next}';
+`);
+
 // AGENTS.md and CLAUDE.md carry the version as handoff context, so keep them in sync too.
 const md = read('CLAUDE.md');
 write('CLAUDE.md', md.replace(/Current version\*\*: \*\*[\d.]+\*\*/, `Current version**: **${next}**`));
@@ -71,4 +79,4 @@ try {
 } catch {}
 
 console.log(`${current} -> ${next}`);
-console.log(`  package.json, web/sw.js, CLAUDE.md, AGENTS.md, ${touched.join(', ')}`);
+console.log(`  package.json, web/sw.js, web/js/version.js, CLAUDE.md, AGENTS.md, ${touched.join(', ')}`);

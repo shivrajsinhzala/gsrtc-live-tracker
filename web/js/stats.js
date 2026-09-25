@@ -18,6 +18,7 @@
 
 import { api } from './api.js';
 import * as store from './store.js';
+import { APP_VERSION as STATIC_VERSION } from './version.js';
 
 /**
  * Which build this is, taken from the `?v=` stamp on the entry module's own script tag.
@@ -49,7 +50,7 @@ const APP_VERSION = (() => {
 })();
 
 /** The build stamp the shipped entry point was loaded with, so a report can be tied to a build. */
-export function appVersion() { return APP_VERSION; }
+export function appVersion() { return APP_VERSION || STATIC_VERSION; }
 
 const DEVICE_KEY = 'st.analytics.device';
 const MAX_QUEUE = 40;
