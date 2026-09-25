@@ -2,15 +2,22 @@
  * GSRTC API Relay Worker
  *
  * Sits between our Oracle Cloud VM and the GSRTC upstream API.
- * The Oracle VM's IP (130.210.21.111) can be blocked by the operator;
- * Cloudflare's IPs cannot be blocked without breaking the entire internet.
+ * The Oracle VM's single IP (130.210.21.111) can be rate-blocked by the operator's
+ * edge WAF; Cloudflare's egress IPs spread the load and are far harder to block.
  *
  * The Worker is intentionally thin: it does not parse, cache, or modify responses.
  * All business logic (auth token generation, retry, error mapping) stays in
  * server/upstream.mjs on the Node side.
  *
- * Security: a shared secret header (X-Relay-Secret) ensures only our server
- * can use this relay. Without it, anyone could use our Worker as a free proxy.
+ * Transport (2026-09 rewrite): a TRANSPARENT pass-through. The VM calls the relay
+ * at the SAME path it would call upstream (e.g. POST /TransistService/<Method>),
+ * naming the real host in X-Target-Host. The Worker replays the method, path, body
+ * and forwarded headers (Authorization: Bearer …, content-type, …) unchanged.
+ * This is scheme-agnostic: it carries both the new Bearer/JSON REST calls and the
+ * legacy form-urlencoded ASMX calls without knowing which is which.
+ *
+ * Security: a shared secret header (X-Relay-Secret) ensures only our server can
+ * use this relay. Without it, anyone could use our Worker as a free proxy.
  */
 
 const ALLOWED_HOSTS = [
@@ -18,6 +25,25 @@ const ALLOWED_HOSTS = [
   'gujaratrajyamargvahanvyavaharcorporationmobileapi.infinium.management',
   'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management',
 ];
+
+const DEFAULT_TARGET_HOST = 'gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management';
+
+// Hop-by-hop / CF-injected headers that must not be replayed to the upstream.
+const STRIP_HEADERS = new Set([
+  'x-relay-secret',
+  'x-target-host',
+  'host',
+  'content-length',
+  'connection',
+  'cf-connecting-ip',
+  'cf-ipcountry',
+  'cf-ray',
+  'cf-visitor',
+  'cf-worker',
+  'x-forwarded-for',
+  'x-forwarded-proto',
+  'x-real-ip',
+]);
 
 export default {
   async fetch(request, env) {
@@ -27,45 +53,38 @@ export default {
 
     // Validate relay secret — without this the Worker is a public proxy
     const secret = request.headers.get('X-Relay-Secret');
-    if (!secret || secret !== env.RELAY_SECRET) {
+    if (!secret || !env.RELAY_SECRET || secret !== env.RELAY_SECRET) {
       return new Response('Forbidden', { status: 403 });
     }
 
-    // Parse the relay envelope: { host, path, headers, body }
-    let payload;
-    try {
-      payload = await request.json();
-    } catch {
-      return new Response('Bad Request: invalid JSON body', { status: 400 });
-    }
-
-    const { host, path, headers: fwdHeaders, body } = payload;
-
-    // Whitelist: only known GSRTC hosts allowed — prevent open-proxy abuse
-    if (!host || !ALLOWED_HOSTS.includes(host)) {
+    const host = request.headers.get('X-Target-Host') || DEFAULT_TARGET_HOST;
+    if (!ALLOWED_HOSTS.includes(host)) {
       return new Response('Bad Request: host not in allowlist', { status: 400 });
     }
 
-    const targetUrl = `https://${host}${path}`;
+    // Preserve the exact path + query the VM used, e.g. /TransistService/GetVehicleCurrentStatus_V1
+    const inUrl = new URL(request.url);
+    const targetUrl = `https://${host}${inUrl.pathname}${inUrl.search}`;
+
+    // Replay the caller's headers verbatim (minus hop-by-hop), so Authorization,
+    // content-type, user-agent and accept all reach upstream exactly as the VM set them.
+    const fwdHeaders = {};
+    for (const [k, v] of request.headers) {
+      if (!STRIP_HEADERS.has(k.toLowerCase())) fwdHeaders[k] = v;
+    }
+
+    const body = await request.arrayBuffer();
 
     try {
       const upstream = await fetch(targetUrl, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'cache-control': 'no-cache',
-          accept: '*/*',
-          // Forward auth headers from Node side
-          ...(fwdHeaders || {}),
-        },
-        body: body || '',
-        // CF Workers have a 30s CPU time limit; GSRTC timetable calls can take 25s
+        headers: fwdHeaders,
+        body,
+        // CF Workers cap wall time; GSRTC timetable calls can take ~25s.
         signal: AbortSignal.timeout(28000),
       });
 
-      // Stream the raw response body back to the Oracle VM unchanged
-      const responseBody = await upstream.text();
-
+      const responseBody = await upstream.arrayBuffer();
       return new Response(responseBody, {
         status: upstream.status,
         headers: {
@@ -74,7 +93,6 @@ export default {
         },
       });
     } catch (err) {
-      // Timeout or network error reaching upstream
       const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
       return new Response(
         JSON.stringify({ relay_error: isTimeout ? 'upstream timeout' : err?.message }),

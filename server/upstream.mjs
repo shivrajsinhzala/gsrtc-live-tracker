@@ -30,7 +30,14 @@ const env = process.env;
 const DEFAULT_HOST = 'https://gujaratrajyamargvahanvyavaharcorporationtrackingapi.infinium.management';
 
 export const config = {
-  host: env.GSRTC_RELAY_URL || (env.GSRTC_HOST && !env.GSRTC_HOST.includes('ios') ? env.GSRTC_HOST : DEFAULT_HOST),
+  // The real upstream host we ultimately talk to. GSRTC_HOST is honoured only when it is a
+  // non-iOS tracking host; anything else (or unset) falls back to the canonical tracking host.
+  host: (env.GSRTC_HOST && !env.GSRTC_HOST.includes('ios') ? env.GSRTC_HOST : DEFAULT_HOST),
+  // Optional Cloudflare relay. When both the URL and the shared secret are set, every upstream
+  // call is sent to the relay at the SAME path, which replays it to `host` from Cloudflare's
+  // egress IPs — spreading load off the VM's single IP that the operator edge rate-blocks.
+  relayUrl: (env.GSRTC_RELAY_URL || '').replace(/\/+$/, ''),
+  relaySecret: env.RELAY_SECRET || '',
   username: env.GSRTC_API_USER || '',
   password: env.GSRTC_API_PASS || '',
   transistUser: env.GSRTC_TRANSIST_USER || 'amnexiinfi9849',
@@ -318,6 +325,40 @@ function rawRequest(targetUrl, { method = 'POST', headers = {}, body = '', timeo
   });
 }
 
+const targetHostname = () => {
+  try { return new URL(config.host).host; } catch { return new URL(DEFAULT_HOST).host; }
+};
+
+/**
+ * Send one upstream POST, via the Cloudflare relay when configured, else directly.
+ *
+ * `path` is the absolute path (with leading slash), e.g. /TransistService/GetVehicleCurrentStatus_V1.
+ * When relaying, the same path is sent to the relay with X-Relay-Secret + X-Target-Host; the relay
+ * is a transparent pass-through so headers (Authorization, content-type, …) and body are unchanged.
+ *
+ * If the relay itself fails to reach upstream (bad secret, relay 5xx, network) we fall back to a
+ * direct call so a relay outage can never take live data down entirely. A status the relay
+ * successfully forwarded from upstream (marked by x-relay-upstream-status) is returned as-is —
+ * no pointless direct retry, since the direct IP is the one being blocked in the first place.
+ */
+async function sendUpstream({ path, headers, body, timeoutMs }) {
+  const direct = () => rawRequest(`${config.host}${path}`, { method: 'POST', headers, body, timeoutMs });
+  if (!config.relayUrl || !config.relaySecret) return direct();
+
+  const relayHeaders = { ...headers, 'X-Relay-Secret': config.relaySecret, 'X-Target-Host': targetHostname() };
+  let res;
+  try {
+    res = await rawRequest(`${config.relayUrl}${path}`, { method: 'POST', headers: relayHeaders, body, timeoutMs });
+  } catch {
+    return direct();
+  }
+  const relayForwarded = res.headers && res.headers['x-relay-upstream-status'] != null;
+  if (!relayForwarded && (res.status === 0 || res.status === 403 || res.status >= 500)) {
+    return direct();
+  }
+  return res;
+}
+
 async function attempt(service, method, params) {
   const token = await tokenProvider.getToken();
   const startedAt = Date.now();
@@ -338,24 +379,12 @@ async function attempt(service, method, params) {
     };
 
     try {
-      let targetHost = config.host;
-      let res = await rawRequest(`${targetHost}/${targetService}/${method}`, {
-        method: 'POST',
+      const res = await sendUpstream({
+        path: `/${targetService}/${method}`,
         headers: reqHeaders,
         body: JSON.stringify(params),
         timeoutMs: timeoutFor(method),
       });
-
-      // If a relay URL was used and returned 403 or 502, automatically fall back to DEFAULT_HOST
-      if (res.status === 403 && targetHost !== DEFAULT_HOST) {
-        targetHost = DEFAULT_HOST;
-        res = await rawRequest(`${targetHost}/${targetService}/${method}`, {
-          method: 'POST',
-          headers: reqHeaders,
-          body: JSON.stringify(params),
-          timeoutMs: timeoutFor(method),
-        });
-      }
 
       resStatus = res.status;
       text = await res.text();
@@ -419,7 +448,6 @@ async function attempt(service, method, params) {
   }).toString();
 
   try {
-    let targetHost = config.host;
     const reqHeaders = {
       'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
       'cache-control': 'no-cache',
@@ -430,22 +458,12 @@ async function attempt(service, method, params) {
       'User-Agent': ua,
     };
 
-    let res = await rawRequest(`${targetHost}/${service}/${targetMethod}`, {
-      method: 'POST',
+    const res = await sendUpstream({
+      path: `/${service}/${targetMethod}`,
       headers: reqHeaders,
       body,
       timeoutMs: timeoutFor(method),
     });
-
-    if (res.status === 403 && targetHost !== DEFAULT_HOST) {
-      targetHost = DEFAULT_HOST;
-      res = await rawRequest(`${targetHost}/${service}/${targetMethod}`, {
-        method: 'POST',
-        headers: reqHeaders,
-        body,
-        timeoutMs: timeoutFor(method),
-      });
-    }
 
     resStatus = res.status;
     text = await res.text();

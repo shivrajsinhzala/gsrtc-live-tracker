@@ -8,10 +8,11 @@ compatibility_flags = ["nodejs_compat"]
 # Do NOT put the actual secret here — this file is committed to git.
 
 [[routes]]
-# Bound to a clean path under our own domain rather than workers.dev
-# wrangler will use the zone for tracker.shivrajsinh.in automatically
-pattern = "relay.tracker.shivrajsinh.in/*"
-zone_name = "shivrajsinh.in"
+# A Worker Custom Domain on our own zone (not workers.dev). custom_domain = true
+# makes Cloudflare provision + proxy the DNS record for this hostname automatically,
+# so the relay is reachable at https://relay.tracker.shivrajsinh.in/ .
+pattern = "relay.tracker.shivrajsinh.in"
+custom_domain = true
 
 [observability]
 enabled = true
