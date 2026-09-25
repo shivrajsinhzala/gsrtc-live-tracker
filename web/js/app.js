@@ -87,6 +87,139 @@ export function paintOfflineBar() {
   }
 }
 
+let placeholderRotator = null;
+
+function getSearchExamples() {
+  const prefix = t('searchExamplePrefix') || '';
+  return [
+    prefix + t('searchExample1'),
+    prefix + t('searchExample2'),
+    prefix + t('searchExample3'),
+    prefix + t('searchExample4'),
+    prefix + t('searchExample5'),
+    prefix + t('searchExample6'),
+  ].filter(Boolean);
+}
+
+function initPlaceholderRotator() {
+  if (placeholderRotator) return placeholderRotator;
+
+  const elements = new Set();
+  let exampleIdx = 0;
+  let charIdx = 0;
+  let isDeleting = false;
+  let timer = null;
+
+  function activeInputs() {
+    const list = [];
+    for (const el of elements) {
+      if (document.body.contains(el)) list.push(el);
+      else elements.delete(el);
+    }
+    return list;
+  }
+
+  function tick() {
+    if (document.hidden) {
+      timer = setTimeout(tick, 1000);
+      return;
+    }
+
+    const inputs = activeInputs();
+    if (!inputs.length) {
+      timer = setTimeout(tick, 1000);
+      return;
+    }
+
+    const examples = getSearchExamples();
+    if (!examples.length) return;
+    if (exampleIdx >= examples.length) exampleIdx = 0;
+    const current = examples[exampleIdx];
+
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      for (const el of inputs) {
+        if (document.activeElement !== el && !el.value) {
+          el.placeholder = current;
+        }
+      }
+      exampleIdx = (exampleIdx + 1) % examples.length;
+      timer = setTimeout(tick, 3500);
+      return;
+    }
+
+    let delay = 50;
+    if (isDeleting) {
+      charIdx = Math.max(0, charIdx - 1);
+      const text = current.slice(0, charIdx);
+      for (const el of inputs) {
+        if (document.activeElement !== el && !el.value) {
+          el.placeholder = text || t('universalSearchHintCompact');
+        }
+      }
+      delay = 25;
+      if (charIdx === 0) {
+        isDeleting = false;
+        exampleIdx = (exampleIdx + 1) % examples.length;
+        delay = 400;
+      }
+    } else {
+      charIdx = Math.min(current.length, charIdx + 1);
+      const text = current.slice(0, charIdx);
+      for (const el of inputs) {
+        if (document.activeElement !== el && !el.value) {
+          el.placeholder = text;
+        }
+      }
+      delay = 55;
+      if (charIdx === current.length) {
+        isDeleting = true;
+        delay = 2600;
+      }
+    }
+
+    timer = setTimeout(tick, delay);
+  }
+
+  function register(el) {
+    if (!el) return;
+    elements.add(el);
+    if (!el._rotatorWired) {
+      el._rotatorWired = true;
+      el.addEventListener('focus', () => {
+        if (!el.value) el.placeholder = t('universalSearchHintCompact');
+      });
+      el.addEventListener('blur', () => {
+        if (!el.value) {
+          const examples = getSearchExamples();
+          const curr = examples[exampleIdx] || t('universalSearchHintCompact');
+          el.placeholder = curr.slice(0, charIdx) || t('universalSearchHintCompact');
+        }
+      });
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !timer) {
+      timer = setTimeout(tick, 200);
+    }
+  });
+
+  timer = setTimeout(tick, 1000);
+
+  placeholderRotator = {
+    register,
+    restart() {
+      exampleIdx = 0;
+      charIdx = 0;
+      isDeleting = false;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(tick, 200);
+    },
+  };
+  return placeholderRotator;
+}
+
 /**
  * The universal search hint, at whatever length actually fits the field.
  *
@@ -107,15 +240,19 @@ function setUniversalPlaceholder(el) {
     // paintStaticText runs on the first line of boot, before the first layout, so the width is
     // 0 on that pass. Fall back to the short hint — an unmeasurable field is the case where
     // truncation is most likely — and re-measure once layout and fonts have settled.
-    if (!(avail > 0)) { el.placeholder = compact; return; }
-    setUniversalPlaceholder._c = setUniversalPlaceholder._c
-      || document.createElement('canvas').getContext('2d');
-    const ctx = setUniversalPlaceholder._c;
-    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    el.placeholder = ctx.measureText(full).width <= avail ? full : compact;
+    if (!(avail > 0)) { el.placeholder = compact; }
+    else {
+      setUniversalPlaceholder._c = setUniversalPlaceholder._c
+        || document.createElement('canvas').getContext('2d');
+      const ctx = setUniversalPlaceholder._c;
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      el.placeholder = ctx.measureText(full).width <= avail ? full : compact;
+    }
   } catch {
     el.placeholder = full;
   }
+  const rotator = initPlaceholderRotator();
+  rotator.register(el);
 }
 
 /** Text that lives in index.html rather than inside a screen's render function. */
@@ -162,6 +299,7 @@ function paintStaticText() {
   $('#pnr-go').textContent = t('lookup');
   setUniversalPlaceholder($('#home-plate'));
   $('#home-plate').setAttribute('aria-label', t('universalSearchHintLong'));
+  placeholderRotator?.restart();
   // A rotate changes the field's width, so the choice between the two lengths is re-made — and
   // so is the first pass above, which ran before there was a layout to measure.
   const remeasure = () => {

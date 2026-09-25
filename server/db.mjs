@@ -36,10 +36,9 @@ export function open() {
   db = new DatabaseSync(FILE);
 
   // WAL keeps readers from blocking on the writer, which matters because the tracker writes
-  // arrivals on its own loop while requests are being served.
+  db.exec('PRAGMA busy_timeout = 15000');
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
-  db.exec('PRAGMA busy_timeout = 15000');
   // Off by default in SQLite, which makes every ON DELETE CASCADE in the schema decorative:
   // removing a push subscription left its alerts behind as rows pointing at nothing.
   db.exec('PRAGMA foreign_keys = ON');
@@ -1339,6 +1338,17 @@ export function occupancyToday(day = today()) {
                GROUP BY level ORDER BY level`).all(day);
 }
 
+/** Distribution of crowd reports by category (wrong location, full, cancelled, etc.) */
+export function reportKindsToday(day = null) {
+  try {
+    return day
+      ? stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports WHERE service_day = ? GROUP BY kind ORDER BY n DESC`).all(day)
+      : stmt(`SELECT kind AS key, COUNT(*) AS n FROM reports GROUP BY kind ORDER BY n DESC`).all();
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Durable scratch space for work that outlives a single boot.
  *
@@ -2371,6 +2381,31 @@ export const analytics = {
       return [];
     }
   },
+
+  /** Aggregate fleet punctuality and On-Time Performance (OTP) */
+  punctualityStats() {
+    try {
+      const row = stmt(`
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN (arrived_min - sched_min) <= 5 THEN 1 ELSE 0 END) AS on_time,
+               SUM(CASE WHEN (arrived_min - sched_min) > 5 AND (arrived_min - sched_min) <= 30 THEN 1 ELSE 0 END) AS delayed_short,
+               SUM(CASE WHEN (arrived_min - sched_min) > 30 THEN 1 ELSE 0 END) AS delayed_long,
+               ROUND(AVG(CASE WHEN sched_min >= 0 THEN ((((arrived_min - sched_min + 720) % 1440) + 1440) % 1440) - 720 ELSE NULL END), 1) AS avg_delay
+        FROM arrivals
+        WHERE sched_min >= 0
+      `).get();
+      if (!row || !row.total) return null;
+      return {
+        total: row.total,
+        onTimePct: Math.round((row.on_time / row.total) * 100),
+        delayedShortPct: Math.round((row.delayed_short / row.total) * 100),
+        delayedLongPct: Math.round((row.delayed_long / row.total) * 100),
+        avgDelay: row.avg_delay || 0,
+      };
+    } catch {
+      return null;
+    }
+  },
 };
 
 // High-performance write batching for apiLogs.
@@ -2842,6 +2877,49 @@ export const pnrLookups = {
       return 0;
     }
   },
+  topRoutes(limit = 10) {
+    try {
+      return stmt(`
+        SELECT from_station, to_station, COUNT(*) AS count
+        FROM pnr_lookups
+        WHERE from_station != '' AND to_station != ''
+        GROUP BY from_station, to_station
+        ORDER BY count DESC
+        LIMIT ?
+      `).all(limit).map(r => ({
+        key: `${r.from_station} → ${r.to_station}`,
+        n: r.count
+      }));
+    } catch {
+      return [];
+    }
+  },
+  classBreakdown() {
+    try {
+      const rows = stmt('SELECT passengers FROM pnr_lookups WHERE passengers != ""').all();
+      const counts = {};
+      for (const r of rows) {
+        const m = r.passengers.match(/Class:\s*([A-Z\s]+?)(?:,|$)/i);
+        if (m) {
+          const cls = m[1].trim();
+          counts[cls] = (counts[cls] || 0) + 1;
+        }
+      }
+      return Object.entries(counts).map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n);
+    } catch {
+      return [];
+    }
+  },
+  stats() {
+    try {
+      const total = stmt('SELECT COUNT(*) AS c FROM pnr_lookups').get()?.c || 0;
+      const uniquePnrs = stmt('SELECT COUNT(DISTINCT pnr) AS c FROM pnr_lookups').get()?.c || 0;
+      const withStatus = stmt('SELECT COUNT(*) AS c FROM pnr_lookups WHERE status != ""').get()?.c || 0;
+      return { total, uniquePnrs, withStatus };
+    } catch {
+      return { total: 0, uniquePnrs: 0, withStatus: 0 };
+    }
+  },
 };
 
 export const liveDispatches = {
@@ -2945,6 +3023,43 @@ export const liveDispatches = {
       return 0;
     }
   },
+
+  stats() {
+    try {
+      const total = stmt('SELECT COUNT(*) AS c FROM live_dispatches').get()?.c || 0;
+      const phones = stmt('SELECT COUNT(DISTINCT phone) AS c FROM live_dispatches WHERE phone != ""').get()?.c || 0;
+      const depots = stmt('SELECT COUNT(DISTINCT depot) AS c FROM live_dispatches WHERE depot != ""').get()?.c || 0;
+      const topDepots = stmt('SELECT depot AS key, COUNT(*) AS n FROM live_dispatches WHERE depot != "" GROUP BY depot ORDER BY n DESC LIMIT 10').all();
+      const topDivisions = stmt('SELECT division AS key, COUNT(*) AS n FROM live_dispatches WHERE division != "" GROUP BY division ORDER BY n DESC LIMIT 10').all();
+      return { total, phones, depots, topDepots, topDivisions };
+    } catch {
+      return { total: 0, phones: 0, depots: 0, topDepots: [], topDivisions: [] };
+    }
+  },
+
+  recent(limit = 50) {
+    try {
+      return stmt('SELECT * FROM live_dispatches ORDER BY at DESC LIMIT ?').all(limit);
+    } catch {
+      return [];
+    }
+  },
+
+  page({ page = 1, limit = 50, search = '' } = {}) {
+    try {
+      const clause = search ? 'WHERE (plate_fmt LIKE ? OR phone LIKE ? OR depot LIKE ? OR division LIKE ? OR start_place LIKE ? OR end_place LIKE ?)' : '';
+      const q = `%${search}%`;
+      const args = search ? [q, q, q, q, q, q] : [];
+      const lim = Math.min(5000, Math.max(1, Number(limit) || 50));
+      const pg = Math.max(1, Number(page) || 1);
+      const total = stmt(`SELECT COUNT(*) AS n FROM live_dispatches ${clause}`).get(...args)?.n || 0;
+      const rows = stmt(`SELECT * FROM live_dispatches ${clause} ORDER BY at DESC LIMIT ? OFFSET ?`)
+        .all(...args, lim, (pg - 1) * lim);
+      return { total, page: pg, limit: lim, rows };
+    } catch {
+      return { total: 0, page: 1, limit: 50, rows: [] };
+    }
+  },
 };
 
 export const userLocations = {
@@ -3029,6 +3144,30 @@ export const pickupPoints = {
   },
 };
 
+export function resolveSearchQuery(q) {
+  if (!q) return '';
+  if (q.includes('>')) {
+    const parts = q.split('>');
+    if (parts.length === 2) {
+      try {
+        const s1 = stmt('SELECT name, name_gu FROM stations WHERE id = ?').get(parts[0]);
+        const s2 = stmt('SELECT name, name_gu FROM stations WHERE id = ?').get(parts[1]);
+        if (s1 || s2) {
+          const from = s1 ? (s1.name_gu ? `${s1.name} (${s1.name_gu})` : s1.name) : parts[0];
+          const to = s2 ? (s2.name_gu ? `${s2.name} (${s2.name_gu})` : s2.name) : parts[1];
+          return `${from} → ${to}`;
+        }
+      } catch {}
+    }
+  } else if (/^\d+$/.test(q)) {
+    try {
+      const s = stmt('SELECT name, name_gu FROM stations WHERE id = ?').get(q);
+      if (s) return s.name_gu ? `${s.name} (${s.name_gu}) [${q}]` : `${s.name} [${q}]`;
+    } catch {}
+  }
+  return q;
+}
+
 export const missedSearches = {
   record({ kind = 'plate', query = '', device = '', ip = '', at = Date.now() }) {
     if (!query) return;
@@ -3040,12 +3179,16 @@ export const missedSearches = {
   },
   top(kind = null, limit = 50) {
     try {
-      if (kind) {
-        return stmt('SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen FROM missed_searches WHERE kind = ? GROUP BY query ORDER BY count DESC LIMIT ?')
-          .all(kind, limit);
-      }
-      return stmt('SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen FROM missed_searches GROUP BY query, kind ORDER BY count DESC LIMIT ?')
-        .all(limit);
+      const rows = kind
+        ? stmt('SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen FROM missed_searches WHERE kind = ? GROUP BY query ORDER BY count DESC LIMIT ?')
+          .all(kind, limit)
+        : stmt('SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen FROM missed_searches GROUP BY query, kind ORDER BY count DESC LIMIT ?')
+          .all(limit);
+      return rows.map((r) => ({
+        ...r,
+        raw_query: r.query,
+        query: resolveSearchQuery(r.query),
+      }));
     } catch {
       return [];
     }
@@ -3076,7 +3219,12 @@ export const missedSearches = {
         (SELECT query FROM missed_searches ${clause} GROUP BY query, kind)`).get(...args)?.n || 0;
       const rows = stmt(`SELECT query, kind, COUNT(*) AS count, MAX(at) AS last_seen
         FROM missed_searches ${clause} GROUP BY query, kind
-        ORDER BY count DESC LIMIT ? OFFSET ?`).all(...args, lim, (pg - 1) * lim);
+        ORDER BY count DESC LIMIT ? OFFSET ?`).all(...args, lim, (pg - 1) * lim)
+        .map((r) => ({
+          ...r,
+          raw_query: r.query,
+          query: resolveSearchQuery(r.query),
+        }));
       return { total, page: pg, limit: lim, rows };
     } catch {
       return { total: 0, page: 1, limit: 50, rows: [] };

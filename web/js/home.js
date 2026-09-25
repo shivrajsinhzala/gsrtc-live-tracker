@@ -705,7 +705,7 @@ function setHomeMode(mode) {
 
   if (mode === 'plate') {
     const input = $('#home-plate');
-    if (input) input.placeholder = t('universalSearchHint') || 'GJ-18-ZT-1028, PNR, or Rajkot to Morbi';
+    if (input && !input.value) input.placeholder = t('universalSearchHintCompact') || 'Plate, PNR, or route';
   }
 
   // The old row disappears immediately rather than fading out — with the three rows stacked in

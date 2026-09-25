@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.11',
+    version: '3.2.12',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Dynamic animated search placeholder rotating between popular bus plates, travel routes, and PNR lookups.',
+        gu: 'શોધ બારમાં લોકપ્રિય બસ નંબર, મુસાફરી રૂટ અને PNR ના વાસ્તવિક ઉદાહરણો દર્શાવતો એનિમેટેડ પ્લેસહોલ્ડર.',
+      },
+      {
+        en: 'Enhanced admin telemetry with live conductor dispatches, station-resolved route demand, and OTP analytics.',
+        gu: 'કંડક્ટર સંપર્કો, રૂટ ડિમાન્ડ અને સમયપાલન (OTP) વિશ્લેષણ સાથે એડમિન ડેશબોર્ડ અપગ્રેડ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.11',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Unified app-wide version synchronization across frontend, service worker, and telemetry.',

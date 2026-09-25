@@ -2985,6 +2985,7 @@ async function handleAdmin(req, res, url) {
       pnr: (opts) => db.pnrLookups.page(opts),
       timetable: (opts) => db.timetableSearches.page(opts),
       missed: (opts) => db.missedSearches.page(opts),
+      dispatches: (opts) => db.liveDispatches.page(opts),
     };
     const source = SOURCES[url.searchParams.get('table') || ''];
     if (!source) return send(req, res, 400, { error: 'unknown table' }, { 'cache-control': 'no-store' });
@@ -3230,7 +3231,12 @@ function adminStats({ from, to, isAll }) {
     community: {
       occupancy: db.occupancyToday(day),
       replacements: db.replacementsToday(day),
+      reportKinds: db.reportKindsToday?.() || [],
       ...db.stats(),
+    },
+    conductors: {
+      stats: db.liveDispatches.stats?.() || { total: 0, phones: 0, depots: 0, topDepots: [], topDivisions: [] },
+      recent: db.liveDispatches.recent?.(50) || [],
     },
     // Not scoped to the selected range on purpose: feedback arrives in ones and twos, and a
     // suggestion box you only see this week's entries in is one that loses things.
@@ -3257,6 +3263,7 @@ function adminStats({ from, to, isAll }) {
       stationAliasesCount: db.stations.aliasCount?.() || 0,
       missedSearchesCount: db.missedSearches.count(),
       clientErrorsCount: db.clientErrors.count(),
+      dispatchesCount: db.liveDispatches.count?.() || 0,
       userLocationsHeatmap: db.userLocations.heatmap(30),
       // These feed paginated tables on the dashboard, so the cap is how much history the owner
       // can page back through — not how much is shown at once. At 20 the Search Intel page
@@ -3277,6 +3284,9 @@ function adminStats({ from, to, isAll }) {
       recentLocations: db.userLocations.recent(30),
       cityBreakdown: db.analytics.cityBreakdown?.(from, to, 20) || [],
       arrivalsTopRoutes: db.analytics.arrivalsTopRoutes?.() || [],
+      punctuality: db.analytics.punctualityStats?.() || null,
+      pnrTopRoutes: db.pnrLookups.topRoutes?.(10) || [],
+      pnrClasses: db.pnrLookups.classBreakdown?.() || [],
       missedSearchDaily: db.missedSearches.daily?.(isAll ? 60 : 14) || [],
     },
   };

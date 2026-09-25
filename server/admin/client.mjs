@@ -45,6 +45,7 @@ export const NAV = [
   ] },
   { group: 'Network', items: [
     { id: 'buses', title: 'Buses', sub: 'Most-tracked plates and timetables', icon: 'bus' },
+    { id: 'conductors', title: 'Crew & Dispatches', sub: 'Live conductor contacts & depots', icon: 'phone' },
     { id: 'gpstracks', title: 'GPS tracks', sub: 'Recorded trails per bus', icon: 'map' },
     { id: 'stations', title: 'Stations', sub: 'Coverage and geocoding', icon: 'pin' },
     { id: 'aliases', title: 'Aliases', sub: 'Name fixes for stations', icon: 'tag' },
@@ -1991,8 +1992,18 @@ const VIEWS = {
 
 Object.assign(VIEWS, {
   buses: {
-    render: function () {
-      let html = '<div class="grid">';
+    render: function (d) {
+      let html = '';
+      const p = d?.telemetry?.punctuality;
+      if (p) {
+        html += '<div class="grid kpis">';
+        html += kpiCard('On-Time Arrival (OTP)', p.onTimePct + '%', 'within 5 min of published schedule');
+        html += kpiCard('Minor Delays (5-30m)', p.delayedShortPct + '%', 'traffic & roadside halts');
+        html += kpiCard('Severe Delays (>30m)', p.delayedLongPct + '%', 'long-distance & breakdowns');
+        html += kpiCard('Arrivals Analyzed', num(p.total), 'from live tracker sightings');
+        html += '</div>';
+      }
+      html += '<div class="grid">';
       html += card('Top Tracked Buses', '<div id="bars-buses-1"></div>');
       html += card('Most Searched Route Corridors', '<div id="bars-buses-2"></div>');
       html += card('Busiest API Endpoints', '<div id="bars-buses-3"></div>');
@@ -2016,6 +2027,47 @@ Object.assign(VIEWS, {
         rows: d.people.regulars, pageSize: 15,
         columns: [{ key: 'device', label: 'Device' }, { key: 'plate', label: 'Plate' }, { key: 'n', label: 'Lookups', width: '80px' }, { key: 'days', label: 'Days', width: '70px' }],
         onRowClick: function (id, ev) {},
+      });
+    },
+  },
+
+  conductors: {
+    render: function (d) {
+      const stats = d.conductors?.stats || { total: 0, phones: 0, depots: 0, topDepots: [], topDivisions: [] };
+      let html = '<div class="grid kpis">';
+      html += kpiCard('Active Dispatches', num(stats.total), 'current live crew records');
+      html += kpiCard('Conductor Contacts', num(stats.phones), 'distinct mobile numbers indexed');
+      html += kpiCard('Depots with Crew', num(stats.depots), 'across Gujarat ST divisions');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Top Depots by Crew Coverage', '<div id="bars-conductor-depots"></div>');
+      html += card('Top Divisions by Crew Coverage', '<div id="bars-conductor-divs"></div>');
+      html += '</div>';
+      html += '<div class="grid one">' + card('Live Conductor Dispatches', '<div id="dispatches-table"></div>') + '</div>';
+      return html;
+    },
+    mount: function (d) {
+      const stats = d.conductors?.stats || { topDepots: [], topDivisions: [] };
+      Charts.bars($('#bars-conductor-depots'), stats.topDepots || []);
+      Charts.bars($('#bars-conductor-divs'), stats.topDivisions || []);
+      loadTelemetryTable($('#dispatches-table'), {
+        table: 'dispatches',
+        seed: (d.conductors && d.conductors.recent) || [],
+        pageSize: 25,
+        columns: [
+          { key: 'plate_fmt', label: 'Bus Plate' },
+          { key: 'phone', label: 'Conductor Mobile', render: function (r) {
+            return r.phone ? '<a href="tel:' + esc(r.phone) + '" style="color:var(--brand);font-weight:600">' + esc(r.phone) + '</a>' : String.fromCharCode(8212);
+          }},
+          { key: 'depot', label: 'Depot' },
+          { key: 'division', label: 'Division' },
+          { key: 'class', label: 'Class' },
+          { key: 'start_place', label: 'Route', render: function (r) {
+            return esc(r.start_place || '') + (r.end_place ? ' &rarr; ' + esc(r.end_place) : '');
+          }},
+          { key: 'trip_code', label: 'Trip Code' },
+          { key: 'at', label: 'Updated', render: function (r) { return timeAgo(r.at); } },
+        ],
       });
     },
   },
@@ -2219,8 +2271,9 @@ Object.assign(VIEWS, {
       html += '</div>';
       html += '<div class="grid">';
       html += card('Crowd Occupancy (today)', '<div id="bars-occupancy"></div>');
-      html += card('Bus Replacements (today)', '<div id="replacements-table"></div>');
+      html += card('Crowd Reports by Category', '<div id="bars-report-kinds"></div>');
       html += '</div>';
+      html += '<div class="grid one">' + card('Bus Replacements (today)', '<div id="replacements-table"></div>') + '</div>';
       html += '<div class="grid one">' + card('Broadcast Announcement Banner', '<div class="card-sub" style="margin-bottom:10px">Rides on /api/status, which the app already polls every 60s &mdash; no extra cost. Shown to every rider until turned off.</div>' +
         '<div class="field-row"><label class="field-label" style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="banner-enabled"> Enabled</label>' +
         '<select class="field-select" id="banner-type"><option value="info">Info</option><option value="warn">Warning</option><option value="alert">Alert</option><option value="success">Success</option></select></div>' +
@@ -2230,6 +2283,7 @@ Object.assign(VIEWS, {
     },
     mount: function (d) {
       Charts.bars($('#bars-occupancy'), (d.community.occupancy || []).map(function (r) { return { key: OCC_LABELS[r.level] || ('Level ' + r.level), n: r.n }; }));
+      Charts.bars($('#bars-report-kinds'), d.community.reportKinds || []);
       tableComp($('#replacements-table'), {
         rows: d.community.replacements, pageSize: 10, search: false,
         columns: [{ key: 'plate', label: 'Original' }, { key: 'replacement', label: 'Replaced by' }, { key: 'n', label: 'Reports', width: '80px' }],
@@ -2310,6 +2364,10 @@ Object.assign(VIEWS, {
       html += '<div class="grid">';
       html += card('Recent Crash Traces', '<div id="crashes-recent-table"></div>');
       html += card('Top Routes by Observed Arrival Data', '<div id="arrivals-table"></div>');
+      html += '</div>';
+      html += '<div class="grid">';
+      html += card('Top Booked Routes (PNR)', '<div id="bars-pnr-routes"></div>');
+      html += card('Booked Service Classes (PNR)', '<div id="bars-pnr-classes"></div>');
       html += '</div>';
       html += '<div class="grid">';
       html += card('Recent Timetable Searches', '<div id="timetable-searches-table"></div>');
@@ -2399,6 +2457,8 @@ Object.assign(VIEWS, {
           if (row) inspectPnr(row);
         },
       });
+      Charts.bars($('#bars-pnr-routes'), d.telemetry.pnrTopRoutes || []);
+      Charts.bars($('#bars-pnr-classes'), d.telemetry.pnrClasses || []);
     },
   },
 

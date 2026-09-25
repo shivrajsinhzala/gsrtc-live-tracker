@@ -23,7 +23,7 @@ const scriptOf = (html) => {
 
 const VIEW_NAMES = [
   'overview', 'health', 'capacity', 'apilogs', 'people', 'sessions', 'userflows',
-  'buses', 'gpstracks', 'stations', 'aliases', 'community', 'riderdemand',
+  'buses', 'conductors', 'gpstracks', 'stations', 'aliases', 'community', 'riderdemand',
   'searchintel', 'rawdata',
 ];
 
