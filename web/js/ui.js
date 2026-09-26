@@ -699,6 +699,24 @@ export function normalisePlate(v) {
 }
 
 /**
+ * Normalises a PNR (Passenger Name Record) reference:
+ * GSRTC PNRs always start with 'G' followed by numbers (e.g. G231947929, G234049994).
+ * If the user enters a long string of numbers (7 to 14 digits) without 'G', or prefixed
+ * with 'GJ' out of vehicle plate habit, this normalises it to start with 'G'.
+ */
+export function normalisePnr(raw) {
+  if (!raw) return '';
+  let pnr = String(raw).trim().toUpperCase().replace(/[\s\-]/g, '');
+  if (!pnr) return '';
+  if (/^\d{7,14}$/.test(pnr)) {
+    pnr = 'G' + pnr;
+  } else if (/^GJ\d{7,14}$/i.test(pnr)) {
+    pnr = 'G' + pnr.slice(2);
+  }
+  return pnr;
+}
+
+/**
  * Detects the query mode in real time as the user types in any search input.
  * Returns: 'pnr' | 'plate' | 'route' | 'station'
  */
@@ -706,8 +724,11 @@ export function detectQueryMode(raw) {
   const val = String(raw || '').trim();
   if (!val) return 'plate';
 
-  // 1. PNR: starts with G/g followed by 2 or more digits
-  if (/^G\d{2,}/i.test(val)) return 'pnr';
+  const noSpace = val.replace(/[\s\-]/g, '');
+
+  // 1. PNR: starts with G/g followed by 2 or more digits, or GJ followed by 8+ digits,
+  // or a long string of numbers (8 to 14 digits)
+  if (/^G\d{2,}/i.test(val) || /^GJ\d{8,14}$/i.test(noSpace) || /^\d{8,14}$/.test(noSpace)) return 'pnr';
 
   // 2. Explicit route indicators: "to", "->", "=>", " - ", "થી", "thi"
   if (/\s+(?:to|->|=>|–|—|થી|thi)\s+/i.test(val) || /\s+-\s+/.test(val)) {
@@ -715,10 +736,8 @@ export function detectQueryMode(raw) {
   }
 
   // 3. Check for standard plate patterns
-  const noSpace = val.replace(/[\s\-]/g, '');
-
   // Purely numeric digits (e.g. "1028", "1255")
-  if (/^\d{1,4}$/.test(noSpace)) return 'plate';
+  if (/^\d{1,7}$/.test(noSpace)) return 'plate';
 
   // GJ prefix followed by digits/letters (e.g. "GJ18", "GJ-18-ZT-1028", "GJ 18 ZT 1028")
   if (/^GJ\d{0,2}[A-Z]{0,3}\d{0,4}$/i.test(noSpace)) return 'plate';
@@ -750,9 +769,9 @@ export function formatPlateInput(inputVal) {
     return val;
   }
 
-  // If user is typing a PNR, uppercase only
+  // If user is typing a PNR, uppercase and ensure leading G if a long string of numbers is entered
   if (mode === 'pnr') {
-    return val.toUpperCase();
+    return normalisePnr(val);
   }
 
   const raw = val.trim();
@@ -807,9 +826,12 @@ export function parseUniversalQuery(raw) {
   const q = String(raw || '').trim();
   if (!q) return null;
 
+  const cleanQ = q.replace(/[\s\-]/g, '');
+
   // 1. Check for PNR / Online Booking reference first
-  if (/^G\d{6,14}$/i.test(q) || (/^\d{10,14}$/.test(q) && !/^[1-9]\d{2,3}$/.test(q))) {
-    return { type: 'pnr', pnr: q.toUpperCase(), raw: q };
+  // Matches G followed by digits, GJ followed by 8+ digits, or a long string of digits (8 to 14 digits)
+  if (/^G\d{6,14}$/i.test(cleanQ) || /^GJ\d{8,14}$/i.test(cleanQ) || /^\d{8,14}$/.test(cleanQ)) {
+    return { type: 'pnr', pnr: normalisePnr(cleanQ), raw: q };
   }
 
   // 1b. Check for embedded plate in shared messages / SMS tickets (e.g. "GSRTC Ticket Bus No: GJ-18-ZT-0084 Seat 12")
@@ -818,10 +840,10 @@ export function parseUniversalQuery(raw) {
     return { type: 'plate', plate: normalisePlate(embeddedPlate[1]), raw: q };
   }
 
-  // 1c. Check for embedded PNR in ticket SMS (e.g. "Ticket confirmed PNR: G230921083")
+  // 1c. Check for embedded PNR in ticket SMS (e.g. "Ticket confirmed PNR: G230921083" or "PNR: 230921083")
   const embeddedPnr = q.match(/\b(G\d{7,14})\b/i) || q.match(/(?:PNR|booking|ticket)[:\s#]*([A-Za-z0-9]{7,14})/i);
   if (embeddedPnr) {
-    return { type: 'pnr', pnr: (embeddedPnr[1] || embeddedPnr[0]).toUpperCase(), raw: q };
+    return { type: 'pnr', pnr: normalisePnr(embeddedPnr[1] || embeddedPnr[0]), raw: q };
   }
 
   // 2. Check for corridor route separators: "to", "->", "=>", " - ", "થી", "thi"

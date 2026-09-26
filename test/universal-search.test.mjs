@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseUniversalQuery, normalisePlate, formatPlateInput } from '../web/js/ui.js';
+import { parseUniversalQuery, normalisePlate, formatPlateInput, normalisePnr } from '../web/js/ui.js';
 
 /**
  * scorePlateMatch (and the parsePlateComponents helper it calls) live in server/proxy.mjs, but
@@ -61,6 +61,31 @@ test('parseUniversalQuery identifies PNR booking numbers', () => {
   const pnr2 = parseUniversalQuery('G12006883');
   assert.equal(pnr2?.type, 'pnr');
   assert.equal(pnr2?.pnr, 'G12006883');
+
+  // Long string of numbers without G automatically prepends G
+  const pnr3 = parseUniversalQuery('231250242');
+  assert.equal(pnr3?.type, 'pnr');
+  assert.equal(pnr3?.pnr, 'G231250242');
+
+  const pnr4 = parseUniversalQuery('233993561');
+  assert.equal(pnr4?.type, 'pnr');
+  assert.equal(pnr4?.pnr, 'G233993561');
+
+  // Prefix with GJ out of vehicle plate habit normalises to G
+  const pnr5 = parseUniversalQuery('GJ233931857');
+  assert.equal(pnr5?.type, 'pnr');
+  assert.equal(pnr5?.pnr, 'G233931857');
+});
+
+test('normalisePnr ensures leading G for long strings of numbers', () => {
+  assert.equal(normalisePnr('231947929'), 'G231947929');
+  assert.equal(normalisePnr('234049994'), 'G234049994');
+  assert.equal(normalisePnr('G231947929'), 'G231947929');
+  assert.equal(normalisePnr('g231947929'), 'G231947929');
+  assert.equal(normalisePnr('12006883'), 'G12006883');
+  assert.equal(normalisePnr('1234567890'), 'G1234567890');
+  assert.equal(normalisePnr('GJ233931857'), 'G233931857');
+  assert.equal(normalisePnr(' 234049994 '), 'G234049994');
 });
 
 test('parseUniversalQuery extracts plates and PNRs from shared SMS tickets', () => {
@@ -163,12 +188,16 @@ test('parseUniversalQuery identifies single stations', () => {
  * — two silent gaps, 1-2 digits and 5-9, both reachable by anyone typing a plate slowly.
  */
 test('parseUniversalQuery treats bare digits as a plate, never a station', () => {
-  for (const q of ['1', '9', '12', '123', '1234', '12345', '123456', '12345678']) {
+  for (const q of ['1', '9', '12', '123', '1234', '12345', '123456', '1234567']) {
     assert.equal(parseUniversalQuery(q)?.type, 'plate', `${q} should be a plate`);
   }
-  // The PNR band is longer and must keep winning over the plate fallback.
+  // The PNR band is longer (8+ digits) and must keep winning over the plate fallback, auto-prepending G
+  assert.equal(parseUniversalQuery('12345678')?.type, 'pnr');
+  assert.equal(parseUniversalQuery('12345678')?.pnr, 'G12345678');
   assert.equal(parseUniversalQuery('1234567890')?.type, 'pnr');
+  assert.equal(parseUniversalQuery('1234567890')?.pnr, 'G1234567890');
   assert.equal(parseUniversalQuery('G12006883')?.type, 'pnr');
+  assert.equal(parseUniversalQuery('G12006883')?.pnr, 'G12006883');
   // Names are still stations, and two names are still a route.
   assert.equal(parseUniversalQuery('Morbi')?.type, 'station');
   assert.equal(parseUniversalQuery('Morbi to Rajkot')?.type, 'route');

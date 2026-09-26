@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.14',
+    version: '3.2.15',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Intelligent PNR number recognition: entering long numeric booking codes automatically formats with the official "G" prefix across all search and tracking fields.',
+        gu: 'સ્માર્ટ PNR નંબર ઓળખ: સર્ચ અને ટ્રેકિંગમાં લાંબા બુકિંગ નંબર દાખલ કરવા પર આપમેળે માન્ય "G" ઉપસર્ગ ઉમેરાઈ જાય છે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.14',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Admin metrics accuracy & data quality audit: aligned IST timezone ranges, bounded active session metrics, and segregated client API health from upstream operator logs.',

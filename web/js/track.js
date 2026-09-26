@@ -24,7 +24,7 @@ import { emit } from './events.js';
 import {
   $, esc, clean, distance, num, since, haversineKm, locate,
   toast, autocomplete, emptyState, errorState, skeletons, openSheet, closeSheet, parseUniversalQuery,
-  normalisePlate, formatPlateInput, detectQueryMode, formatDateTime, formatStatus, parseDateMs,
+  normalisePlate, normalisePnr, formatPlateInput, detectQueryMode, formatDateTime, formatStatus, parseDateMs,
 } from './ui.js';
 import { createMap, destroyMap, busIcon, stopIcon, meIcon, glideTo, tooltip, fit, brandColour, mutedColour, showBusStands, markStandsNearBus, setRouteStops, calculateBearing } from './map.js';
 
@@ -259,9 +259,9 @@ export function init() {
     // In text/route/station mode: allow free typing with spaces
     if (mode === 'text' || mode === 'station' || mode === 'route') return;
 
-    // In PNR mode: uppercase, no reformatting beyond that
+    // In PNR mode: uppercase and normalise leading G
     if (mode === 'pnr') {
-      e.target.value = val.toUpperCase();
+      e.target.value = normalisePnr(val);
       return;
     }
 
@@ -301,6 +301,17 @@ export function init() {
     if (range) sendReport('headcount', { headcount: Number(range.value) });
   });
 
+  $('#pnr')?.addEventListener('input', (e) => {
+    const val = e.target.value;
+    const norm = normalisePnr(val);
+    if (norm !== val && norm.startsWith('G') && norm.length >= 8) {
+      e.target.value = norm;
+    }
+  });
+  $('#pnr')?.addEventListener('blur', (e) => {
+    const norm = normalisePnr(e.target.value);
+    if (norm) e.target.value = norm;
+  });
   $('#pnr-go')?.addEventListener('click', () => lookupPnr($('#pnr').value));
   $('#pnr')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') lookupPnr($('#pnr').value);
@@ -390,8 +401,7 @@ function setTrackMode(mode) {
 
 export async function lookupPnr(rawPnr) {
   setTrackMode('pnr');
-  let pnr = (rawPnr || '').trim().toUpperCase().replace(/[\s-]/g, '');
-  if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
+  let pnr = normalisePnr(rawPnr);
   if (!pnr) return;
   if ($('#pnr')) $('#pnr').value = pnr;
   if (!/^[A-Z0-9]{7,14}$/i.test(pnr)) {
@@ -499,7 +509,8 @@ async function routeFromTicket(fromPlace, toPlace, btn) {
   }
 }
 
-async function openTicketSheet(pnrNo) {
+async function openTicketSheet(rawPnrNo) {
+  const pnrNo = normalisePnr(rawPnrNo);
   const body = document.createElement('div');
   body.className = 'pad-3 flow';
   body.innerHTML = `

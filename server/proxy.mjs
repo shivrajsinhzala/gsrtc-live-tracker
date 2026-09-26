@@ -392,7 +392,9 @@ function textParam(value, name, max = 60) {
   return v;
 }
 function pnrParam(value) {
-  const pnr = decodeURIComponent(value || '').trim().toUpperCase().replace(/\s+/g, '');
+  let pnr = decodeURIComponent(value || '').trim().toUpperCase().replace(/[\s\-]/g, '');
+  if (/^\d{7,14}$/.test(pnr)) pnr = 'G' + pnr;
+  else if (/^GJ\d{7,14}$/i.test(pnr)) pnr = 'G' + pnr.slice(2);
   if (!/^[A-Z0-9]{5,20}$/.test(pnr)) throw new BadRequest('invalid PNR number');
   return pnr;
 }

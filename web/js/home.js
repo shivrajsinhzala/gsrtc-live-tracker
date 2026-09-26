@@ -11,7 +11,7 @@ import * as store from './store.js';
 import { emit } from './events.js';
 import {
   $, esc, clean, untilDeparture, ymd, toast, emptyState, skeletons, autocomplete, parseUniversalQuery,
-  normalisePlate, formatPlateInput, detectQueryMode,
+  normalisePlate, normalisePnr, formatPlateInput, detectQueryMode,
 } from './ui.js';
 import * as status from './status.js';
 import * as stats from './stats.js';
@@ -164,16 +164,15 @@ export function init() {
       return;
     }
 
-    // A PNR reference (G followed by digits) typed into the universal box moves straight to
-    // the PNR tab with what was already typed, rather than making the rider notice it landed
-    // in the wrong field and switch manually. The value travels with it — nothing is lost.
+    // A PNR reference (G followed by digits or a long string of numbers) typed into the universal box
+    // moves straight to the PNR tab with what was already typed, ensuring the leading 'G'.
     if (mode === 'pnr') {
-      const upper = val.toUpperCase();
-      if (e.target.value !== upper) e.target.value = upper;
+      const norm = normalisePnr(val);
+      if (e.target.value !== norm) e.target.value = norm;
       if (homeMode !== 'pnr') {
         setHomeMode('pnr');
         const pnrInput = $('#home-pnr');
-        if (pnrInput) { pnrInput.value = upper; e.target.value = ''; }
+        if (pnrInput) { pnrInput.value = norm; e.target.value = ''; }
       }
       return;
     }
@@ -200,6 +199,17 @@ export function init() {
   $('#home-mode')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-mode]');
     if (btn) setHomeMode(btn.dataset.mode);
+  });
+  $('#home-pnr')?.addEventListener('input', (e) => {
+    const val = e.target.value;
+    const norm = normalisePnr(val);
+    if (norm !== val && norm.startsWith('G') && norm.length >= 8) {
+      e.target.value = norm;
+    }
+  });
+  $('#home-pnr')?.addEventListener('blur', (e) => {
+    const norm = normalisePnr(e.target.value);
+    if (norm) e.target.value = norm;
   });
   $('#home-pnr-go')?.addEventListener('click', () => lookupPnrFromHome($('#home-pnr').value));
   $('#home-pnr')?.addEventListener('keydown', (e) => {
@@ -830,9 +840,9 @@ async function goRoute() {
  * (route, departure, boarding point) still has that on the Track screen's own PNR lookup.
  */
 async function lookupPnrFromHome(rawPnr) {
-  let pnr = (rawPnr || '').trim().toUpperCase().replace(/[\s-]/g, '');
-  if (/^\d{9}$/.test(pnr)) pnr = 'G' + pnr;
+  let pnr = normalisePnr(rawPnr);
   if (!pnr) return;
+  if ($('#home-pnr')) $('#home-pnr').value = pnr;
   if (!/^[A-Z0-9]{7,14}$/i.test(pnr)) {
     toast(t('invalidPnr'), 'alert');
     return;
