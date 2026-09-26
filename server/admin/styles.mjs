@@ -244,31 +244,35 @@ export const SHELL_CSS = `
   }
   .nav-group:first-child .nav-group-label { padding-top: 2px; }
 
-  /* Desktop collapsed sidebar mode */
-  .sidebar-collapsed .side { width: 64px; padding: 14px 6px; }
-  .sidebar-collapsed .brand-text,
-  .sidebar-collapsed .brand-tag,
-  .sidebar-collapsed .side-quicksearch,
-  .sidebar-collapsed .nav-text,
-  .sidebar-collapsed .nav-group-label,
-  .sidebar-collapsed .user-info,
-  .sidebar-collapsed .signout span { display: none; }
-  .sidebar-collapsed .brand-wrap { justify-content: center; padding: 4px 0 12px; }
-  .sidebar-collapsed .brand { gap: 0; }
-  .sidebar-collapsed .brand-dot { display: none; }
-  .sidebar-collapsed .sidebar-toggle-btn { margin: 0 auto; }
-  .sidebar-collapsed #nav button {
-    justify-content: center; padding: 8px 0; border-radius: 8px; border-left: 0;
+  .side-mobile-close { display: none; }
+
+  /* Desktop collapsed sidebar mode (only on screens > 900px) */
+  @media (min-width: 901px) {
+    .sidebar-collapsed .side { width: 64px; padding: 14px 6px; }
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .brand-tag,
+    .sidebar-collapsed .side-quicksearch,
+    .sidebar-collapsed .nav-text,
+    .sidebar-collapsed .nav-group-label,
+    .sidebar-collapsed .user-info,
+    .sidebar-collapsed .signout span { display: none; }
+    .sidebar-collapsed .brand-wrap { justify-content: center; padding: 4px 0 12px; }
+    .sidebar-collapsed .brand { gap: 0; }
+    .sidebar-collapsed .brand-dot { display: none; }
+    .sidebar-collapsed .sidebar-toggle-btn { margin: 0 auto; }
+    .sidebar-collapsed #nav button {
+      justify-content: center; padding: 8px 0; border-radius: 8px; border-left: 0;
+    }
+    .sidebar-collapsed #nav button.on {
+      border-left: 0; border-bottom: 2px solid var(--accent);
+    }
+    .sidebar-collapsed #nav button .nav-left { justify-content: center; margin: 0; }
+    .sidebar-collapsed .nav-badge {
+      position: absolute; top: 4px; right: 6px; padding: 2px 4px; font-size: 9px;
+    }
+    .sidebar-collapsed .side-foot .side-user-row { justify-content: center; padding: 0; }
+    .sidebar-collapsed .signout { justify-content: center; padding: 8px 0; }
   }
-  .sidebar-collapsed #nav button.on {
-    border-left: 0; border-bottom: 2px solid var(--accent);
-  }
-  .sidebar-collapsed #nav button .nav-left { justify-content: center; margin: 0; }
-  .sidebar-collapsed .nav-badge {
-    position: absolute; top: 4px; right: 6px; padding: 2px 4px; font-size: 9px;
-  }
-  .sidebar-collapsed .side-foot .side-user-row { justify-content: center; padding: 0; }
-  .sidebar-collapsed .signout { justify-content: center; padding: 8px 0; }
 
   @media (max-height: 860px) {
     #nav button .nav-sub { display: none; }
@@ -513,6 +517,7 @@ export const SHELL_CSS = `
 
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 14px; }
   .grid.one { grid-template-columns: 1fr; }
+  .overview-radar-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
   /* KPI rows carry their own column count rather than using auto-fit. auto-fit packs as many
      tracks as will fit and strands the remainder, so a row of seven rendered as six across and a
      lone seventh underneath — which reads as a new section, not as the last tile of this one.
@@ -1080,6 +1085,10 @@ export const SHELL_CSS = `
 
   .btn-sm:active, .db-tab:active, .range button:active { transform: scale(0.96); }
 
+  .tbl, .upstream-table-wrap, .code-box, .dim-tabs, .tab-bar, .range, #nav, .content, .drawer-body {
+    -webkit-overflow-scrolling: touch;
+  }
+
   @media (max-width: 900px) {
     .app { flex-direction: column; }
     .side {
@@ -1090,11 +1099,28 @@ export const SHELL_CSS = `
     .side.open { transform: translateX(0); }
     .side-backdrop { display: block; }
     .mobile-menu-btn { display: flex; }
+    .breadcrumb { display: none; }
+    .data-stamp, #top-stamp { display: none !important; }
+    .overview-radar-grid { grid-template-columns: 1fr; }
+    .sidebar-toggle-btn { display: none !important; }
+    .side-mobile-close {
+      display: flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--ink-2); cursor: pointer; flex: none;
+    }
+    .side-mobile-close:hover { background: var(--surface-3); color: var(--ink); }
+    .side-quicksearch kbd { display: none; }
   }
   @media (max-width: 640px) {
-    .top-bar { padding: 10px 14px; gap: 8px; }
-    .top-title { font-size: 15px; }
-    .content { padding: 12px; }
+    .top-bar { padding: 8px 12px; gap: 6px; }
+    .top-bar-row { flex-direction: column; align-items: stretch; gap: 8px; }
+    .top-left-group { width: 100%; display: flex; align-items: center; justify-content: flex-start; }
+    .top-title { font-size: 16px; }
+    .top-actions { width: 100%; display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+    .range-popover {
+      left: 0; right: auto; width: min(320px, calc(100vw - 24px)); max-width: calc(100vw - 24px);
+    }
+    .content { padding: 12px 12px 60px; }
     .grid { grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
     .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
     .grid.kpis > .card { padding: 10px 12px !important; }
@@ -1103,7 +1129,8 @@ export const SHELL_CSS = `
     .grid.kpis > .card .kpi-sub { font-size: 10px !important; line-height: 1.25 !important; }
     .card { padding: 12px 14px; }
     .map-wrap { height: 260px; }
-    .top-stamp { display: none; }
+    .incident-strip-inner { flex-wrap: wrap; gap: 8px; padding: 6px 10px; font-size: 11.5px; }
+    .incident-text { word-break: break-word; }
     .status-banner { flex-wrap: wrap; padding: 11px 13px; gap: 10px; }
     .status-action { width: 100%; }
     .grid.kpis-3, .grid.kpis-4, .grid.kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1112,7 +1139,18 @@ export const SHELL_CSS = `
     .range::-webkit-scrollbar { display: none; }
     .range button { padding: 5px 10px; font-size: 11px; text-align: center; flex: none; white-space: nowrap; }
     .range-custom { width: 100%; justify-content: center; }
+    .db-cat-group { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .db-cat-title { min-width: 0; }
     .drawer { width: 100vw; max-width: 100vw; }
+    .drawer-head { padding: 12px 14px; }
+    .drawer-body { padding: 12px 14px; }
+    .cmd-palette-backdrop { padding: 10px 8px; align-items: flex-start; }
+    .cmd-palette { width: 100%; max-height: calc(100dvh - 20px); border-radius: 10px; }
+    .cmd-list { max-height: calc(100dvh - 120px); }
+    .cmd-foot { font-size: 10px; padding: 6px 10px; justify-content: space-between; flex-wrap: wrap; }
+    .map-legend-bar { padding: 4px 8px; gap: 6px; font-size: 10px; max-width: calc(100% - 20px); flex-wrap: wrap; bottom: 8px; left: 8px; }
+    .map-ctrls-wrap { top: 8px; right: 8px; gap: 4px; }
+    .map-ctrl-btn { padding: 4px 7px; font-size: 10.5px; }
     .gsc-scorecards-bar { flex-wrap: wrap; }
     .gsc-scorecard { min-width: 50%; border-bottom: 1px solid var(--border); }
     .gsc-scorecard:nth-child(2n) { border-right: none; }
@@ -1121,6 +1159,31 @@ export const SHELL_CSS = `
     .table-search-wrap { min-width: 100%; }
     .table-actions { width: 100%; justify-content: space-between; }
     .table-actions .btn-sm { flex: 1; justify-content: center; }
+  }
+  @media (max-width: 540px) {
+    .action-item { flex-direction: column; align-items: stretch; gap: 8px; }
+    .action-link { align-self: flex-start; padding: 4px 0; }
+  }
+  @media (max-width: 480px) {
+    .env-pill { display: none; }
+    .field-row { flex-direction: column; align-items: stretch; gap: 6px; }
+    .probe-form { flex-direction: column; align-items: stretch; gap: 6px; }
+    .probe-form > * { width: 100%; min-width: 0 !important; }
+    .field-input, .field-select, textarea.field-input { width: 100%; min-width: 0 !important; }
+    .service-metrics-grid { grid-template-columns: 1fr; }
+    .tbl-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+    .tbl-foot-controls { justify-content: space-between; width: 100%; }
+  }
+  @media (max-width: 400px) {
+    .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+    .grid.kpis > .card { padding: 8px 10px !important; }
+    .grid.kpis > .card .big { font-size: 17px !important; word-break: break-word; }
+    .grid.kpis > .card .kpi-sub { font-size: 9.5px !important; word-break: break-word; }
+    .gsc-scorecard { min-width: 100%; border-right: none !important; }
+    .range-presets-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 350px) {
+    .grid.kpis { grid-template-columns: 1fr !important; }
   }
 
   /* Leaflet — scoped entirely inside .map-wrap's own stacking context (see above) */

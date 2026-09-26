@@ -81,6 +81,9 @@ export function adminPage(nonce) {
       <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" title="Toggle compact sidebar" aria-label="Toggle compact sidebar">
         ${SHELL_ICONS.sidebarCollapse}
       </button>
+      <button type="button" class="side-mobile-close" id="side-mobile-close" title="Close navigation" aria-label="Close navigation">
+        ${SHELL_ICONS.close}
+      </button>
     </div>
     <div class="side-quicksearch">
       <button type="button" class="side-quicksearch-btn" id="side-quicksearch-btn" title="Jump to view or search (Cmd+K)">

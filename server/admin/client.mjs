@@ -1894,7 +1894,7 @@ const VIEWS = {
         kpiCard('Commuter requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests), 'requests'),
         kpiCard('GSRTC origin calls', num(gsrtcTotal), num(gsrtcLifetime) + ' lifetime ' + deltaBadge(gsrtcTotal, d.compare && d.compare.gsrtcRequests), 'gsrtccalls'),
       ]);
-      html += '<div class="grid" style="grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start;">';
+      html += '<div class="grid overview-radar-grid">';
       html += card('Live Fleet Radar',
         '<div id="map-overview-fleet" class="map-wrap"></div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11.5px;color:var(--ink-3)">' +
@@ -3307,9 +3307,11 @@ function wireShell() {
     location.replace('/admin');
   });
 
-  // V2 Sidebar Collapse Toggle
+  // V2 Sidebar Collapse Toggle & Mobile Close
   const sbToggle = $('#sidebar-toggle-btn');
   if (sbToggle) sbToggle.addEventListener('click', toggleSidebarCollapsed);
+  const smClose = $('#side-mobile-close');
+  if (smClose) smClose.addEventListener('click', closeSidebarMobile);
 
   // V2 Quick Search / Command Palette Triggers
   const sqBtn = $('#side-quicksearch-btn');
