@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.15',
+    version: '3.2.16',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Operations Console V2: complete overhaul of admin dashboard with collapsible workspaces, quick command palette, incident strips, and structured service diagnostics.',
+        gu: 'ઓપરેશન્સ કન્સોલ V2: એડમિન ડેશબોર્ડનું સંપૂર્ણ અપગ્રેડ, કમાન્ડ પેલેટ, ઇન્સિડન્ટ સ્ટ્રીપ અને અપસ્ટ્રીમ સેવા ડાયગ્નોસ્ટિક્સ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.15',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Intelligent PNR number recognition: entering long numeric booking codes automatically formats with the official "G" prefix across all search and tracking fields.',

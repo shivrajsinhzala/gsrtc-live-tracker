@@ -32,47 +32,53 @@ import { iconSvg } from './icons.mjs';
  * the disambiguator, shown under the title in the sidebar, so the short name stays scannable.
  */
 export const NAV = [
-  { group: 'Live', items: [
-    { id: 'overview', title: 'Overview', sub: 'Everything at a glance', icon: 'grid' },
-    { id: 'health', title: 'Fleet & uptime', sub: 'Buses on the map, upstream health', icon: 'activity' },
-    { id: 'capacity', title: 'Capacity', sub: 'Headroom and limits', icon: 'gauge' },
-    { id: 'apilogs', title: 'API & GSRTC', sub: 'Origin calls, cache, telemetry', icon: 'bars' },
+  { group: 'Overview', items: [
+    { id: 'overview', title: 'Command Center', sub: 'Fleet, upstream & rider pulse', icon: 'grid' },
   ] },
-  { group: 'Riders', items: [
+  { group: 'Operations', items: [
+    { id: 'health', title: 'Fleet & uptime', sub: 'Buses on the map, upstream health', icon: 'activity' },
+    { id: 'apilogs', title: 'API & GSRTC', sub: 'Origin calls, cache, telemetry', icon: 'bars' },
+    { id: 'capacity', title: 'Capacity', sub: 'Headroom and limits', icon: 'gauge' },
+    { id: 'conductors', title: 'Crew & Dispatches', sub: 'Live conductor contacts & depots', icon: 'phone' },
+    { id: 'gpstracks', title: 'GPS tracks', sub: 'Recorded trails per bus', icon: 'map' },
+  ] },
+  { group: 'Riders & product', items: [
     { id: 'people', title: 'Audience', sub: 'Who showed up, and from where', icon: 'users' },
     { id: 'sessions', title: 'Sessions', sub: 'Individual visits, end to end', icon: 'clock' },
     { id: 'saved', title: 'Saved & Commutes', sub: 'Starred buses & saved routes', icon: 'bookmark' },
     { id: 'userflows', title: 'Funnels', sub: 'Where riders drop off', icon: 'branch' },
-  ] },
-  { group: 'Network', items: [
-    { id: 'buses', title: 'Buses', sub: 'Most-tracked plates and timetables', icon: 'bus' },
-    { id: 'conductors', title: 'Crew & Dispatches', sub: 'Live conductor contacts & depots', icon: 'phone' },
-    { id: 'gpstracks', title: 'GPS tracks', sub: 'Recorded trails per bus', icon: 'map' },
-    { id: 'stations', title: 'Stations', sub: 'Coverage and geocoding', icon: 'pin' },
-    { id: 'aliases', title: 'Aliases', sub: 'Name fixes for stations', icon: 'tag' },
-  ] },
-  { group: 'Signals', items: [
     { id: 'community', title: 'Reports', sub: 'What riders told us', icon: 'message' },
     { id: 'feedback', title: 'Feedback', sub: 'Ratings and written notes', icon: 'star' },
     { id: 'riderdemand', title: 'Demand', sub: 'Routes riders want', icon: 'flame' },
-    { id: 'searchintel', title: 'Gaps & crashes', sub: 'Empty searches, client errors', icon: 'bug' },
-    { id: 'rawdata', title: 'Data explorer', sub: 'Every table, raw', icon: 'database' },
   ] },
-  { group: 'Money', items: [
+  { group: 'Network data', items: [
+    { id: 'buses', title: 'Buses', sub: 'Most-tracked plates and timetables', icon: 'bus' },
+    { id: 'stations', title: 'Stations', sub: 'Coverage and geocoding', icon: 'pin' },
+    { id: 'aliases', title: 'Aliases', sub: 'Name fixes for stations', icon: 'tag' },
+    { id: 'searchintel', title: 'Gaps & crashes', sub: 'Empty searches, client errors', icon: 'bug' },
+  ] },
+  { group: 'Data & exports', items: [
+    { id: 'rawdata', title: 'Data explorer', sub: 'Every table, raw & exportable', icon: 'database' },
+  ] },
+  { group: 'Commercial', items: [
     { id: 'sponsors', title: 'Sponsors', sub: 'Direct-sold banners and slots', icon: 'star' },
   ] },
 ];
 
 export function renderSidebarNav() {
   return NAV.map((g) => (
-    '<div class="nav-group-label">' + g.group + '</div>' +
+    '<div class="nav-group">' +
+    '<div class="nav-group-label" data-group="' + g.group + '">' + g.group + '</div>' +
+    '<div class="nav-group-items">' +
     g.items.map((it) => (
-      '<button type="button" data-view="' + it.id + '" onclick="switchView(\'' + it.id + '\')">' +
+      '<button type="button" class="nav-item" data-view="' + it.id + '" title="' + it.title + '" onclick="switchView(\'' + it.id + '\')">' +
       '<span class="nav-left"><span class="nav-icon">' + iconSvg(it.icon, 15) + '</span>' +
       '<span class="nav-text"><span class="nav-title">' + it.title + '</span>' +
       (it.sub ? '<span class="nav-sub">' + it.sub + '</span>' : '') + '</span></span>' +
+      '<span class="nav-badge" id="nav-badge-' + it.id + '" hidden></span>' +
       '</button>'
-    )).join('')
+    )).join('') +
+    '</div></div>'
   )).join('');
 }
 
@@ -93,6 +99,11 @@ export const SHELL_ICONS = {
   bell: iconSvg('bell', 15),
   menu: iconSvg('menu', 18),
   logout: iconSvg('logout', 15),
+  calendar: iconSvg('calendar', 14),
+  chevronDown: iconSvg('chevronDown', 13),
+  chevronRight: iconSvg('chevronRight', 12),
+  sidebarCollapse: iconSvg('sidebarCollapse', 16),
+  sidebarExpand: iconSvg('sidebarExpand', 16),
 };
 
 export const CLIENT_JS = `
@@ -180,9 +191,176 @@ function rangeLabelText() {
 const RANGE_PRESETS = [
   { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' },
   { key: 'thisweek', label: 'This week' }, { key: 'lastweek', label: 'Last week' },
-  { key: '7', label: '7d' }, { key: '14', label: '14d' }, { key: '30', label: '30d' }, { key: '90', label: '90d' },
-  { key: 'all', label: 'All' },
+  { key: '7', label: '7 days' }, { key: '14', label: '14 days' }, { key: '30', label: '30 days' }, { key: '90', label: '90 days' },
+  { key: 'all', label: 'All time' },
 ];
+
+let cmdPaletteOpen = false;
+let cmdSelectedIndex = 0;
+let cmdFilteredItems = [];
+
+function toggleSidebarCollapsed() {
+  const isCollapsed = document.body.classList.toggle('sidebar-collapsed');
+  localStorage.setItem('admin.sidebarCollapsed', isCollapsed ? '1' : '0');
+  const btn = $('#sidebar-toggle-btn');
+  if (btn) btn.innerHTML = isCollapsed ? ICONS.sidebarExpand : ICONS.sidebarCollapse;
+}
+
+function applySidebarState() {
+  const collapsed = localStorage.getItem('admin.sidebarCollapsed') === '1';
+  if (collapsed) {
+    document.body.classList.add('sidebar-collapsed');
+    const btn = $('#sidebar-toggle-btn');
+    if (btn) btn.innerHTML = ICONS.sidebarExpand;
+  }
+}
+
+function toggleRangePopover() {
+  const pop = $('#range-popover');
+  if (!pop) return;
+  const isHidden = pop.hasAttribute('hidden');
+  if (isHidden) pop.removeAttribute('hidden');
+  else pop.setAttribute('hidden', '');
+  const btn = $('#range-picker-btn');
+  if (btn) btn.setAttribute('aria-expanded', String(isHidden));
+}
+
+function closeRangePopover() {
+  const pop = $('#range-popover');
+  if (pop) pop.setAttribute('hidden', '');
+  const btn = $('#range-picker-btn');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function applyCustomRange() {
+  const f = $('#range-from').value, t = $('#range-to').value;
+  if (!f || !t) return;
+  rangeFrom = f; rangeTo = t; rangeKey = 'custom';
+  closeRangePopover();
+  load();
+}
+
+function openCommandPalette() {
+  const backdrop = $('#cmd-palette-backdrop');
+  if (!backdrop) return;
+  backdrop.removeAttribute('hidden');
+  cmdPaletteOpen = true;
+  const input = $('#cmd-input');
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+  filterCommandPalette('');
+}
+
+function closeCommandPalette() {
+  const backdrop = $('#cmd-palette-backdrop');
+  if (!backdrop) return;
+  backdrop.setAttribute('hidden', '');
+  cmdPaletteOpen = false;
+}
+
+function filterCommandPalette(q) {
+  const query = (q || '').trim().toLowerCase();
+  const listEl = $('#cmd-list');
+  if (!listEl) return;
+  const items = [];
+
+  NAV_FLAT.forEach(function (it) {
+    if (!query || it.title.toLowerCase().indexOf(query) !== -1 || (it.sub && it.sub.toLowerCase().indexOf(query) !== -1) || (it.group && it.group.toLowerCase().indexOf(query) !== -1)) {
+      items.push({
+        type: 'nav',
+        title: it.title,
+        sub: (it.group ? it.group + ' \u00B7 ' : '') + (it.sub || ''),
+        icon: it.icon,
+        id: it.id,
+      });
+    }
+  });
+
+  const actions = [
+    { title: 'Run retention sweep now', sub: 'Prune aged telemetry & checkpoint SQLite WAL', icon: 'broom', action: function () { runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete'); } },
+    { title: 'Toggle live auto-refresh', sub: 'Pause or resume 20s polling cadence', icon: 'refresh', action: function () { const p = $('.live-pill'); if (p) p.click(); } },
+    { title: 'Switch color theme', sub: 'Toggle between dark and light modes', icon: 'sun', action: function () { toggleTheme(); } },
+  ];
+  actions.forEach(function (act) {
+    if (!query || act.title.toLowerCase().indexOf(query) !== -1 || act.sub.toLowerCase().indexOf(query) !== -1) {
+      items.push({
+        type: 'action',
+        title: act.title,
+        sub: act.sub,
+        icon: act.icon,
+        run: act.action,
+      });
+    }
+  });
+
+  if (query.length >= 2) {
+    if (PLATE_RE.test(query) || /^[a-z0-9]{2,10}$/i.test(query)) {
+      items.unshift({
+        type: 'plate',
+        title: 'Inspect bus plate: ' + query.toUpperCase(),
+        sub: 'Open live telemetry & GPS trail drawer for bus ' + query.toUpperCase(),
+        icon: 'bus',
+        plate: query.toUpperCase(),
+      });
+    }
+    items.push({
+      type: 'station',
+      title: 'Inspect station: ' + query,
+      sub: 'Open geocode & alias records for ' + query,
+      icon: 'pin',
+      query: query,
+    });
+  }
+
+  cmdFilteredItems = items;
+  cmdSelectedIndex = 0;
+  renderCommandList();
+}
+
+function renderCommandList() {
+  const listEl = $('#cmd-list');
+  if (!listEl) return;
+  if (!cmdFilteredItems.length) {
+    listEl.innerHTML = '<div class="empty" style="padding:24px 12px">No matching commands or pages</div>';
+    return;
+  }
+  listEl.innerHTML = cmdFilteredItems.map(function (it, idx) {
+    const isSelected = idx === cmdSelectedIndex;
+    const iconSvgStr = ICONS[it.icon] || ICONS.grid;
+    return '<div class="cmd-item' + (isSelected ? ' selected' : '') + '" data-cmd-idx="' + idx + '">' +
+      '<div class="cmd-item-left">' +
+      '<span class="cmd-item-icon">' + iconSvgStr + '</span>' +
+      '<div class="cmd-item-text">' +
+      '<span class="cmd-item-title">' + esc(it.title) + '</span>' +
+      '<span class="cmd-item-sub">' + esc(it.sub) + '</span>' +
+      '</div></div>' +
+      '<span class="cmd-item-tag">' + (it.type === 'nav' ? 'Jump' : it.type === 'action' ? 'Action' : 'Lookup') + '</span>' +
+      '</div>';
+  }).join('');
+
+  $all('.cmd-item', listEl).forEach(function (el) {
+    el.addEventListener('click', function () {
+      const idx = parseInt(el.dataset.cmdIdx, 10);
+      executeCommand(cmdFilteredItems[idx]);
+    });
+  });
+}
+
+function executeCommand(it) {
+  if (!it) return;
+  closeCommandPalette();
+  if (it.type === 'nav') {
+    switchView(it.id);
+  } else if (it.type === 'action' && typeof it.run === 'function') {
+    it.run();
+  } else if (it.type === 'plate') {
+    inspectPlate(it.plate);
+  } else if (it.type === 'station') {
+    inspectStation(it.query);
+  }
+}
 
 /* ================================================================ toasts */
 function toast(msg, kind) {
@@ -311,16 +489,81 @@ function renderShell() {
   const v = NAV_FLAT.filter(function (x) { return x.id === currentView; })[0];
   $('#top-title').textContent = v ? v.title : 'Overview';
   $('#top-sub').textContent = v && v.sub ? v.sub : '';
+  const bcGroup = $('#top-bc-group');
+  if (bcGroup) bcGroup.textContent = v && v.group ? v.group : 'Live';
+  const bcView = $('#top-bc-view');
+  if (bcView) bcView.textContent = v ? v.title : 'Overview';
+
+  const isRangeless = Boolean(RANGELESS_VIEWS[currentView]);
   const rangeRow = $('.top-range-row');
-  if (rangeRow) rangeRow.hidden = Boolean(RANGELESS_VIEWS[currentView]);
-  $('#top-stamp').textContent = 'v' + d.server.version + String.fromCharCode(0x00B7) + ' updated ' + new Date().toLocaleTimeString();
-  $all('.range button').forEach(function (b) { b.classList.toggle('on', b.dataset.range === rangeKey); });
+  if (rangeRow) rangeRow.hidden = isRangeless;
+  const rangelessBadge = $('#rangeless-badge');
+  if (rangelessBadge) rangelessBadge.hidden = !isRangeless;
+
+  const rangeSum = $('#range-summary');
+  if (rangeSum) rangeSum.textContent = rangeLabelText();
+
+  $('#top-stamp').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  $all('.range button, .range-presets-grid button').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.range === rangeKey);
+  });
   const fromEl = $('#range-from'), toEl = $('#range-to');
   if (fromEl && toEl && document.activeElement !== fromEl && document.activeElement !== toEl) {
     const resolved = resolvedRangeDates();
     fromEl.value = resolved.from; toEl.value = resolved.to;
   }
-  if (d.banner && d.banner.enabled) $('#nav')?.insertAdjacentHTML; // no-op guard, banner rendered in community view
+
+  // Update incident strip
+  const s = systemState(d.uptime);
+  const incEl = $('#incident-strip');
+  if (incEl) {
+    if (s.level === 'good') {
+      if (currentView === 'overview') {
+        incEl.innerHTML = '<div class="incident-strip-inner good"><span class="incident-orb good"></span><span class="incident-text"><b>All systems operational</b> ' + String.fromCharCode(183) + ' ' + s.total + ' of ' + s.total + ' upstream methods answering normally</span></div>';
+      } else {
+        incEl.innerHTML = '';
+      }
+    } else if (s.level === 'warn') {
+      incEl.innerHTML = '<div class="incident-strip-inner warn"><span class="incident-orb warn"></span><span class="incident-text"><b>' + (s.degraded.length === 1 ? '1 service degraded' : s.degraded.length + ' services degraded') + ':</b> ' + esc(s.degraded.map(function (r) { return r.name || r.method; }).join(', ')) + ' ' + String.fromCharCode(183) + ' ' + s.ok + ' of ' + s.total + ' operational</span><button type="button" class="incident-goto" data-goto="health">View details &rarr;</button></div>';
+    } else {
+      incEl.innerHTML = '<div class="incident-strip-inner bad"><span class="incident-orb bad"></span><span class="incident-text"><b>Incident detected:</b> ' + esc(s.down.map(function (r) { return r.name || r.method; }).join(', ')) + ' unreachable ' + String.fromCharCode(183) + ' ' + s.ok + ' of ' + s.total + ' operational</span><button type="button" class="incident-goto" data-goto="health">View details &rarr;</button></div>';
+    }
+    wireGotoButtons();
+  }
+
+  // Update notification bell dot
+  const bellDot = $('#ops-bell-dot');
+  if (bellDot) {
+    const hasAlerts = s.level !== 'good' || (d.telemetry && d.telemetry.clientErrorsCount > 10) || (d.feedback && d.feedback.open > 0);
+    bellDot.hidden = !hasAlerts;
+  }
+
+  // Update navigation badges
+  const healthBadge = $('#nav-badge-health');
+  if (healthBadge) {
+    const issues = s.degraded.length + s.down.length;
+    healthBadge.hidden = issues === 0;
+    healthBadge.textContent = issues ? String(issues) : '';
+    healthBadge.className = 'nav-badge ' + (s.down.length ? 'bad' : 'warn');
+  }
+  const fbBadge = $('#nav-badge-feedback');
+  if (fbBadge && d.feedback) {
+    fbBadge.hidden = !d.feedback.open;
+    fbBadge.textContent = d.feedback.open ? String(d.feedback.open) : '';
+    fbBadge.className = 'nav-badge warn';
+  }
+  const repBadge = $('#nav-badge-community');
+  if (repBadge && d.community) {
+    repBadge.hidden = !d.community.reports;
+    repBadge.textContent = d.community.reports ? String(d.community.reports) : '';
+    repBadge.className = 'nav-badge neutral';
+  }
+  const errBadge = $('#nav-badge-searchintel');
+  if (errBadge && d.telemetry) {
+    errBadge.hidden = !d.telemetry.clientErrorsCount;
+    errBadge.textContent = d.telemetry.clientErrorsCount ? String(d.telemetry.clientErrorsCount) : '';
+    errBadge.className = 'nav-badge bad';
+  }
 }
 
 /* ========================================================= view switch */
@@ -333,6 +576,8 @@ function teardown() {
 function switchView(id) {
   if (!VIEWS[id]) id = 'overview';
   teardown();
+  closeRangePopover();
+  closeCommandPalette();
   currentView = id;
   location.hash = id;
   $all('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === id); });
@@ -819,7 +1064,39 @@ async function inspectStation(query) {
 }
 async function inspectRawRow(table, row) {
   if (table === 'feedback') { inspectFeedback(row); return; }
-  openDrawer(table, 'Row', '<div class="code-box">' + esc(JSON.stringify(row, null, 2)) + '</div>');
+  const keys = Object.keys(row || {});
+  let html = '<div class="raw-row-drawer">';
+  html += '<div class="table-actions" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">';
+  html += '<span class="badge neutral">' + esc(table) + ' record</span>';
+  html += '<button type="button" class="btn-sm" id="btn-copy-raw-json">' + (ICONS.copy || '') + ' Copy JSON</button>';
+  html += '</div>';
+  html += '<div class="grid one" style="margin-bottom:14px">';
+  keys.forEach(function (k) {
+    const v = row[k];
+    let valStr = v == null ? '<span class="muted">\u2014</span>' : esc(typeof v === 'object' ? JSON.stringify(v) : v);
+    if ((k.endsWith('_at') || k === 'at' || k === 'timestamp') && typeof v === 'number' && v > 1000000000000) {
+      valStr = fmtDate(v) + ' <span class="muted">(' + timeAgo(v) + ')</span>';
+    }
+    html += '<div class="kv"><span>' + esc(k) + '</span><b>' + valStr + '</b></div>';
+  });
+  html += '</div>';
+  html += '<div class="field-label" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink-3);margin-bottom:6px">Raw JSON payload</div>';
+  html += '<div class="code-box" id="raw-row-json-box">' + esc(JSON.stringify(row, null, 2)) + '</div>';
+  html += '</div>';
+
+  openDrawer(table + ' #' + (row && row.id != null ? row.id : 'record'), 'Database Record', html);
+
+  const copyBtn = $('#btn-copy-raw-json');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      try {
+        navigator.clipboard.writeText(JSON.stringify(row, null, 2));
+        toast('Copied JSON to clipboard', 'good');
+      } catch (e) {
+        toast('Could not copy to clipboard', 'bad');
+      }
+    });
+  }
 }
 /**
  * Full detail for one feedback submission: the rating, category, app version, screen, and
@@ -1036,12 +1313,159 @@ function mountGpsTrailMap(elId, points) {
 }
 
 /* ======================================================== shared render */
+function inspectService(serviceName) {
+  const rows = (lastData && lastData.uptime) || [];
+  const r = rows.filter(function (x) { return x.name === serviceName || x.method === serviceName; })[0];
+  if (!r) {
+    openDrawer(serviceName, 'Upstream Service', '<div class="empty">Service details not found in active telemetry</div>');
+    return;
+  }
+  const stateCls = r.state === 'ok' ? 'good' : r.state === 'degraded' ? 'warn' : 'bad';
+  const errRate = r.calls ? Math.round(((r.dataErrors || 0) / r.calls) * 100) : 0;
+  let html = '<div class="service-drawer-body">';
+  html += '<div class="service-metrics-grid">';
+  html += '<div class="service-metric-card"><span class="service-metric-label">Status</span><span class="service-metric-val"><span class="badge ' + stateCls + '">' + esc(r.state || 'unknown') + '</span></span></div>';
+  html += '<div class="service-metric-card"><span class="service-metric-label">Calls</span><span class="service-metric-val">' + num(r.calls) + '</span></div>';
+  html += '<div class="service-metric-card"><span class="service-metric-label">Error Rate</span><span class="service-metric-val">' + errRate + '%</span></div>';
+  html += '<div class="service-metric-card"><span class="service-metric-label">Median Latency</span><span class="service-metric-val">' + (r.medianMs != null ? Math.round(r.medianMs) + 'ms' : String.fromCharCode(8212)) + '</span></div>';
+  html += '</div>';
+
+  html += '<div class="grid one" style="margin-bottom:14px">';
+  html += '<div class="kv"><span>Upstream Method</span><b>' + esc(r.name || r.method) + '</b></div>';
+  html += '<div class="kv"><span>Data / Parsing Errors</span><b>' + num(r.dataErrors) + '</b></div>';
+  html += '<div class="kv"><span>Last Healthy Response</span><b>' + (r.lastOkAt ? fmtDate(r.lastOkAt) + ' (' + timeAgo(r.lastOkAt) + ')' : String.fromCharCode(8212)) + '</b></div>';
+  if (r.lastFailAt) {
+    html += '<div class="kv"><span>Last Failure</span><b style="color:var(--bad)">' + fmtDate(r.lastFailAt) + ' (' + timeAgo(r.lastFailAt) + ')</b></div>';
+  }
+  html += '</div>';
+
+  if (r.lastError) {
+    html += '<div style="margin-top:12px"><div class="field-label" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink-3);margin-bottom:4px">Last Error Message</div><div class="code-box" style="color:var(--bad)">' + esc(r.lastError) + '</div></div>';
+  }
+
+  html += '<div class="table-actions" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">';
+  html += '<button type="button" class="btn-sm" id="btn-service-view-logs">View in API Logs &rarr;</button>';
+  html += '<button type="button" class="btn-sm" id="btn-service-test-probe">Test Live Probe &rarr;</button>';
+  html += '</div></div>';
+
+  openDrawer(r.name || r.method, 'Upstream Service Telemetry', html);
+
+  const logBtn = $('#btn-service-view-logs');
+  if (logBtn) logBtn.addEventListener('click', function () {
+    closeDrawer();
+    switchView('apilogs');
+  });
+  const probeBtn = $('#btn-service-test-probe');
+  if (probeBtn) probeBtn.addEventListener('click', function () {
+    closeDrawer();
+    switchView('apilogs');
+    setTimeout(function () {
+      const probeTab = $('[data-tab="tab-probe"]');
+      if (probeTab) probeTab.click();
+    }, 100);
+  });
+}
+
+function needsAttentionQueueHtml(d) {
+  if (!d) return '<div class="empty">No data</div>';
+  const s = systemState(d.uptime);
+  const items = [];
+
+  if (s.down.length) {
+    items.push({
+      level: 'bad',
+      badge: 'Down',
+      title: (s.down.length === 1 ? '1 service is down' : s.down.length + ' services are down'),
+      desc: s.down.map(function (r) { return r.name || r.method; }).join(', ') + ' unreachable',
+      view: 'health',
+      btn: 'Inspect upstream',
+    });
+  }
+  if (s.degraded.length) {
+    items.push({
+      level: 'warn',
+      badge: 'Degraded',
+      title: (s.degraded.length === 1 ? '1 service is slow' : s.degraded.length + ' services are slow'),
+      desc: s.degraded.map(function (r) { return r.name || r.method; }).join(', ') + ' experiencing elevated latency',
+      view: 'health',
+      btn: 'Inspect latency',
+    });
+  }
+  if (d.tracker && d.tracker.backingOff) {
+    items.push({
+      level: 'warn',
+      badge: 'Backoff',
+      title: 'Tracker is backing off',
+      desc: 'Automatic backoff active due to upstream delays',
+      view: 'health',
+      btn: 'View fleet',
+    });
+  }
+  const clientErrors = (d.telemetry && d.telemetry.clientErrorsCount) || 0;
+  if (clientErrors > 0) {
+    items.push({
+      level: clientErrors > 15 ? 'bad' : 'warn',
+      badge: 'Errors',
+      title: num(clientErrors) + ' client exception' + (clientErrors === 1 ? '' : 's'),
+      desc: 'Riders encounter unhandled exceptions in browser PWA',
+      view: 'searchintel',
+      btn: 'Triage crashes',
+    });
+  }
+  const openFeedback = (d.feedback && d.feedback.open) || 0;
+  if (openFeedback > 0) {
+    items.push({
+      level: 'info',
+      badge: 'Feedback',
+      title: num(openFeedback) + ' open rider submission' + (openFeedback === 1 ? '' : 's'),
+      desc: 'Commuter ratings and suggestions awaiting review',
+      view: 'feedback',
+      btn: 'Review notes',
+    });
+  }
+  const flagged = (d.stations && d.stations.flaggedAliases) ? d.stations.flaggedAliases.length : 0;
+  if (flagged > 0) {
+    items.push({
+      level: 'warn',
+      badge: 'Aliases',
+      title: num(flagged) + ' suspicious station alias' + (flagged === 1 ? '' : 'es'),
+      desc: 'Target station city mismatch detected in dictionary',
+      view: 'stations',
+      btn: 'Check aliases',
+    });
+  }
+
+  if (!items.length) {
+    return '<div class="empty-queue">' +
+      '<div class="empty-queue-icon">' + (ICONS.checkCircle || '') + '</div>' +
+      '<b>All operational queues clear</b>' +
+      '<span>No active upstream incidents, uncaught browser exceptions, or pending rider feedback.</span>' +
+      '</div>';
+  }
+
+  return '<div class="action-queue">' +
+    items.map(function (it) {
+      return '<div class="action-item ' + it.level + '">' +
+        '<div class="action-item-left">' +
+        '<div class="action-item-head">' +
+        '<span class="action-badge ' + it.level + '">' + esc(it.badge) + '</span>' +
+        '<span class="action-item-title">' + esc(it.title) + '</span>' +
+        '</div>' +
+        '<div class="action-item-desc">' + esc(it.desc) + '</div>' +
+        '</div>' +
+        '<button type="button" class="action-link" data-view="' + it.view + '" onclick="switchView(this.dataset.view)">' + esc(it.btn) + ' &rarr;</button>' +
+        '</div>';
+    }).join('') +
+    '</div>';
+}
+
 function upstreamTableHtml(rows) {
   if (!rows || !rows.length) return '<div class="empty">No upstream data yet</div>';
-  return '<div class="upstream-table-wrap"><table class="upstream-table"><thead><tr><th>Service</th><th>State</th><th>Calls</th><th>Data errors</th><th>Median</th><th>Last OK</th></tr></thead><tbody>' +
+  return '<div class="upstream-table-wrap"><table class="upstream-table"><thead><tr><th>Service</th><th>State</th><th>Calls</th><th>Data errors</th><th>Median</th><th>Last OK</th><th></th></tr></thead><tbody>' +
     rows.map(function (r) {
       const badge = r.state === 'ok' ? 'good' : r.state === 'degraded' ? 'warn' : 'bad';
-      return '<tr><td>' + esc(r.name) + '</td><td><span class="badge ' + badge + '">' + esc(r.state) + '</span></td><td>' + num(r.calls) + '</td><td>' + num(r.dataErrors) + '</td><td>' + (r.medianMs != null ? Math.round(r.medianMs) + 'ms' : String.fromCharCode(8212)) + '</td><td>' + timeAgo(r.lastOkAt) + '</td></tr>';
+      const sName = esc(r.name || r.method || '');
+      return '<tr class="clickable" data-service="' + sName + '" onclick="inspectService(this.dataset.service)" style="cursor:pointer"><td><b>' + sName + '</b></td><td><span class="badge ' + badge + '">' + esc(r.state) + '</span></td><td>' + num(r.calls) + '</td><td>' + num(r.dataErrors) + '</td><td>' + (r.medianMs != null ? Math.round(r.medianMs) + 'ms' : String.fromCharCode(8212)) + '</td><td>' + timeAgo(r.lastOkAt) + '</td><td style="text-align:right"><span style="color:var(--accent);font-size:12px;font-weight:700">&rarr;</span></td></tr>';
     }).join('') + '</tbody></table></div>';
 }
 function journeyListHtml(rows, limit) {
@@ -1451,40 +1875,48 @@ const VIEWS = {
 
   overview: {
     render: function (d) {
-      // Order of business: is anything broken, what is happening this second, then what the
-      // selected range adds up to. The page used to open with five buttons that duplicated the
-      // sidebar sitting two centimetres to their left — the most valuable strip on the screen
-      // spent on navigation the operator already had.
+      const s = systemState(d.uptime);
       let html = statusBannerHtml(d);
-      html += bandLabel('Right now', 'live, ignores the date range');
+      html += bandLabel('System state', 'live signals across network & fleet');
       html += kpiGrid([
-        kpiCard('Buses being tracked', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions', 'watching'),
-        kpiCard('Polling rate', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling', 'pps'),
-        kpiCard('Server memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'up ' + fmtDur(d.server.uptimeSec), 'memory'),
+        kpiCard('Upstream services', s.ok + ' <span class="kpi-of">/ ' + s.total + '</span>', '<span class="badge ' + (s.level === 'good' ? 'good' : s.level === 'warn' ? 'warn' : 'bad') + '">' + (s.level === 'good' ? 'all healthy' : s.level === 'warn' ? 'degraded' : 'down') + '</span>', 'health-kpi'),
+        kpiCard('Live fleet', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting live positions', 'watching'),
+        kpiCard('Polling rate', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal cadence', 'pps'),
+        kpiCard('Server uptime', fmtDur(d.server.uptimeSec), d.server.memoryMb + ' MB memory ' + String.fromCharCode(183) + ' ' + (d.server.dbInfo ? d.server.dbInfo.dbSizeMb + ' MB db' : ''), 'uptime-kpi'),
       ]);
       html += bandLabel('Selected range', rangeLabelText());
       const gsrtcTotal = (d.gsrtc && d.gsrtc.total) || 0;
       const gsrtcLifetime = (d.gsrtc && d.gsrtc.lifetime) || 0;
       html += kpiGrid([
         kpiCard('Unique devices', num(d.people.devices), num(d.people.sessions) + ' sessions ' + deltaBadge(d.people.devices, d.compare && d.compare.devices), 'devices'),
-        kpiCard('Avg time in app', fmtDur(d.people.avgSessionSec), 'per session ' + String.fromCharCode(183) + ' ' + pct(d.people.bouncedPct) + ' bounced', 'avgsession'),
-        kpiCard('Returning rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total), 'returning'),
+        kpiCard('Avg session', fmtDur(d.people.avgSessionSec), pct(d.people.bouncedPct) + ' bounced', 'avgsession'),
+        kpiCard('Returning rate', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total) + ' commuters', 'returning'),
         kpiCard('Commuter requests', num(d.traffic.requests), 'this range ' + deltaBadge(d.traffic.requests, d.compare && d.compare.requests), 'requests'),
         kpiCard('GSRTC origin calls', num(gsrtcTotal), num(gsrtcLifetime) + ' lifetime ' + deltaBadge(gsrtcTotal, d.compare && d.compare.gsrtcRequests), 'gsrtccalls'),
       ]);
+      html += '<div class="grid" style="grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start;">';
+      html += card('Live Fleet Radar',
+        '<div id="map-overview-fleet" class="map-wrap"></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11.5px;color:var(--ink-3)">' +
+        '<span>Showing ' + num(d.tracker.watching) + ' tracked buses in memory</span>' +
+        '<button type="button" class="btn-sm" onclick="switchView(this.dataset.view)" data-view="gpstracks">Inspect GPS trails &rarr;</button>' +
+        '</div>',
+        { sub: 'Real-time GPS positions of active buses across Gujarat' }
+      );
+      html += card('Needs Attention', needsAttentionQueueHtml(d), { sub: 'Immediate operational triage and active incidents queue' });
+      html += '</div>';
       html += '<div class="grid">';
       html += card('Daily Growth & Traffic', '<div class="chart-head"><span>Devices &amp; sessions</span><div class="chart-legend"><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--accent)"></i>Devices</span><span class="chart-legend-item"><i class="chart-legend-dot" style="background:var(--purple)"></i>Sessions</span></div></div>' + chartCanvas('chart-growth'));
       html += card('Activity by Hour (IST)', '<div class="hours-wrap">' + chartCanvas('chart-hours-holder', {}) + '</div>');
       html += '</div>';
-      html += '<div class="grid one">' + card('Live Fleet Radar', '<div id="map-overview-fleet" class="map-wrap"></div>') + '</div>';
       html += '<div class="grid">';
       html += card('Top Tracked Buses', '<div id="bars-top-plates"></div>');
       html += card('Busiest Route Corridors', '<div id="bars-top-routes"></div>');
       html += card('Platform Distribution', '<div id="bars-platforms"></div>');
       html += '</div>';
       html += '<div class="grid">';
-      html += card('Upstream Health Matrix', upstreamTableHtml(d.uptime));
-      html += card('Recent Rider Journeys', '<div id="recent-journeys"></div>');
+      html += card('Upstream Health Matrix', upstreamTableHtml(d.uptime), { sub: 'Click any service to view metrics or run a test probe' });
+      html += card('Recent Rider Journeys', '<div id="recent-journeys"></div>', { sub: 'Click any journey to inspect device and action trace' });
       html += '</div>';
       return html;
     },
@@ -1506,9 +1938,11 @@ const VIEWS = {
     },
     update: function (d) {
       refreshStatusBanner(d);
-      setKpi('watching', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting positions');
-      setKpi('pps', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling');
-      setKpi('memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'up ' + fmtDur(d.server.uptimeSec));
+      const s = systemState(d.uptime);
+      setKpi('health-kpi', s.ok + ' <span class="kpi-of">/ ' + s.total + '</span>', '<span class="badge ' + (s.level === 'good' ? 'good' : s.level === 'warn' ? 'warn' : 'bad') + '">' + (s.level === 'good' ? 'all healthy' : s.level === 'warn' ? 'degraded' : 'down') + '</span>');
+      setKpi('watching', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', num(d.tracker.withFixes) + ' reporting live positions');
+      setKpi('pps', d.tracker.pollsPerSecond + ' <span class="kpi-of">/sec</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal cadence');
+      setKpi('uptime-kpi', fmtDur(d.server.uptimeSec), d.server.memoryMb + ' MB memory ' + String.fromCharCode(183) + ' ' + (d.server.dbInfo ? d.server.dbInfo.dbSizeMb + ' MB db' : ''));
       setKpi('devices', num(d.people.devices));
       setKpi('avgsession', fmtDur(d.people.avgSessionSec));
       setKpi('returning', pct(d.people.retention.returningPct));
@@ -1523,9 +1957,6 @@ const VIEWS = {
 
   health: {
     render: function (d) {
-      // The banner repeats here rather than only on Overview: this is the view an operator lands
-      // on when something looks wrong, and the answer should be at the top of it, not four cards
-      // down in a table. The jump button is dropped because it points at this view.
       let html = statusBannerHtml(d, { hideAction: true });
       html += kpiGrid([
         kpiCard('Watching now', num(d.tracker.watching) + ' <span class="kpi-of">/ ' + num(d.tracker.maxPlates) + '</span>', d.tracker.backingOff ? '<span class="badge warn">backing off</span>' : 'normal polling', 'watching'),
@@ -1533,14 +1964,38 @@ const VIEWS = {
         kpiCard('Server memory', d.server.memoryMb + ' <span class="kpi-of">MB</span>', 'uptime ' + fmtDur(d.server.uptimeSec), 'memory'),
         kpiCard('Database size', d.server.dbInfo.dbSizeMb + ' <span class="kpi-of">MB</span>', 'WAL ' + d.server.dbInfo.walSizeMb + ' MB ' + String.fromCharCode(183) + ' ' + num(d.server.dbInfo.totalRows) + ' rows', 'dbsize'),
       ]);
-      html += '<div class="grid one">' + card('Live fleet radar', '<div id="map-health-fleet" class="map-wrap"></div>') + '</div>';
-      html += '<div class="grid">' + card('Upstream health matrix', upstreamTableHtml(d.uptime));
+      html += '<div class="tab-bar" id="health-tabs" style="margin-bottom:14px">' +
+        '<button type="button" class="tab-btn active" data-htab="services">Services &amp; Upstream (' + ((d.uptime && d.uptime.length) || 0) + ')</button>' +
+        '<button type="button" class="tab-btn" data-htab="fleet">Fleet Radar (' + num(d.tracker.watching) + ')</button>' +
+        '<button type="button" class="tab-btn" data-htab="storage">Jobs &amp; Storage</button>' +
+        '<button type="button" class="tab-btn" data-htab="alerts">Device Alerts</button>' +
+        '</div>';
+
+      // Tab 1: Services
+      html += '<div id="htab-services" class="htab-panel">';
+      html += '<div class="grid">' + card('Upstream Health Matrix', upstreamTableHtml(d.uptime), { sub: 'Click any row to inspect telemetry & test live probe' });
       html += card('Timetable Harvester', '<div class="kv"><span>Status</span><b>' + (d.harvest.enabled ? 'enabled' : 'disabled') + '</b></div><div class="kv"><span>Every</span><b>' + d.harvest.everyMin + 'm</b></div><div class="kv"><span>Runs</span><b>' + num(d.harvest.runs) + '</b></div><div class="kv"><span>Trips fetched</span><b>' + num(d.harvest.trips) + '</b></div><div class="kv"><span>Arrivals recorded</span><b>' + num(d.harvest.arrivals) + '</b></div><div class="kv"><span>Errors</span><b>' + num(d.harvest.errors) + '</b></div><div class="kv"><span>Corridor buses live</span><b>' + num(d.harvest.watched) + ' / ' + num(d.harvest.trackMax) + '</b></div></div>');
       html += '</div>';
-      html += '<div class="grid">';
-      html += card('Background Probes & Routing', '<div class="kv"><span>Probe interval</span><b>' + d.probe.everySec + 's</b></div><div class="kv"><span>Checks / cycle</span><b>' + d.probe.checks + '</b></div><div class="kv"><span>Checks / day</span><b>' + num(d.probe.perDay) + '</b></div><div class="kv"><span>Geometry cache hits</span><b>' + num(d.geometry.hits) + '</b></div><div class="kv"><span>Geometry cache misses</span><b>' + num((d.geometry.fetched || 0) + (d.geometry.failed || 0)) + '</b></div>');
-      html += card('SQLite Storage & Maintenance', '<div class="kv"><span>File size</span><b>' + d.server.dbInfo.dbSizeMb + ' MB</b></div><div class="kv"><span>WAL size</span><b>' + d.server.dbInfo.walSizeMb + ' MB</b></div><div class="kv"><span>Total rows</span><b>' + num(d.server.dbInfo.totalRows) + '</b></div><div class="table-actions" style="margin-top:10px">' + triggerBtn('btn-maintain', 'Run retention sweep now', 'broom') + '</div>');
+      html += '<div class="grid one">' + card('Background Probes & Routing', '<div class="kv"><span>Probe interval</span><b>' + d.probe.everySec + 's</b></div><div class="kv"><span>Checks / cycle</span><b>' + d.probe.checks + '</b></div><div class="kv"><span>Checks / day</span><b>' + num(d.probe.perDay) + '</b></div><div class="kv"><span>Geometry cache hits</span><b>' + num(d.geometry.hits) + '</b></div><div class="kv"><span>Geometry cache misses</span><b>' + num((d.geometry.fetched || 0) + (d.geometry.failed || 0)) + '</b></div>') + '</div>';
       html += '</div>';
+
+      // Tab 2: Fleet
+      html += '<div id="htab-fleet" class="htab-panel" style="display:none">';
+      html += '<div class="grid one">' + card('Live fleet radar', '<div id="map-health-fleet" class="map-wrap"></div>') + '</div>';
+      html += '<div class="grid one">' + card('Active Watched Fleet (in memory)', '<div id="watched-fleet-table"></div>') + '</div>';
+      html += '</div>';
+
+      // Tab 3: Storage
+      html += '<div id="htab-storage" class="htab-panel" style="display:none">';
+      html += '<div class="grid">' +
+        card('SQLite Storage & Maintenance', '<div class="kv"><span>File size</span><b>' + d.server.dbInfo.dbSizeMb + ' MB</b></div><div class="kv"><span>WAL size</span><b>' + d.server.dbInfo.walSizeMb + ' MB</b></div><div class="kv"><span>Total rows</span><b>' + num(d.server.dbInfo.totalRows) + '</b></div><div class="table-actions" style="margin-top:10px">' + triggerBtn('btn-maintain', 'Run retention sweep now', 'broom') + '</div>', { sub: 'Prunes aged logs and checkpoints SQLite write-ahead log' }) +
+        card('Retention Windows', ['api_logs: 2 days', 'bus_positions: 3 days', 'events / sessions: 90 days (privacy policy)', 'user_locations: 60 days', 'timetable_searches: 60 days', 'pnr_lookups: 60 days', 'missed_searches / client_errors: 30 days'].map(function (t) { return '<div class="kv"><span>' + esc(t.split(':')[0]) + '</span><b>' + esc(t.split(':')[1].trim()) + '</b></div>'; }).join('')) +
+        '</div>';
+      html += '<div class="grid one">' + card('Database Table Breakdown', '<div id="health-table-sizes"></div>') + '</div>';
+      html += '</div>';
+
+      // Tab 4: Alerts
+      html += '<div id="htab-alerts" class="htab-panel" style="display:none">';
       html += '<div class="grid one">' + card('Alerts to this device',
         '<div id="ops-push"><div class="kv"><span>Status</span><b id="ops-push-state">checking…</b></div></div>'
         + '<p class="hint" style="margin:8px 0 0">Told when a monitored upstream method stops answering, '
@@ -1549,10 +2004,25 @@ const VIEWS = {
         + '<button type="button" class="btn-sm" id="btn-ops-push">Enable on this device</button>'
         + '<button type="button" class="btn-sm" id="btn-ops-test">Send test</button>'
         + '</div>') + '</div>';
-      html += '<div class="grid one">' + card('Active Watched Fleet (in memory)', '<div id="watched-fleet-table"></div>') + '</div>';
+      html += '</div>';
+
       return html;
     },
     mount: function (d) {
+      $all('#health-tabs .tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          $all('#health-tabs .tab-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          const target = btn.dataset.htab;
+          $all('.htab-panel').forEach(function (p) { p.style.display = 'none'; });
+          const panel = $('#htab-' + target);
+          if (panel) panel.style.display = 'block';
+          if (target === 'fleet' && activeMaps['map-health-fleet']) {
+            setTimeout(function () { activeMaps['map-health-fleet'].invalidateSize(); }, 50);
+          }
+        });
+      });
+
       mountFleetMap('map-health-fleet', d.buses.activeWatched);
       tableComp($('#watched-fleet-table'), {
         rows: d.buses.activeWatched, idKey: 'plate', pageSize: 15,
@@ -1566,7 +2036,21 @@ const VIEWS = {
         ],
         onRowClick: function (plate) { inspectPlate(plate); },
       });
-      $('#btn-maintain').addEventListener('click', function () { runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete'); });
+
+      const maintainBtn = $('#btn-maintain');
+      if (maintainBtn) {
+        maintainBtn.addEventListener('click', function () {
+          if (!confirm('Run manual retention sweep now? This will prune logs older than retention thresholds and checkpoint the SQLite WAL.')) return;
+          runTrigger('btn-maintain', '/admin/maintain', 'Retention sweep complete');
+        });
+      }
+
+      const tblSizesEl = $('#health-table-sizes');
+      if (tblSizesEl && d.server && d.server.dbInfo && d.server.dbInfo.tables) {
+        const rows = d.server.dbInfo.tables.map(function (t) { return { key: t.name, n: t.count }; }).sort(function (a, b) { return b.n - a.n; });
+        Charts.bars(tblSizesEl, rows, { cap: 15 });
+      }
+
       mountOpsPush();
     },
     update: function (d) {
@@ -1920,28 +2404,57 @@ const VIEWS = {
     render: function (d) {
       let html = '<div class="grid kpis">';
       html += kpiCard('Unique Devices', num(d.people.devices), num(d.people.sessions) + ' sessions');
-      html += kpiCard('Avg Session', fmtDur(d.people.avgSessionSec), '');
+      html += kpiCard('Avg Session', fmtDur(d.people.avgSessionSec), pct(d.people.bouncedPct) + ' bounced');
       html += kpiCard('Bounce Rate', pct(d.people.bouncedPct), 'sessions with no real interaction');
       html += kpiCard('Returning Today', pct(d.people.retention.returningPct), num(d.people.retention.returning) + ' of ' + num(d.people.retention.total));
       html += '</div>';
+
+      html += '<div class="tab-bar" id="people-tabs" style="margin-bottom:14px">' +
+        '<button type="button" class="tab-btn active" data-ptab="acq">Acquisition &amp; Reach</button>' +
+        '<button type="button" class="tab-btn" data-ptab="beh">In-App Behavior &amp; First Actions</button>' +
+        '<button type="button" class="tab-btn" data-ptab="ret">Cohort Retention</button>' +
+        '</div>';
+
+      // Tab 1: Acquisition
+      html += '<div id="ptab-acq" class="ptab-panel">';
       html += '<div class="grid">';
       html += card('Client Platforms', '<div id="bars-platforms-2"></div>');
       html += card('How Riders Arrive', '<div id="bars-entries"></div>');
       html += card('First Screen Seen', '<div id="bars-firstscreens"></div>');
       html += card('Top Visitor Cities', '<div id="bars-cities"></div>');
       html += '</div>';
-      // The question analytics exists to answer, and until now the only one it could not show.
+      html += '</div>';
+
+      // Tab 2: Behavior
+      html += '<div id="ptab-beh" class="ptab-panel" style="display:none">';
       html += '<div class="grid one">' + card('What Riders Do First',
         '<div id="bars-firstactions"></div>',
         { sub: 'the first meaningful thing in a session, including the ones that never got that far' }) + '</div>';
       html += '<div class="grid">';
-      html += card('First Bus Looked Up', '<div id="bars-firstplates"></div>', { sub: 'the bus that brought them in' });
+      html += card('First Bus Looked Up', '<div id="bars-firstplates"></div>', { sub: 'the bus that brought them in (click plate to inspect)' });
       html += card('First Route Looked Up', '<div id="bars-firstroutes"></div>', { sub: 'the journey that brought them in' });
       html += '</div>';
+      html += '</div>';
+
+      // Tab 3: Retention
+      html += '<div id="ptab-ret" class="ptab-panel" style="display:none">';
       html += '<div class="grid one">' + card('14-Day Cohort Retention', '<div style="overflow-x:auto"><div id="cohort-matrix"></div></div>') + '</div>';
+      html += '</div>';
+
       return html;
     },
     mount: function (d) {
+      $all('#people-tabs .tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          $all('#people-tabs .tab-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          const target = btn.dataset.ptab;
+          $all('.ptab-panel').forEach(function (p) { p.style.display = 'none'; });
+          const panel = $('#ptab-' + target);
+          if (panel) panel.style.display = 'block';
+        });
+      });
+
       Charts.bars($('#bars-platforms-2'), d.people.platforms);
       Charts.bars($('#bars-entries'), d.people.entries);
       Charts.bars($('#bars-firstscreens'), d.people.firstScreens);
@@ -2570,17 +3083,66 @@ Object.assign(VIEWS, {
 
   rawdata: {
     render: function (d) {
-      const tables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
-      let html = '<div class="db-tabs">' + tables.map(function (t, i) { return '<button class="db-tab' + (i === 0 ? ' active' : '') + '" type="button" data-table="' + t + '">' + t + '</button>'; }).join('') + '</div>';
+      const allTables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
+      let html = '<div class="category-chips-bar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border)">' +
+        '<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--ink-3);align-self:center;margin-right:4px">Category:</span>' +
+        '<button type="button" class="db-chip active" data-dbcat="All">All (' + allTables.length + ')</button>' +
+        '<button type="button" class="db-chip" data-dbcat="Operations">Operations</button>' +
+        '<button type="button" class="db-chip" data-dbcat="Riders">Riders</button>' +
+        '<button type="button" class="db-chip" data-dbcat="Telemetry">Telemetry</button>' +
+        '<button type="button" class="db-chip" data-dbcat="Content">Content</button>' +
+        '<button type="button" class="db-chip" data-dbcat="System">System</button>' +
+        '</div>';
+      html += '<div class="db-tabs" id="raw-table-tabs">' + allTables.map(function (t, i) { return '<button class="db-tab' + (i === 0 ? ' active' : '') + '" type="button" data-table="' + t + '">' + t + '</button>'; }).join('') + '</div>';
       html += '<div id="rawdata-table"></div>';
       return html;
     },
     mount: function (d) {
-      const tables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
-      let table = tables[0], page = 1, search = '', sort = '', order = 'DESC', rawLimit = getStoredPageSize(1000);
+      const allTables = d.server.dbInfo.tables.map(function (t) { return t.name; }).sort();
+      const DB_CATS = {
+        Operations: ['api_logs', 'bus_positions', 'dispatches', 'observed_arrivals', 'tracker_state', 'active_watched'],
+        Riders: ['events', 'sessions', 'saved_buses', 'saved_commutes', 'user_locations', 'feedback', 'reports', 'crowd_reports'],
+        Telemetry: ['probes', 'client_errors', 'missed_searches', 'timetable_searches', 'pnr_lookups'],
+        Content: ['stations', 'station_aliases', 'sponsors', 'announcements', 'banner'],
+        System: ['migrations', 'key_value', 'metadata']
+      };
+      let table = allTables[0], page = 1, search = '', sort = '', order = 'DESC', rawLimit = getStoredPageSize(1000);
       let currentRows = [];
       let currentCols = [];
       let isPolling = false;
+
+      function filterTableTabs(cat) {
+        $all('.category-chips-bar .db-chip').forEach(function (c) { c.classList.toggle('active', c.dataset.dbcat === cat); });
+        let firstMatch = null;
+        $all('#raw-table-tabs .db-tab').forEach(function (tab) {
+          const tName = tab.dataset.table;
+          let match = true;
+          if (cat !== 'All') {
+            const list = DB_CATS[cat] || [];
+            match = list.indexOf(tName) !== -1;
+          }
+          tab.style.display = match ? '' : 'none';
+          if (match && !firstMatch) firstMatch = tName;
+        });
+        if (firstMatch && (!table || (cat !== 'All' && (DB_CATS[cat] || []).indexOf(table) === -1))) {
+          selectTable(firstMatch);
+        }
+      }
+
+      function selectTable(tName) {
+        table = tName;
+        $all('#raw-table-tabs .db-tab').forEach(function (x) { x.classList.toggle('active', x.dataset.table === tName); });
+        page = 1; search = ''; sort = '';
+        loadRaw();
+      }
+
+      $all('.category-chips-bar .db-chip').forEach(function (b) {
+        b.addEventListener('click', function () { filterTableTabs(b.dataset.dbcat); });
+      });
+
+      $all('#raw-table-tabs .db-tab').forEach(function (b) {
+        b.addEventListener('click', function () { selectTable(b.dataset.table); });
+      });
 
       function rawRowKey(r) {
         if (r.id != null) return 'id:' + r.id;
@@ -2706,7 +3268,6 @@ Object.assign(VIEWS, {
       };
 
       mountedCleanups.push(function () { activeRawBackgroundPoll = null; });
-      $all('.db-tab').forEach(function (b) { b.addEventListener('click', function () { $all('.db-tab').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active'); table = b.dataset.table; page = 1; search = ''; sort = ''; loadRaw(); }); });
       loadRaw();
     },
   },
@@ -2745,9 +3306,89 @@ function wireShell() {
     await fetch('/admin/logout', { method: 'POST', credentials: 'same-origin' });
     location.replace('/admin');
   });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeDrawer();
+
+  // V2 Sidebar Collapse Toggle
+  const sbToggle = $('#sidebar-toggle-btn');
+  if (sbToggle) sbToggle.addEventListener('click', toggleSidebarCollapsed);
+
+  // V2 Quick Search / Command Palette Triggers
+  const sqBtn = $('#side-quicksearch-btn');
+  if (sqBtn) sqBtn.addEventListener('click', openCommandPalette);
+  const topSearch = $('#top-search-btn');
+  if (topSearch) topSearch.addEventListener('click', openCommandPalette);
+
+  // V2 Range Picker Popover
+  const rangeBtn = $('#range-picker-btn');
+  if (rangeBtn) rangeBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleRangePopover();
   });
+  const rangeCancel = $('#range-cancel-btn');
+  if (rangeCancel) rangeCancel.addEventListener('click', closeRangePopover);
+  const rangeApply = $('#range-apply-btn');
+  if (rangeApply) rangeApply.addEventListener('click', applyCustomRange);
+
+  document.addEventListener('click', function (e) {
+    const wrap = $('#range-picker-wrap');
+    if (wrap && !wrap.contains(e.target)) closeRangePopover();
+  });
+
+  // V2 Ops Bell Navigation
+  const opsBell = $('#ops-bell');
+  if (opsBell) opsBell.addEventListener('click', function () { switchView('health'); });
+
+  // V2 Command Palette Modal Backdrop & Keyboard Input
+  const cmdBackdrop = $('#cmd-palette-backdrop');
+  if (cmdBackdrop) {
+    cmdBackdrop.addEventListener('click', function (e) {
+      if (e.target === cmdBackdrop) closeCommandPalette();
+    });
+  }
+  const cmdInput = $('#cmd-input');
+  if (cmdInput) {
+    cmdInput.addEventListener('input', function (e) { filterCommandPalette(e.target.value); });
+    cmdInput.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (cmdFilteredItems.length) {
+          cmdSelectedIndex = (cmdSelectedIndex + 1) % cmdFilteredItems.length;
+          renderCommandList();
+          const sel = $('.cmd-item.selected', $('#cmd-list'));
+          if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (cmdFilteredItems.length) {
+          cmdSelectedIndex = (cmdSelectedIndex - 1 + cmdFilteredItems.length) % cmdFilteredItems.length;
+          renderCommandList();
+          const sel = $('.cmd-item.selected', $('#cmd-list'));
+          if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (cmdFilteredItems[cmdSelectedIndex]) executeCommand(cmdFilteredItems[cmdSelectedIndex]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCommandPalette();
+      }
+    });
+  }
+
+  // Global Keyboard Shortcuts
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (cmdPaletteOpen) closeCommandPalette(); else openCommandPalette();
+    } else if (e.key === '/' && !contentEngaged() && !cmdPaletteOpen) {
+      e.preventDefault();
+      openCommandPalette();
+    } else if (e.key === 'Escape') {
+      if (cmdPaletteOpen) closeCommandPalette();
+      closeRangePopover();
+      closeDrawer();
+    }
+  });
+
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if ((localStorage.getItem('admin.theme') || 'system') === 'system') renderThemeIcon(); });
   }
@@ -2767,6 +3408,7 @@ function viewIdFromHash() {
 function boot() {
   applyTheme();
   renderThemeIcon();
+  applySidebarState();
   wireShell();
   currentView = viewIdFromHash();
   $all('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.view === currentView); });
