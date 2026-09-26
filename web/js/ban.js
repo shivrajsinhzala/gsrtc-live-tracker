@@ -8,6 +8,7 @@
 
 const BANNED_DEVICE_IDS = new Set([
   '82c0ea4e4fef7e97f5737895',
+  '92e9668bbd2efe142036cdfc',
 ]);
 
 const BAN_COOKIE = 'st_banned=1';
