@@ -1201,14 +1201,14 @@ const routes = {
       // 1. Gather active running plates from nearby depots
       try {
         const depotKey = `near_depots:${lat.toFixed(2)}:${lng.toFixed(2)}`;
-        const { data: stations } = await cached(depotKey, 300, () =>
+        const { data: stations } = await cached(depotKey, 300_000, () =>
           gsrtc.nearbyStations(Number(lat.toFixed(2)), Number(lng.toFixed(2))));
 
         if (Array.isArray(stations) && stations.length) {
           const topDepots = stations.slice(0, 4);
           await Promise.all(topDepots.map(async (s) => {
             try {
-              const { data: depotBuses } = await cached(`depot_buses:${s.StationId}`, 90,
+              const { data: depotBuses } = await cached(`depot_buses:${s.StationId}`, 90_000,
                 () => gsrtc.depotBuses({ depotId: s.StationId }));
               if (Array.isArray(depotBuses)) {
                 for (const b of depotBuses) {
@@ -1259,7 +1259,7 @@ const routes = {
 
       const fetchBus = async (plate) => {
         try {
-          const { data } = await cached(`vehicle:${plate}`, 20, () => gsrtc.vehicleStatus(plate));
+          const { data } = await cached(`vehicle:${plate}`, 20_000, () => gsrtc.vehicleStatus(plate));
           const item = Array.isArray(data) ? data[0] : data;
           if (!item) return null;
           const norm = tracker.normalizeGpsCoordinate(item.Latitude, item.Longitude);
@@ -1371,7 +1371,7 @@ const routes = {
 
     if (!data.length) {
       // Fallback to reference departures rebuilt from banked searches when live returns empty
-      const { data: scheduled } = await cached(`depot_ref:${depotId}`, 3600,
+      const { data: scheduled } = await cached(`depot_ref:${depotId}`, 3_600_000,
         async () => db.timetableSearches.departuresFrom(depotId), { staleMs: 6 * 3600 * 1000 });
       data = (Array.isArray(scheduled) ? scheduled : []).slice(0, pageSize).map((b) => ({
         ...b,
