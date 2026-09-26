@@ -138,6 +138,7 @@ function $all(sel, root) { return Array.from((root || document).querySelectorAll
 
 /* ================================================================ state */
 let lastData = null;
+const statsClientCache = new Map();
 // The markup #content last had written into it, so a background refresh that changes nothing
 // can leave the DOM alone entirely — see renderCurrentView.
 let lastContentHtml = '';
@@ -436,18 +437,40 @@ async function readJson(res) {
 
 async function load(opts) {
   const background = !!(opts && opts.background);
+  const force = !!(opts && opts.force);
   // On background refresh, skip polling if on a static diagnostic view with no live telemetry
   if (background && currentView !== 'overview' && currentView !== 'health' && currentView !== 'gpstracks' && currentView !== 'rawdata') {
     return;
   }
   const btn = $('.refresh-btn');
+  const topLoader = $('#top-loader');
   if (btn && !background) btn.classList.add('spinning');
   try {
     const p = rangeParams();
     const qs = new URLSearchParams(p).toString();
+
+    // Instant SWR client-side cache response: if cached, render immediately!
+    const cached = statsClientCache.get(qs);
+    const isFresh = cached && (Date.now() - cached.ts < 30000);
+
+    if (cached && !force && !background) {
+      lastData = cached.data;
+      renderShell();
+      renderCurrentView();
+      if (isFresh) {
+        if (btn) btn.classList.remove('spinning');
+        return;
+      }
+    }
+
+    if (topLoader && !background && !cached) {
+      topLoader.hidden = false;
+    }
+
     const res = await fetch('/admin/stats?' + qs, { credentials: 'same-origin' });
     if (res.status === 401) { location.replace('/admin'); return; }
     lastData = await readJson(res);
+    statsClientCache.set(qs, { ts: Date.now(), data: lastData });
     renderShell();
     if (!background) {
       renderCurrentView();
@@ -458,6 +481,7 @@ async function load(opts) {
     if (!background) toast('Failed to load: ' + e.message, 'bad');
   } finally {
     if (btn) btn.classList.remove('spinning');
+    if (topLoader) topLoader.hidden = true;
   }
 }
 
@@ -606,12 +630,14 @@ function renderCurrentView(opts) {
 }
 function setRange(key) {
   rangeKey = key;
+  renderRangePicker();
   load();
 }
 function setCustomRange() {
   const f = $('#range-from').value, t = $('#range-to').value;
   if (!f || !t) return;
   rangeFrom = f; rangeTo = t; rangeKey = 'custom';
+  renderRangePicker();
   load();
 }
 
@@ -3283,7 +3309,7 @@ function wireShell() {
   renderRangePicker();
   $('#range-from').addEventListener('change', setCustomRange);
   $('#range-to').addEventListener('change', setCustomRange);
-  $('.refresh-btn').addEventListener('click', function () { load(); });
+  $('.refresh-btn').addEventListener('click', function () { load({ force: true }); });
   // The pill is a pause button, not a badge. It used to keep reading "Live (20s)" after being
   // clicked — only a CSS class changed — so a paused dashboard still announced itself as live
   // and stale numbers looked current. Say which state it is in, and what clicking does next.

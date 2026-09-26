@@ -157,8 +157,8 @@ export function adminPage(nonce) {
           <button type="button" class="ops-bell" id="ops-bell" title="System alerts" aria-label="System alerts">${SHELL_ICONS.bell}<span class="ops-bell-dot" id="ops-bell-dot" hidden></span></button>
           <button type="button" class="theme-toggle" id="theme-toggle" title="Switch theme" aria-label="Switch theme"></button>
         </div>
-      </div>
       <div class="incident-strip" id="incident-strip"></div>
+      <div class="top-loader" id="top-loader" hidden></div>
     </header>
     <div class="content" id="content">
       <div class="skeleton-view">

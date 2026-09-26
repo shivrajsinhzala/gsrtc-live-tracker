@@ -276,6 +276,7 @@ function migrate() {
     -- view: on 2026-08-28 it produced 504s on /, /api/status and every static asset at once.
     -- Measured that day: 4508 ms before this index, 545 ms with it and a bounded date range.
     CREATE INDEX IF NOT EXISTS api_logs_stats ON api_logs (day, status, duration_ms);
+    CREATE INDEX IF NOT EXISTS api_logs_stats_cov ON api_logs (day, type, status, duration_ms);
 
     /* Minute-by-minute vehicle GPS coordinate trail */
     CREATE TABLE IF NOT EXISTS bus_positions (
@@ -2121,6 +2122,8 @@ export const stationAliases = {
   },
 };
 
+let _cachedCohorts = null;
+
 export const analytics = {
   /**
    * Everything below accepts a day *range* rather than a single day.
@@ -2145,24 +2148,22 @@ export const analytics = {
   overviewRange(from, to) {
     const s = stmt(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT device) AS devices,
                            COALESCE(SUM(events), 0) AS events,
-                           COALESCE(AVG(MIN(MAX(last_at - started_at, 0), 7200000)), 0) AS avgMs
-                    FROM sessions WHERE day BETWEEN ? AND ?`).get(from, to);
-    const bounced = stmt(`SELECT COUNT(*) AS n FROM (
-                            SELECT s.id, SUM(CASE
-                              WHEN e.name IS NULL THEN 0
-                              WHEN e.name LIKE 'app:%' OR e.name LIKE 'entry:%' OR e.name LIKE 'set:%'
-                                OR e.name LIKE 'perf:%' OR e.name LIKE 'net:%' OR e.name LIKE 'screen:%'
-                              THEN 0 ELSE 1 END) AS acted
-                            FROM sessions s LEFT JOIN events e ON e.session = s.id
-                            WHERE s.day BETWEEN ? AND ? GROUP BY s.id
-                          ) WHERE acted = 0`).get(from, to).n;
+                           COALESCE(AVG(MIN(MAX(last_at - started_at, 0), 7200000)), 0) AS avgMs,
+                           SUM(CASE WHEN first_action = '' THEN 1 ELSE 0 END) AS bounced
+                    FROM sessions WHERE day BETWEEN ? AND ?`).get(from, to) || {};
     return {
-      sessions: s.sessions,
-      devices: s.devices,
-      events: s.events,
-      avgSessionSec: Math.round(s.avgMs / 1000),
-      bouncedPct: s.sessions ? Math.min(100, Math.max(0, Math.round((bounced / s.sessions) * 100))) : 0,
+      sessions: s.sessions || 0,
+      devices: s.devices || 0,
+      events: s.events || 0,
+      avgSessionSec: Math.round((s.avgMs || 0) / 1000),
+      bouncedPct: s.sessions ? Math.min(100, Math.max(0, Math.round(((s.bounced || 0) / s.sessions) * 100))) : 0,
     };
+  },
+
+  countsRange(from, to) {
+    const row = stmt(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT device) AS devices
+                      FROM sessions WHERE day BETWEEN ? AND ?`).get(from, to);
+    return { sessions: row?.sessions || 0, devices: row?.devices || 0 };
   },
 
   eventsRange(from, to, limit = 200) {
@@ -2172,6 +2173,12 @@ export const analytics = {
   },
 
   hoursRange(from, to) {
+    try {
+      const rows = stmt(`SELECT CAST(key AS INTEGER) AS hour, SUM(n) AS n, 0 AS devices
+                         FROM metrics WHERE day BETWEEN ? AND ? AND kind = 'hour'
+                         GROUP BY hour ORDER BY hour`).all(from, to);
+      if (rows && rows.length > 0) return rows;
+    } catch {}
     return stmt(`SELECT CAST(strftime('%H', datetime(at/1000, 'unixepoch',
                           '+5 hours', '+30 minutes')) AS INTEGER) AS hour,
                         COUNT(*) AS n, COUNT(DISTINCT device) AS devices
@@ -2201,20 +2208,26 @@ export const analytics = {
 
   /** Retention by cohort day: of the devices first seen on day D, how many came back later. */
   cohorts(days = 14) {
-    const first = stmt(`SELECT device, MIN(day) AS firstDay FROM sessions GROUP BY device`).all();
+    const now = Date.now();
+    if (_cachedCohorts && (now - _cachedCohorts.ts < 300000) && _cachedCohorts.days === days) {
+      return _cachedCohorts.data;
+    }
+    const rows = stmt(`SELECT device, MIN(day) AS firstDay, MAX(day) AS lastDay FROM sessions GROUP BY device`).all();
     const byDay = new Map();
-    for (const r of first) {
-      const bucket = byDay.get(r.firstDay) || { day: r.firstDay, devices: 0, returned: 0 };
+    for (const r of rows) {
+      let bucket = byDay.get(r.firstDay);
+      if (!bucket) {
+        bucket = { day: r.firstDay, devices: 0, returned: 0 };
+        byDay.set(r.firstDay, bucket);
+      }
       bucket.devices += 1;
-      byDay.set(r.firstDay, bucket);
+      if (r.lastDay > r.firstDay) {
+        bucket.returned += 1;
+      }
     }
-    for (const [day, bucket] of byDay) {
-      bucket.returned = stmt(`SELECT COUNT(DISTINCT s.device) AS n FROM sessions s
-                              WHERE s.day > ? AND s.device IN (
-                                SELECT device FROM sessions GROUP BY device HAVING MIN(day) = ?
-                              )`).get(day, day).n;
-    }
-    return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-days);
+    const data = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-days);
+    _cachedCohorts = { ts: now, days, data };
+    return data;
   },
 
   /** Opens or refreshes a session. Called on every batch, so a long visit stays one session. */
@@ -2357,11 +2370,11 @@ export const analytics = {
   firstScreens(from = today(), to = null) {
     const start = from;
     const end = to || from;
-    return stmt(`SELECT name AS key, COUNT(*) AS n FROM events e
-                 WHERE day BETWEEN ? AND ? AND name LIKE 'screen:%'
-                   AND id = (SELECT MIN(id) FROM events
-                             WHERE session = e.session AND name LIKE 'screen:%')
-                 GROUP BY name ORDER BY n DESC`).all(start, end);
+    return stmt(`SELECT name AS key, COUNT(*) AS n FROM (
+                   SELECT name, MIN(id) FROM events
+                   WHERE day BETWEEN ? AND ? AND name LIKE 'screen:%'
+                   GROUP BY session
+                 ) GROUP BY name ORDER BY n DESC`).all(start, end);
   },
 
   /** Which buses a device looks up, and how often — the per-device history. */
@@ -2652,52 +2665,60 @@ export const apiLogs = {
         binds.push(from);
       }
 
-      const clientWhere = whereClause ? `${whereClause} AND type = 'client_api'` : " WHERE type = 'client_api'";
-      const upstreamWhere = whereClause ? `${whereClause} AND type LIKE 'upstream_%'` : " WHERE type LIKE 'upstream_%'";
-
-      const clientRow = stmt(`
-        SELECT COUNT(*) AS total,
-               SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors,
-               AVG(duration_ms) AS avgMs
-        FROM api_logs ${clientWhere}
-      `).get(...binds) || { total: 0, errors: 0, avgMs: 0 };
-
-      const upstreamRow = stmt(`
-        SELECT COUNT(*) AS total,
-               SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors,
-               AVG(duration_ms) AS avgMs
-        FROM api_logs ${upstreamWhere}
-      `).get(...binds) || { total: 0, errors: 0, avgMs: 0 };
-
-      const totalRow = stmt(`
-        SELECT COUNT(*) AS total,
-               SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors,
-               AVG(duration_ms) AS avgMs
+      const rows = stmt(`
+        SELECT type, status, COUNT(*) AS cnt, SUM(duration_ms) AS sum_ms
         FROM api_logs ${whereClause}
-      `).get(...binds) || { total: 0, errors: 0, avgMs: 0 };
-
-      const byStatus = stmt(`
-        SELECT status, COUNT(*) AS n FROM api_logs
-        ${whereClause}
-        GROUP BY status ORDER BY n DESC
+        GROUP BY type, status
       `).all(...binds);
 
+      let total = 0, errors = 0, totalMs = 0;
+      let clientTotal = 0, clientErrors = 0, clientMs = 0;
+      let upstreamTotal = 0, upstreamErrors = 0, upstreamMs = 0;
+      const statusMap = new Map();
+
+      for (const r of rows) {
+        const cnt = Number(r.cnt) || 0;
+        const dur = Number(r.sum_ms) || 0;
+        const st = Number(r.status) || 0;
+        const isErr = st >= 400;
+
+        total += cnt;
+        totalMs += dur;
+        if (isErr) errors += cnt;
+
+        statusMap.set(st, (statusMap.get(st) || 0) + cnt);
+
+        if (r.type === 'client_api') {
+          clientTotal += cnt;
+          clientMs += dur;
+          if (isErr) clientErrors += cnt;
+        } else if (typeof r.type === 'string' && r.type.startsWith('upstream_')) {
+          upstreamTotal += cnt;
+          upstreamMs += dur;
+          if (isErr) upstreamErrors += cnt;
+        }
+      }
+
+      const byStatus = Array.from(statusMap.entries())
+        .map(([status, n]) => ({ status, n }))
+        .sort((a, b) => b.n - a.n);
+
       return {
-        total: totalRow.total || 0,
-        errors: totalRow.errors || 0,
-        avgMs: Math.round(totalRow.avgMs || 0),
+        total,
+        errors,
+        avgMs: total ? Math.round(totalMs / total) : 0,
         byStatus,
         client: {
-          total: clientRow.total || 0,
-          errors: clientRow.errors || 0,
-          avgMs: Math.round(clientRow.avgMs || 0),
-          errorPct: clientRow.total ? Math.round(((clientRow.errors || 0) / clientRow.total) * 1000) / 10 : 0,
+          total: clientTotal,
+          errors: clientErrors,
+          avgMs: clientTotal ? Math.round(clientMs / clientTotal) : 0,
+          errorPct: clientTotal ? Math.round((clientErrors / clientTotal) * 1000) / 10 : 0,
         },
         upstream: {
-          total: upstreamRow.total || 0,
-          errors: upstreamRow.errors || 0,
-          avgMs: Math.round(upstreamRow.avgMs || 0),
-          errorPct: upstreamRow.total ? Math.round(((upstreamRow.errors || 0) / upstreamRow.total) * 1000) / 10 : 0,
+          total: upstreamTotal,
+          errors: upstreamErrors,
+          avgMs: upstreamTotal ? Math.round(upstreamMs / upstreamTotal) : 0,
+          errorPct: upstreamTotal ? Math.round((upstreamErrors / upstreamTotal) * 1000) / 10 : 0,
         },
       };
     } catch {
@@ -3883,7 +3904,10 @@ const ALLOWED_TABLES = [
   'user_saved_commutes',
 ];
 
-export function databaseInfo() {
+let _cachedDbInfo = null;
+let _cachedDbInfoAt = 0;
+
+export function databaseInfo({ force = false } = {}) {
   open();
   let fileSizeKb = 0;
   let dbStat = { size: 0 };
@@ -3894,6 +3918,20 @@ export function databaseInfo() {
     const walFile = `${FILE}-wal`;
     if (fs.existsSync(walFile)) walStat = fs.statSync(walFile);
   } catch {}
+
+  const now = Date.now();
+  if (!force && _cachedDbInfo && (now - _cachedDbInfoAt < 180000)) {
+    return {
+      file: FILE,
+      sizeKb: fileSizeKb,
+      dbSizeBytes: dbStat.size,
+      dbSizeMb: (dbStat.size / (1024 * 1024)).toFixed(1),
+      walSizeMb: (walStat.size / (1024 * 1024)).toFixed(1),
+      totalRows: _cachedDbInfo.totalRows,
+      counts: _cachedDbInfo.counts,
+      tables: _cachedDbInfo.tables,
+    };
+  }
 
   const counts = {};
   let totalRows = 0;
@@ -3912,6 +3950,9 @@ export function databaseInfo() {
     } catch {}
     return { name, count, columns };
   });
+
+  _cachedDbInfo = { totalRows, counts, tables };
+  _cachedDbInfoAt = now;
 
   return {
     file: FILE,
@@ -4076,10 +4117,12 @@ export function maintain({
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch {}
 
-    const info = databaseInfo();
+    _cachedDbInfo = null;
+    const info = databaseInfo({ force: true });
     return { ok: true, deleted, info };
   } catch (err) {
-    return { ok: false, error: err.message, deleted, info: databaseInfo() };
+    _cachedDbInfo = null;
+    return { ok: false, error: err.message, deleted, info: databaseInfo({ force: true }) };
   }
 }
 

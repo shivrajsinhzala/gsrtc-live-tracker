@@ -3138,7 +3138,9 @@ function previousRange({ from, to, isAll }) {
 function cachedAdminStats(range) {
   const key = cacheKey(range);
   const hit = adminStatsCache.get(key);
-  if (hit && Date.now() - hit.at < ADMIN_STATS_TTL_MS) return hit.body;
+  const isPast = range.to && range.to < db.today();
+  const ttl = isPast ? 300000 : ADMIN_STATS_TTL_MS;
+  if (hit && Date.now() - hit.at < ttl) return hit.body;
   const body = adminStats(range);
   adminStatsCache.set(key, { at: Date.now(), body });
   // Ranges are a short fixed list in the UI; this only guards against a crafted `days`.
@@ -3158,9 +3160,10 @@ function adminStats({ from, to, isAll }) {
   // previous period" next to the range-scoped KPIs — skipped for "All time", which has no
   // meaningful predecessor.
   const prev = previousRange({ from, to, isAll });
-  const compare = prev ? {
-    devices: db.analytics.overviewRange(prev.from, prev.to).devices,
-    sessions: db.analytics.overviewRange(prev.from, prev.to).sessions,
+  const prevCounts = prev ? db.analytics.countsRange(prev.from, prev.to) : null;
+  const compare = prev && prevCounts ? {
+    devices: prevCounts.devices,
+    sessions: prevCounts.sessions,
     requests: db.metrics.totalRange('endpoint', prev.from, prev.to),
     gsrtcRequests: db.gsrtcCalls.stats(prev.from, prev.to).total,
   } : null;
@@ -3225,7 +3228,7 @@ function adminStats({ from, to, isAll }) {
       recent: db.analytics.recentSessions(50),
       busHistory: db.analytics.busHistory(from, to, isAll ? 500 : 150),
       regulars: db.analytics.regulars(from, to, isAll ? 300 : 100),
-      sessionList: db.analytics.sessionList(from, to, isAll ? 5000 : 500),
+      sessionList: db.analytics.sessionList(from, to, isAll ? 1000 : 300),
       eventCounts: db.analytics.eventsRange(from, to, 500),
       funnels: {
         onboarding: db.analytics.funnelRange([

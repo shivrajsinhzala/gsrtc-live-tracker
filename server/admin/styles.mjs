@@ -305,6 +305,19 @@ export const SHELL_CSS = `
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
     padding: 10px 22px 8px; display: flex; flex-direction: column; gap: 8px;
   }
+  .top-loader {
+    position: absolute; bottom: 0; left: 0; width: 100%; height: 2.5px;
+    background: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: top-loader-shift 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .top-loader[hidden] { display: none; }
+  @keyframes top-loader-shift {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
   .top-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
   .top-left-group { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
   .top-meta-stack { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
