@@ -83,6 +83,8 @@ const DEFAULT_UNIT = '8460038937';
 // routes-inline) were removed to keep the content unobstructed — ads sit at the end of a screen,
 // never in the middle of what a rider came to read.
 const AD_UNITS = {
+  'home-top': '8460038937',        // Home — top compact horizontal banner
+  'routes-top': '8460038937',      // Routes — top compact horizontal banner
   'home-bottom': '6237686340',      // Home — below the saved/recent sections
   'track-bottom': '4042767848',     // Track — under the live status card
   'routes-bottom': '1274326246',    // Routes — under the timetable results
@@ -228,15 +230,28 @@ function fillPosition(wrap) {
   ins.dataset.stSlot = '1';                    // marks it ours, not one Google injected itself
   ins.dataset.stBuiltAt = String(Date.now());
   const height = wrap.dataset.adHeight;
+  const isHorizontal = wrap.dataset.adFormat === 'horizontal' || Boolean(height);
+
   // A reserved minimum matters: AdSense measures the element it is asked to fill, and a
   // zero-height box is declined rather than filled.
   ins.style.cssText = height
-    ? `display:block;width:100%;height:${parseInt(height, 10)}px`
+    ? `display:block;width:100%;height:${parseInt(height, 10)}px;max-height:${parseInt(height, 10)}px`
     : 'display:block;width:100%;min-height:100px';
   ins.setAttribute('data-ad-client', CLIENT);
   ins.setAttribute('data-ad-slot', slot);
-  ins.setAttribute('data-ad-format', wrap.dataset.adFormat || 'auto');
-  if (wrap.dataset.adFullWidth === '1') ins.setAttribute('data-full-width-responsive', 'true');
+
+  // According to Google AdSense guidelines (answer/9183363): for fixed-height / horizontal
+  // responsive units, data-ad-format="auto" and data-full-width-responsive="true" MUST be deleted,
+  // otherwise AdSense on mobile expands to an unconstrained full-screen/300x250 square creative.
+  if (wrap.dataset.adFormat && wrap.dataset.adFormat !== 'auto') {
+    ins.setAttribute('data-ad-format', wrap.dataset.adFormat);
+  } else if (!isHorizontal) {
+    ins.setAttribute('data-ad-format', 'auto');
+  }
+
+  if (wrap.dataset.adFullWidth === '1' && !isHorizontal) {
+    ins.setAttribute('data-full-width-responsive', 'true');
+  }
   wrap.appendChild(ins);
 
   // A single safety net over the whole lifecycle, not just the part after a successful push.
@@ -452,6 +467,7 @@ const INTRUSIVE = [
 const NO_AD_ZONES = [
   '#s-settings', '#map', '.leaflet-container', '.tabbar', '.sheet', '.sheet-backdrop',
   '.appbar', 'header', '.seg', '.row', '#home-priority', '.commute', '.map-wrap',
+  '.google-anno-skip',
 ].join(',');
 
 /**
@@ -515,6 +531,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (el.closest?.(NO_AD_ZONES)) return true;
     if (overlapsProtectedChrome(el)) return true;
     if (isViewportAnchor(el)) return true;
+    // Auto Ads must never insert above search cards or primary controls at the top of a screen.
+    // That space belongs exclusively to our controlled, compact horizontal banner.
+    if (el.parentElement?.matches?.('.screen') && el.nextElementSibling?.matches?.('.card, .seg, .row, #home-priority')) return true;
+    if (el.parentElement?.id === 'main' && el.nextElementSibling?.matches?.('.screen, #sponsor-banner, #status-dot')) return true;
     /*
      * Settings is off-limits, and `closest('#s-settings')` can never prove it. Auto Ads attach
      * their containers as *siblings* of the screen sections — in `main.wrap`, in `.brandmark`,

@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.16',
+    version: '3.2.17',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Optimized ad layout & Auto Ads compliance: replaced intrusive top ad placements with a clean, compact horizontal banner, preserving search viewability.',
+        gu: 'સુધારેલ જાહેરાત લેઆઉટ: મોટી ચોરસ જાહેરાતની જગ્યાએ કોમ્પેક્ટ આડી જાહેરાત ઉમેરી, જેથી સર્ચ સ્ક્રીન સ્પષ્ટ રહે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.16',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Operations Console V2: complete overhaul of admin dashboard with collapsible workspaces, quick command palette, incident strips, and structured service diagnostics.',

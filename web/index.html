@@ -114,12 +114,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" />
-<link rel="preload" href="styles.css?v=3.2.16" as="style" />
+<link rel="preload" href="styles.css?v=3.2.17" as="style" />
 <link rel="preload" href="vendor/leaflet.css?v=1.9.4" as="style" />
-<link rel="preload" href="bundle.js?v=3.2.16" as="script" crossorigin />
-<link rel="modulepreload" href="bundle.js?v=3.2.16" />
+<link rel="preload" href="bundle.js?v=3.2.17" as="script" crossorigin />
+<link rel="modulepreload" href="bundle.js?v=3.2.17" />
 <link rel="stylesheet" href="vendor/leaflet.css?v=1.9.4" />
-<link rel="stylesheet" href="styles.css?v=3.2.16" />
+<link rel="stylesheet" href="styles.css?v=3.2.17" />
 </head>
 <body>
 
@@ -201,7 +201,7 @@
   </div>
 </div>
 
-<main id="main" class="wrap adsense-auto-ads-ignore" tabindex="-1">
+<main id="main" class="wrap google-anno-skip" tabindex="-1">
 
   <!-- Outside the screens on purpose. It used to sit inside Home, so a rider who opened
        straight onto Track or Routes — which is most of them, from a saved bus or a shared link
@@ -221,6 +221,12 @@
 
   <!-- ------------------------------------------------------------ home -->
   <section id="s-home" class="screen on flow" aria-label="Home">
+    <!-- Compact horizontal banner: replaces intrusive Auto Ads square with a small, compliant unit -->
+    <section class="ad-slot-wrap home-top-ad-wrap ad-horizontal-wrap" aria-label="Advertisement" data-ad-name="home-top"
+             data-ad-slot="8460038937" data-ad-format="horizontal" data-ad-height="90">
+      <p class="ad-label" id="home-top-ad-label">Advertisement</p>
+    </section>
+
     <!-- The track box lives here as well as on the Track screen. Home used to be nothing but
          empty-state cards for things a new rider had not done yet, while the one thing they
          came to do was a tab away. Plate and PNR are both first-class here too, mirroring the
@@ -235,13 +241,13 @@
     -->
     <div id="home-priority" class="flow"></div>
 
-    <div class="seg" id="home-mode" role="group" aria-label="Look up by">
+    <div class="seg google-anno-skip" id="home-mode" role="group" aria-label="Look up by">
       <span class="seg-indicator"></span>
       <button class="on" data-mode="plate" id="home-mode-plate" aria-label="Bus number">Bus number</button>
       <button data-mode="route" id="home-mode-route" aria-label="Route">Route</button>
       <button data-mode="pnr" id="home-mode-pnr" aria-label="PNR">PNR</button>
     </div>
-    <div class="row" id="home-plate-row">
+    <div class="row google-anno-skip" id="home-plate-row">
       <div class="field grow">
         <span class="lead">
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -388,7 +394,12 @@
 
   <!-- ------------------------------------------------------------ routes -->
   <section id="s-routes" class="screen flow" aria-label="Routes">
-    <div class="card pad">
+    <!-- Compact horizontal banner: replaces intrusive Auto Ads square with a small, compliant unit -->
+    <section class="ad-slot-wrap routes-top-ad-wrap ad-horizontal-wrap" aria-label="Advertisement" data-ad-name="routes-top"
+             data-ad-slot="8460038937" data-ad-format="horizontal" data-ad-height="90">
+      <p class="ad-label" id="routes-top-ad-label">Advertisement</p>
+    </section>
+    <div class="card pad google-anno-skip">
       <div class="od">
         <div class="stack">
           <div class="field">
@@ -607,6 +618,6 @@
 
 <script defer src="vendor/leaflet.js?v=1.9.4"></script>
 <script defer src="vendor/pwa-install/pwa-install.bundle.js?v=0.6.4"></script>
-<script type="module" src="bundle.js?v=3.2.16"></script>
+<script type="module" src="bundle.js?v=3.2.17"></script>
 </body>
 </html>

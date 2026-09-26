@@ -5273,6 +5273,34 @@ body.battery-saver .ac-item:active {
   visibility: visible !important;
 }
 
+/*
+ * Compact horizontal banner ad unit (top of Home & Routes screens).
+ * Enforcing a bounded height stops AdSense on mobile from choosing 300x250 or tall rectangles.
+ */
+.ad-horizontal-wrap {
+  --ad-reserve: 90px;
+  max-height: 90px;
+  margin: var(--space-2) auto;
+}
+.ad-horizontal-wrap:not(.ad-filled):not(.ad-unfilled):not([hidden]) {
+  min-height: 90px;
+  max-height: 90px;
+  margin: var(--space-2) auto;
+}
+.ad-horizontal-wrap.ad-filled {
+  height: auto !important;
+  max-height: 90px !important;
+  margin: var(--space-2) auto !important;
+}
+.ad-horizontal-wrap ins.adsbygoogle[data-st-slot="1"] {
+  height: 90px !important;
+  max-height: 90px !important;
+  min-height: 50px !important;
+}
+.ad-horizontal-wrap ins.adsbygoogle[data-st-slot="1"] iframe {
+  max-height: 90px !important;
+}
+
 /* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing.
    `.ad-dead` is set by ads.js after measuring whether the unit actually drew an iframe. That
    measurement exists because the `[data-ad-status="unfilled"]` test below only works for slots
@@ -5441,7 +5469,13 @@ html[data-screen="settings"] iframe[id^="aswift_"],
 .sheet .google-auto-placed,
 .seg .google-auto-placed,
 #home-priority .google-auto-placed,
-.commute .google-auto-placed {
+.commute .google-auto-placed,
+.google-anno-skip .google-auto-placed,
+.google-anno-skip ins.adsbygoogle:not([data-st-slot]),
+.screen > .google-auto-placed:first-child,
+.screen > ins.adsbygoogle:not([data-st-slot]):first-child,
+#main > .google-auto-placed,
+#main > ins.adsbygoogle:not([data-st-slot]) {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
