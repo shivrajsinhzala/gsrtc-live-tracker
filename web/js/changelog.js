@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.17',
+    version: '3.2.18',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Ad resilience & resource stability: eliminated premature ad timeouts and aggressive DOM removal loops, resolving ad disappearing and resource warnings.',
+        gu: 'જાહેરાત સ્થિરતા અપગ્રેડ: અસમય બંધ થતી જાહેરાતો અને DOM લોડિંગ સમસ્યાઓ દૂર કરી વધુ સ્થિર અનુભવ આપ્યો.',
+      },
+    ],
+  },
+  {
+    version: '3.2.17',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Optimized ad layout & Auto Ads compliance: replaced intrusive top ad placements with a clean, compact horizontal banner, preserving search viewability.',
