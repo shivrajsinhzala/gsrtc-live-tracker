@@ -5,9 +5,13 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${DIR}/config.sh"
 
 VERBOSE=0
-if [ "$1" = "--verbose" ] || [ "$1" = "-v" ] || [ "$1" = "--interactive" ]; then
-    VERBOSE=1
-fi
+RECOVER_MODE=0
+for arg in "$@"; do
+    case "$arg" in
+        --verbose|-v|--interactive) VERBOSE=1 ;;
+        --recover|--force-fingerprint) RECOVER_MODE=1 ;;
+    esac
+done
 
 log() {
     local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $1"
@@ -40,6 +44,99 @@ record_ok() {
     fi
 }
 
+# Check and log current device Play Integrity profile and diagnostics
+check_device_integrity() {
+    log "--- Checking Device Play Integrity Status ---"
+    local pif_file="/data/adb/modules/playintegrityfix/custom.pif.prop"
+    if [ -f "$pif_file" ]; then
+        local model=$(grep '^MODEL=' "$pif_file" 2>/dev/null | cut -d= -f2)
+        local fp=$(grep '^FINGERPRINT=' "$pif_file" 2>/dev/null | cut -d= -f2)
+        local sec=$(grep '^SECURITY_PATCH=' "$pif_file" 2>/dev/null | cut -d= -f2)
+        local expiry=$(grep '# Estimated Expiry:' "$pif_file" 2>/dev/null | sed 's/.*: //')
+        log "Current PIF profile: ${model:-Unknown} (${fp:-None})"
+        [ -n "$expiry" ] && log "PIF Estimated expiry: ${expiry}, security patch: ${sec}"
+    else
+        log "Warning: /data/adb/modules/playintegrityfix/custom.pif.prop not found."
+    fi
+
+    local err_line=$(logcat -d -t 60 -s Finsky PlayIntegrity Integrity 2>/dev/null | grep -iE 'error|failed|integrity|attest' | tail -n 2)
+    if [ -n "$err_line" ]; then
+        log "Recent Play Integrity log: ${err_line}"
+    fi
+}
+
+# Fetch fresh fingerprint from Integrity Box and restart Google Play services
+refresh_integrity_fingerprint() {
+    log "=== Triggering Integrity Box Fingerprint Refresh ==="
+    local ib_dir="/data/adb/modules/playintegrityfix"
+    local refreshed=0
+
+    # 1. Execute action.sh if present (runs osm0sis.sh, tricky_store updates, patch sync)
+    if [ -f "${ib_dir}/action.sh" ]; then
+        log "Running Integrity Box action.sh..."
+        sh "${ib_dir}/action.sh" >/dev/null 2>&1
+        [ $? -eq 0 ] && refreshed=1
+    fi
+
+    # 2. Fallback to osm0sis.sh directly to pull a fresh Pixel Canary/Beta fingerprint
+    if [ "$refreshed" -eq 0 ] && [ -f "${ib_dir}/osm0sis.sh" ]; then
+        log "Running Integrity Box osm0sis.sh directly..."
+        sh "${ib_dir}/osm0sis.sh" >/dev/null 2>&1
+        [ $? -eq 0 ] && refreshed=1
+    fi
+
+    # 3. Always force-kill Google services to reload new injected fingerprint properties
+    log "Restarting Google Play Services and Play Store..."
+    pkill -9 -f com.google.android.gms.unstable 2>/dev/null
+    pkill -9 -f com.google.android.gms 2>/dev/null
+    pkill -9 -f com.android.vending 2>/dev/null
+    sleep 3
+
+    if [ -f "${ib_dir}/custom.pif.prop" ]; then
+        local new_model=$(grep '^MODEL=' "${ib_dir}/custom.pif.prop" 2>/dev/null | cut -d= -f2)
+        local new_fp=$(grep '^FINGERPRINT=' "${ib_dir}/custom.pif.prop" 2>/dev/null | cut -d= -f2)
+        log "Applied new fingerprint from Integrity Box: ${new_model} (${new_fp})"
+    else
+        log "Warning: custom.pif.prop not found after refresh attempt."
+    fi
+}
+
+# Attempt single token minting cycle via SplashActivity
+mint_token() {
+    local timeout="${1:-15}"
+
+    # 1. Clear previous token to force Play Integrity generation
+    sed -i "/${TOKEN_KEY}/d" "$PREFS_PATH" 2>/dev/null
+    am force-stop "$APP_PKG" 2>/dev/null
+    sleep 1
+
+    # Ensure device idle / Doze is disabled and wake up display if asleep
+    dumpsys deviceidle disable >/dev/null 2>&1
+    input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+
+    # 2. Launch SplashActivity to trigger Play Integrity check
+    log "Triggering SplashActivity to mint new token (timeout: ${timeout}s)..."
+    am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+
+    # 3. Wait for token to be written
+    MINTED=0
+    CIPHER=""
+    for i in $(seq 1 "$timeout"); do
+        sleep 1
+        CIPHER=$(grep "name=\"${TOKEN_KEY}\"" "$PREFS_PATH" 2>/dev/null | sed "s/.*<string[^>]*>//;s/<\/string>.*//" | tr -d "\r\n ")
+        if [ -n "$CIPHER" ] && [ "${#CIPHER}" -gt 100 ]; then
+            MINTED=1
+            log "Token minted in ~${i}s (length: ${#CIPHER})"
+            break
+        fi
+    done
+
+    # Kill official app to save RAM & battery
+    am force-stop "$APP_PKG" 2>/dev/null
+
+    [ "$MINTED" -eq 1 ] && [ -n "$CIPHER" ]
+}
+
 acquire_wakelock
 rotate_log
 log "=== Starting token refresh cycle ==="
@@ -50,38 +147,32 @@ if [ ! -f "$PREFS_PATH" ]; then
     exit 1
 fi
 
-# 1. Clear previous token to force Play Integrity generation
-sed -i "/${TOKEN_KEY}/d" "$PREFS_PATH" 2>/dev/null
-am force-stop "$APP_PKG" 2>/dev/null
-sleep 1
+# Manual recovery requested
+if [ "$RECOVER_MODE" -eq 1 ]; then
+    log "Manual recovery flag active."
+    check_device_integrity
+    refresh_integrity_fingerprint
+fi
 
-# Ensure device idle / Doze is disabled and wake up display if asleep
-dumpsys deviceidle disable >/dev/null 2>&1
-input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+# First minting attempt
+if ! mint_token 15; then
+    log "Failed: Token was not minted within timeout. Play Integrity check may have failed or fingerprint blocked."
+    check_device_integrity
 
-# 2. Launch SplashActivity to trigger Play Integrity check
-log "Triggering SplashActivity to mint new token..."
-am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+    # Automatically fetch fresh fingerprint from Integrity Box
+    refresh_integrity_fingerprint
 
-# 3. Wait for token to be written
-MINTED=0
-for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    sleep 1
-    CIPHER=$(grep "name=\"${TOKEN_KEY}\"" "$PREFS_PATH" 2>/dev/null | sed "s/.*<string[^>]*>//;s/<\/string>.*//" | tr -d "\r\n ")
-    if [ -n "$CIPHER" ] && [ "${#CIPHER}" -gt 100 ]; then
-        MINTED=1
-        log "Token minted in ~${i}s (length: ${#CIPHER})"
-        break
+    # Retry minting with the newly acquired fingerprint
+    log "Retrying token minting with freshly applied Integrity Box fingerprint..."
+    if ! mint_token 18; then
+        log "Failed: Token still not minted after fingerprint refresh from Integrity Box."
+        record_fail "mint a token (Play Integrity check rejected)"
+        exit 2
     fi
-done
 
-# Kill the official app to save RAM & battery
-am force-stop "$APP_PKG" 2>/dev/null
-
-if [ "$MINTED" -eq 0 ] || [ -z "$CIPHER" ]; then
-    log "Failed: Token was not minted within timeout."
-    record_fail "mint a token"
-    exit 2
+    log "Automated fingerprint recovery SUCCESSFUL! Fresh token acquired."
+    notify_owner "ST Tracker: Fingerprint auto-recovered" \
+        "Integrity Box automatically applied a new device fingerprint and minted a valid token."
 fi
 
 # 4. Push to server
@@ -100,6 +191,10 @@ if echo "$RESP" | grep -q '"ok":true'; then
     exit 0
 else
     log "Error from server: $RESP"
+    if echo "$RESP" | grep -qiE 'auth|invalid|expired|401'; then
+        log "Server indicated authentication failure. Rotating fingerprint for next cycle..."
+        refresh_integrity_fingerprint
+    fi
     record_fail "reach the server"
     exit 3
 fi

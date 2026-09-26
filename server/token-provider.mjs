@@ -153,14 +153,14 @@ export function extractTokenFromDevice() {
 }
 
 /** Trigger fresh Play Integrity token generation on connected device via SplashActivity. */
-export async function refreshDeviceToken(timeoutMs = 8000) {
+export async function refreshDeviceToken(timeoutMs = 35000) {
   if (!hasAdbDevice()) return null;
   const adb = getAdbPrefix();
   try {
     // 1. If KernelSU sync script is installed on device, invoke it directly
     try {
       execSync(`${adb} shell "su -c 'sh /data/adb/modules/st-token-bridge/sync.sh'"`, {
-        timeout: 6000,
+        timeout: Math.max(timeoutMs, 25000),
         stdio: ['ignore', 'pipe', 'ignore'],
       });
       const token = extractTokenFromDevice();
@@ -178,15 +178,40 @@ export async function refreshDeviceToken(timeoutMs = 8000) {
 
     // 3. Poll until the token is minted
     const started = Date.now();
-    while (Date.now() - started < timeoutMs) {
+    while (Date.now() - started < 15000) {
       await new Promise((r) => setTimeout(r, 800));
       const token = extractTokenFromDevice();
       if (token && isTokenValid(token, 300)) {
         return token;
       }
     }
+
+    // 4. Automated Integrity Recovery: trigger Integrity Box fingerprint refresh
+    console.log('[token-provider] Token not minted within timeout. Triggering Integrity Box fingerprint auto-recovery...');
+    return await recoverDeviceIntegrity();
   } catch (err) {
     console.error('[token-provider] Error refreshing device token:', err.message);
+  }
+  return null;
+}
+
+/** Trigger Integrity Box automated fingerprint refresh and retry token minting. */
+export async function recoverDeviceIntegrity() {
+  if (!hasAdbDevice()) return null;
+  const adb = getAdbPrefix();
+  try {
+    console.log('[token-provider] Requesting Integrity Box fingerprint rotation on device...');
+    execSync(`${adb} shell "su -c 'sh /data/adb/modules/st-token-bridge/sync.sh --recover'"`, {
+      timeout: 45000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const token = extractTokenFromDevice();
+    if (token && isTokenValid(token, 300)) {
+      console.log('[token-provider] ✓ Device integrity auto-recovery successful!');
+      return token;
+    }
+  } catch (err) {
+    console.error('[token-provider] Error during device integrity recovery:', err.message);
   }
   return null;
 }

@@ -56,7 +56,7 @@ async function pushToken(target, token) {
   return false;
 }
 
-export async function syncOnce({ force = false } = {}) {
+export async function syncOnce({ force = false, recover = false } = {}) {
   console.log(`\n[${new Date().toLocaleTimeString('en-IN')}] Checking Play Integrity token status...`);
   
   if (!tokenProvider.hasAdbDevice()) {
@@ -67,10 +67,13 @@ export async function syncOnce({ force = false } = {}) {
   }
 
   const statusBefore = tokenProvider.getStatus();
-  const shouldRefresh = force || !statusBefore.valid || statusBefore.remainingMinutes < 30;
+  const shouldRefresh = recover || force || !statusBefore.valid || statusBefore.remainingMinutes < 30;
 
   let token;
-  if (shouldRefresh) {
+  if (recover) {
+    console.log('  → Explicit integrity recovery requested. Rotating Integrity Box fingerprint...');
+    token = await tokenProvider.recoverDeviceIntegrity();
+  } else if (shouldRefresh) {
     console.log(`  → Token requires refresh (remaining: ${statusBefore.remainingMinutes}m). Triggering phone minting...`);
     token = await tokenProvider.getToken({ forceRefresh: true });
   } else {
@@ -78,7 +81,12 @@ export async function syncOnce({ force = false } = {}) {
   }
 
   if (!token) {
-    console.error('  ✗ Could not obtain token from device or storage.');
+    console.log('  ! Standard minting failed. Triggering automated Integrity Box fingerprint recovery...');
+    token = await tokenProvider.recoverDeviceIntegrity();
+  }
+
+  if (!token) {
+    console.error('  ✗ Could not obtain token from device or storage even after integrity recovery.');
     return false;
   }
 
@@ -94,12 +102,13 @@ export async function syncOnce({ force = false } = {}) {
 async function main() {
   const isOnce = process.argv.includes('--once');
   const isForce = process.argv.includes('--force');
+  const isRecover = process.argv.includes('--recover') || process.argv.includes('--force-fingerprint');
 
   console.log('====================================================');
   console.log('   ST Tracker — Play Integrity Token Bridge');
   console.log('====================================================');
 
-  await syncOnce({ force: isForce });
+  await syncOnce({ force: isForce, recover: isRecover });
 
   if (isOnce) {
     process.exit(0);

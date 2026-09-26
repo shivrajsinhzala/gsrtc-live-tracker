@@ -54,6 +54,12 @@ run_job() {
         -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
     case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
 
+    # If upstream returned 401 Unauthorized, notify/trigger token refresh proactively
+    if [ "$_status" -eq 401 ]; then
+        plog "job ${_jid}: auth failure (HTTP 401) from upstream! Triggering token refresh..."
+        sh "${DIR}/sync.sh" >/dev/null 2>&1 &
+    fi
+
     # Assemble the result JSON as a file: {"id":..,"status":..,"bodyB64":"<base64 of response>"}.
     {
         printf '{"id":"%s","status":%s,"bodyB64":"' "$_jid" "$_status"
@@ -93,6 +99,12 @@ poll_worker() {
 
         N=$(echo "$RESP" | grep -o '"n":[0-9]*' | cut -d: -f2)
         [ "${N:-0}" -gt 0 ] && plog "[w${_wid}] poll: n=${N}"
+
+        # If server indicated token refresh is needed (e.g. after auth error or expiry)
+        if echo "$RESP" | grep -q '"needsToken":true'; then
+            plog "[w${_wid}] Server flagged needsToken=true. Triggering sync..."
+            sh "${DIR}/sync.sh" >/dev/null 2>&1 &
+        fi
 
         # Pull the base64 job blob out with a single grep (base64 has no quotes, so this is safe).
         JOBS_B64=$(echo "$RESP" | grep -o '"jobsB64":"[^"]*"' | sed 's/.*:"//;s/"$//')
