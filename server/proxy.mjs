@@ -915,18 +915,24 @@ const routes = {
 
     // Anything the tracker has not reached yet is fetched once, within a small budget, so a
     // cold map still shows buses rather than an empty rectangle.
-    const missing = services.filter((row) => !tracker.get(row.BusNo)).slice(0, 6);
-    await Promise.allSettled(missing.map(async (row) => {
-      const key = `veh:${String(row.BusNo).toUpperCase()}:${date}:${row.TripId || ''}`;
-      await cached(key, TTL.vehicle, () => gsrtc.vehicleStatus(row.BusNo, date, {
-        tripId: row.TripId,
-        start: row.ArrivalTimeAtBoarding,
-      }));
-    }));
+    const missing = services.filter((row) => !tracker.get(row.BusNo)).slice(0, 3);
+    const fetchBudgetMs = 8000;
+    await Promise.race([
+      Promise.allSettled(missing.map(async (row) => {
+        const key = `veh:${String(row.BusNo).toUpperCase()}:${date}:${row.TripId || ''}`;
+        await cached(key, TTL.vehicle, () => gsrtc.vehicleStatus(row.BusNo, date, {
+          tripId: row.TripId,
+          start: row.ArrivalTimeAtBoarding,
+        }));
+      })),
+      new Promise((r) => setTimeout(r, fetchBudgetMs)),
+    ]);
 
     const buses = services.map((row) => {
       const tracked = tracker.get(row.BusNo);
-      const fallback = !tracked ? (cache.get(`veh:${String(row.BusNo).toUpperCase()}:${date}`) || [])[0] : null;
+      const keyWithTrip = `veh:${String(row.BusNo).toUpperCase()}:${date}:${row.TripId || ''}`;
+      const keyBare = `veh:${String(row.BusNo).toUpperCase()}:${date}`;
+      const fallback = !tracked ? ((cache.get(keyWithTrip) || cache.get(keyBare)) || [])[0] : null;
       const rawLat = tracked?.lat ?? fallback?.Latitude;
       const rawLng = tracked?.lng ?? fallback?.Longitude;
       const norm = tracker.normalizeGpsCoordinate(rawLat, rawLng);
