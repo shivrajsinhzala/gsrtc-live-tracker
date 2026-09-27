@@ -13,7 +13,7 @@ const DEFAULTS = {
     fontStyle: 'default',    // default (SF Pro on Apple / Inter on Android) | crisp (Geist) | warm (Manrope)
     refresh: 20,             // seconds between live polls
     mapStyle: 'standard',    // CARTO Light (clean road map, no visual clutter)
-    mapMode: 'light',        // auto (follow app theme) | light (day) | dark (night)
+    mapMode: 'auto',        // auto (follow app theme) | light (day) | dark (night)
     googleMaps: true,        // override basemap with Google Maps raster tiles (default for all)
     vibrations: true,        // subtle vibrations on taps and interactions
     haptics: true,           // alias for vibrations
@@ -62,7 +62,14 @@ function migrate(res) {
     }
   }
 
-  res.settingsMv = 4;
+  if (mv < 5) {
+    // v3.2.24: map theme follows app theme ('auto') by default so dark mode does not blind riders at night.
+    if (res.settings.mapMode === 'light' && !localStorage.getItem('st.mapMode.explicit')) {
+      res.settings.mapMode = 'auto';
+    }
+  }
+
+  res.settingsMv = 5;
   return res;
 }
 

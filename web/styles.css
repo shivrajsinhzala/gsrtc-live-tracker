@@ -12,7 +12,7 @@
   --surface-3: #e6eaf2;
   --ink: #0f172a;
   --ink-2: #4a5568;
-  --ink-3: #5f6c86;
+  --ink-3: #475569;
   --line: #e2e7f0;
   --line-2: #edf0f6;
 
@@ -378,14 +378,22 @@ svg.i-xs { width: 12px; height: 12px; }
 svg.i-lg { width: 24px; height: 24px; }
 
 /* ---------------------------------------------------------------- header */
-.topbar { position: sticky; top: 0; z-index: var(--z-header); }
-.app-header {
-  display: flex; align-items: center; gap: 10px;
-  padding: calc(env(safe-area-inset-top) + 10px) var(--gut) 10px;
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   backdrop-filter: saturate(1.6) blur(14px);
   -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid var(--line);
+}
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 10px) var(--gut) 10px;
 }
 .header-brand {
   display: flex; align-items: center; gap: 10px;
@@ -714,7 +722,7 @@ button[data-act="me"].flying svg {
   }
 }
 
-.wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) calc(112px + env(safe-area-inset-bottom, 16px)); }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) calc(120px + env(safe-area-inset-bottom, 16px)); }
 
 /**
  * Vertical rhythm.
@@ -1465,6 +1473,10 @@ select.input {
 .leaflet-container[data-map-theme="dark"][data-map-style^="google"]:not([data-map-style*="satellite"]) .st-tile-layer {
   filter: invert(100%) hue-rotate(195deg) brightness(90%) contrast(95%) saturate(1.15);
 }
+.leaflet-container .leaflet-bottom.leaflet-right {
+  right: 58px;
+  bottom: 4px;
+}
 .leaflet-control-attribution { font-size: 10px; padding: 0 4px; border-radius: var(--r-sm); }
 .leaflet-control-attribution a { color: var(--ink-2); }
 
@@ -1770,21 +1782,35 @@ select.input {
 .status-head .head-meta .when-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   cursor: pointer;
-  border-radius: var(--r-sm);
-  padding: 2px 4px;
-  margin-right: -4px;
+  border-radius: var(--r-pill);
+  min-height: 28px;
+  padding: 4px 9px;
+  margin-right: -2px;
   color: var(--ink-3);
-  background: transparent;
-  border: none;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   font: inherit;
+  font-size: calc(11.5px * var(--step));
+  font-weight: 600;
   line-height: 1;
-  transition: color .15s, opacity .15s, background-color .15s;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+  position: relative;
+}
+.status-head .head-meta .when-wrap::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  min-width: var(--tap);
+  height: var(--tap);
 }
 .status-head .head-meta .when-wrap:hover:not([disabled]) {
-  color: var(--ink-2);
-  background: var(--surface-2);
+  color: var(--ink);
+  background: var(--surface-3);
+  border-color: var(--brand);
 }
 .status-head .head-meta .when-wrap .when {
   font-size: calc(11px * var(--step));
@@ -5547,6 +5573,22 @@ html[data-screen="services"] .brandmark {
 }
 /* Gujarati sets taller and needs the tracking back — negative letter-spacing on Gujarati
    script pulls the matras into the consonants they belong to. */
+html[lang="gu"] body {
+  letter-spacing: normal;
+  line-height: 1.55;
+}
+html[lang="gu"] h1,
+html[lang="gu"] h2,
+html[lang="gu"] h3,
+html[lang="gu"] .btn,
+html[lang="gu"] .chip,
+html[lang="gu"] .seg button,
+html[lang="gu"] .status-chip,
+html[lang="gu"] .badge,
+html[lang="gu"] .tabbar button,
+html[lang="gu"] .tile .t1 {
+  letter-spacing: normal;
+}
 html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * var(--step)); }
 @media (min-width: 560px) {
   .brandmark .bm-line { font-size: calc(34px * var(--step)); }
@@ -6448,6 +6490,19 @@ html[lang="gu"] .brandmark .bm-line { letter-spacing: 0; font-size: calc(23px * 
   font-variant-numeric: tabular-nums;
   font-size: calc(11px * var(--step));
   letter-spacing: 0.01em;
+  color: var(--board-label);
+}
+#routes-results .bus-tile .end .small.due {
+  color: var(--live);
+  font-weight: 700;
+}
+#routes-results .bus-tile .end .small.soon {
+  color: var(--board-time);
+  font-weight: 650;
+}
+#routes-results .bus-tile .end .small.gone {
+  color: var(--ink-3);
+  opacity: 0.7;
 }
 
 /* Route reads as the destination line; service + duration become a quiet, spaced label row. */

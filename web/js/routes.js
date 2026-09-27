@@ -1036,7 +1036,7 @@ function rowHtml(row, i) {
     <span class="end">
       <span class="time-col">
         <span class="big num">${esc(clean(row.ArrivalTime) || (running ? t('live') : '—'))}</span>
-        ${when ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : (destTime ? `<span class="small num dest-time">→ ${esc(destTime)}</span>` : '')}
+        ${(when && when.label) ? `<span class="small num ${esc(when.state)}">${esc(when.label)}</span>` : (destTime ? `<span class="small num dest-time">→ ${esc(destTime)}</span>` : '')}
       </span>
       ${icon('right', 'i i-sm')}
     </span>

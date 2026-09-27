@@ -667,6 +667,8 @@ function updateTrackSearchVisibility(active) {
 
   const seg = $('#track-mode');
   if (seg) seg.hidden = hide;
+  const chips = $('#track-chips');
+  if (chips) chips.hidden = hide;
   if (hide) {
     $('#plate-row')?.toggleAttribute('hidden', true);
     $('#pnr-row')?.toggleAttribute('hidden', true);
@@ -3208,7 +3210,7 @@ function head(state, row = null) {
         <div class="head-meta">
           <span class="badge ${cls}">${label}</span>
           <button type="button" class="when-wrap" data-act="refresh-track" title="${esc(t('refreshTrack'))}" aria-label="${esc(t('refreshTrack'))}">
-            ${last ? `<span class="when">${esc(t('updated'))} ${esc(since(last.at))}</span>` : ''}
+            <span class="when">${last ? `${esc(t('updated'))} ${esc(since(last.at))}` : esc(t('refreshTrack'))}</span>
             <span class="refresh-live-icon">${icon('refresh', 'i i-xs')}</span>
           </button>
         </div>

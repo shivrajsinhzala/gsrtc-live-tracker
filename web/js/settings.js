@@ -419,6 +419,7 @@ function onClick(e) {
       clarity.event(clarity.SmartEvents.SETTINGS_CHANGE_MAP_STYLE);
       emit('appearance-changed');
     } else if (set === 'mapMode') {
+      try { localStorage.setItem('st.mapMode.explicit', '1'); } catch {}
       store.settings.set({ mapMode: value });
       emit('appearance-changed');
     } else if (set === 'googleMaps') {

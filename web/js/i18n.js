@@ -65,7 +65,7 @@ const en = {
   retry: 'Try again', done: 'Done', remove: 'Remove', all: 'All', search: 'Search', adLabel: 'Advertisement',
 
   // home
-  firstRunTitle: 'Track any GSRTC bus, live',
+  firstRunTitle: 'Welcome to ST Tracker',
   firstRunBody: 'Type its number plate above to see it move on the map — or search a timetable between two stations from the Routes tab.',
   yourCommutes: 'Your commutes',
   savedBuses: 'Saved buses',
@@ -312,6 +312,8 @@ const en = {
 
   // nearby & radar
   nearbyT: 'Stations & Buses near you',
+  nearbyExplore: 'Find stations around you',
+  nearbyRadarTitle: 'Live Bus Radar',
   nearbyStationsMode: 'Stations',
   nearbyBusesMode: 'Live Radar',
   useLocation: 'Use my location',
@@ -660,7 +662,7 @@ const gu = {
   settings: 'સેટિંગ્સ', back: 'પાછળ', close: 'બંધ કરો', cancel: 'રદ કરો', save: 'સાચવો',
   retry: 'ફરી પ્રયાસ કરો', done: 'થઈ ગયું', remove: 'દૂર કરો', all: 'બધા', search: 'શોધો', adLabel: 'જાહેરાત',
 
-  firstRunTitle: 'કોઈપણ GSRTC બસ, લાઈવ ટ્રેક કરો',
+  firstRunTitle: 'એસટી ટ્રેકરમાં આપનું સ્વાગત છે',
   firstRunBody: 'નકશા પર જોવા માટે ઉપર બસ નંબર પ્લેટ લખો — અથવા Routes ટેબમાં બે સ્ટેશન વચ્ચેનું ટાઈમટેબલ શોધો.',
   yourCommutes: 'તમારી મુસાફરી',
   savedBuses: 'સાચવેલી બસ',
@@ -892,6 +894,8 @@ const gu = {
 
   // nearby & radar
   nearbyT: 'તમારી નજીકના સ્ટેશનો અને બસો',
+  nearbyExplore: 'તમારી આસપાસના સ્ટેશનો શોધો',
+  nearbyRadarTitle: 'લાઈવ બસ રડાર',
   nearbyStationsMode: 'સ્ટેશનો',
   nearbyBusesMode: 'લાઈવ રડાર',
   useLocation: 'મારું લોકેશન વાપરો',

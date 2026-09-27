@@ -139,12 +139,12 @@ function renderIdle() {
   if (currentMode === 'buses') {
     $('#nearby-title').textContent = t('nearbyBusesMode');
     $('#nearby-body').innerHTML = emptyState({
-      glyph: 'compass', title: t('nearbyBusesMode'), body: t('nearbyIdleB'),
+      glyph: 'compass', title: t('nearbyRadarTitle'), body: t('nearbyIdleB'),
     });
   } else {
     $('#nearby-title').textContent = t('nearbyT');
     $('#nearby-body').innerHTML = emptyState({
-      glyph: 'compass', title: t('nearbyT'), body: t('nearbyIdleB'),
+      glyph: 'compass', title: t('nearbyExplore'), body: t('nearbyIdleB'),
     });
   }
 }

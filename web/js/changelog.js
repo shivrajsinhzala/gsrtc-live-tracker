@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.23',
+    version: '3.2.24',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'UI/UX design system hardening: enhanced sunlight contrast, automatic dark mode map tiles, Gujarati typography spacing, streamlined active tracking header, and 44px accessible touch targets.',
+        gu: 'યુઝર ઇન્ટરફેસ અને ડિઝાઇન સિસ્ટમ સુધારા: તડકામાં સ્પષ્ટ વંચાય તેવા કલર, ડાર્ક મોડમાં આપમેળે ડાર્ક નકશો, ગુજરાતી ફોન્ટ સ્પેસિંગ, સુધારેલ ટ્રેકિંગ હેડર અને સરળ ટચ બટનો.',
+      },
+    ],
+  },
+  {
+    version: '3.2.23',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'System hardening & reliability: enabled 3-digit plate suffix searches, fixed 24-hour timetable departure schedules, improved arrival alert precision, hardened feedback attachments, and improved offline page access.',
@@ -832,9 +842,6 @@ export function renderChangelog() {
 
   return `
     <div class="changelog-sheet">
-      <div class="changelog-intro">
-        <p class="changelog-intro-lead">${esc(t('changelogSubtitle'))}</p>
-      </div>
       <div class="changelog-timeline">
         ${RELEASES.map((rel) => {
           const dateStr = rel.date[lang] || rel.date.en;
