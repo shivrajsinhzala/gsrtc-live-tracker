@@ -5289,8 +5289,8 @@ body.battery-saver .ac-item:active {
 }
 .ad-horizontal-wrap.ad-filled {
   height: auto !important;
-  max-height: 90px !important;
-  margin: var(--space-2) auto !important;
+  max-height: none !important;
+  margin: var(--space-2) auto var(--space-3) auto !important;
 }
 .ad-horizontal-wrap ins.adsbygoogle[data-st-slot="1"] {
   height: 90px !important;
@@ -5299,6 +5299,19 @@ body.battery-saver .ac-item:active {
 }
 .ad-horizontal-wrap ins.adsbygoogle[data-st-slot="1"] iframe {
   max-height: 90px !important;
+}
+
+@media (min-width: 700px) {
+  .ad-horizontal-wrap,
+  .ad-horizontal-wrap.ad-filled {
+    margin: var(--space-2) auto 24px auto !important;
+  }
+}
+
+#home-priority:empty {
+  display: none !important;
+  margin: 0 !important;
+  height: 0 !important;
 }
 
 /* Guarantee ZERO empty white space / voids when ads are unfilled, blocked, or missing.
@@ -5432,7 +5445,6 @@ ins.adsbygoogle[data-st-slot="1"][data-ad-status="filled"] { min-height: 0; }
  */
 ins.adsbygoogle[data-anchor-status],
 [id*="anchor__container"],
-[id*="vignette"],
 .adsbygoogle-anchor,
 .adsbygoogle-anchor-container,
 /* Catch the anchor by SHAPE, not name, so it never paints — this is what kills the "loads then

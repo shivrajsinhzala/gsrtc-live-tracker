@@ -150,8 +150,45 @@ function refreshPosition(wrap) {
   wrap.classList.remove('ad-filled', 'ad-unfilled');
   wrap.hidden = false;
   wrap.style.display = '';
-  fillPosition(wrap);
+  queuePosition(wrap);
   return true;
+}
+
+let lazyObserver = null;
+
+function getLazyObserver() {
+  if (lazyObserver) return lazyObserver;
+  if (typeof window === 'undefined' || !window.IntersectionObserver) return null;
+  lazyObserver = new window.IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        const wrap = entry.target;
+        lazyObserver?.unobserve(wrap);
+        fillPosition(wrap);
+      }
+    });
+  }, {
+    rootMargin: '250px 0px',
+  });
+  return lazyObserver;
+}
+
+function queuePosition(wrap) {
+  if (!wrap || wrap.dataset.adBuilt === '1' || wrap.classList.contains('ad-unfilled')) return;
+  // Above-the-fold compact horizontal units load immediately so layout reservation is solid
+  if (wrap.classList.contains('ad-horizontal-wrap') || wrap.dataset.adFormat === 'horizontal') {
+    fillPosition(wrap);
+    return;
+  }
+  // Below-the-fold units: lazy-load only when user scrolls near them (within 250px).
+  // Eliminates phantom unviewed impressions when a user checks a bus number and bounces without scrolling,
+  // lifting Active View Viewability from ~50% towards 80%+ (which unlocks premium advertiser bids).
+  const obs = getLazyObserver();
+  if (obs) {
+    obs.observe(wrap);
+  } else {
+    fillPosition(wrap);
+  }
 }
 
 /** Markup for an inline ad position dynamically rendered inside list views. */
@@ -189,7 +226,7 @@ export function initAds(screen, { refresh = false } = {}) {
   if (!root) return;
   root.querySelectorAll('.ad-slot-wrap[data-ad-slot]').forEach((wrap) => {
     if (refresh && refreshPosition(wrap)) return;
-    fillPosition(wrap);
+    queuePosition(wrap);
   });
 }
 

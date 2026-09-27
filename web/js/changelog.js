@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.20',
+    version: '3.2.21',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Desktop layout & ad viewability improvements: fixed banner spacing on desktop viewports and optimized below-the-fold ad loading.',
+        gu: 'ડેસ્કટોપ લેઆઉટ અને જાહેરાત સુધારા: ડેસ્કટોપ સ્ક્રીન પર બેનર વચ્ચે યોગ્ય સ્પેસિંગ આપ્યું અને નીચેની જાહેરાતોનું લોડિંગ સુધાર્યું.',
+      },
+    ],
+  },
+  {
+    version: '3.2.20',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Instant vehicle tracking lookups: added dedicated active plate index and optimized route map loading speed.',
