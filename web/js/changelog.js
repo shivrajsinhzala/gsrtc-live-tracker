@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.19',
+    version: '3.2.20',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Instant vehicle tracking lookups: added dedicated active plate index and optimized route map loading speed.',
+        gu: 'ઝડપી બસ ટ્રેકિંગ: નવી સ્પીડ ઇન્ડેક્સિંગ સિસ્ટમ સાથે લાઈવ બસ શોધ અને રૂટ મેપ વધુ ઝડપી બનાવ્યા.',
+      },
+    ],
+  },
+  {
+    version: '3.2.19',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Live vehicle tracking restored: adapted live GPS positioning to route-and-stops trip tracking after operator edge updates.',
