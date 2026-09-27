@@ -72,12 +72,26 @@ export function getPlateTrip(plate) {
   const norm = normalizePlate(plate);
   if (!norm) return null;
   const entry = plateTrips.get(norm);
-  if (!entry) return null;
-  if (Date.now() - entry.at > MAX_AGE_MS) {
-    plateTrips.delete(norm);
-    return null;
+  if (entry) {
+    if (Date.now() - entry.at > MAX_AGE_MS) {
+      plateTrips.delete(norm);
+      return null;
+    }
+    return entry;
   }
-  return entry;
+  // Suffix matching for short numeric bus numbers (e.g. "2230" -> "GJ18ZT2230")
+  if (/^\d{3,4}$/.test(norm)) {
+    for (const [key, val] of plateTrips.entries()) {
+      if (key.endsWith(norm)) {
+        if (Date.now() - val.at > MAX_AGE_MS) {
+          plateTrips.delete(key);
+          continue;
+        }
+        return val;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -94,7 +108,7 @@ export function resolveTripForPlate(plate, day = '') {
   // 2. SQLite timetable_searches archive
   const fromDb = db.timetableSearches.findBusTrip(plate, day);
   if (fromDb && fromDb.tripId) {
-    registerPlateTrip(norm, fromDb);
+    registerPlateTrip(fromDb.busNo || norm, fromDb);
     return fromDb;
   }
 

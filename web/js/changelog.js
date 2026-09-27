@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.21',
+    version: '3.2.22',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Bus number tracking & status accuracy: added 4-digit bus number suffix matching, on-demand depot route discovery, and real network latency reporting on system status.',
+        gu: 'બસ નંબર ટ્રેકિંગ અને સ્ટેટસ સુધારા: ૪ અંકના બસ નંબરથી સીધી શોધ, ડેપો આધારિત ઓન-ડિમાન્ડ શોધ અને સચોટ લાઈવ નેટવર્ક સ્પીડ રિપોર્ટિંગ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.21',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Desktop layout & ad viewability improvements: fixed banner spacing on desktop viewports and optimized below-the-fold ad loading.',

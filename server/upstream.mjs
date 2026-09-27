@@ -600,6 +600,7 @@ export function formatTripAsVehicleStatus(vehicleNo, details, { tripId = '', sta
 
 export const gsrtc = {
   vehicleStatus: async (vehicleNo, date, { tripId, start } = {}) => {
+    const startedAt = Date.now();
     let activeTripId = tripId;
     let activeStart = start;
 
@@ -620,7 +621,7 @@ export const gsrtc = {
         });
         const rows = formatTripAsVehicleStatus(vehicleNo, details, { tripId: activeTripId, start: activeStart });
         if (rows && rows.length) {
-          uptime.record('GetVehicleCurrentStatus_V1', true, 0);
+          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
           return rows;
         }
       } catch (err) {
@@ -632,7 +633,7 @@ export const gsrtc = {
     try {
       const dispatch = conductors.lookupDispatch(vehicleNo);
       if (dispatch) {
-        uptime.record('GetVehicleCurrentStatus_V1', true, 0);
+        uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
         return [{
           VehicleNo: dispatch.plateFormatted || vehicleNo,
           Status: 'Running (Dispatch Tracked)',
@@ -651,7 +652,6 @@ export const gsrtc = {
       }
     } catch {}
 
-    uptime.record('GetVehicleCurrentStatus_V1', true, 0, 'bus is not running');
     throw new UpstreamError('INVALID AUTHENTICATION.', 404, 'bus is not running');
   },
 

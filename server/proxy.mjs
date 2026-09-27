@@ -54,7 +54,7 @@ import * as tokenProvider from './token-provider.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
-import { registerBuses, registerPlateTrip } from './plate-registry.mjs';
+import { registerBuses, registerPlateTrip, resolveTripForPlate } from './plate-registry.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -505,6 +505,22 @@ async function fleet(date) {
       }
     } catch {}
   }
+
+  // Supplement with active_plate_trips so any buses known today are autocompletable
+  try {
+    const active = db.activePlateTrips.allPlates();
+    if (active && active.length) {
+      const existing = new Set(rows.map((r) => String(r.VehicleRegisteredNo || '').replace(/[^A-Z0-9]/gi, '')));
+      for (const a of active) {
+        const norm = String(a.VehicleRegisteredNo || '').replace(/[^A-Z0-9]/gi, '');
+        if (norm && !existing.has(norm)) {
+          existing.add(norm);
+          rows.push(a);
+        }
+      }
+    }
+  } catch {}
+
   return rows;
 }
 
@@ -615,7 +631,13 @@ const routes = {
    * of waiting out two of its own polls.
    */
   'GET /api/vehicle': async (segments, query, _body, req) => {
-    const plate = plateParam(segments[0]);
+    let plate = plateParam(segments[0]);
+    if (/^\d{3,4}$/.test(plate)) {
+      const matched = db.activePlateTrips.get(plate) || db.liveDispatches.get(plate);
+      if (matched?.busNo) {
+        plate = normalisePlateParam(matched.busNo);
+      }
+    }
     const date = dateParam(query.get('date'));
     const focused = query.get('focus') === '1';
     const tripId = query.get('tripId') || '';
@@ -676,32 +698,57 @@ const routes = {
       if (tracked?.row) {
         row = { ...tracked.row, isStale: true };
       } else {
-        const dispatch = conductors.lookupDispatch(plate);
-        if (dispatch) {
-          row = {
-            VehicleNo: dispatch.plateFormatted || plate,
-            Status: 'Running (Dispatch Tracked)',
-            RouteName: `${dispatch.startPlace || 'Origin'} to ${dispatch.endPlace || 'Destination'}`,
-            DepartureDateTime: dispatch.actualdate || '',
-            LastBusStation: dispatch.startPlace || '',
-            NextLocation: dispatch.endPlace || '',
-            DepotName: dispatch.depot || '',
-            DivisionName: dispatch.division || '',
-            ServiceType: dispatch.serviceClass || '',
-            ConductorMobile: dispatch.conductorMobile || '',
-            TripCode: dispatch.tripCode || '',
-            isDispatchFallback: true,
-            gpsPaused: true,
-          };
-        } else if (err.status === 404 || /not running/i.test(err.message)) {
-          row = null;
-        } else {
-          row = {
-            VehicleNo: plate,
-            Status: 'Scheduled',
-            gpsPaused: true,
-            isOutage: true,
-          };
+        // Cold lookup fallback: check if we know this plate's home depot or past stations
+        const depotName = !tripId ? db.activePlateTrips.findDepotForPlate(plate) : null;
+        if (depotName) {
+          const stns = db.stations.search(depotName, 5);
+          const depotStn = stns.find((s) => /depot|bus station|stand/i.test(s.name)) || stns[0];
+          if (depotStn?.id) {
+            try {
+              const res = await cached(`depot:${depotStn.id}:${date}:1:40`, TTL.depotDepartures,
+                () => gsrtc.depotBuses({ depotId: String(depotStn.id), date }),
+                { staleMs: STALE.depotDepartures });
+              const buses = Array.isArray(res.data) ? res.data : [];
+              if (buses.length) registerBuses(buses);
+              // Retry resolving trip now that depot departures are banked
+              const resolved = resolveTripForPlate(plate, date);
+              if (resolved?.tripId) {
+                const retryData = await cached(`veh:${plate}:${date}:${resolved.tripId}`, TTL.vehicle,
+                  () => gsrtc.vehicleStatus(plate, date, { tripId: resolved.tripId, start: resolved.start }));
+                row = Array.isArray(retryData.data) ? retryData.data[0] || null : null;
+              }
+            } catch {}
+          }
+        }
+
+        if (!row) {
+          const dispatch = conductors.lookupDispatch(plate);
+          if (dispatch) {
+            row = {
+              VehicleNo: dispatch.plateFormatted || plate,
+              Status: 'Running (Dispatch Tracked)',
+              RouteName: `${dispatch.startPlace || 'Origin'} to ${dispatch.endPlace || 'Destination'}`,
+              DepartureDateTime: dispatch.actualdate || '',
+              LastBusStation: dispatch.startPlace || '',
+              NextLocation: dispatch.endPlace || '',
+              DepotName: dispatch.depot || '',
+              DivisionName: dispatch.division || '',
+              ServiceType: dispatch.serviceClass || '',
+              ConductorMobile: dispatch.conductorMobile || '',
+              TripCode: dispatch.tripCode || '',
+              isDispatchFallback: true,
+              gpsPaused: true,
+            };
+          } else if (err.status === 404 || /not running/i.test(err.message)) {
+            row = null;
+          } else {
+            row = {
+              VehicleNo: plate,
+              Status: 'Scheduled',
+              gpsPaused: true,
+              isOutage: true,
+            };
+          }
         }
       }
     }

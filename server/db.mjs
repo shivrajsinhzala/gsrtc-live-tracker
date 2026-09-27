@@ -3110,7 +3110,10 @@ export const activePlateTrips = {
     const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
     if (!norm) return null;
     try {
-      const row = stmt('SELECT * FROM active_plate_trips WHERE plate = ?').get(norm);
+      let row = stmt('SELECT * FROM active_plate_trips WHERE plate = ?').get(norm);
+      if (!row && /^\d{3,4}$/.test(norm)) {
+        row = stmt('SELECT * FROM active_plate_trips WHERE plate LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`);
+      }
       if (!row) return null;
       return {
         tripId: row.trip_id,
@@ -3124,6 +3127,24 @@ export const activePlateTrips = {
     } catch {
       return null;
     }
+  },
+  allPlates() {
+    try {
+      return stmt('SELECT DISTINCT bus_no AS VehicleRegisteredNo, route_name AS RouteName FROM active_plate_trips ORDER BY at DESC LIMIT 5000').all();
+    } catch {
+      return [];
+    }
+  },
+  findDepotForPlate(plate) {
+    const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!norm) return null;
+    try {
+      const fromDispatch = stmt('SELECT depot FROM live_dispatches WHERE plate = ? OR plate LIKE ? LIMIT 1').get(norm, `%${norm}`);
+      if (fromDispatch?.depot) return fromDispatch.depot;
+      const fromArrivals = stmt('SELECT stop_name FROM arrivals WHERE plate = ? OR plate LIKE ? ORDER BY observed_at DESC LIMIT 1').get(norm, `%${norm}`);
+      if (fromArrivals?.stop_name) return fromArrivals.stop_name;
+    } catch {}
+    return null;
   },
   prune(maxAgeMs = 24 * 60 * 60 * 1000) {
     try {
@@ -3294,7 +3315,10 @@ export const liveDispatches = {
     if (!plate) return null;
     try {
       const norm = String(plate).replace(/[^A-Z0-9]/gi, '').toUpperCase();
-      const row = stmt('SELECT * FROM live_dispatches WHERE plate = ?').get(norm);
+      let row = stmt('SELECT * FROM live_dispatches WHERE plate = ?').get(norm);
+      if (!row && /^\d{3,4}$/.test(norm)) {
+        row = stmt('SELECT * FROM live_dispatches WHERE plate LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`);
+      }
       if (!row) return null;
       return {
         plate: row.plate,

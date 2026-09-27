@@ -116,4 +116,9 @@ test('plate-registry indexes and resolves bus plates to active trips', async () 
   const resolved = resolveTripForPlate('GJ-18-Z-1234');
   assert.ok(resolved);
   assert.equal(resolved.tripId, '11223344');
+
+  // Test short 4-digit bus number suffix resolution (e.g. "1234" -> "GJ-18-Z-1234")
+  const resolvedShort = resolveTripForPlate('1234');
+  assert.ok(resolvedShort);
+  assert.equal(resolvedShort.tripId, '11223344');
 });
