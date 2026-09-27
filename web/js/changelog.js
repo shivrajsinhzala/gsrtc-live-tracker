@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.22',
+    version: '3.2.23',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'System hardening & reliability: enabled 3-digit plate suffix searches, fixed 24-hour timetable departure schedules, improved arrival alert precision, hardened feedback attachments, and improved offline page access.',
+        gu: 'સિસ્ટમ સુધારણા અને સ્થિરતા: ૩-અંકના બસ નંબરથી શોધ, ૨૪-કલાક સમયપત્રક ઉપડવાનો ચોક્કસ સમય, આગમન એલર્ટ ચોકસાઈ, પ્રતિસાદ સુરક્ષા અને ઑફલાઇન પેજ સહાય સુધારી.',
+      },
+    ],
+  },
+  {
+    version: '3.2.22',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Bus number tracking & status accuracy: added 4-digit bus number suffix matching, on-demand depot route discovery, and real network latency reporting on system status.',

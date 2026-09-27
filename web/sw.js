@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v3.2.22';
+const VERSION = 'v3.2.23';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.
@@ -99,8 +99,22 @@ self.addEventListener('fetch', (event) => {
           .catch(() => null);
         return cached || (await revalidate) || (await caches.match('./')) || Response.error();
       })());
+      return;
     }
-    // Any other navigation (e.g. /privacy.html) is left directly to the network
+    // Other same-origin navigations (e.g. /privacy.html, precached in SHELL_FILES):
+    // Try network first, falling back to precached shell file if offline.
+    if (url.origin === self.location.origin) {
+      event.respondWith(
+        fetch(request).catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          const shellCache = await caches.open(SHELL);
+          const fallback = await shellCache.match(url.pathname.replace(/^\//, ''));
+          return fallback || (await shellCache.match('index.html')) || Response.error();
+        })
+      );
+      return;
+    }
     return;
   }
 

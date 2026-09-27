@@ -327,7 +327,7 @@ export function normalizeGpsCoordinate(lat, lng) {
   let cleanLat = Number(lat);
   let cleanLng = Number(lng);
   if (!Number.isFinite(cleanLat) || !Number.isFinite(cleanLng)) return null;
-  if (cleanLat === 0 && cleanLng === 0) return null;
+  if (cleanLat === 0 || cleanLng === 0) return null;
 
   // Raw NMEA latitude DDMM.MMMM (e.g. 2238.0378 -> 22 deg + 38.0378' = 22.63396 deg)
   if (cleanLat > 90 && cleanLat < 9000) {

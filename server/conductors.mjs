@@ -134,6 +134,11 @@ export function lookupDispatch(plate) {
   if (!norm) return null;
   const mem = conductors.get(norm);
   if (mem) return mem;
+  if (/^\d{3,4}$/.test(norm)) {
+    for (const [k, v] of conductors) {
+      if (k.endsWith(norm)) return v;
+    }
+  }
   const fromDb = db.liveDispatches.get(norm);
   if (fromDb) {
     conductors.set(norm, fromDb);

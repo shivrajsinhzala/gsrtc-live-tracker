@@ -54,7 +54,12 @@ export function getStatus() {
  * returns it. Rejects after `timeoutMs` so a stuck/absent phone surfaces as a normal upstream
  * failure rather than hanging the caller.
  */
+const MAX_PENDING_JOBS = 64;
+
 export function enqueue({ host, path, headers, body }, timeoutMs = 9000) {
+  if (pending.size >= MAX_PENDING_JOBS) {
+    return Promise.reject(new Error('phone proxy queue full'));
+  }
   return new Promise((resolve, reject) => {
     const id = `j${Date.now().toString(36)}${(seq++).toString(36)}`;
     const timer = setTimeout(() => {

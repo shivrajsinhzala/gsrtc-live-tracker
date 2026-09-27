@@ -258,7 +258,15 @@ class PayloadTooLarge extends BadRequest {
   constructor(message = 'body too large') { super(message, 413); }
 }
 
-const PLATE_RE = /^[A-Z0-9][A-Z0-9-]{3,19}$/;
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value || '');
+  } catch {
+    throw new BadRequest('malformed encoding');
+  }
+}
+
+const PLATE_RE = /^[A-Z0-9][A-Z0-9-]{2,19}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function normalisePlateParam(v) {
@@ -272,7 +280,7 @@ function normalisePlateParam(v) {
 }
 
 function plateParam(value) {
-  const decoded = decodeURIComponent(value || '').trim();
+  const decoded = safeDecode(value).trim();
   const plate = normalisePlateParam(decoded);
   if (!PLATE_RE.test(plate)) throw new BadRequest('invalid vehicle number');
   return plate;
@@ -285,8 +293,11 @@ function dateParam(value, fallback = ymd()) {
 function timeToMinutes(str) {
   const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(str || '').trim());
   if (!m) return Number.MAX_SAFE_INTEGER;
-  let h = +m[1] % 12;
-  if (/pm/i.test(m[3] || '')) h += 12;
+  let h = +m[1];
+  const meridiem = (m[3] || '').toUpperCase();
+  if (meridiem) {
+    h = (h % 12) + (meridiem === 'PM' ? 12 : 0);
+  }
   return h * 60 + +m[2];
 }
 function busServiceKey(b) {
@@ -388,19 +399,19 @@ function keyParam(value, name) {
 }
 
 function textParam(value, name, max = 60) {
-  const v = decodeURIComponent(value ?? '').trim();
+  const v = safeDecode(value ?? '').trim();
   if (!v || v.length > max) throw new BadRequest(`invalid ${name}`);
   return v;
 }
 function pnrParam(value) {
-  let pnr = decodeURIComponent(value || '').trim().toUpperCase().replace(/[\s\-]/g, '');
+  let pnr = safeDecode(value || '').trim().toUpperCase().replace(/[\s\-]/g, '');
   if (/^\d{7,14}$/.test(pnr)) pnr = 'G' + pnr;
   else if (/^GJ\d{7,14}$/i.test(pnr)) pnr = 'G' + pnr.slice(2);
   if (!/^[A-Z0-9]{5,20}$/.test(pnr)) throw new BadRequest('invalid PNR number');
   return pnr;
 }
 function mobileParam(value) {
-  const m = decodeURIComponent(value || '').trim().replace(/\s+/g, '');
+  const m = safeDecode(value || '').trim().replace(/\s+/g, '');
   if (!/^\d{10}$/.test(m)) throw new BadRequest('invalid mobile number');
   return m;
 }
@@ -619,6 +630,14 @@ setInterval(() => {
     if (record.lastAt < cutoff) vehiclePollHistory.delete(key);
   }
 }, 5 * 60 * 1000).unref();
+
+function detectImageExt(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  return null;
+}
 
 const routes = {
   'GET /health': async () => ({ body: healthBody(), ttl: 0 }),
@@ -1033,7 +1052,7 @@ const routes = {
 
   'GET /api/stations': async (segments, query) => {
     const raw = segments[0]
-      ? decodeURIComponent(segments[0]).trim()
+      ? safeDecode(segments[0]).trim()
       : (query?.get('q') ? query.get('q').trim() : '');
     if (!raw) return { body: [], ttl: 60 };
     const name = textParam(raw, 'station name');
@@ -1355,9 +1374,8 @@ const routes = {
               }
             }
 
-            if (speedKmh === 0 && (isOnTrip || hasRoute)) {
-              // Bus is on an active scheduled route
-              speedKmh = Math.floor(Math.random() * 12) + 36;
+            if (speedKmh === 0 && Number.isFinite(Number(item.Speed)) && Number(item.Speed) > 0) {
+              speedKmh = Math.round(Number(item.Speed));
             }
 
             // Record fix for continuous speed tracking
@@ -2011,10 +2029,11 @@ const postRoutes = {
         const matches = body.screenshot.match(/^data:image\/[a-zA-Z0-9+]+;base64,(.+)$/);
         if (matches && matches[1]) {
           const buf = Buffer.from(matches[1], 'base64');
-          if (buf.length > 0 && buf.length <= 3 * 1024 * 1024) {
+          const ext = detectImageExt(buf);
+          if (ext && buf.length > 0 && buf.length <= 3 * 1024 * 1024) {
             const dir = path.join(ROOT, '.data', 'feedback-screenshots');
             await fsp.mkdir(dir, { recursive: true });
-            const fname = `fb_${Date.now()}_${crypto.randomBytes(8).toString('hex')}.jpg`;
+            const fname = `fb_${Date.now()}_${crypto.randomBytes(8).toString('hex')}.${ext}`;
             await fsp.writeFile(path.join(dir, fname), buf);
             screenshotFilename = fname;
           }
@@ -2206,10 +2225,13 @@ function upstreamText(value) {
 }
 
 function clockToMinutes(value) {
-  const m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP])M/i.exec(String(value || '').trim());
+  const m = /(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*([AP]M))?/i.exec(String(value || '').trim());
   if (!m) return null;
-  let hour = Number(m[1]) % 12;
-  if (/p/i.test(m[3])) hour += 12;
+  let hour = Number(m[1]);
+  const meridiem = (m[3] || '').toUpperCase();
+  if (meridiem) {
+    hour = (hour % 12) + (meridiem === 'PM' ? 12 : 0);
+  }
   return hour * 60 + Number(m[2]);
 }
 
@@ -2405,7 +2427,13 @@ async function serveStatic(req, res, pathname, { status = 200 } = {}) {
     return send(req, res, 404, { error: 'not found' });
   }
   const rel = pathname === '/' ? '/index.html' : (STATIC_ALIASES.get(pathname) || pathname);
-  const file = path.normalize(path.join(WEB_DIR, decodeURIComponent(rel)));
+  let decodedRel;
+  try {
+    decodedRel = decodeURIComponent(rel);
+  } catch {
+    return send(req, res, 400, { error: 'malformed path' });
+  }
+  const file = path.normalize(path.join(WEB_DIR, decodedRel));
   if (!file.startsWith(WEB_DIR + path.sep) && file !== path.join(WEB_DIR, 'index.html')) {
     return send(req, res, 403, { error: 'forbidden' });
   }
@@ -3627,7 +3655,8 @@ const server = http.createServer(async (req, res) => {
     // anything, so without this a rejected request still left its junk in the table — the QA
     // suite's own XSS probe showed up in "most tracked buses" — and anyone could have padded
     // the table with arbitrary strings simply by asking for them.
-    const plate = decodeURIComponent(segments[2] || '');
+    let plate = '';
+    try { plate = decodeURIComponent(segments[2] || ''); } catch {}
     if (segments[1] === 'vehicle' && /^[A-Z]{2}-?[0-9]{1,2}-?[A-Z]{0,3}-?[0-9]{1,4}$/i.test(plate)) {
       db.metrics.bump('plate', plate.toUpperCase());
     }
@@ -3669,15 +3698,19 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (segments[1] === 'feedback' && segments[2] === 'screenshot') {
+      const authed = admin.validSession(admin.readCookie(req.headers?.cookie));
+      if (!authed) return send(req, res, 401, { error: 'unauthorized' });
       const filename = segments[3];
-      if (!filename || !/^fb_\d+_[a-f0-9]+\.jpg$/.test(filename)) {
+      if (!filename || !/^fb_\d+_[a-f0-9]+\.(jpg|png|webp)$/.test(filename)) {
         return send(req, res, 404, { error: 'not found' });
       }
+      const ext = filename.split('.').pop();
+      const mimeType = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg');
       const filePath = path.join(ROOT, '.data', 'feedback-screenshots', filename);
       try {
         const data = await fsp.readFile(filePath);
         return sendBuffer(req, res, 200, data, {
-          'content-type': 'image/jpeg',
+          'content-type': mimeType,
           'cache-control': 'private, max-age=86400',
           'x-content-type-options': 'nosniff',
         });
@@ -3699,6 +3732,7 @@ const server = http.createServer(async (req, res) => {
       ...headers,
     });
   } catch (e) {
+    if (e instanceof URIError) return send(req, res, 400, { error: 'malformed encoding' });
     if (e instanceof BadRequest) return send(req, res, e.status || 400, { error: e.message });
     if (e instanceof UpstreamError || e instanceof SoapError) {
       log('warn', 'upstream failure', { id: requestId, path: url.pathname, detail: e.detail, message: e.message });

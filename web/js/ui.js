@@ -4,6 +4,7 @@
 import { icon } from './icons.js';
 import { t, getLang } from './i18n.js';
 import * as haptics from './haptics.js';
+import { istNowMinutes } from './insight.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -55,24 +56,30 @@ export function duration(hms) {
   return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m}m`;
 }
 
-/** "12:30 AM" -> minutes since midnight, for sorting. */
+/** "12:30 AM" or "14:30" -> minutes since midnight, for sorting. */
 export function timeToMinutes(str) {
-  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(clean(str));
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i.exec(clean(str));
   if (!m) return Number.MAX_SAFE_INTEGER;
-  let h = +m[1] % 12;
-  if (/pm/i.test(m[3] || '')) h += 12;
+  let h = +m[1];
+  if (m[3]) {
+    h = h % 12;
+    if (/pm/i.test(m[3])) h += 12;
+  }
   return h * 60 + +m[2];
 }
 
 /**
  * A timetable time against the clock right now: "in 12 min", "due now", "left 4 min ago".
  * Returns null when the time cannot be read. `minutes` is signed — negative means it has gone.
+ * Accounts for midnight wrap-around and operates in Indian Standard Time (IST).
  */
-export function untilDeparture(clockValue) {
+export function untilDeparture(clockValue, now = new Date()) {
   const target = timeToMinutes(clockValue);
   if (target === Number.MAX_SAFE_INTEGER) return null;
-  const now = new Date();
-  const diff = target - (now.getHours() * 60 + now.getMinutes());
+  const current = istNowMinutes(now);
+  let diff = target - current;
+  if (diff < -720) diff += 1440;
+  else if (diff > 720) diff -= 1440;
 
   // Past a certain point "left 713 min ago" is noise — the clock time already says it.
   if (diff <= -90) return { minutes: diff, label: '', state: 'gone' };
@@ -86,8 +93,17 @@ export function untilDeparture(clockValue) {
   };
 }
 
-export const ymd = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const IST_YMD = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export const ymd = (d = new Date()) => {
+  try {
+    return IST_YMD.format(d);
+  } catch {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+};
 
 export function parseDateMs(raw) {
   const s = clean(raw);

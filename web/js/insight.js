@@ -23,7 +23,7 @@ export function haversineKm(a, b, c, d) {
   const R = 6371, rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
   const la1 = lat1 * rad, la2 = lat2 * rad;
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
+  const x = Math.min(1, Math.max(0, Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2));
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
@@ -94,10 +94,13 @@ export function movementFrom(fixes, thresholdKm = 0.03) {
 
 /** "6:33PM" / " 6:33:41 PM" -> minutes since midnight, or null. */
 export function parseStopTime(value) {
-  const m = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP])M/i.exec(String(value || '').trim());
+  const m = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:([AP])M)?/i.exec(String(value || '').trim());
   if (!m) return null;
-  let h = Number(m[1]) % 12;
-  if (/p/i.test(m[4])) h += 12;
+  let h = Number(m[1]);
+  if (m[4]) {
+    h = h % 12;
+    if (/p/i.test(m[4])) h += 12;
+  }
   return h * 60 + Number(m[2]);
 }
 
@@ -348,11 +351,27 @@ function scheduledMinutesAt(stops, km) {
   return timed[timed.length - 1].scheduled;
 }
 
-/** Minutes since midnight, on the same unwrapped scale the stop schedule uses. */
-function nowMinutes(stops) {
-  const now = new Date();
-  const raw = now.getHours() * 60 + now.getMinutes();
-  const first = stops.find((s) => s.scheduled != null);
+/** Returns minutes since midnight in Indian Standard Time (Asia/Kolkata). */
+export function istNowMinutes(now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: 'numeric',
+      minute: 'numeric',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value ?? now.getHours());
+    const m = Number(parts.find((p) => p.type === 'minute')?.value ?? now.getMinutes());
+    return h * 60 + m;
+  } catch {
+    return now.getHours() * 60 + now.getMinutes();
+  }
+}
+
+/** Minutes since midnight, on the same unwrapped scale the stop schedule uses (in IST). */
+export function nowMinutes(stops, now = new Date()) {
+  const raw = istNowMinutes(now);
+  const first = stops?.find((s) => s.scheduled != null);
   // An overnight trip's schedule runs past 1440; drag "now" onto the same day if needed.
   if (first && first.scheduled > raw + 720) return raw + 1440;
   return raw;
@@ -547,10 +566,16 @@ export function pollInterval(base, { movement, etaMinutes, freshness: fresh } = 
  * Calculate spherical forward azimuth angle (0-360 deg) between two coordinates.
  */
 export function calculateBearing(from, to) {
-  if (!from || !to || (from.lat === to.lat && from.lng === to.lng)) return null;
-  const lat1 = (from.lat * Math.PI) / 180;
-  const lat2 = (to.lat * Math.PI) / 180;
-  const dLng = ((to.lng - from.lng) * Math.PI) / 180;
+  if (!from || !to) return null;
+  const fLat = from.lat ?? from.latitude;
+  const fLng = from.lng ?? from.lon ?? from.longitude;
+  const tLat = to.lat ?? to.latitude;
+  const tLng = to.lng ?? to.lon ?? to.longitude;
+  if (!Number.isFinite(fLat) || !Number.isFinite(fLng) || !Number.isFinite(tLat) || !Number.isFinite(tLng)) return null;
+  if (fLat === tLat && fLng === tLng) return null;
+  const lat1 = (fLat * Math.PI) / 180;
+  const lat2 = (tLat * Math.PI) / 180;
+  const dLng = ((tLng - fLng) * Math.PI) / 180;
   const y = Math.sin(dLng) * Math.cos(lat2);
   const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
   const brng = (Math.atan2(y, x) * 180) / Math.PI;
@@ -564,6 +589,9 @@ export function calculateBearing(from, to) {
  */
 export function isBackwardGlitch(fixes, candidatePos, { stops = null, nextLocationName = '', roadIndex = null } = {}) {
   if (!Array.isArray(fixes) || fixes.length < 2 || !candidatePos) return false;
+  const cLat = candidatePos.lat ?? candidatePos.latitude;
+  const cLng = candidatePos.lng ?? candidatePos.lon ?? candidatePos.longitude;
+  if (!Number.isFinite(cLat) || !Number.isFinite(cLng)) return false;
 
   const current = fixes[fixes.length - 1];
   if (!current || !isFinite(current.lat) || !isFinite(current.lng)) return false;

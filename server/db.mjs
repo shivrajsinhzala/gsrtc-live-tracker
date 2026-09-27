@@ -903,11 +903,11 @@ export const alerts = {
                    a.plate = ?
                    OR UPPER(a.plate) = ?
                    OR REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') = ?
-                   OR ? LIKE '%' || REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') || '%'
-                   OR REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') LIKE '%' || ? || '%'
+                   OR (? LIKE '%' || REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') AND LENGTH(REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '')) >= 3)
+                   OR (REPLACE(REPLACE(UPPER(a.plate), '-', ''), ' ', '') LIKE '%' || ? AND LENGTH(?) >= 3)
                  )
                  AND a.fired_at IS NULL AND a.expires_at > ?`)
-      .all(plate, raw, clean, clean, clean, Date.now());
+      .all(plate, raw, clean, clean, clean, clean, Date.now());
   },
   markFired(id) {
     stmt('UPDATE alerts SET fired_at = ? WHERE id = ?').run(Date.now(), id);
@@ -1110,8 +1110,11 @@ function timeToMin(str) {
   const s = String(str || '').trim();
   const m = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
   if (!m) return 1e9;
-  let h = Number(m[1]) % 12;
-  if (/PM/i.test(m[3] || '')) h += 12;
+  let h = Number(m[1]);
+  const meridiem = (m[3] || '').toUpperCase();
+  if (meridiem) {
+    h = (h % 12) + (meridiem === 'PM' ? 12 : 0);
+  }
   return h * 60 + Number(m[2]);
 }
 
@@ -3106,13 +3109,14 @@ export const activePlateTrips = {
         .run(norm, String(tripId), String(start || ''), String(route || ''), String(status || ''), String(busNo || norm), String(date || ''), at);
     } catch {}
   },
-  get(plate) {
+  get(plate, maxAgeMs = 6 * 3600 * 1000) {
     const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
     if (!norm) return null;
     try {
-      let row = stmt('SELECT * FROM active_plate_trips WHERE plate = ?').get(norm);
+      const cutoff = Date.now() - maxAgeMs;
+      let row = stmt('SELECT * FROM active_plate_trips WHERE plate = ? AND at >= ?').get(norm, cutoff);
       if (!row && /^\d{3,4}$/.test(norm)) {
-        row = stmt('SELECT * FROM active_plate_trips WHERE plate LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`);
+        row = stmt('SELECT * FROM active_plate_trips WHERE plate LIKE ? AND at >= ? ORDER BY at DESC LIMIT 1').get(`%${norm}`, cutoff);
       }
       if (!row) return null;
       return {
@@ -3156,7 +3160,8 @@ export const activePlateTrips = {
   },
   seedFromRecentSearches(limit = 1000) {
     try {
-      const rows = stmt('SELECT results_json, date, at FROM timetable_searches ORDER BY id DESC LIMIT ?').all(limit);
+      const cutoff = Date.now() - 12 * 3600 * 1000;
+      const rows = stmt('SELECT results_json, date, at FROM timetable_searches WHERE at >= ? ORDER BY id DESC LIMIT ?').all(cutoff, limit);
       for (const row of rows) {
         if (!row?.results_json) continue;
         try {
@@ -3823,6 +3828,8 @@ export const savedItems = {
         if (validPlates.length > 0) {
           const placeholders = validPlates.map(() => '?').join(',');
           stmt(`DELETE FROM user_saved_buses WHERE device = ? AND plate NOT IN (${placeholders})`).run(device, ...validPlates);
+        } else {
+          stmt('DELETE FROM user_saved_buses WHERE device = ?').run(device);
         }
       }
       if (Array.isArray(commutes)) {
@@ -3841,6 +3848,8 @@ export const savedItems = {
         if (validRoutes.length > 0) {
           const placeholders = validRoutes.map(() => '?').join(',');
           stmt(`DELETE FROM user_saved_commutes WHERE device = ? AND route NOT IN (${placeholders})`).run(device, ...validRoutes);
+        } else {
+          stmt('DELETE FROM user_saved_commutes WHERE device = ?').run(device);
         }
       }
     } catch {}
@@ -4270,6 +4279,21 @@ export function maintain({
     deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;
     deleted.pnr_lookups = stmt('DELETE FROM pnr_lookups WHERE day < ?').run(cutPnr).changes;
     deleted.active_plate_trips = activePlateTrips.prune(24 * 60 * 60 * 1000);
+    if (feedbackKeepDays > 0) {
+      const cutFeedback = Date.now() - feedbackKeepDays * 86400000;
+      try {
+        const oldScreenshots = stmt('SELECT screenshot FROM feedback WHERE created_at < ? AND screenshot != ""').all(cutFeedback);
+        for (const row of oldScreenshots) {
+          if (row.screenshot && !row.screenshot.includes('..') && !row.screenshot.includes('/') && !row.screenshot.includes('\\')) {
+            const fpath = path.join(PROJECT_ROOT, '.data', 'feedback-screenshots', row.screenshot);
+            fs.unlink(fpath, () => {});
+          }
+        }
+      } catch {}
+      deleted.feedback = stmt('DELETE FROM feedback WHERE created_at < ?').run(cutFeedback).changes;
+    } else {
+      deleted.feedback = 0;
+    }
 
     try {
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
