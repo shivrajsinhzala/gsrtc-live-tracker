@@ -147,7 +147,7 @@ test('the dashboard runs without reaching for anything it has not declared', () 
   const ALLOWED = new Set(['document', 'window', 'fetch', 'location', 'setInterval',
     'setTimeout', 'clearInterval', 'clearTimeout', 'navigator', 'localStorage',
     'getComputedStyle', 'requestAnimationFrame', 'matchMedia', 'history', 'L', 'Blob',
-    'alert', 'confirm', 'URL', 'URLSearchParams', 'ResizeObserver']);
+    'alert', 'confirm', 'URL', 'URLSearchParams', 'ResizeObserver', 'performance']);
 
   const reached = new Set();
   const stub = new Proxy(function () {}, {

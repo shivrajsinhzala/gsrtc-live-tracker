@@ -3252,10 +3252,10 @@ function adminStats({ from, to, isAll }) {
       firstPlates: db.analytics.firstSearches('plate', from, to, 12),
       firstRoutes: db.analytics.firstSearches('route', from, to, 12),
       recent: db.analytics.recentSessions(50),
-      busHistory: db.analytics.busHistory(from, to, isAll ? 500 : 150),
-      regulars: db.analytics.regulars(from, to, isAll ? 300 : 100),
-      sessionList: db.analytics.sessionList(from, to, isAll ? 1000 : 300),
-      eventCounts: db.analytics.eventsRange(from, to, 500),
+      busHistory: db.analytics.busHistory(from, to, isAll ? 200 : 150),
+      regulars: db.analytics.regulars(from, to, isAll ? 150 : 100),
+      sessionList: db.analytics.sessionList(from, to, isAll ? 500 : 300),
+      eventCounts: db.analytics.eventsRange(from, to, 200),
       funnels: {
         onboarding: db.analytics.funnelRange([
           ['Opened the app', 'app:browser'],

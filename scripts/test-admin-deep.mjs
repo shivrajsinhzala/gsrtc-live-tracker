@@ -99,6 +99,7 @@ function buildContext(getPayload) {
       location: { hash: '' }, addEventListener() {}, removeEventListener() {},
       matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
       devicePixelRatio: 1,
+      scrollTo() {},
     },
     location: { hash: '', search: '', replace() {} },
     navigator: { clipboard: { writeText: async () => {} } },
@@ -117,6 +118,7 @@ function buildContext(getPayload) {
     clearInterval: () => {},
     ResizeObserver: class { observe() {} disconnect() {} },
     URLSearchParams,
+    performance: { now: () => 0 },
     Blob: class { constructor() {} },
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
     L: {

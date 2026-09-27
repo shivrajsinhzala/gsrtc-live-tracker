@@ -438,8 +438,10 @@ async function readJson(res) {
 async function load(opts) {
   const background = !!(opts && opts.background);
   const force = !!(opts && opts.force);
-  // On background refresh, skip polling if on a static diagnostic view with no live telemetry
-  if (background && currentView !== 'overview' && currentView !== 'health' && currentView !== 'gpstracks' && currentView !== 'rawdata') {
+  // On background refresh, skip polling if on a static or rangeless view — fetching /admin/stats
+  // every 20s when the user is browsing aliases, raw data, or sponsors wastes the server's time
+  // and the connection. Only overview, health, apilogs, and gpstracks have live telemetry.
+  if (background && !BACKGROUND_VIEWS[currentView]) {
     return;
   }
   const btn = $('.refresh-btn');
@@ -463,16 +465,20 @@ async function load(opts) {
       }
     }
 
-    if (topLoader && !background && !cached) {
+    if (topLoader && !background) {
       topLoader.hidden = false;
     }
 
+    const loadStart = performance.now();
     const res = await fetch('/admin/stats?' + qs, { credentials: 'same-origin' });
     if (res.status === 401) { location.replace('/admin'); return; }
     lastData = await readJson(res);
     statsClientCache.set(qs, { ts: Date.now(), data: lastData });
     renderShell();
     if (!background) {
+      const elapsed = Math.round(performance.now() - loadStart);
+      var stampEl = $('#top-stamp');
+      if (stampEl) stampEl.textContent = 'Updated ' + new Date().toLocaleTimeString() + ' (' + elapsed + 'ms)';
       renderCurrentView();
     } else {
       updateCurrentView(lastData);
@@ -507,6 +513,8 @@ function updateCurrentView(d) {
  * never applied — the control looked live, responded to clicks, and changed nothing on screen.
  */
 const RANGELESS_VIEWS = { rawdata: 1, aliases: 1, gpstracks: 1, sponsors: 1 };
+/** Views where the 20s background poll should still fire. Everything else skips the fetch. */
+const BACKGROUND_VIEWS = { overview: 1, health: 1, apilogs: 1, gpstracks: 1, rawdata: 1 };
 
 function renderShell() {
   const d = lastData; if (!d) return;
@@ -609,7 +617,9 @@ function switchView(id) {
   closeDrawer();
   renderShell();
   renderCurrentView();
-  $('.content').scrollTop = 0;
+  var contentEl = $('.content');
+  if (contentEl) contentEl.scrollTop = 0;
+  if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
 }
 function renderCurrentView(opts) {
   if (!lastData) return;
