@@ -78,3 +78,42 @@ test('real payloads still parse, envelope or not', () => {
   assert.deepEqual(unwrap('[{"a":1}]', 'GetStationList_V1'), [{ a: 1 }]);
   assert.deepEqual(unwrap(asmx(''), 'GetStationList_V1'), []);
 });
+
+test('formatTripAsVehicleStatus transforms route stop waypoints into live vehicle status row', async () => {
+  const { formatTripAsVehicleStatus } = await import('../server/upstream.mjs');
+  const details = [
+    { LocationName: 'Veraval', LocationNameGuj: 'વેરાવળ', CurrentLat: '22.261955', CurrentLong: '70.799983', LastLocationCovered: 'Virpur (Gondal)', ETA: '10:20:51 AM' },
+    { LocationName: 'Virpur (Gondal)', LocationNameGuj: 'વીરપુર (ગોંડલ)' },
+    { LocationName: 'Gondal', LocationNameGuj: 'ગોંડલ' },
+    { LocationName: 'Bhuj', LocationNameGuj: 'ભુજ' },
+  ];
+  const res = formatTripAsVehicleStatus('GJ-18-ZT-2628', details, { tripId: '129191857', start: '2:45 PM' });
+  assert.equal(res.length, 1);
+  const row = res[0];
+  assert.equal(row.VehicleNo, 'GJ-18-ZT-2628');
+  assert.equal(row.Status, 'Running');
+  assert.equal(row.Latitude, '22.261955');
+  assert.equal(row.Longitude, '70.799983');
+  assert.equal(row.LastBusStation, 'Virpur (Gondal)');
+  assert.equal(row.NextLocation, 'Gondal');
+  assert.equal(row.RouteName, 'Veraval to Bhuj');
+  assert.equal(row.TripId, '129191857');
+  assert.equal(row.DepartureDateTime, '2:45 PM');
+});
+
+test('plate-registry indexes and resolves bus plates to active trips', async () => {
+  const { registerPlateTrip, registerBuses, getPlateTrip, resolveTripForPlate } = await import('../server/plate-registry.mjs');
+  registerPlateTrip('GJ-18-ZT-9999', { tripId: '987654321', start: '08:00 AM', route: 'Morbi to Rajkot' });
+  const entry = getPlateTrip('GJ-18-ZT-9999');
+  assert.ok(entry);
+  assert.equal(entry.tripId, '987654321');
+  assert.equal(entry.route, 'Morbi to Rajkot');
+
+  // Test bulk registration from timetable buses
+  registerBuses([
+    { BusNo: 'GJ-18-Z-1234', TripId: '11223344', ArrivalTimeAtBoarding: '10:00 AM', RouteName: 'Ahmedabad to Surat' },
+  ]);
+  const resolved = resolveTripForPlate('GJ-18-Z-1234');
+  assert.ok(resolved);
+  assert.equal(resolved.tripId, '11223344');
+});

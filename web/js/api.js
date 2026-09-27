@@ -126,10 +126,12 @@ export const api = {
    * Pass `focus` when this is the bus the user is looking at — the server polls those more
    * often. Returns `{ vehicle, track }`; `track` is null when the server has nothing yet.
    */
-  async vehicle(plate, { date, focus = false, ...opts } = {}) {
+  async vehicle(plate, { date, focus = false, tripId, start, ...opts } = {}) {
     const params = new URLSearchParams();
     if (date) params.set('date', date);
     if (focus) params.set('focus', '1');
+    if (tripId) params.set('tripId', tripId);
+    if (start) params.set('start', start);
     const query = params.toString();
     const body = await get(`/api/vehicle/${q(plate)}${query ? `?${query}` : ''}`, opts);
     return { vehicle: body?.vehicle || null, track: body?.track || null };

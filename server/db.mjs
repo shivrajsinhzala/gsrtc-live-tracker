@@ -2938,6 +2938,42 @@ export const timetableSearches = {
     }
   },
   /**
+   * Search recent timetable snapshots for an active trip assigned to a specific bus plate.
+   */
+  findBusTrip(plate, day = '') {
+    try {
+      const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      if (!norm) return null;
+      const sql = day
+        ? "SELECT results_json, date FROM timetable_searches WHERE day = ? AND results_json LIKE ? ORDER BY id DESC LIMIT 5"
+        : "SELECT results_json, date FROM timetable_searches WHERE results_json LIKE ? ORDER BY id DESC LIMIT 5";
+      const args = day ? [day, `%${plate}%`] : [`%${plate}%`];
+      const rows = stmt(sql).all(...args);
+      for (const row of rows) {
+        if (!row?.results_json) continue;
+        try {
+          const list = JSON.parse(row.results_json);
+          if (Array.isArray(list)) {
+            const match = list.find((b) => String(b.BusNo || '').replace(/[^A-Z0-9]/gi, '').toUpperCase() === norm);
+            if (match && match.TripId) {
+              return {
+                tripId: String(match.TripId),
+                start: match.ArrivalTimeAtBoarding || match.ArrivalTime || '',
+                route: match.RouteName || '',
+                status: match.BusRunningStatus || '',
+                busNo: match.BusNo || plate,
+                date: row.date,
+              };
+            }
+          }
+        } catch {}
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+  /**
    * A departures board for one station, rebuilt entirely from banked timetable searches.
    *
    * The live board (Page_GetDepotWiseBusList) died when GSRTC gated the tracking API behind

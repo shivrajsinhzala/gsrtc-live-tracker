@@ -54,6 +54,7 @@ import * as tokenProvider from './token-provider.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
+import { registerBuses, registerPlateTrip } from './plate-registry.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -617,6 +618,8 @@ const routes = {
     const plate = plateParam(segments[0]);
     const date = dateParam(query.get('date'));
     const focused = query.get('focus') === '1';
+    const tripId = query.get('tripId') || '';
+    const start = query.get('start') || '';
     const today = date === ymd();
     const ip = req ? clientIp(req) : '';
 
@@ -651,8 +654,12 @@ const routes = {
       }
     }
 
+    if (tripId) {
+      registerPlateTrip(plate, { tripId, start });
+    }
+
     // Only today's buses are worth tracking continuously; a past date never changes.
-    if (today && allowWatch) tracker.watch(plate, { focused });
+    if (today && allowWatch) tracker.watch(plate, { focused, tripId, start });
 
     const tracked = today ? tracker.get(plate) : null;
     if (tracked?.row && Date.now() - tracked.updatedAt < TTL.vehicle) {
@@ -661,8 +668,9 @@ const routes = {
 
     let row = null;
     try {
-      const { data } = await cached(`veh:${plate}:${date}`, TTL.vehicle,
-        () => gsrtc.vehicleStatus(plate, date), { staleMs: STALE.vehicle });
+      const cacheKey = `veh:${plate}:${date}${tripId ? `:${tripId}` : ''}`;
+      const { data } = await cached(cacheKey, TTL.vehicle,
+        () => gsrtc.vehicleStatus(plate, date, { tripId, start }), { staleMs: STALE.vehicle });
       row = Array.isArray(data) ? data[0] || null : null;
     } catch (err) {
       if (tracked?.row) {
@@ -896,14 +904,24 @@ const routes = {
       .filter((row) => row.BusNo)
       .slice(0, limit);
 
-    tracker.watch(services.map((row) => row.BusNo));
+    registerBuses(services);
+
+    tracker.watch(services.map((row) => ({
+      plate: row.BusNo,
+      tripId: row.TripId,
+      start: row.ArrivalTimeAtBoarding,
+      route: row.RouteName,
+    })));
 
     // Anything the tracker has not reached yet is fetched once, within a small budget, so a
     // cold map still shows buses rather than an empty rectangle.
     const missing = services.filter((row) => !tracker.get(row.BusNo)).slice(0, 6);
     await Promise.allSettled(missing.map(async (row) => {
-      const key = `veh:${String(row.BusNo).toUpperCase()}:${date}`;
-      await cached(key, TTL.vehicle, () => gsrtc.vehicleStatus(row.BusNo, date));
+      const key = `veh:${String(row.BusNo).toUpperCase()}:${date}:${row.TripId || ''}`;
+      await cached(key, TTL.vehicle, () => gsrtc.vehicleStatus(row.BusNo, date, {
+        tripId: row.TripId,
+        start: row.ArrivalTimeAtBoarding,
+      }));
     }));
 
     const buses = services.map((row) => {
@@ -1365,6 +1383,7 @@ const routes = {
         () => gsrtc.depotBuses({ depotId, date, page: String(page), pageSize: String(pageSize) }),
         { staleMs: STALE.depotDepartures });
       data = Array.isArray(res.data) ? res.data : [];
+      if (data.length) registerBuses(data);
     } catch {
       data = [];
     }
@@ -1446,6 +1465,7 @@ const routes = {
       const dayStatus = isToday ? 'today' : (date === tmrwDate ? 'tomorrow' : 'scheduled');
       rows = rows.map((r) => ({ ...r, dayStatus: r.dayStatus || dayStatus }));
       rows.sort((a, b) => timeToMinutes(a.ArrivalTime) - timeToMinutes(b.ArrivalTime));
+      registerBuses(rows);
 
       const ip = req ? clientIp(req) : '';
       if (isToday) {

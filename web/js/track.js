@@ -963,7 +963,12 @@ async function poll() {
       lastCrowdFetchedAt = Date.now();
       refreshCrowd(mine);
     }
-    const { vehicle, track } = await api.vehicle(mine, { focus: true, signal: controller.signal });
+    const { vehicle, track } = await api.vehicle(mine, {
+      focus: true,
+      tripId: trip?.tripId,
+      start: trip?.start,
+      signal: controller.signal,
+    });
     if (mine !== plate || !screenActive) return;
     consecutive404 = 0;
     lastTrack = track || null;

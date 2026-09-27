@@ -19,7 +19,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { gsrtc } from './upstream.mjs';
+import { gsrtc, ymd } from './upstream.mjs';
 import { speedFrom, movementFrom, freshness, calculateBearing, haversineKm, isBackwardGlitch } from '../web/js/insight.js';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
@@ -62,6 +62,9 @@ function makeEntry(plate) {
     lastInterest: 0,
     focused: false,     // someone has this bus open, rather than just on a map
     failures: 0,
+    tripId: '',
+    start: '',
+    route: '',
   };
 }
 
@@ -71,11 +74,16 @@ function makeEntry(plate) {
  *
  * `focused` marks the bus a client currently has open, which earns the shorter interval.
  */
-export function watch(plates, { focused = false } = {}) {
+export function watch(plates, { focused = false, tripId = '', start: startTime = '', route = '' } = {}) {
   if (!config.enabled) return;
   const now = Date.now();
   for (const raw of [].concat(plates)) {
-    const plate = String(raw || '').trim().toUpperCase();
+    const rawPlate = typeof raw === 'object' && raw !== null ? raw.plate : raw;
+    const itemTripId = (typeof raw === 'object' && raw !== null ? raw.tripId : tripId) || '';
+    const itemStart = (typeof raw === 'object' && raw !== null ? raw.start : startTime) || '';
+    const itemRoute = (typeof raw === 'object' && raw !== null ? raw.route : route) || '';
+
+    const plate = String(rawPlate || '').trim().toUpperCase();
     if (!plate) continue;
     let entry = entries.get(plate);
     if (!entry) {
@@ -85,6 +93,9 @@ export function watch(plates, { focused = false } = {}) {
     }
     entry.lastInterest = now;
     if (focused) entry.focused = true;
+    if (itemTripId) entry.tripId = itemTripId;
+    if (itemStart) entry.start = itemStart;
+    if (itemRoute) entry.route = itemRoute;
   }
   start();
 }
@@ -354,7 +365,7 @@ async function poll(entry) {
   entry.lastPolled = Date.now();
   inFlight += 1;
   try {
-    const rows = await gsrtc.vehicleStatus(entry.plate);
+    const rows = await gsrtc.vehicleStatus(entry.plate, ymd(), { tripId: entry.tripId, start: entry.start });
     counters.polls += 1;
     consecutiveErrors = 0;
     entry.failures = 0;
@@ -362,6 +373,7 @@ async function poll(entry) {
     const row = Array.isArray(rows) ? rows[0] : null;
     if (!row) return;
     entry.row = row;
+    if (row.TripId && !entry.tripId) entry.tripId = String(row.TripId);
 
     const norm = normalizeGpsCoordinate(row.Latitude, row.Longitude);
     if (!norm) return;

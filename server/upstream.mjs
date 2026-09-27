@@ -18,6 +18,8 @@ import * as db from './db.mjs';
 import { ProxyAgent } from 'undici';
 import * as tokenProvider from './token-provider.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
+import { resolveTripForPlate } from './plate-registry.mjs';
+import * as conductors from './conductors.mjs';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -560,9 +562,98 @@ const TRANSIST = 'TransistService';
 // Several TransistService methods answer HTTP 400/500 unless these filler params are present.
 const FILLER = { IMEINo: '0', Column1: '', Column2: '', Column3: '', column1: '', column2: '', column3: '' };
 
+export function formatTripAsVehicleStatus(vehicleNo, details, { tripId = '', start = '' } = {}) {
+  if (!Array.isArray(details) || !details.length) return [];
+  const first = details[0];
+  const origin = details[0]?.LocationName || '';
+  const dest = details[details.length - 1]?.LocationName || '';
+  const routeName = origin && dest ? `${origin} to ${dest}` : '';
+  const hasGps = Boolean(first.CurrentLat && first.CurrentLong &&
+    parseFloat(first.CurrentLat) !== 0 && parseFloat(first.CurrentLong) !== 0);
+
+  let nextLoc = '';
+  if (first.LastLocationCovered) {
+    const idx = details.findIndex((s) => s.LocationName === first.LastLocationCovered);
+    if (idx >= 0 && idx < details.length - 1) {
+      nextLoc = details[idx + 1].LocationName;
+    }
+  }
+  if (!nextLoc && details.length > 1) {
+    nextLoc = details[1].LocationName;
+  }
+
+  return [{
+    VehicleNo: vehicleNo,
+    Status: hasGps ? 'Running' : 'Scheduled',
+    RouteName: routeName,
+    LastBusStation: first.LastLocationCovered || first.LocationName || '',
+    NextLocation: nextLoc,
+    ETA: first.ETA || '',
+    Latitude: String(first.CurrentLat || ''),
+    Longitude: String(first.CurrentLong || ''),
+    DepartureDateTime: start || first.ArrivedTime || '',
+    CurrentLocationName: first.CurrentLocationName || '',
+    TripId: String(tripId || ''),
+    Speed: 0,
+  }];
+}
+
 export const gsrtc = {
-  vehicleStatus: (vehicleNo, date) =>
-    call(TRANSIST, 'GetVehicleCurrentStatus_V1', { VehicleNo: vehicleNo, scheduleDate: date || ymd() }),
+  vehicleStatus: async (vehicleNo, date, { tripId, start } = {}) => {
+    let activeTripId = tripId;
+    let activeStart = start;
+
+    if (!activeTripId) {
+      const resolved = resolveTripForPlate(vehicleNo, date || ymd());
+      if (resolved) {
+        activeTripId = resolved.tripId;
+        activeStart = resolved.start || activeStart;
+      }
+    }
+
+    if (activeTripId) {
+      try {
+        const details = await call(TRANSIST, 'GetBusTrackerDetails_V1', {
+          TripId: Number(activeTripId),
+          TripStatus: 1,
+          TripStartTime: activeStart || '',
+        });
+        const rows = formatTripAsVehicleStatus(vehicleNo, details, { tripId: activeTripId, start: activeStart });
+        if (rows && rows.length) {
+          uptime.record('GetVehicleCurrentStatus_V1', true, 0);
+          return rows;
+        }
+      } catch (err) {
+        if (err.status !== 404 && err.status !== 502) throw err;
+      }
+    }
+
+    // Fallback: Check conductors / live dispatch table
+    try {
+      const dispatch = conductors.lookupDispatch(vehicleNo);
+      if (dispatch) {
+        uptime.record('GetVehicleCurrentStatus_V1', true, 0);
+        return [{
+          VehicleNo: dispatch.plateFormatted || vehicleNo,
+          Status: 'Running (Dispatch Tracked)',
+          RouteName: `${dispatch.startPlace || 'Origin'} to ${dispatch.endPlace || 'Destination'}`,
+          DepartureDateTime: dispatch.actualdate || '',
+          LastBusStation: dispatch.startPlace || '',
+          NextLocation: dispatch.endPlace || '',
+          DepotName: dispatch.depot || '',
+          DivisionName: dispatch.division || '',
+          ServiceType: dispatch.serviceClass || '',
+          ConductorMobile: dispatch.conductorMobile || '',
+          TripCode: dispatch.tripCode || '',
+          isDispatchFallback: true,
+          gpsPaused: true,
+        }];
+      }
+    } catch {}
+
+    uptime.record('GetVehicleCurrentStatus_V1', true, 0, 'bus is not running');
+    throw new UpstreamError('INVALID AUTHENTICATION.', 404, 'bus is not running');
+  },
 
   vehicleMaster: (date) => call(TRANSIST, 'VehicleMaster_V1', { Date: date || ymd() }),
 

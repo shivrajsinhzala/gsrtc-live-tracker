@@ -39,7 +39,11 @@ const CHECKS = [
   ['GetStationList_V1', () => gsrtc.stations('Rajkot')],
   ['GetBusServiceTypeList', () => gsrtc.serviceTypes()],
   ['GetNearByDepotList_V1', () => gsrtc.nearbyStations(22.3039, 70.8022)],
-  ['GetVehicleCurrentStatus_V1', () => gsrtc.vehicleStatus('GJ-18-ZT-1028')],
+  ['GetVehicleCurrentStatus_V1', async () => {
+    const trip = liveTrip || await findLiveTrip();
+    if (!trip || !trip.plate) return null;
+    return gsrtc.vehicleStatus(trip.plate, ymd(), { tripId: trip.tripId, start: trip.start });
+  }],
   // A real two-station search, kept to one small page. Rajkot to Morbi is the busiest pair in
   // the app's own numbers, so this is a query the operator serves constantly anyway.
   ['Page_GetSourceDestinationWiseBusList_V1',
@@ -103,7 +107,7 @@ async function findLiveTrip() {
     const running_ = rows.find((r) => /run/i.test(String(r.BusRunningStatus || '')));
     const candidate = running_ || rows[0];
     if (candidate?.TripId) {
-      liveTrip = { tripId: candidate.TripId, start: candidate.ArrivalTimeAtBoarding };
+      liveTrip = { tripId: candidate.TripId, start: candidate.ArrivalTimeAtBoarding, plate: candidate.BusNo || '' };
       return liveTrip;
     }
   }

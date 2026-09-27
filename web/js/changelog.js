@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.18',
+    version: '3.2.19',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Live vehicle tracking restored: adapted live GPS positioning to route-and-stops trip tracking after operator edge updates.',
+        gu: 'લાઈવ બસ ટ્રેકિંગ પુનઃસ્થાપિત: ઓપરેટરના અપડેટ પછી રૂટ અને સ્ટોપ આધારિત લાઈવ જીપીએસ ટ્રેકિંગ અપગ્રેડ કર્યું.',
+      },
+    ],
+  },
+  {
+    version: '3.2.18',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Ad resilience & resource stability: eliminated premature ad timeouts and aggressive DOM removal loops, resolving ad disappearing and resource warnings.',
