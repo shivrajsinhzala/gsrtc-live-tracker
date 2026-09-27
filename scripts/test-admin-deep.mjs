@@ -198,7 +198,7 @@ function emptyPayload() {
   };
 }
 
-test('all 22 SQLite tables can be queried with pagination, search, and sorting', async () => {
+test('all 23 SQLite tables can be queried with pagination, search, and sorting', async () => {
   const db = await import('../server/db.mjs');
   db.open();
 
@@ -206,7 +206,7 @@ test('all 22 SQLite tables can be queried with pagination, search, and sorting',
     'bus_positions', 'timetable_searches', 'pnr_lookups', 'user_locations', 'pickup_points',
     'missed_searches', 'client_errors', 'api_logs', 'sessions', 'events', 'stations', 'arrivals',
     'reports', 'metrics', 'alerts', 'subscriptions', 'state', 'station_aliases', 'feedback',
-    'live_dispatches', 'user_saved_buses', 'user_saved_commutes',
+    'live_dispatches', 'user_saved_buses', 'user_saved_commutes', 'active_plate_trips',
   ];
 
   for (const t of tables) {

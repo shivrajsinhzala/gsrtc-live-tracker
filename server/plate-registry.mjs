@@ -26,7 +26,7 @@ export function normalizePlate(str) {
 /**
  * Register a single plate's active trip.
  */
-export function registerPlateTrip(plate, { tripId, start = '', route = '', status = '' } = {}) {
+export function registerPlateTrip(plate, { tripId, start = '', route = '', status = '', date = '' } = {}) {
   const norm = normalizePlate(plate);
   if (!norm || !tripId) return;
   plateTrips.set(norm, {
@@ -34,6 +34,16 @@ export function registerPlateTrip(plate, { tripId, start = '', route = '', statu
     start: String(start || '').trim(),
     route: String(route || '').trim(),
     status: String(status || '').trim(),
+    at: Date.now(),
+  });
+  db.activePlateTrips.upsert({
+    plate: norm,
+    tripId,
+    start,
+    route,
+    status,
+    busNo: plate,
+    date,
     at: Date.now(),
   });
 }

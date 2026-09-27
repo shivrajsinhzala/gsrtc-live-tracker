@@ -309,6 +309,19 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS timetable_searches_at ON timetable_searches (at DESC);
     CREATE INDEX IF NOT EXISTS timetable_searches_route ON timetable_searches (from_id, to_id);
 
+    /* Active plate to trip index for instant live tracking lookups without scanning timetable archive */
+    CREATE TABLE IF NOT EXISTS active_plate_trips (
+      plate        TEXT PRIMARY KEY,
+      trip_id      TEXT NOT NULL,
+      start_time   TEXT NOT NULL DEFAULT '',
+      route_name   TEXT NOT NULL DEFAULT '',
+      status       TEXT NOT NULL DEFAULT '',
+      bus_no       TEXT NOT NULL DEFAULT '',
+      date         TEXT NOT NULL DEFAULT '',
+      at           INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS active_plate_trips_at ON active_plate_trips (at DESC);
+
     /* Historical archive of all passenger PNR and ticket queries */
     CREATE TABLE IF NOT EXISTS pnr_lookups (
       id           INTEGER PRIMARY KEY,
@@ -655,6 +668,12 @@ function backfillSavedItems(d) {
         WHERE type LIKE 'upstream_%' AND status IS NOT NULL
         GROUP BY day, status
       `);
+    }
+
+    // 5. Seed active_plate_trips from recent searches if empty
+    const plateCount = d.prepare('SELECT COUNT(*) AS c FROM active_plate_trips').get()?.c || 0;
+    if (plateCount === 0) {
+      activePlateTrips.seedFromRecentSearches(1000);
     }
   } catch {}
 }
@@ -2870,6 +2889,28 @@ export const timetableSearches = {
       stmt(`INSERT INTO timetable_searches (from_id, to_id, date, total_buses, results_json, device, ip, at, day)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(String(fromId || ''), String(toId || ''), String(date || ''), Number(totalBuses) || 0, String(resultsJson || ''), String(device || ''), String(ip || ''), at, today());
+
+      if (resultsJson && resultsJson !== '[]') {
+        try {
+          const list = JSON.parse(resultsJson);
+          if (Array.isArray(list)) {
+            for (const b of list) {
+              if (b?.BusNo && b?.TripId) {
+                activePlateTrips.upsert({
+                  plate: b.BusNo,
+                  tripId: b.TripId,
+                  start: b.ArrivalTimeAtBoarding || b.ArrivalTime || '',
+                  route: b.RouteName || '',
+                  status: b.BusRunningStatus || '',
+                  busNo: b.BusNo,
+                  date: String(date || ''),
+                  at,
+                });
+              }
+            }
+          }
+        } catch {}
+      }
     } catch {}
   },
   recent(limit = 50) {
@@ -2938,35 +2979,16 @@ export const timetableSearches = {
     }
   },
   /**
-   * Search recent timetable snapshots for an active trip assigned to a specific bus plate.
+   * Search recent active trips assigned to a specific bus plate.
+   * Instant O(1) indexed lookup on active_plate_trips.
    */
   findBusTrip(plate, day = '') {
     try {
       const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
       if (!norm) return null;
-      const sql = day
-        ? "SELECT results_json, date FROM timetable_searches WHERE day = ? AND results_json LIKE ? ORDER BY id DESC LIMIT 5"
-        : "SELECT results_json, date FROM timetable_searches WHERE results_json LIKE ? ORDER BY id DESC LIMIT 5";
-      const args = day ? [day, `%${plate}%`] : [`%${plate}%`];
-      const rows = stmt(sql).all(...args);
-      for (const row of rows) {
-        if (!row?.results_json) continue;
-        try {
-          const list = JSON.parse(row.results_json);
-          if (Array.isArray(list)) {
-            const match = list.find((b) => String(b.BusNo || '').replace(/[^A-Z0-9]/gi, '').toUpperCase() === norm);
-            if (match && match.TripId) {
-              return {
-                tripId: String(match.TripId),
-                start: match.ArrivalTimeAtBoarding || match.ArrivalTime || '',
-                route: match.RouteName || '',
-                status: match.BusRunningStatus || '',
-                busNo: match.BusNo || plate,
-                date: row.date,
-              };
-            }
-          }
-        } catch {}
+      const row = activePlateTrips.get(norm);
+      if (row && (!day || !row.date || row.date === day)) {
+        return row;
       }
       return null;
     } catch {
@@ -3063,6 +3085,80 @@ export const timetableSearches = {
     } catch {
       return 0;
     }
+  },
+};
+
+export const activePlateTrips = {
+  upsert({ plate, tripId, start = '', route = '', status = '', busNo = '', date = '', at = Date.now() }) {
+    const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!norm || !tripId) return;
+    try {
+      stmt(`INSERT INTO active_plate_trips (plate, trip_id, start_time, route_name, status, bus_no, date, at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(plate) DO UPDATE SET
+              trip_id = excluded.trip_id,
+              start_time = excluded.start_time,
+              route_name = excluded.route_name,
+              status = excluded.status,
+              bus_no = excluded.bus_no,
+              date = excluded.date,
+              at = excluded.at`)
+        .run(norm, String(tripId), String(start || ''), String(route || ''), String(status || ''), String(busNo || norm), String(date || ''), at);
+    } catch {}
+  },
+  get(plate) {
+    const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!norm) return null;
+    try {
+      const row = stmt('SELECT * FROM active_plate_trips WHERE plate = ?').get(norm);
+      if (!row) return null;
+      return {
+        tripId: row.trip_id,
+        start: row.start_time,
+        route: row.route_name,
+        status: row.status,
+        busNo: row.bus_no,
+        date: row.date,
+        at: row.at,
+      };
+    } catch {
+      return null;
+    }
+  },
+  prune(maxAgeMs = 24 * 60 * 60 * 1000) {
+    try {
+      const cutoff = Date.now() - maxAgeMs;
+      return stmt('DELETE FROM active_plate_trips WHERE at < ?').run(cutoff).changes;
+    } catch {
+      return 0;
+    }
+  },
+  seedFromRecentSearches(limit = 1000) {
+    try {
+      const rows = stmt('SELECT results_json, date, at FROM timetable_searches ORDER BY id DESC LIMIT ?').all(limit);
+      for (const row of rows) {
+        if (!row?.results_json) continue;
+        try {
+          const list = JSON.parse(row.results_json);
+          if (Array.isArray(list)) {
+            for (const b of list) {
+              if (b?.BusNo && b?.TripId) {
+                this.upsert({
+                  plate: b.BusNo,
+                  tripId: b.TripId,
+                  start: b.ArrivalTimeAtBoarding || b.ArrivalTime || '',
+                  route: b.RouteName || '',
+                  status: b.BusRunningStatus || '',
+                  busNo: b.BusNo,
+                  date: row.date || '',
+                  at: row.at || Date.now(),
+                });
+              }
+            }
+          }
+        } catch {}
+      }
+    } catch {}
   },
 };
 
@@ -3938,6 +4034,7 @@ const ALLOWED_TABLES = [
   'live_dispatches',
   'user_saved_buses',
   'user_saved_commutes',
+  'active_plate_trips',
 ];
 
 let _cachedDbInfo = null;
@@ -4148,6 +4245,7 @@ export function maintain({
     deleted.missed_searches = stmt('DELETE FROM missed_searches WHERE day < ?').run(cutErr).changes;
     deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;
     deleted.pnr_lookups = stmt('DELETE FROM pnr_lookups WHERE day < ?').run(cutPnr).changes;
+    deleted.active_plate_trips = activePlateTrips.prune(24 * 60 * 60 * 1000);
 
     try {
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
