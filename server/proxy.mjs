@@ -3288,6 +3288,7 @@ function adminStats({ from, to, isAll }) {
     requests: db.metrics.totalRange('endpoint', prev.from, prev.to),
     gsrtcRequests: db.gsrtcCalls.stats(prev.from, prev.to).total,
   } : null;
+  const dbInfo = db.databaseInfo();
   return {
     day,
     range: { from, to, isAll: Boolean(isAll) },
@@ -3302,7 +3303,7 @@ function adminStats({ from, to, isAll }) {
       memoryMb: Math.round(process.memoryUsage().rss / 1048576),
       node: process.version,
       cacheEntries: cache.map.size,
-      dbInfo: db.databaseInfo(),
+      dbInfo,
     },
     traffic: {
       requests: isRange ? db.metrics.totalRange('endpoint', from, to) : db.metrics.totalFor('endpoint', day),
@@ -3398,15 +3399,15 @@ function adminStats({ from, to, isAll }) {
       recent: db.apiLogs.recent(isAll ? 500 : 100),
     },
     telemetry: {
-      busPositionsCount: db.busPositions.count(),
-      timetableSearchesCount: db.timetableSearches.count(),
-      pnrLookupsCount: db.pnrLookups.count(),
-      userLocationsCount: db.userLocations.count(),
-      pickupPointsCount: db.pickupPoints.count(),
+      busPositionsCount: dbInfo.counts?.bus_positions ?? db.busPositions.count(),
+      timetableSearchesCount: dbInfo.counts?.timetable_searches ?? db.timetableSearches.count(),
+      pnrLookupsCount: dbInfo.counts?.pnr_lookups ?? db.pnrLookups.count(),
+      userLocationsCount: dbInfo.counts?.user_locations ?? db.userLocations.count(),
+      pickupPointsCount: dbInfo.counts?.pickup_points ?? db.pickupPoints.count(),
       stationAliasesCount: db.stations.aliasCount?.() || 0,
-      missedSearchesCount: db.missedSearches.count(),
-      clientErrorsCount: db.clientErrors.count(),
-      dispatchesCount: db.liveDispatches.count?.() || 0,
+      missedSearchesCount: dbInfo.counts?.missed_searches ?? db.missedSearches.count(),
+      clientErrorsCount: dbInfo.counts?.client_errors ?? db.clientErrors.count(),
+      dispatchesCount: dbInfo.counts?.live_dispatches ?? (db.liveDispatches.count?.() || 0),
       userLocationsHeatmap: db.userLocations.heatmap(30),
       // These feed paginated tables on the dashboard, so the cap is how much history the owner
       // can page back through — not how much is shown at once. At 20 the Search Intel page
@@ -3848,6 +3849,9 @@ server.listen(PORT, BIND, () => {
     upstream: new URL(upstreamConfig.host).host,
     rateLimitRpm: RATE_LIMIT_RPM,
     version: PKG.version,
+  });
+  setImmediate(() => {
+    try { db.databaseInfo(); } catch {}
   });
 });
 

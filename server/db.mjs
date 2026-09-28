@@ -177,6 +177,9 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS sessions_day ON sessions (day);
     CREATE INDEX IF NOT EXISTS sessions_device ON sessions (device, day);
+    CREATE INDEX IF NOT EXISTS sessions_last_at ON sessions (last_at DESC);
+    CREATE INDEX IF NOT EXISTS sessions_day_last_at ON sessions (day, last_at DESC);
+    CREATE INDEX IF NOT EXISTS sessions_day_device ON sessions (day, device);
 
     CREATE TABLE IF NOT EXISTS events (
       id       INTEGER PRIMARY KEY,
@@ -189,6 +192,9 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS events_session ON events (session, at);
     CREATE INDEX IF NOT EXISTS events_day ON events (day, name);
+    CREATE INDEX IF NOT EXISTS events_name_at ON events (name, at DESC);
+    CREATE INDEX IF NOT EXISTS events_name_day_cov ON events (name, day, detail, device, session);
+    CREATE INDEX IF NOT EXISTS events_day_name_cov ON events (day, name, session, device);
 
     /* A local gazetteer of station id to name, learned from responses that happen to carry
        both. Station ids are what requests are made with, so without this the dashboard can
@@ -355,6 +361,7 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS user_locations_at ON user_locations (at DESC);
     CREATE INDEX IF NOT EXISTS user_locations_device ON user_locations (device, at DESC);
     CREATE INDEX IF NOT EXISTS user_locations_city ON user_locations (city);
+    CREATE INDEX IF NOT EXISTS user_locations_heatmap ON user_locations (at, lat, lng, city);
 
     /* Local gazetteer of boarding and pickup points for each bus stand */
     CREATE TABLE IF NOT EXISTS pickup_points (
@@ -381,6 +388,7 @@ function migrate() {
     );
     CREATE INDEX IF NOT EXISTS missed_searches_query ON missed_searches (query, kind);
     CREATE INDEX IF NOT EXISTS missed_searches_at ON missed_searches (at DESC);
+    CREATE INDEX IF NOT EXISTS missed_searches_at_day ON missed_searches (at, day);
 
     /* Detailed browser JavaScript crash traces and uncaught exceptions */
     CREATE TABLE IF NOT EXISTS client_errors (
@@ -544,6 +552,8 @@ function migrate() {
   // naming sched_min fails outright and takes the whole migration — and therefore boot — with it.
   db.exec(`CREATE INDEX IF NOT EXISTS arrivals_service
            ON arrivals (route, sched_min, stop_name);`);
+  db.exec(`CREATE INDEX IF NOT EXISTS arrivals_punctuality
+           ON arrivals (sched_min, route, stop_name, arrived_min);`);
 
   /*
    * A bus is not a service, and the write side had not caught up with that.
@@ -2314,12 +2324,20 @@ export const analytics = {
   retention(from = today(), to = null) {
     const start = from;
     const end = to || from;
-    const total = stmt('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE day BETWEEN ? AND ?').get(start, end)?.n || 0;
+    const isSingleDay = start === end;
+    const total = isSingleDay
+      ? (stmt('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE day = ?').get(start)?.n || 0)
+      : (stmt('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE day BETWEEN ? AND ?').get(start, end)?.n || 0);
     if (!total) return { total: 0, returning: 0, new: 0, returningPct: 0 };
-    const returning = stmt(`SELECT COUNT(DISTINCT device) AS n FROM sessions
-                            WHERE day BETWEEN ? AND ? AND device IN (
-                              SELECT device FROM sessions WHERE day < ?
-                            )`).get(start, end, start)?.n || 0;
+    const returning = isSingleDay
+      ? (stmt(`SELECT COUNT(DISTINCT s1.device) AS n FROM sessions s1
+               WHERE s1.day = ? AND EXISTS (
+                 SELECT 1 FROM sessions s2 WHERE s2.device = s1.device AND s2.day < ?
+               )`).get(start, start)?.n || 0)
+      : (stmt(`SELECT COUNT(DISTINCT s1.device) AS n FROM sessions s1
+               WHERE s1.day BETWEEN ? AND ? AND EXISTS (
+                 SELECT 1 FROM sessions s2 WHERE s2.device = s1.device AND s2.day < ?
+               )`).get(start, end, start)?.n || 0);
     return {
       total,
       returning,
@@ -2392,6 +2410,13 @@ export const analytics = {
   firstScreens(from = today(), to = null) {
     const start = from;
     const end = to || from;
+    if (start === end) {
+      return stmt(`SELECT name AS key, COUNT(*) AS n FROM (
+                     SELECT name, MIN(id) FROM events
+                     WHERE day = ? AND name LIKE 'screen:%'
+                     GROUP BY session
+                   ) GROUP BY name ORDER BY n DESC`).all(start);
+    }
     return stmt(`SELECT name AS key, COUNT(*) AS n FROM (
                    SELECT name, MIN(id) FROM events
                    WHERE day BETWEEN ? AND ? AND name LIKE 'screen:%'
@@ -2679,7 +2704,10 @@ export const apiLogs = {
     try {
       let whereClause = '';
       const binds = [];
-      if (from && to) {
+      if (from && to && from === to) {
+        whereClause = ' WHERE day = ?';
+        binds.push(from);
+      } else if (from && to) {
         whereClause = ' WHERE day BETWEEN ? AND ?';
         binds.push(from, to);
       } else if (from) {
@@ -4188,8 +4216,10 @@ const ALLOWED_TABLES = [
   'active_plate_trips',
 ];
 
+const _cachedTableColumns = new Map();
 let _cachedDbInfo = null;
 let _cachedDbInfoAt = 0;
+const DB_INFO_CACHE_TTL_MS = 1800000; // 30 minutes
 
 export function databaseInfo({ force = false } = {}) {
   open();
@@ -4204,7 +4234,7 @@ export function databaseInfo({ force = false } = {}) {
   } catch {}
 
   const now = Date.now();
-  if (!force && _cachedDbInfo && (now - _cachedDbInfoAt < 180000)) {
+  if (!force && _cachedDbInfo && (now - _cachedDbInfoAt < DB_INFO_CACHE_TTL_MS)) {
     return {
       file: FILE,
       sizeKb: fileSizeKb,
@@ -4221,18 +4251,21 @@ export function databaseInfo({ force = false } = {}) {
   let totalRows = 0;
   const tables = ALLOWED_TABLES.map((name) => {
     let count = 0;
-    let columns = [];
+    let columns = _cachedTableColumns.get(name);
     try {
       count = stmt(`SELECT COUNT(*) AS c FROM ${name}`).get()?.c || 0;
-      columns = stmt(`PRAGMA table_info(${name})`).all().map((c) => ({
-        name: c.name,
-        type: c.type,
-        pk: Boolean(c.pk),
-      }));
+      if (!columns) {
+        columns = stmt(`PRAGMA table_info(${name})`).all().map((c) => ({
+          name: c.name,
+          type: c.type,
+          pk: Boolean(c.pk),
+        }));
+        _cachedTableColumns.set(name, columns);
+      }
       counts[name] = count;
       totalRows += count;
     } catch {}
-    return { name, count, columns };
+    return { name, count, columns: columns || [] };
   });
 
   _cachedDbInfo = { totalRows, counts, tables };

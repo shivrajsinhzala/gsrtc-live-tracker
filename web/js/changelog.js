@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.25',
+    version: '3.2.26',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Performance optimization: high-speed database indexing, optimized analytics and storage queries, and sub-second admin dashboard load times.',
+        gu: 'પર્ફોર્મન્સ ઑપ્ટિમાઇઝેશન: હાઇ-સ્પીડ ડેટાબેઝ ઇન્ડેક્સિંગ, સુધારેલ એનાલિટિક્સ ક્વેરીઝ અને અત્યંત ઝડપી એડમિન ડેશબોર્ડ લોડિંગ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.25',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Persistent bus trip tracking & plate resolution: extended trip validity window, enhanced multi-depot candidate discovery, and idle status fallback for morning commuter shifts.',
