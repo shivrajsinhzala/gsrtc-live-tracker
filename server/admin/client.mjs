@@ -216,21 +216,58 @@ function applySidebarState() {
   }
 }
 
-function toggleRangePopover() {
+function positionRangePopover() {
   const pop = $('#range-popover');
-  if (!pop) return;
-  const isHidden = pop.hasAttribute('hidden');
-  if (isHidden) pop.removeAttribute('hidden');
-  else pop.setAttribute('hidden', '');
   const btn = $('#range-picker-btn');
-  if (btn) btn.setAttribute('aria-expanded', String(isHidden));
+  if (!pop || !btn || pop.hasAttribute('hidden')) return;
+  if (window.innerWidth <= 900) {
+    pop.style.top = '';
+    pop.style.right = '';
+    pop.style.left = '';
+    return;
+  }
+  const rect = btn.getBoundingClientRect();
+  const rightOffset = Math.max(12, Math.round(window.innerWidth - rect.right));
+  const topOffset = Math.round(rect.bottom + 6);
+  pop.style.top = topOffset + 'px';
+  pop.style.right = rightOffset + 'px';
+  pop.style.left = 'auto';
+}
+
+function openRangePopover() {
+  const pop = $('#range-popover');
+  const backdrop = $('#range-backdrop');
+  if (!pop) return;
+  pop.removeAttribute('hidden');
+  if (backdrop) backdrop.removeAttribute('hidden');
+  const btn = $('#range-picker-btn');
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  const dates = resolvedRangeDates();
+  const fromInput = $('#range-from');
+  const toInput = $('#range-to');
+  if (fromInput && dates.from && !fromInput.value) fromInput.value = dates.from;
+  if (toInput && dates.to && !toInput.value) toInput.value = dates.to;
+  positionRangePopover();
+  if (window.innerWidth <= 900) {
+    document.body.style.overflow = 'hidden';
+  }
 }
 
 function closeRangePopover() {
   const pop = $('#range-popover');
+  const backdrop = $('#range-backdrop');
   if (pop) pop.setAttribute('hidden', '');
+  if (backdrop) backdrop.setAttribute('hidden', '');
   const btn = $('#range-picker-btn');
   if (btn) btn.setAttribute('aria-expanded', 'false');
+  document.body.style.overflow = '';
+}
+
+function toggleRangePopover() {
+  const pop = $('#range-popover');
+  if (!pop) return;
+  if (pop.hasAttribute('hidden')) openRangePopover();
+  else closeRangePopover();
 }
 
 function applyCustomRange() {
@@ -641,6 +678,7 @@ function renderCurrentView(opts) {
 function setRange(key) {
   rangeKey = key;
   renderRangePicker();
+  closeRangePopover();
   load();
 }
 function setCustomRange() {
@@ -3361,15 +3399,17 @@ function wireShell() {
     e.stopPropagation();
     toggleRangePopover();
   });
+  const rangeBackdrop = $('#range-backdrop');
+  if (rangeBackdrop) rangeBackdrop.addEventListener('click', closeRangePopover);
+  const rangeClose = $('#range-close-btn');
+  if (rangeClose) rangeClose.addEventListener('click', closeRangePopover);
   const rangeCancel = $('#range-cancel-btn');
   if (rangeCancel) rangeCancel.addEventListener('click', closeRangePopover);
   const rangeApply = $('#range-apply-btn');
   if (rangeApply) rangeApply.addEventListener('click', applyCustomRange);
 
-  document.addEventListener('click', function (e) {
-    const wrap = $('#range-picker-wrap');
-    if (wrap && !wrap.contains(e.target)) closeRangePopover();
-  });
+  window.addEventListener('resize', positionRangePopover);
+  window.addEventListener('scroll', positionRangePopover, { passive: true });
 
   // V2 Ops Bell Navigation
   const opsBell = $('#ops-bell');

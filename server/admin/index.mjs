@@ -131,25 +131,6 @@ export function adminPage(nonce) {
               <span class="range-label" id="range-summary">Today</span>
               <span class="range-chev">${SHELL_ICONS.chevronDown}</span>
             </button>
-            <div class="range-popover" id="range-popover" role="dialog" aria-label="Date range selector" hidden>
-              <div class="range-popover-head">
-                <span class="range-popover-title">Date window</span>
-                <span class="rangeless-badge" id="rangeless-badge" hidden>Real-time view</span>
-              </div>
-              <div class="range-presets-grid" id="range-presets"></div>
-              <div class="range-custom-box">
-                <div class="range-custom-label">Custom date window</div>
-                <div class="range-custom-inputs">
-                  <input type="date" id="range-from" aria-label="Start date">
-                  <span class="range-arrow">&rarr;</span>
-                  <input type="date" id="range-to" aria-label="End date">
-                </div>
-                <div class="range-custom-actions">
-                  <button type="button" class="btn-sm" id="range-cancel-btn">Close</button>
-                  <button type="button" class="btn-sm" id="range-apply-btn" style="background:var(--accent);color:var(--accent-ink)">Apply</button>
-                </div>
-              </div>
-            </div>
           </div>
           <button type="button" class="live-pill active" aria-pressed="true" title="Auto-refreshes every 20 seconds. Click to pause."><span class="live-dot"></span><span class="live-label">Live</span></button>
           <button type="button" class="refresh-btn" title="Refresh now" aria-label="Refresh now">${SHELL_ICONS.refresh}</button>
@@ -171,6 +152,31 @@ export function adminPage(nonce) {
         </div>
         <div class="skeleton-loading-text">Collecting live system signals&#8230;</div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="range-backdrop" id="range-backdrop" hidden></div>
+<div class="range-popover" id="range-popover" role="dialog" aria-modal="true" aria-label="Date range selector" hidden>
+  <div class="range-sheet-handle" aria-hidden="true"></div>
+  <div class="range-popover-head">
+    <div class="range-popover-title-wrap">
+      <span class="range-popover-title">Date window</span>
+      <span class="rangeless-badge" id="rangeless-badge" hidden>Real-time view</span>
+    </div>
+    <button type="button" class="range-close-btn" id="range-close-btn" title="Close" aria-label="Close date window">${SHELL_ICONS.close}</button>
+  </div>
+  <div class="range-presets-grid" id="range-presets"></div>
+  <div class="range-custom-box">
+    <div class="range-custom-label">Custom date window</div>
+    <div class="range-custom-inputs">
+      <input type="date" id="range-from" aria-label="Start date">
+      <span class="range-arrow">&rarr;</span>
+      <input type="date" id="range-to" aria-label="End date">
+    </div>
+    <div class="range-custom-actions">
+      <button type="button" class="btn-sm" id="range-cancel-btn">Close</button>
+      <button type="button" class="btn-sm" id="range-apply-btn" style="background:var(--accent);color:var(--accent-ink)">Apply</button>
     </div>
   </div>
 </div>

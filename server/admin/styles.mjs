@@ -57,6 +57,8 @@ export const SHELL_CSS = `
     --z-sidebar: 70;
     --z-sidebar-backdrop: 65;
     --z-dropdown: 120;
+    --z-range-backdrop: 240;
+    --z-range-popover: 245;
     --z-drawer-overlay: 190;
     --z-drawer: 200;
     --z-toast: 300;
@@ -348,7 +350,7 @@ export const SHELL_CSS = `
   }
   .env-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); }
 
-  /* Grouped Range Popover */
+  /* Grouped Range Popover & Mobile Sheet */
   .range-picker-wrap { position: relative; display: inline-block; }
   .range-summary-btn {
     display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px;
@@ -358,19 +360,35 @@ export const SHELL_CSS = `
   .range-summary-btn:hover { background: var(--surface-3); border-color: var(--border-strong); }
   .range-summary-btn .range-icon { display: inline-flex; color: var(--ink-3); }
   .range-summary-btn .range-chev { display: inline-flex; color: var(--ink-3); margin-left: 2px; }
+
+  .range-backdrop {
+    position: fixed; inset: 0; background: transparent;
+    z-index: var(--z-range-backdrop);
+  }
+  .range-backdrop[hidden] { display: none; }
+
   .range-popover {
-    position: absolute; top: calc(100% + 6px); right: 0; width: 320px; background: var(--surface);
+    position: fixed; top: 56px; right: 20px; width: 330px; background: var(--surface);
     border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
-    z-index: var(--z-dropdown); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    z-index: var(--z-range-popover); padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    animation: popover-fade .12s ease-out;
   }
   .range-popover[hidden] { display: none; }
+  .range-sheet-handle { display: none; }
   .range-popover-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .range-popover-title-wrap { display: flex; align-items: center; gap: 8px; }
   .range-popover-title { font-size: 11px; text-transform: uppercase; letter-spacing: .7px; font-weight: 700; color: var(--ink-3); }
+  .range-close-btn {
+    background: none; border: 0; padding: 4px; border-radius: 6px; color: var(--ink-3); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; line-height: 1; transition: all .1s;
+  }
+  .range-close-btn:hover { background: var(--surface-2); color: var(--ink); }
+  .range-close-btn svg { width: 14px; height: 14px; }
   .rangeless-badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
   .rangeless-badge[hidden] { display: none; }
-  .range-presets-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .range-presets-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
   .range-presets-grid button {
-    padding: 6px 8px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--border);
+    padding: 7px 8px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid var(--border);
     background: var(--surface-2); color: var(--ink-2); border-radius: 6px; white-space: nowrap; text-align: center;
     transition: all .1s;
   }
@@ -380,7 +398,7 @@ export const SHELL_CSS = `
   .range-custom-label { font-size: 11px; color: var(--ink-3); font-weight: 600; }
   .range-custom-inputs { display: flex; align-items: center; gap: 6px; }
   .range-custom-inputs input[type="date"] {
-    flex: 1; min-width: 0; padding: 5px 6px; font: inherit; font-size: 11.5px; border-radius: 6px;
+    flex: 1; min-width: 0; padding: 6px 8px; font: inherit; font-size: 12px; border-radius: 6px;
     border: 1px solid var(--border); background: var(--surface-2); color: var(--ink);
   }
   .range-custom-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
@@ -1142,6 +1160,32 @@ export const SHELL_CSS = `
     .side-mobile-close:hover { background: var(--surface-3); color: var(--ink); }
     .side-quicksearch kbd { display: none; }
     .content { padding-bottom: max(80px, calc(60px + env(safe-area-inset-bottom))); }
+    .range-backdrop {
+      background: rgba(10, 12, 16, 0.55);
+      backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    }
+    .range-sheet-handle {
+      display: block; width: 36px; height: 4px; border-radius: 2px;
+      background: var(--border-strong); margin: -4px auto 6px;
+    }
+    .range-popover {
+      position: fixed; top: auto; bottom: 0; left: 0; right: 0;
+      width: 100%; max-width: 100vw;
+      border-radius: 16px 16px 0 0;
+      border: 1px solid var(--border); border-bottom: none;
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.28);
+      max-height: 85dvh; overflow-y: auto;
+      padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+      animation: range-slide-up .22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes range-slide-up {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .range-presets-grid { gap: 6px; }
+    .range-presets-grid button { padding: 9px 8px; font-size: 12px; min-height: 38px; }
+    .range-custom-inputs input[type="date"] { padding: 8px 10px; font-size: 13px; min-height: 38px; }
+    .range-custom-actions .btn-sm { min-height: 36px; padding: 6px 14px; font-size: 12px; }
   }
   @media (max-width: 640px) {
     .top-bar { padding: 8px 12px; gap: 4px; }
@@ -1156,13 +1200,6 @@ export const SHELL_CSS = `
     }
     .range-picker-wrap { flex: 1 1 auto; min-width: 0; }
     .range-summary-btn { width: 100%; justify-content: center; }
-    .range-popover {
-      position: fixed; top: auto; bottom: 0; left: 0; right: 0;
-      width: 100%; max-width: 100vw; border-radius: 14px 14px 0 0;
-      max-height: 70dvh; overflow-y: auto;
-      animation: range-slide-up .2s ease-out;
-    }
-    @keyframes range-slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
     .content { padding: 12px 12px 60px; }
     .grid { grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
     .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }

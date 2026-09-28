@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.26',
+    version: '3.2.27',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Admin date window selector fix: responsive mobile bottom sheet with backdrop overlay, eliminating viewport overflow issues on phones and tablets.',
+        gu: 'એડમિન ડેટ વિન્ડો સિલેક્ટર સુધારો: મોબાઈલ અને ટેબ્લેટ માટે રિસ્પોન્સિવ બોટમ શીટ અને બેકડ્રોપ ઓવરલે, જેથી સ્ક્રીન બહાર નીકળી જવાની સમસ્યા દૂર થઈ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.26',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Performance optimization: high-speed database indexing, optimized analytics and storage queries, and sub-second admin dashboard load times.',
