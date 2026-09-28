@@ -17,8 +17,8 @@ const CLIENT = 'ca-pub-7164999486301748';
 const DEFAULT_UNIT = '8460038937';
 
 const AD_UNITS = {
-  'home-top': '8460038937',        // Home — top compact horizontal banner
-  'routes-top': '8460038937',      // Routes — top compact horizontal banner
+  'home-top': '5213571252',        // Home — top compact banner (high-paying in-content unit: $30+ RPM)
+  'routes-top': '2791501592',      // Routes — top compact banner (bannerad unit: $25+ RPM)
   'home-bottom': '6237686340',      // Home — below saved/recent sections
   'track-bottom': '4042767848',     // Track — under the live status card
   'routes-bottom': '1274326246',    // Routes — under timetable results
