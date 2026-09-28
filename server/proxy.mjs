@@ -651,18 +651,32 @@ const routes = {
    */
   'GET /api/vehicle': async (segments, query, _body, req) => {
     let plate = plateParam(segments[0]);
+    let tripId = query.get('tripId') || '';
+    let start = query.get('start') || '';
     if (/^\d{3,4}$/.test(plate)) {
-      const matched = db.activePlateTrips.get(plate) || db.liveDispatches.get(plate);
-      if (matched?.busNo) {
-        plate = normalisePlateParam(matched.busNo);
+      const matched = db.activePlateTrips.get(plate, 36 * 3600 * 1000) ||
+                      db.liveDispatches.get(plate) ||
+                      db.activePlateTrips.getLatest(plate);
+      if (matched?.busNo || matched?.plateFormatted || matched?.plate) {
+        plate = normalisePlateParam(matched.busNo || matched.plateFormatted || matched.plate);
+        if (!tripId && matched.tripId) {
+          tripId = matched.tripId;
+          start = matched.start || start;
+        }
       }
     }
     const date = dateParam(query.get('date'));
     const focused = query.get('focus') === '1';
-    const tripId = query.get('tripId') || '';
-    const start = query.get('start') || '';
     const today = date === ymd();
     const ip = req ? clientIp(req) : '';
+
+    if (!tripId) {
+      const preResolved = resolveTripForPlate(plate, date);
+      if (preResolved?.tripId) {
+        tripId = preResolved.tripId;
+        start = preResolved.start || start;
+      }
+    }
 
     let allowWatch = true;
     if (ip && plate && today) {
@@ -718,14 +732,15 @@ const routes = {
         row = { ...tracked.row, isStale: true };
       } else {
         // Cold lookup fallback: check if we know this plate's home depot or past stations
-        const depotName = !tripId ? db.activePlateTrips.findDepotForPlate(plate) : null;
-        if (depotName) {
+        const depotCandidates = db.activePlateTrips.findDepotsForPlate(plate);
+        for (const depotName of depotCandidates.slice(0, 3)) {
+          if (row) break;
           const stns = db.stations.search(depotName, 5);
           const depotStn = stns.find((s) => /depot|bus station|stand/i.test(s.name)) || stns[0];
           if (depotStn?.id) {
             try {
-              const res = await cached(`depot:${depotStn.id}:${date}:1:40`, TTL.depotDepartures,
-                () => gsrtc.depotBuses({ depotId: String(depotStn.id), date }),
+              const res = await cached(`depot:${depotStn.id}:${date}:1:50`, TTL.depotDepartures,
+                () => gsrtc.depotBuses({ depotId: String(depotStn.id), date, pageSize: 50 }),
                 { staleMs: STALE.depotDepartures });
               const buses = Array.isArray(res.data) ? res.data : [];
               if (buses.length) registerBuses(buses);
@@ -758,15 +773,20 @@ const routes = {
               isDispatchFallback: true,
               gpsPaused: true,
             };
-          } else if (err.status === 404 || /not running/i.test(err.message)) {
-            row = null;
           } else {
-            row = {
-              VehicleNo: plate,
-              Status: 'Scheduled',
-              gpsPaused: true,
-              isOutage: true,
-            };
+            const idle = db.activePlateTrips.findLastKnownStatus(plate);
+            if (idle) {
+              row = idle;
+            } else if (err.status === 404 || /not running/i.test(err.message)) {
+              row = null;
+            } else {
+              row = {
+                VehicleNo: plate,
+                Status: 'Scheduled',
+                gpsPaused: true,
+                isOutage: true,
+              };
+            }
           }
         }
       }

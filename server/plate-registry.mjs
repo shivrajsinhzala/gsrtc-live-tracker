@@ -17,7 +17,7 @@ import * as db from './db.mjs';
 
 // Normalized plate (e.g. 'GJ18ZT2628') -> { tripId, start, route, status, at }
 const plateTrips = new Map();
-const MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
+const MAX_AGE_MS = 36 * 60 * 60 * 1000; // 36 hours
 
 export function normalizePlate(str) {
   return String(str || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
@@ -105,11 +105,32 @@ export function resolveTripForPlate(plate, day = '') {
   const cached = getPlateTrip(norm);
   if (cached) return cached;
 
-  // 2. SQLite timetable_searches archive
+  // 2. Persistent SQLite active_plate_trips (fresh within 24h)
+  const fromActive = db.activePlateTrips.get(norm, 24 * 3600 * 1000);
+  if (fromActive && fromActive.tripId) {
+    registerPlateTrip(fromActive.busNo || norm, fromActive);
+    return fromActive;
+  }
+
+  // 3. SQLite timetable_searches archive for current day
   const fromDb = db.timetableSearches.findBusTrip(plate, day);
   if (fromDb && fromDb.tripId) {
     registerPlateTrip(fromDb.busNo || norm, fromDb);
     return fromDb;
+  }
+
+  // 4. Latest candidate from active_plate_trips if no fresh trip exists today
+  const latest = db.activePlateTrips.getLatest(norm);
+  if (latest && latest.tripId) {
+    registerPlateTrip(latest.busNo || norm, latest);
+    return latest;
+  }
+
+  // 5. SQLite timetable_searches archive (any date)
+  const fromAnyDb = db.timetableSearches.findBusTrip(plate, '');
+  if (fromAnyDb && fromAnyDb.tripId) {
+    registerPlateTrip(fromAnyDb.busNo || norm, fromAnyDb);
+    return fromAnyDb;
   }
 
   return null;

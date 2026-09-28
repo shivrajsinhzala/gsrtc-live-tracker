@@ -167,7 +167,7 @@ export function formatStatus(raw) {
   const key = s.toLowerCase().replace(/[\s_-]+/g, '');
   if (key === 'ontrip' || key === 'trip') return t('statusOnTrip');
   if (key === 'running') return t('statusRunning');
-  if (key === 'idle') return t('statusIdle');
+  if (key.includes('idle')) return t('statusIdle');
   if (key === 'halted') return t('statusHalted');
   if (key === 'breakdown') return t('statusBreakdown');
   return s;

@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.24',
+    version: '3.2.25',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Persistent bus trip tracking & plate resolution: extended trip validity window, enhanced multi-depot candidate discovery, and idle status fallback for morning commuter shifts.',
+        gu: 'સતત બસ ટ્રીપ ટ્રેકિંગ અને નંબર પ્લેટ શોધ: ટ્રીપ માન્યતા વિન્ડો લંબાવી, વિવિધ ડેપોમાંથી ઓન-ડિમાન્ડ શોધ અને સવારના મુસાફરો માટે સ્ટેટસ સુધારા.',
+      },
+    ],
+  },
+  {
+    version: '3.2.24',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'UI/UX design system hardening: enhanced sunlight contrast, automatic dark mode map tiles, Gujarati typography spacing, streamlined active tracking header, and 44px accessible touch targets.',

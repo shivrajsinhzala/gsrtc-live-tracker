@@ -3109,7 +3109,7 @@ export const activePlateTrips = {
         .run(norm, String(tripId), String(start || ''), String(route || ''), String(status || ''), String(busNo || norm), String(date || ''), at);
     } catch {}
   },
-  get(plate, maxAgeMs = 6 * 3600 * 1000) {
+    get(plate, maxAgeMs = 6 * 3600 * 1000) {
     const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
     if (!norm) return null;
     try {
@@ -3132,23 +3132,141 @@ export const activePlateTrips = {
       return null;
     }
   },
+  getLatest(plate) {
+    const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!norm) return null;
+    const rawPlate = String(plate || '').trim().toUpperCase();
+    try {
+      let row = stmt('SELECT * FROM active_plate_trips WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY at DESC LIMIT 1')
+        .get(norm, rawPlate, norm);
+      if (!row && /^\d{3,4}$/.test(norm)) {
+        row = stmt('SELECT * FROM active_plate_trips WHERE plate LIKE ? ORDER BY at DESC LIMIT 1')
+          .get(`%${norm}`);
+      }
+      if (!row) return null;
+      return {
+        tripId: row.trip_id,
+        start: row.start_time,
+        route: row.route_name,
+        status: row.status,
+        busNo: row.bus_no,
+        date: row.date,
+        at: row.at,
+      };
+    } catch {
+      return null;
+    }
+  },
   allPlates() {
     try {
-      return stmt('SELECT DISTINCT bus_no AS VehicleRegisteredNo, route_name AS RouteName FROM active_plate_trips ORDER BY at DESC LIMIT 5000').all();
+      return stmt(`
+        SELECT DISTINCT bus_no AS VehicleRegisteredNo, route_name AS RouteName FROM active_plate_trips WHERE bus_no != ''
+        UNION
+        SELECT DISTINCT plate_fmt AS VehicleRegisteredNo, (start_place || ' to ' || end_place) AS RouteName FROM live_dispatches WHERE plate_fmt != ''
+        UNION
+        SELECT DISTINCT plate AS VehicleRegisteredNo, route AS RouteName FROM arrivals WHERE plate != ''
+        LIMIT 5000
+      `).all();
     } catch {
       return [];
     }
   },
   findDepotForPlate(plate) {
+    const depots = this.findDepotsForPlate(plate);
+    return depots.length ? depots[0] : null;
+  },
+  findDepotsForPlate(plate) {
+    const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!norm) return [];
+    const isSuffix = /^\d{3,4}$/.test(norm);
+    const rawPlate = String(plate || '').trim().toUpperCase();
+    const candidates = new Set();
+    try {
+      const fromDispatch = isSuffix
+        ? stmt('SELECT depot, start_place, end_place FROM live_dispatches WHERE plate LIKE ? OR plate_fmt LIKE ? LIMIT 3').all(`%${norm}`, `%${norm}`)
+        : stmt('SELECT depot, start_place, end_place FROM live_dispatches WHERE plate = ? OR plate = ? OR plate_fmt = ? OR REPLACE(plate, \'-\', \'\') = ? LIMIT 3').all(norm, rawPlate, rawPlate, norm);
+      for (const r of fromDispatch) {
+        if (r.depot) candidates.add(r.depot);
+        if (r.start_place) candidates.add(r.start_place);
+        if (r.end_place) candidates.add(r.end_place);
+      }
+
+      const fromActive = isSuffix
+        ? stmt('SELECT route_name FROM active_plate_trips WHERE plate LIKE ? ORDER BY at DESC LIMIT 5').all(`%${norm}`)
+        : stmt('SELECT route_name FROM active_plate_trips WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY at DESC LIMIT 5').all(norm, rawPlate, norm);
+      for (const r of fromActive) {
+        if (r.route_name) {
+          const parts = r.route_name.split(/\s+(?:to|via|vai|-)\s+/i).map((s) => s.trim()).filter(Boolean);
+          for (const p of parts) candidates.add(p);
+        }
+      }
+
+      const fromArrivals = isSuffix
+        ? stmt('SELECT stop_name, route FROM arrivals WHERE plate LIKE ? ORDER BY observed_at DESC LIMIT 5').all(`%${norm}`)
+        : stmt('SELECT stop_name, route FROM arrivals WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY observed_at DESC LIMIT 5').all(norm, rawPlate, norm);
+      for (const r of fromArrivals) {
+        if (r.stop_name) candidates.add(r.stop_name);
+        if (r.route) {
+          const parts = r.route.split(/\s+(?:to|via|vai|-)\s+/i).map((s) => s.trim()).filter(Boolean);
+          for (const p of parts) candidates.add(p);
+        }
+      }
+
+      const lastPos = isSuffix
+        ? stmt('SELECT lat, lng FROM bus_positions WHERE plate LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`)
+        : stmt('SELECT lat, lng FROM bus_positions WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY at DESC LIMIT 1').get(norm, rawPlate, norm);
+      if (lastPos?.lat && lastPos?.lng) {
+        const nearest = stmt('SELECT name, ((lat - ?) * (lat - ?) + (lng - ?) * (lng - ?)) AS dist FROM stations WHERE lat IS NOT NULL ORDER BY dist ASC LIMIT 1')
+          .get(lastPos.lat, lastPos.lat, lastPos.lng, lastPos.lng);
+        if (nearest?.name) candidates.add(nearest.name);
+      }
+    } catch {}
+    return Array.from(candidates).filter(Boolean);
+  },
+  findLastKnownStatus(plate) {
     const norm = String(plate || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
     if (!norm) return null;
+    const isSuffix = /^\d{3,4}$/.test(norm);
+    const rawPlate = String(plate || '').trim().toUpperCase();
     try {
-      const fromDispatch = stmt('SELECT depot FROM live_dispatches WHERE plate = ? OR plate LIKE ? LIMIT 1').get(norm, `%${norm}`);
-      if (fromDispatch?.depot) return fromDispatch.depot;
-      const fromArrivals = stmt('SELECT stop_name FROM arrivals WHERE plate = ? OR plate LIKE ? ORDER BY observed_at DESC LIMIT 1').get(norm, `%${norm}`);
-      if (fromArrivals?.stop_name) return fromArrivals.stop_name;
-    } catch {}
-    return null;
+      const active = isSuffix
+        ? stmt('SELECT * FROM active_plate_trips WHERE plate LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`)
+        : stmt('SELECT * FROM active_plate_trips WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY at DESC LIMIT 1').get(norm, rawPlate, norm);
+      const dispatch = isSuffix
+        ? stmt('SELECT * FROM live_dispatches WHERE plate LIKE ? OR plate_fmt LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`, `%${norm}`)
+        : stmt('SELECT * FROM live_dispatches WHERE plate = ? OR plate = ? OR plate_fmt = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY at DESC LIMIT 1').get(norm, rawPlate, rawPlate, norm);
+      const arrival = isSuffix
+        ? stmt('SELECT * FROM arrivals WHERE plate LIKE ? ORDER BY observed_at DESC LIMIT 1').get(`%${norm}`)
+        : stmt('SELECT * FROM arrivals WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY observed_at DESC LIMIT 1').get(norm, rawPlate, norm);
+      const pos = isSuffix
+        ? stmt('SELECT * FROM bus_positions WHERE plate LIKE ? ORDER BY at DESC LIMIT 1').get(`%${norm}`)
+        : stmt('SELECT * FROM bus_positions WHERE plate = ? OR plate = ? OR REPLACE(plate, \'-\', \'\') = ? ORDER BY at DESC LIMIT 1').get(norm, rawPlate, norm);
+
+      if (!active && !dispatch && !arrival && !pos) return null;
+
+      const busNo = active?.bus_no || dispatch?.plate_fmt || arrival?.plate || pos?.plate || rawPlate || norm;
+      const routeName = active?.route_name || (dispatch ? `${dispatch.start_place} to ${dispatch.end_place}` : '') || arrival?.route || '';
+      const lastStop = arrival?.stop_name || dispatch?.start_place || '';
+      const depot = dispatch?.depot || '';
+
+      return {
+        VehicleNo: busNo,
+        Status: 'Idle (Not on Active Trip)',
+        RouteName: routeName || 'GSRTC Service Route',
+        LastBusStation: lastStop || depot || '',
+        NextLocation: 'N/A',
+        DepotName: depot,
+        DepartureDateTime: active?.start_time || '',
+        Latitude: pos?.lat ? String(pos.lat) : '',
+        Longitude: pos?.lng ? String(pos.lng) : '',
+        CurrentLocationName: lastStop || depot || '',
+        TripId: active?.trip_id || '',
+        isIdleFallback: true,
+        gpsPaused: true,
+      };
+    } catch {
+      return null;
+    }
   },
   prune(maxAgeMs = 24 * 60 * 60 * 1000) {
     try {

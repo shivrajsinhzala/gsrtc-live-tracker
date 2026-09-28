@@ -289,4 +289,35 @@ test('activePlateTrips.get enforces cutoff age to prevent stale trip bindings', 
   const freshTrip = db.activePlateTrips.get(testPlate);
   assert.ok(freshTrip, 'Fresh active plate trip should be returned');
   assert.equal(freshTrip.tripId, 'TRIP_FRESH_9999');
+
+  // getLatest should return the most recent trip
+  const latestTrip = db.activePlateTrips.getLatest(testPlate);
+  assert.ok(latestTrip, 'getLatest must return candidate trip');
+  assert.equal(latestTrip.tripId, 'TRIP_FRESH_9999');
 });
+
+test('findDepotsForPlate and findLastKnownStatus work with dashed and undashed plates', () => {
+  db.open();
+  const plate = 'GJ-18-ZT-1255';
+
+  db.activePlateTrips.upsert({
+    plate: 'GJ18ZT1255',
+    tripId: '128946988',
+    start: '12:30 PM',
+    route: 'Rajkot to Morbi Old Bus Stand',
+    status: 'Scheduled',
+    busNo: plate,
+    date: '2026-09-28',
+    at: Date.now(),
+  });
+
+  const depots = db.activePlateTrips.findDepotsForPlate(plate);
+  assert.ok(Array.isArray(depots), 'depots must be an array');
+  assert.ok(depots.some((d) => d.includes('Rajkot') || d.includes('Morbi')), 'Depots must identify Rajkot or Morbi from route');
+
+  const idle = db.activePlateTrips.findLastKnownStatus('1255');
+  assert.ok(idle, 'findLastKnownStatus should return idle status object');
+  assert.equal(idle.VehicleNo, plate);
+  assert.ok(idle.isIdleFallback, 'isIdleFallback must be true');
+});
+
