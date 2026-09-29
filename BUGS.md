@@ -92,3 +92,18 @@ Root cause, confirmed in code and reproduced live (status page showed `Live bus 
 - `/api/vehicle` returned old cached copies (up to ~5.5 min past TTL), the tracker's last snapshot, depot-derived guesses, dispatch records and last-known station coordinates all looking like a live fix, and the client stamped every arrival "now" (`Live, updated 12s ago`, which was the time of *our poll*).
 
 Fixed in 3.2.30: `/api/vehicle` now returns `meta: { asOf, source, stale }` (`server/position-meta.mjs`); the client stamps fixes with `asOf`, shows "No GPS signal" + real age when stale, and skips arrival alerts on stale data; the vehicle health metric counts only real GPS fixes and records failures; `INVALID AUTHENTICATION.` during a rejection streak is a failure. Not verifiable here: a per-bus comparison with the official app's position (the bus in the screenshots was idle by the time I looked).
+
+## Final status (2026-09-29, end of session)
+
+**Done and live (v3.2.30 on the server, landing pushed and verified live):** bugs 1-5; L1 (breaker + fingerprint alert + `tokenRejection`); L2 (gazetteer ranking, legacy-id remap, hub-first ordering); L3 (arrival dedupe + trip verification, boot repair applied: 0 duplicate groups left); L4 (mobile no longer stored, 0 rows hold one); L6; L7 (upsert no longer clobbers); L8 (search ignores orphan aliases; 58 rows are re-seeded on every boot, harmless); L12 (pm2-logrotate installed, 676 MB log truncated; `.env.bak` git-ignored); bridge secret separated and old dashboard password retired on the machine endpoints; "wrong location / live when offline" (see above); SEO title rewrites; noindex on parameterised app URLs; correct RPM notes in `ads.js`.
+
+**Phone (applied over ADB):** duplicate daemons removed, fixed `proxy.sh`/`sync.sh`/`config.sh`, new secret in `secrets.sh` (600), fingerprint-refresh backoff. Temporary copies of secrets removed from the phone, VM and this machine.
+
+**Blocked on the owner:**
+1. **Token bridge is down (since 22:17 IST).** `keybox.xml` on the phone was last installed 14:49 and every mint since ~21:44 fails Play Integrity; a new candidate downloaded at 22:04 was not accepted. A valid keybox must be loaded (Integrity Box KeyboxLoader). Live tracking, timetables and route/stops stay degraded until then (the app now says so honestly).
+2. **Google Ads MCP:** enable the Google Ads API in project 758037819673 (or tell me the project it is enabled in) and provide a developer token (placeholder in `.mcp.json`).
+3. **Dashboard password** still equals the old value (looks like a personal phone number, in git history): change `ADMIN_PASSWORD` in the VM `.env`.
+
+**Decisions left as they are:** `recovering` shows 100% uptime (pinned by committed tests); anchor/vignette Auto Ads stay suppressed inside the app (82% of revenue is Auto Ads, ~$1/day in total; UX choice); geocoder stays off (needs a Google key, see licensing note in `geocode.mjs`) so 10k operator stations keep no coordinates but now rank last in search; `bus_positions` 40 duplicate rows and the PNR endpoint's 504s on repeat polling are harmless / unchanged.
+
+**Housekeeping:** the pre-deploy DB backup is `~/backups/st-tracker-pre-3.2.29.db` on the VM (1.7 GB): delete it once you are satisfied. `vanshavali-backup` in pm2 belongs to another project and is stopped.

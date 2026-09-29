@@ -123,6 +123,11 @@ test('operator stations outrank gazetteer-only ones, and orphan aliases are drop
   // The API layer keeps the first occurrence of each station id, so order is judged the same way.
   const ids = [...new Set(db.stations.search('vadodara', 10).map((r) => r.id))];
   assert.deepEqual(ids.slice(0, 3), ['502', '4944', '15004'], 'operator+coords, operator, then gazetteer');
+  // Among equally good matches the hub (many aliases) leads over a same-named village stop.
+  raw.prepare('INSERT OR REPLACE INTO stations (id, name, name_gu, seen_at, lat, lng, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('5349', 'Vadodara(Dehgam)', '', Date.now(), 22.31, 73.18, 'operator');
+  const ids2 = [...new Set(db.stations.search('vadodara', 10).map((r) => r.id))];
+  assert.ok(ids2.indexOf('502') < ids2.indexOf('5349'), 'Vadodara Central (hub) before Vadodara(Dehgam)');
   assert.ok(!ids.includes('99999'), 'alias for a missing station must not be offered');
 });
 

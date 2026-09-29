@@ -1808,10 +1808,15 @@ export const stations = {
     // alone caused 554 dead searches in two weeks, so tiers come before every other ordering:
     //   0 operator station with coordinates, 1 operator station without, 2 gazetteer-only.
     const tierSql = `CASE WHEN s.source = 'gazetteer' THEN 2 WHEN s.lat IS NULL THEN 1 ELSE 0 END`;
+    // How many alternative names riders give this station. The main bus station of a city is the one
+    // with dozens ("Baroda" has 40+), a village stop with the city's name in it has none, so among
+    // equally good matches the hub goes first: "Vadodara" should offer Vadodara Central before
+    // Vadodara(Dehgam).
+    const hubSql = '(SELECT COUNT(*) FROM station_aliases h WHERE h.station_id = s.id)';
 
     const primary = stmt(`
       SELECT s.id, s.name, s.name_gu AS nameGu, '' AS cityName, s.lat, s.lng, 0 AS isAlias,
-             ${tierSql} AS tier
+             ${tierSql} AS tier, ${hubSql} AS hub
       FROM   stations s
       WHERE  lower(s.name) LIKE ? OR lower(s.name_gu) LIKE ?
       ORDER BY
@@ -1827,7 +1832,7 @@ export const stations = {
       // in `stations`, which could only ever produce a dead pick.
       aliasRows = stmt(`
         SELECT a.station_id AS id, a.name, a.name_gu AS nameGu, a.city_name AS cityName,
-               NULL AS lat, NULL AS lng, 1 AS isAlias, ${tierSql} AS tier
+               NULL AS lat, NULL AS lng, 1 AS isAlias, ${tierSql} AS tier, ${hubSql} AS hub
         FROM   station_aliases a
         JOIN   stations s ON s.id = a.station_id
         WHERE  lower(a.name) LIKE ? OR lower(a.name_gu) LIKE ?
@@ -1846,6 +1851,7 @@ export const stations = {
       const aPrefix = aLower.startsWith(q) ? 0 : 1;
       const bPrefix = bLower.startsWith(q) ? 0 : 1;
       if (aPrefix !== bPrefix) return aPrefix - bPrefix;
+      if (a.hub !== b.hub) return b.hub - a.hub;
       if (a.isAlias !== b.isAlias) return a.isAlias - b.isAlias;
       return a.name.length - b.name.length;
     });

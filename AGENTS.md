@@ -50,6 +50,12 @@ npm run deploy                  # Ship origin/main to the live VM
 - **Ship command**: `npm run deploy`, then `BASE=https://tracker.shivrajsinh.in npm run smoke`.
 - **SSH access**: `ssh -i ~/.ssh/st-tracker-deploy ubuntu@130.210.21.111`.
 
+### Token bridge phone (KernelSU module, `kernelsu-module/`)
+- The module is installed on the phone at `/data/adb/modules/st-token-bridge/`; repo edits do not reach it until copied there (swap files with `cp x x.tmp && mv x.tmp x` so a running sync is not disturbed).
+- Secrets are **not** in git: `secrets.sh` (git-ignored, see `secrets.sh.example`) holds the value the phone sends as `x-admin-password`. On the server that is `BRIDGE_SECRET` (separate from the dashboard `ADMIN_PASSWORD`); `BRIDGE_SECRET_ONLY=1` stops the dashboard password working on the machine endpoints. Both are set in production.
+- Play Integrity failures ("Security check failed" in the GSRTC app, `Failed: Token was not minted` in `bridge.log`): first suspect the spoofed fingerprint, then the **attestation keybox** (`/data/adb/tricky_store/keybox.xml`). On 2026-09-29 Google blocked the fingerprint (fixed by the module's refresh), and later revoked the keybox; no fingerprint can fix that, a valid keybox has to be loaded (Integrity Box → KeyboxLoader). The daemon backs off fingerprint refreshes to once per 15 min after 3 failed cycles (`REFRESH_*` in `config.sh`).
+- Logs on the VM are rotated by `pm2-logrotate` (50 MB x 5, compressed).
+
 ### Critical Deployment Gotchas
 1. **IST Timezone for Auth Token**: Upstream API tokens are validated against Indian Standard Time (`Asia/Kolkata`). A UTC host fails with HTTP 401 if system time is used naively. The code formats timestamps with `Intl` in `Asia/Kolkata` timezone.
 2. **Nginx Default Server**: The Nginx server block must be marked `default_server` and packaged defaults removed.
@@ -74,6 +80,8 @@ npm run deploy                  # Ship origin/main to the live VM
 - **`geocode.mjs`**: Fills in bus-stand positions from Google Geocoding. ⚠️ Read the licensing note at the top of the file before touching it.
 - **`gazetteer.mjs`**: Local Gujarat place gazetteer (`data/gujarat-gazetteer.json`).
 - **`probe.mjs`** / **`uptime.mjs`**: Active per-method health checks on a constant cadence, and the per-method uptime figures the app's status dot reads from. The constant sampling rate is the point — don't "optimize" it by skipping methods organic traffic already hit.
+- **`auth-breaker.mjs`**: circuit breaker for a token the operator keeps rejecting (stops the 401 flood, and tracks a *streak* of distinct rejected tokens). `watch.mjs` rule 4 reads the streak and tells the owner "fresh tokens are being rejected — fingerprint likely blocked". `/api/health` exposes it as `tokenRejection`.
+- **`position-meta.mjs`**: `/api/vehicle` returns `meta: { asOf, source, stale }` so the client never presents a cached, tracker-snapshot or GPS-less fallback position as live. The client stamps fixes with `asOf` (not "now"); the live-positions health metric counts only real GPS fixes.
 - **`admin.mjs`**, **`admin-page.mjs`**, **`admin/`**: Owner dashboard. Aggregates only, keyed on what was asked for, never on who asked.
 
 ---
