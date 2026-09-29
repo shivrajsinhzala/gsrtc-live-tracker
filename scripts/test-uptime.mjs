@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf, calcUptimePct } from '../server/uptime.mjs';
+import { stateOf, calcUptimePct, record, snapshot } from '../server/uptime.mjs';
 
 test('empty or invalid sample returns unknown', () => {
   assert.equal(stateOf(null), 'unknown');
@@ -49,3 +49,15 @@ test('fully healthy service returns ok and 100%', () => {
   assert.equal(stateOf({ samples: Array(20).fill(1) }), 'ok');
   assert.equal(calcUptimePct({ samples: Array(20).fill(1) }, 'ok'), 100);
 });
+
+test('snapshot overall switches to recovering or ok when services are turning green', () => {
+  // Simulate recovering services
+  record('GetVehicleCurrentStatus_V1', true, 500);
+  record('Page_GetSourceDestinationWiseBusList_V1', true, 400);
+  record('GetBusTrackerDetails_V1', true, 600);
+  record('GetStationList_V1', true, 300);
+
+  const snap = snapshot();
+  assert.ok(['recovering', 'ok'].includes(snap.overall), `Expected overall recovering or ok, got ${snap.overall}`);
+});
+

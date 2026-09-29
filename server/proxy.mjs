@@ -51,6 +51,7 @@ import * as geocode from './geocode.mjs';
 import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
 import * as tokenProvider from './token-provider.mjs';
+import { authBreaker } from './auth-breaker.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
@@ -256,6 +257,28 @@ class BadRequest extends Error {
 
 class PayloadTooLarge extends BadRequest {
   constructor(message = 'body too large') { super(message, 413); }
+}
+
+/**
+ * Guards the machine-to-machine endpoints (token push, phone proxy, owner alerts).
+ *
+ * These take the admin password in a header, so they need the same brute-force protection as the
+ * dashboard login: repeated failures from one IP lock it out for a while, and a locked IP is
+ * refused even with the right password so the lock cannot simply be ridden out. Failures answer
+ * 401 (not 400) so they are visible as auth failures in the logs and dashboards.
+ */
+function requireAdmin(req) {
+  const ip = clientIp(req);
+  const blockedFor = admin.loginBlocked(ip);
+  if (blockedFor) throw new BadRequest(`too many failed attempts, retry in ${blockedFor}s`, 429);
+  const given = req.headers['x-admin-password']
+    || req.headers.authorization?.replace(/^Bearer\s+/i, '');
+  if (!admin.checkBridgeSecret(given)) {
+    admin.noteFailure(ip);
+    log('warn', 'internal endpoint auth failed', { ip, path: String(req.url || '').split('?')[0] });
+    throw new BadRequest('admin authentication required', 401);
+  }
+  admin.noteSuccess(ip);
 }
 
 function safeDecode(value) {
@@ -589,6 +612,8 @@ const healthBody = () => ({
   geocode: geocode.stats(),
   conductors: conductors.stats(),
   phoneProxy: phoneProxy.getStatus(),
+  // rejectedTokens > 0 for minutes while the phone keeps pushing = fingerprint block, not the bridge.
+  tokenRejection: authBreaker.status(),
   prewarmer: corridorPrewarmer.getStatus(),
 });
 
@@ -1521,8 +1546,10 @@ const routes = {
   },
 
   'GET /api/timetable': async (_segments, query, _body, req) => {
-    const from = idParam(query.get('from'), 'from');
-    const to = idParam(query.get('to'), 'to');
+    // Legacy/gazetteer ids (old shared links, saved commutes, indexed URLs) are translated to the
+    // operator station they stand for; see db.stations.operatorIdFor.
+    const from = db.stations.operatorIdFor(idParam(query.get('from'), 'from'));
+    const to = db.stations.operatorIdFor(idParam(query.get('to'), 'to'));
     const dateQuery = query.get('date');
     const date = dateParam(dateQuery);
     const type = String(intParam(query.get('type'), { min: 0, max: 999, fallback: 0 }));
@@ -1675,7 +1702,13 @@ const routes = {
     } catch {
       data = [];
     }
-    if (plate && route && data.length) recordArrivals(plate, route, data, clockToMinutes(start));
+    // `plate` and `route` come from the client, so on their own they let anyone file a trip's
+    // arrivals under any bus. Only bank them when the server itself has seen this exact trip id
+    // for that plate come back from the operator (timetable or depot list).
+    const known = plate ? db.activePlateTrips.getLatest(plate) : null;
+    if (known && String(known.tripId) === String(tripId) && route && data.length) {
+      recordArrivals(plate, route, data, clockToMinutes(start));
+    }
     learnStations(data.map((r) =>
       [r.LocationId, r.LocationName, r.LocationNameGuj, r.LocationLat, r.LocationLong]));
     return { body: data, ttl: 10 };
@@ -1753,9 +1786,11 @@ const routes = {
     const ip = req ? clientIp(req) : '';
     const row = Array.isArray(data) ? data[0] : data;
     if (row && (row.FromPlace || row.SeatNo)) {
+      // The mobile number is what the rider typed to unlock the ticket; it is used for the
+      // upstream call above and deliberately not stored (the privacy page says no phone number
+      // is held anywhere).
       db.pnrLookups.record({
         pnr,
-        mobile,
         status: 'Ticket Viewed',
         route: [row.FromPlace, row.ToPlace].filter(Boolean).join(' -> '),
         fromStation: row.FromPlace || '',
@@ -1924,7 +1959,7 @@ const postRoutes = {
       if (!name) continue;
       // STAT_EVENTS was declared and then never consulted, so this endpoint accepted any string
       // as an event name and stored it. Verified against the live server: a POST of
-      // "call me on 9925645826 now" was accepted and written to events.name. CLAUDE.md calls
+      // "call me on 9999999999 now" was accepted and written to events.name. CLAUDE.md calls
       // this list "the safeguard ... neither a bug nor a hostile caller can turn /api/stat into
       // somewhere to store text about a person", and web/privacy.html promises free text is
       // never recorded. Both were true only by luck of nobody trying.
@@ -2137,11 +2172,7 @@ const postRoutes = {
   },
 
   'POST /api/token': async (_segments, _query, body, req) => {
-    const adminPass = req.headers['x-admin-password']
-      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
-    if (!admin.checkPassword(adminPass)) {
-      throw new BadRequest('admin authentication required');
-    }
+    requireAdmin(req);
     const token = body?.token;
     const encryptedToken = body?.encryptedToken || body?.ciphertext || body?.tokenCipher;
     if (!token && !encryptedToken) {
@@ -2152,11 +2183,7 @@ const postRoutes = {
   },
 
   'POST /api/internal/token': async (_segments, _query, body, req) => {
-    const adminPass = req.headers['x-admin-password']
-      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
-    if (!admin.checkPassword(adminPass)) {
-      throw new BadRequest('admin authentication required');
-    }
+    requireAdmin(req);
     const token = body?.token;
     const encryptedToken = body?.encryptedToken || body?.ciphertext || body?.tokenCipher;
     if (!token && !encryptedToken) {
@@ -2171,11 +2198,7 @@ const postRoutes = {
   // it being off or offline — are caught by the dead-man's switch in server/watch.mjs instead, so
   // the two directions together cover every case.
   'POST /api/internal/alert': async (_segments, _query, body, req) => {
-    const adminPass = req.headers['x-admin-password']
-      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
-    if (!admin.checkPassword(adminPass)) {
-      throw new BadRequest('admin authentication required');
-    }
+    requireAdmin(req);
     const title = String(body?.title || 'ST Tracker bridge alert').slice(0, 120);
     const text = String(body?.body || body?.message || '').slice(0, 300);
     const reached = await push.notifyOwner({ title, body: text, tag: 'st-bridge' });
@@ -2193,11 +2216,7 @@ const postRoutes = {
   // and bodyB64 to the raw request body. That keeps the phone from having to parse or quote
   // anything — it decodes to two files and runs curl.
   'POST /api/internal/proxy/poll': async (_segments, _query, body, req) => {
-    const adminPass = req.headers['x-admin-password']
-      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
-    if (!admin.checkPassword(adminPass)) {
-      throw new BadRequest('admin authentication required');
-    }
+    requireAdmin(req);
     const max = Math.max(1, Math.min(20, Number(body?.max) || 8));
     const waitMs = Math.max(0, Math.min(28000, Number(body?.waitMs) || 25000));
     const jobs = await phoneProxy.poll({ max, waitMs });
@@ -2219,11 +2238,7 @@ const postRoutes = {
   },
 
   'POST /api/internal/proxy/result': async (_segments, _query, body, req) => {
-    const adminPass = req.headers['x-admin-password']
-      || req.headers.authorization?.replace(/^Bearer\s+/i, '');
-    if (!admin.checkPassword(adminPass)) {
-      throw new BadRequest('admin authentication required');
-    }
+    requireAdmin(req);
     const id = String(body?.id || '');
     if (!id) throw new BadRequest('id required');
     let text = '';
@@ -2440,6 +2455,9 @@ function asFoundersEdition(html, version) {
 }
 
 const staticCache = new Map();
+
+/** Query parameters that turn the app shell into a deep link rather than the home page. */
+const APP_LINK_PARAMS = ['from', 'to', 'plate', 'pnr', 'q', 'fromName', 'toName'];
 
 async function serveStatic(req, res, pathname, { status = 200 } = {}) {
   // Internal source modules are bundled into /bundle.js; direct access is blocked.
@@ -3659,7 +3677,15 @@ const server = http.createServer(async (req, res) => {
     return handleAdmin(req, res, url);
   }
 
-  if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
+  if (!url.pathname.startsWith('/api/')) {
+    // Every distinct `/?from=..&to=..&fromName=..` link is a different URL for Google to crawl and
+    // index, all showing the same shell. They were showing up in Search Console (some carrying the
+    // dead 15004 id). Keep the app itself indexable and drop the parameterised copies.
+    if (url.pathname === '/' && APP_LINK_PARAMS.some((k) => url.searchParams.has(k))) {
+      res.setHeader('x-robots-tag', 'noindex, follow');
+    }
+    return serveStatic(req, res, url.pathname);
+  }
 
   if (rateLimited(clientIp(req))) {
     return send(req, res, 429, { error: 'too many requests' }, { 'retry-after': '30' });

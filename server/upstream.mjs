@@ -18,6 +18,7 @@ import * as db from './db.mjs';
 import { ProxyAgent } from 'undici';
 import * as tokenProvider from './token-provider.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
+import { authBreaker } from './auth-breaker.mjs';
 import { resolveTripForPlate } from './plate-registry.mjs';
 import * as conductors from './conductors.mjs';
 
@@ -388,6 +389,12 @@ async function attempt(service, method, params) {
   const ua = randomUserAgent('ios');
 
   if (token) {
+    if (authBreaker.shouldBlock(token)) {
+      // No request, no api_logs row: the point is to stop generating traffic for a token we know
+      // is dead. The 401 status still tells callers to ask for a fresh one.
+      tokenProvider.markTokenRequested();
+      throw new UpstreamError(`${method}: attestation token rejected, waiting for a fresh one`, 401, 'circuit-open');
+    }
     const targetService = 'TransistService';
     const reqHeaders = {
       'content-type': 'application/json',
@@ -425,7 +432,11 @@ async function attempt(service, method, params) {
         });
       }
 
+      // Only a real 2xx counts as the operator accepting the token: a 403 is the edge block, not
+      // an answer about the token, and must not end a rejection streak.
+      if (res.ok) authBreaker.recordAccepted(token);
       if (res.status === 401) {
+        authBreaker.recordRejected(token);
         tokenProvider.markTokenRequested();
         await tokenProvider.getToken({ forceRefresh: true });
         throw new UpstreamError(`${method}: attestation token expired`, 401, text.slice(0, 160));
@@ -546,8 +557,9 @@ export async function call(service, method, params = {}) {
         : new UpstreamError(timedOut
           ? `${method}: operator timed out` : `${method}: ${e.message}`, 504);
 
-      // A timeout is never retried. Retrying one means waiting the whole budget twice.
-      if (timedOut) break;
+      // A timeout is never retried. Retrying one means waiting the whole budget twice. Neither is
+      // a circuit-open refusal: the same token would be refused again straight away.
+      if (timedOut || lastError.detail === 'circuit-open') break;
       if (i < config.retries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
     }
   }

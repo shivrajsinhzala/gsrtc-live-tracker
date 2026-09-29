@@ -62,7 +62,7 @@ test('a real plate survives, however clumsily it was typed', () => {
 
 test('nothing can smuggle a message through a plate-shaped event', () => {
   for (const attempt of [
-    'call me on 9925645826',
+    'call me on 9999999999',
     'GJ-18-ZT-1028 please help',
     '<script>alert(1)</script>',
     'my name is ___',
@@ -98,7 +98,7 @@ test('an event with no declared detail shape carries none', () => {
  * The event-name allowlist, which must actually be consulted.
  *
  * `STAT_EVENTS` was declared and then never used. Verified against the running server on
- * 2026-08-27: a POST of `{"name":"call me on 9925645826 now"}` was accepted and written to
+ * 2026-08-27: a POST of `{"name":"call me on 9999999999 now"}` was accepted and written to
  * `events.name`, and counted in `metrics`. CLAUDE.md describes this list as "the safeguard —
  * the client cannot increment a counter that does not already exist server-side, so neither a
  * bug nor a hostile caller can turn /api/stat into somewhere to store text about a person".
@@ -122,7 +122,7 @@ test('the allowlist is actually enforced, not merely declared', () => {
 
 test('free text cannot become an event name', () => {
   for (const attempt of [
-    'call me on 9925645826 now',
+    'call me on 9999999999 now',
     'totally:not-a-real-event',
     '<script>alert(1)</script>',
     'screen:track extra words',

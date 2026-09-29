@@ -63,6 +63,25 @@ export function checkPassword(candidate) {
   return crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * The secret the token-bridge phone (and only it) presents to the machine endpoints.
+ *
+ * It used to be the dashboard password itself, so a leak of the phone config was a leak of the
+ * dashboard, and the value lived in a committed file. `BRIDGE_SECRET` is a separate credential:
+ * when set it is accepted alongside the dashboard password (so the phone can be moved over
+ * without an outage), and `BRIDGE_SECRET_ONLY=1` then stops the dashboard password working on
+ * these endpoints altogether.
+ */
+const bridgeSecret = env.BRIDGE_SECRET || '';
+const bridgeOnly = env.BRIDGE_SECRET_ONLY === '1' && Boolean(bridgeSecret);
+const digest = (v) => crypto.createHash('sha256').update(String(v ?? '')).digest();
+
+export function checkBridgeSecret(candidate) {
+  const isBridge = bridgeSecret ? crypto.timingSafeEqual(digest(candidate), digest(bridgeSecret)) : false;
+  if (isBridge) return true;
+  return bridgeOnly ? false : checkPassword(candidate);
+}
+
 export function sessionCookie(token, { secure }) {
   const parts = [
     `${COOKIE}=${token}`,

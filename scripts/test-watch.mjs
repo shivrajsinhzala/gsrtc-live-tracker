@@ -112,3 +112,24 @@ test('a client-error burst needs both volume and spread', async () => {
   for (let i = 0; i < 3; i++) fired = await watch.check();
   assert.ok(fired.some((t) => /browsers/i.test(t)), 'many devices erroring is an incident');
 });
+
+// The failure this pins: a blocked device fingerprint. The bridge keeps delivering valid-looking
+// tokens, so the dead-man's switch is happy, but the operator rejects every one. The owner has to
+// be told *that* (and what to do), not just "API is down".
+test('several different rejected tokens in a row raise the fingerprint alert once', async () => {
+  const { authBreaker } = await import('../server/auth-breaker.mjs');
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  try {
+    clock += 10 * 60 * 1000;                     // past the startup grace window
+    for (const tok of ['t1', 't2', 't3', 't4']) { authBreaker.recordRejected(tok); clock += 3 * 60 * 1000; }
+    const first = await look();
+    assert.ok(first.includes('Operator is rejecting fresh tokens — fingerprint likely blocked'), first.join(', '));
+    assert.ok(!(await look()).includes('Operator is rejecting fresh tokens — fingerprint likely blocked'), 'not repeated');
+    authBreaker.recordAccepted('t5');
+    assert.ok((await look()).includes('Tokens accepted again'), 'recovery is announced');
+  } finally {
+    Date.now = realNow;
+  }
+});

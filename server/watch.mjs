@@ -25,6 +25,7 @@
 import * as uptime from './uptime.mjs';
 import * as push from './push.mjs';
 import * as tokenProvider from './token-provider.mjs';
+import { authBreaker } from './auth-breaker.mjs';
 import { clientErrorBurst, ownerSubs } from './db.mjs';
 
 const env = process.env;
@@ -178,6 +179,32 @@ function checkToken() {
   });
 }
 
+/**
+ * Rule 4: the operator is rejecting our tokens — most likely a blocked device fingerprint.
+ *
+ * Rule 3 only sees the bridge *stop*. On 2026-09-29 the phone kept minting and pushing a fresh
+ * token every 3 minutes, so rule 3 stayed quiet, while Google had blocked the device's Play
+ * Integrity fingerprint and the operator answered 401 to every one of them for about seven hours.
+ * Rule 1 did see "API down", but blamed the operator and said nothing about what to do. This rule
+ * fires on the specific signature — several *different* tokens rejected in a row with no success
+ * between — and names the fix: refresh the fingerprint on the phone (the module's recovery path).
+ */
+export const REJECTED_TOKENS_MIN = Number(env.WATCH_REJECTED_TOKENS || 3);
+export const REJECTED_FOR_MS = Number(env.WATCH_REJECTED_MS || 6 * 60 * 1000);
+function checkTokenRejected() {
+  if (Date.now() - startedAt < START_GRACE_MS) return null;
+  const st = authBreaker.status();
+  const bad = st.rejectedTokens >= REJECTED_TOKENS_MIN && st.rejectedForMs >= REJECTED_FOR_MS;
+  return step('token-rejected', bad, {
+    confirm: 1,
+    title: 'Operator is rejecting fresh tokens — fingerprint likely blocked',
+    body: `${st.rejectedTokens} different tokens in a row got HTTP 401 over ${Math.round(st.rejectedForMs / 60000)} min. `
+      + 'The phone is minting fine, so this is not the bridge: run the module fingerprint refresh (Integrity Box) on the phone.',
+    recoveredTitle: 'Tokens accepted again',
+    recoveredBody: 'The operator is accepting tokens again.',
+  });
+}
+
 let timer = null;
 let running = false;
 
@@ -187,7 +214,7 @@ export async function check() {
   running = true;
   const sent = [];
   try {
-    for (const note of [checkUpstream(), checkClientErrors(), checkToken()]) {
+    for (const note of [checkUpstream(), checkClientErrors(), checkToken(), checkTokenRejected()]) {
       if (!note) continue;
       sent.push(note.title);
       try {

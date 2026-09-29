@@ -172,7 +172,28 @@ export function snapshot() {
   const rank = { down: 4, degraded: 3, recovering: 2, idle: 1, unknown: 0, ok: 0 };
   const worst = list.reduce((acc, x) => (rank[x.state] > rank[acc] ? x.state : acc), 'ok');
   // "idle" is an absence of evidence, not a fault; it must not colour the dot amber.
-  const overall = worst === 'idle' ? 'ok' : worst;
+  let overall = worst === 'idle' ? 'ok' : worst;
+
+  // If services are starting to see green, do not keep showing orange ('degraded') or red
+  // ('down'): show green 'recovering' ("API starting to work") or 'ok' ("All systems normal").
+  //
+  // "Starting to work" uses the same bar stateOf() uses for a single method — two consecutive
+  // successes, not one. A lone good probe in the middle of an outage is a blip, and turning the
+  // dot green on it told riders things were fine seconds before the next failure.
+  const active = list.filter((x) => x.samples > 0);
+  const lastTwoGreen = (x) => x.beats.length >= 2 && x.beats.slice(-2).every((b) => b === 1);
+  const allRecentGreen = active.length > 0 && active.every(lastTwoGreen);
+  const coreMethods = ['GetVehicleCurrentStatus_V1', 'GetBusTrackerDetails_V1', 'Page_GetSourceDestinationWiseBusList_V1'];
+  const coreServices = active.filter((x) => coreMethods.includes(x.id));
+  const coreGreen = coreServices.length > 0
+    && coreServices.every((x) => lastTwoGreen(x) || x.state === 'ok' || x.state === 'recovering');
+
+  if (allRecentGreen) {
+    overall = active.every((x) => x.state === 'ok') ? 'ok' : 'recovering';
+  } else if (coreGreen && (overall === 'down' || overall === 'degraded')) {
+    const greenCount = active.filter(lastTwoGreen).length;
+    if (greenCount / active.length >= 0.5) overall = 'recovering';
+  }
 
   return {
     overall,

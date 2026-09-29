@@ -584,6 +584,31 @@ function migrate() {
     }
   }
 
+  /*
+   * One-off data repairs from the 2026-09-29 production audit. Each runs once, guarded by a key in
+   * `state`, so a boot never rescans a table that has already been fixed.
+   */
+  const once = (key, fn) => {
+    const done = db.prepare('SELECT 1 FROM state WHERE key = ?').get(key);
+    if (done) return;
+    fn();
+    db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, new Date().toISOString());
+  };
+  // Duplicate arrivals: the same physical arrival stored under several sched_min values.
+  once('migr.arrivals_dedupe_v1', () => {
+    db.exec(`DELETE FROM arrivals WHERE id NOT IN (
+               SELECT MIN(id) FROM arrivals GROUP BY plate, service_day, stop_name, arrived_min)`);
+  });
+  // Phone numbers were stored next to PNR lookups although the privacy page says none is held.
+  once('migr.pnr_mobile_purge_v1', () => {
+    db.exec("UPDATE pnr_lookups SET mobile = '' WHERE mobile != ''");
+  });
+  // Aliases pointing at stations that no longer exist can only produce a dead pick.
+  once('migr.orphan_aliases_v1', () => {
+    db.exec('DELETE FROM station_aliases WHERE station_id NOT IN (SELECT id FROM stations)');
+  });
+
   addColumn('reports', 'level', 'INTEGER');
   addColumn('reports', 'headcount', 'INTEGER');
   addColumn('reports', 'detail', "TEXT NOT NULL DEFAULT ''");
@@ -963,6 +988,15 @@ export const arrivals = {
   record({ plate, route, stopName, serviceDay, arrivedMin, schedMin = -1 }) {
     if (!Number.isFinite(arrivedMin)) return false;
     try {
+      // One physical arrival is one row. `sched_min` is the scheduled time at whichever boarding
+      // station the rider's timetable row was for, so the same trip fetched from different rows
+      // arrives under several `sched_min` values and slips past the unique index below: in
+      // production one 07:08 arrival at Dehgam was stored eight times (2,594 rows in all). A bus
+      // cannot be at one stop at the same minute twice in a day, so this is safe to refuse.
+      const seen = stmt(`SELECT 1 FROM arrivals
+                         WHERE plate = ? AND service_day = ? AND stop_name = ? AND arrived_min = ?
+                         LIMIT 1`).get(plate, serviceDay, stopName, Math.round(arrivedMin));
+      if (seen) return false;
       stmt(`INSERT INTO arrivals
               (plate, route, stop_name, service_day, arrived_min, sched_min, observed_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -1726,6 +1760,8 @@ export const feedback = {
  * so the mapping arrives for free on traffic that was happening anyway — no extra upstream
  * request, which matters on an API this app reuses without an agreement.
  */
+const operatorIdCache = new Map();
+
 export const stations = {
   learn(pairs, source = 'operator') {
     if (!pairs?.length) return 0;
@@ -1766,30 +1802,45 @@ export const stations = {
     const pattern = `%${q}%`;
     const prefix = `${q}%`;
 
+    // `source` decides how useful a hit is. Only *operator* stations carry ids the timetable API
+    // understands; gazetteer rows exist to give places coordinates, and searching from one returns
+    // "no buses" every time. "Vadodara" (a gazetteer row) used to outrank the real station and
+    // alone caused 554 dead searches in two weeks, so tiers come before every other ordering:
+    //   0 operator station with coordinates, 1 operator station without, 2 gazetteer-only.
+    const tierSql = `CASE WHEN s.source = 'gazetteer' THEN 2 WHEN s.lat IS NULL THEN 1 ELSE 0 END`;
+
     const primary = stmt(`
-      SELECT id, name, name_gu AS nameGu, '' AS cityName, lat, lng, 0 AS isAlias
-      FROM   stations
-      WHERE  lower(name) LIKE ? OR lower(name_gu) LIKE ?
+      SELECT s.id, s.name, s.name_gu AS nameGu, '' AS cityName, s.lat, s.lng, 0 AS isAlias,
+             ${tierSql} AS tier
+      FROM   stations s
+      WHERE  lower(s.name) LIKE ? OR lower(s.name_gu) LIKE ?
       ORDER BY
-        CASE WHEN lower(name) LIKE ? THEN 0 ELSE 1 END,
-        length(name)
+        ${tierSql},
+        CASE WHEN lower(s.name) LIKE ? THEN 0 ELSE 1 END,
+        length(s.name)
       LIMIT  ?`)
       .all(pattern, pattern, prefix, limit);
 
     let aliasRows = [];
     try {
+      // The join also drops aliases whose station no longer exists: 58 pointed at ids that are not
+      // in `stations`, which could only ever produce a dead pick.
       aliasRows = stmt(`
-        SELECT station_id AS id, name, name_gu AS nameGu, city_name AS cityName, NULL AS lat, NULL AS lng, 1 AS isAlias
-        FROM   station_aliases
-        WHERE  lower(name) LIKE ? OR lower(name_gu) LIKE ?
+        SELECT a.station_id AS id, a.name, a.name_gu AS nameGu, a.city_name AS cityName,
+               NULL AS lat, NULL AS lng, 1 AS isAlias, ${tierSql} AS tier
+        FROM   station_aliases a
+        JOIN   stations s ON s.id = a.station_id
+        WHERE  lower(a.name) LIKE ? OR lower(a.name_gu) LIKE ?
         ORDER BY
-          CASE WHEN lower(name) LIKE ? THEN 0 ELSE 1 END,
-          length(name)
+          ${tierSql},
+          CASE WHEN lower(a.name) LIKE ? THEN 0 ELSE 1 END,
+          length(a.name)
         LIMIT  ?`)
         .all(pattern, pattern, prefix, limit);
     } catch {}
 
     const combined = [...primary, ...aliasRows].sort((a, b) => {
+      if (a.tier !== b.tier) return a.tier - b.tier;
       const aLower = a.name.toLowerCase();
       const bLower = b.name.toLowerCase();
       const aPrefix = aLower.startsWith(q) ? 0 : 1;
@@ -1802,6 +1853,44 @@ export const stations = {
     return combined.slice(0, limit);
   },
 
+
+  /**
+   * The id the timetable API will actually understand for a station.
+   *
+   * Gazetteer rows give places coordinates but are not operator stations: a search from one always
+   * answers "no buses". "Vadodara" (id 15004) was the top autocomplete hit for a long stretch and
+   * caused 554 dead searches in two weeks, and links made from it (`/?from=15004&to=505`) are still
+   * indexed by Google and saved on riders' devices. So a gazetteer id is translated to the operator
+   * station that really is that place: among operator stations with coordinates within 8 km, the
+   * one with the most aliases (the main bus station is the one riders give many names to; for
+   * Vadodara that is `Baroda`, id 502), and failing that the nearest. Anything else, including an
+   * id we have never seen, is returned unchanged.
+   */
+  operatorIdFor(id) {
+    const key = String(id ?? '').trim();
+    if (!key) return key;
+    if (operatorIdCache.has(key)) return operatorIdCache.get(key);
+    let out = key;
+    try {
+      const st = stmt('SELECT source, lat, lng FROM stations WHERE id = ?').get(key);
+      if (st && st.source === 'gazetteer' && st.lat != null && st.lng != null) {
+        const d = 0.08;   // ~8 km of latitude
+        const near = stmt(`
+          SELECT s.id, s.lat, s.lng,
+                 (SELECT COUNT(*) FROM station_aliases a WHERE a.station_id = s.id) AS aliases
+          FROM   stations s
+          WHERE  s.source = 'operator' AND s.lat IS NOT NULL
+            AND  s.lat BETWEEN ? AND ? AND s.lng BETWEEN ? AND ?`)
+          .all(st.lat - d, st.lat + d, st.lng - d, st.lng + d);
+        const dist = (r) => (r.lat - st.lat) ** 2 + (r.lng - st.lng) ** 2;
+        near.sort((a, b) => (b.aliases - a.aliases) || (dist(a) - dist(b)));
+        if (near.length) out = String(near[0].id);
+      }
+    } catch { /* an unreadable station table must never break a search: use the id as given */ }
+    if (operatorIdCache.size > 5000) operatorIdCache.clear();
+    operatorIdCache.set(key, out);
+    return out;
+  },
 
   /** Look up a station record by its ID. */
   byId(id) {
@@ -3128,11 +3217,16 @@ export const activePlateTrips = {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(plate) DO UPDATE SET
               trip_id = excluded.trip_id,
-              start_time = excluded.start_time,
-              route_name = excluded.route_name,
-              status = excluded.status,
+              start_time = COALESCE(NULLIF(excluded.start_time, ''), start_time),
+              -- The depot list carries no route, status or date. Letting it overwrite a richer
+              -- timetable row with '' left 2,000 live rows with an empty route name.
+              route_name = CASE WHEN excluded.route_name != '' THEN excluded.route_name
+                                WHEN excluded.trip_id = trip_id THEN route_name ELSE '' END,
+              status = CASE WHEN excluded.status != '' THEN excluded.status
+                            WHEN excluded.trip_id = trip_id THEN status ELSE '' END,
               bus_no = excluded.bus_no,
-              date = excluded.date,
+              date = CASE WHEN excluded.date != '' THEN excluded.date
+                          WHEN excluded.trip_id = trip_id THEN date ELSE '' END,
               at = excluded.at`)
         .run(norm, String(tripId), String(start || ''), String(route || ''), String(status || ''), String(busNo || norm), String(date || ''), at);
     } catch {}
