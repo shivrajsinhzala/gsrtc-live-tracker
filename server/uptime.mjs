@@ -58,16 +58,82 @@ export function record(method, ok, ms, error = '', { dataError = false } = {}) {
   services.set(method, s);
 }
 
-function stateOf(s) {
-  if (!s || !s.samples.length) return 'unknown';
-  const failures = s.samples.filter((v) => v === 0).length;
-  // The most recent call carries more weight than the window average: a service that has just
-  // started failing is down now, whatever its hourly figure says.
-  const latest = s.samples[s.samples.length - 1];
-  if (latest === 0 && failures >= 3) return 'down';
-  const uptimePct = ((s.samples.length - failures) / s.samples.length) * 100;
-  if (failures >= 3 || uptimePct < 95) return 'degraded';
+export function stateOf(s) {
+  if (!s || !s.samples || !s.samples.length) return 'unknown';
+
+  let consecutiveSuccesses = 0;
+  let consecutiveFailures = 0;
+  for (let i = s.samples.length - 1; i >= 0; i--) {
+    if (s.samples[i] === 1) {
+      if (consecutiveFailures === 0) consecutiveSuccesses += 1;
+      else break;
+    } else {
+      if (consecutiveSuccesses === 0) consecutiveFailures += 1;
+      else break;
+    }
+  }
+
+  // Sustained hard failure -> down
+  if (consecutiveFailures >= 3) return 'down';
+
+  // Recent evaluation window (last 12 calls) to judge active health
+  const recent = s.samples.slice(-12);
+  const recentFailures = recent.filter((v) => v === 0).length;
+
+  // Severe recent failures -> down
+  if (consecutiveFailures >= 2 && recentFailures >= 4) return 'down';
+
+  // Fully healthy:
+  // - 5+ consecutive successes (fully stabilized after any past issue), OR
+  // - 0 failures in the recent window, OR
+  // - 3+ consecutive successes with at most 1 isolated blip in the recent window
+  if (consecutiveSuccesses >= 5 || recentFailures === 0 || (consecutiveSuccesses >= 3 && recentFailures <= 1)) {
+    return 'ok';
+  }
+
+  // Starting to work: 2+ consecutive successes after prior outage
+  if (consecutiveSuccesses >= 2) {
+    return 'recovering';
+  }
+
+  // Flapping / intermittent failures / latest call failed -> degraded
+  if (consecutiveFailures > 0 || recentFailures >= 2) {
+    return 'degraded';
+  }
+
   return 'ok';
+}
+
+export function calcUptimePct(s, state) {
+  if (!s || !s.samples || !s.samples.length) return null;
+
+  // Evaluate recent window (last 20 samples, matching the visible heartbeat range)
+  const recent = s.samples.slice(-20);
+  const okRecent = recent.filter((v) => v === 1).length;
+  const recentPct = Math.round((okRecent / recent.length) * 100);
+
+  let consecutiveSuccesses = 0;
+  for (let i = s.samples.length - 1; i >= 0; i--) {
+    if (s.samples[i] === 1) consecutiveSuccesses += 1;
+    else break;
+  }
+
+  if (state === 'ok') {
+    if (consecutiveSuccesses >= 5 || recent.every((v) => v === 1)) {
+      return 100;
+    }
+    return Math.max(recentPct, 95);
+  }
+
+  if (state === 'recovering') {
+    return Math.max(recentPct, 100);
+  }
+
+  if (state === 'down') {
+    return Math.min(recentPct, 20);
+  }
+
+  return recentPct;
 }
 
 const median = (arr) => {
@@ -86,12 +152,12 @@ export function snapshot() {
   const list = HEADLINE.map((method) => {
     const s = services.get(method);
     const samples = s?.samples || [];
-    const failures = samples.filter((v) => v === 0).length;
+    const state = stateOf(s);
     return {
       id: method,
       name: LABELS[method] || method,
-      state: stateOf(s),
-      uptimePct: samples.length ? Math.round(((samples.length - failures) / samples.length) * 100) : null,
+      state,
+      uptimePct: calcUptimePct(s, state),
       samples: samples.length,
       // The outcomes themselves, oldest first, so the app can draw a heartbeat rather than
       // quote an average. A run of failures and the same count scattered across an hour mean
@@ -103,7 +169,7 @@ export function snapshot() {
     };
   });
 
-  const rank = { down: 3, degraded: 2, idle: 1, unknown: 0, ok: 0 };
+  const rank = { down: 4, degraded: 3, recovering: 2, idle: 1, unknown: 0, ok: 0 };
   const worst = list.reduce((acc, x) => (rank[x.state] > rank[acc] ? x.state : acc), 'ok');
   // "idle" is an absence of evidence, not a fault; it must not colour the dot amber.
   const overall = worst === 'idle' ? 'ok' : worst;

@@ -1,0 +1,51 @@
+/**
+ * Unit tests for server/uptime.mjs health detection and recovery logic.
+ *
+ *   node --test scripts/test-uptime.mjs
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stateOf, calcUptimePct } from '../server/uptime.mjs';
+
+test('empty or invalid sample returns unknown', () => {
+  assert.equal(stateOf(null), 'unknown');
+  assert.equal(stateOf({ samples: [] }), 'unknown');
+});
+
+test('sustained failures mark service as down', () => {
+  assert.equal(stateOf({ samples: [1, 1, 1, 0, 0, 0] }), 'down');
+  assert.equal(stateOf({ samples: [0, 0, 0] }), 'down');
+  assert.equal(stateOf({ samples: [0, 0, 0, 0] }), 'down');
+});
+
+test('flapping or intermittent failures mark service as degraded', () => {
+  // 1 success, 1 failure alternating
+  assert.equal(stateOf({ samples: [1, 0, 1, 0, 1, 0] }), 'degraded');
+  // Multiple failures in recent window with only 1 recent success
+  assert.equal(stateOf({ samples: [1, 1, 0, 0, 1] }), 'degraded');
+});
+
+test('services recovering after outage are recognized as recovering or ok', () => {
+  // Outage followed by 2 consecutive successes
+  assert.equal(stateOf({ samples: [...Array(20).fill(0), 1, 1] }), 'recovering');
+  assert.equal(calcUptimePct({ samples: [...Array(20).fill(0), 1, 1] }, 'recovering'), 100);
+
+  // Outage followed by 4 consecutive successes (like the user screenshot)
+  assert.equal(stateOf({ samples: [...Array(20).fill(0), 1, 1, 1, 1] }), 'recovering');
+  assert.equal(calcUptimePct({ samples: [...Array(20).fill(0), 1, 1, 1, 1] }, 'recovering'), 100);
+
+  // Outage followed by 5+ consecutive successes is fully ok
+  assert.equal(stateOf({ samples: [...Array(20).fill(0), 1, 1, 1, 1, 1] }), 'ok');
+  assert.equal(calcUptimePct({ samples: [...Array(20).fill(0), 1, 1, 1, 1, 1] }, 'ok'), 100);
+});
+
+test('healthy services with isolated single blip remain ok', () => {
+  assert.equal(stateOf({ samples: [1, 1, 1, 1, 0, 1, 1, 1, 1] }), 'ok');
+  assert.ok(calcUptimePct({ samples: [1, 1, 1, 1, 0, 1, 1, 1, 1] }, 'ok') >= 95);
+});
+
+test('fully healthy service returns ok and 100%', () => {
+  assert.equal(stateOf({ samples: Array(20).fill(1) }), 'ok');
+  assert.equal(calcUptimePct({ samples: Array(20).fill(1) }, 'ok'), 100);
+});

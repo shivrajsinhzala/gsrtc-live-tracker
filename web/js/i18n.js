@@ -381,13 +381,15 @@ const en = {
   usuallyAt: 'Usually {what} at this hour · from {n} reports',
   filterDeparted: 'Already left', departedHint: 'Buses that left the origin — still catchable further along',
   statusTitle: 'Service status', statusSubtitle: 'Live from GSRTC systems',
-  statusOk: 'All systems normal', statusDegraded: 'Some services are slow',
+  statusOk: 'All systems normal', statusRecovering: 'API starting to work', statusDegraded: 'Some services are slow',
   statusDown: 'GSRTC is not responding', statusUnknown: 'Checking…',
   statusLimited: 'Live tracking unavailable',
   statusUptime: '{pct}% answering', statusNotChecked: 'not used recently',
   statusChecks: '{n} recent calls',
   statusLastOk: 'last worked {ago}',
+  statusRecoveringNote: 'starting to respond',
   statusBlurb_ok: 'Everything is answering normally. Live positions and timetables are current.',
+  statusBlurb_recovering: 'GSRTC services are starting to respond again. Live positions and timetables are coming back online.',
   statusBlurb_degraded: 'Some GSRTC services are failing or slow, so parts of the app may be '
     + 'empty or out of date. Nothing is wrong with your connection.',
   statusBlurb_down: 'GSRTC\u2019s system is not answering. Bus positions and timetables come from '
@@ -962,13 +964,15 @@ const gu = {
   usuallyAt: 'આ સમયે સામાન્ય રીતે {what} · {n} રિપોર્ટ પરથી',
   filterDeparted: 'ઉપડી ગયેલી', departedHint: 'મૂળ સ્ટેશનેથી ઉપડી ગયેલી બસ — આગળના સ્ટોપથી પકડી શકાય',
   statusTitle: 'સેવા સ્થિતિ', statusSubtitle: 'GSRTC સિસ્ટમમાંથી લાઇવ',
-  statusOk: 'બધું બરાબર ચાલે છે', statusDegraded: 'કેટલીક સેવાઓ ધીમી છે',
+  statusOk: 'બધું બરાબર ચાલે છે', statusRecovering: 'API શરૂ થઈ રહ્યું છે', statusDegraded: 'કેટલીક સેવાઓ ધીમી છે',
   statusDown: 'GSRTC જવાબ આપતું નથી', statusUnknown: 'તપાસી રહ્યા છીએ…',
   statusLimited: 'લાઇવ ટ્રેકિંગ ઉપલબ્ધ નથી',
   statusUptime: '{pct}% જવાબ આપે છે', statusNotChecked: 'હમણાં વપરાયું નથી',
   statusChecks: '{n} તાજેતરની કૉલ',
   statusLastOk: 'છેલ્લે ચાલ્યું {ago}',
+  statusRecoveringNote: 'ફરી શરૂ થઈ રહ્યું છે',
   statusBlurb_ok: 'બધું બરાબર જવાબ આપે છે. લાઇવ લોકેશન અને સમયપત્રક અદ્યતન છે.',
+  statusBlurb_recovering: 'GSRTC સેવાઓ ફરી શરૂ થઈ ગઈ છે. લાઇવ લોકેશન અને સમયપત્રક ફરી ઉપલબ્ધ થઈ રહ્યા છે.',
   statusBlurb_degraded: 'GSRTC ની કેટલીક સેવાઓ નિષ્ફળ કે ધીમી છે, તેથી એપના કેટલાક ભાગ ખાલી કે '
     + 'જૂના દેખાઈ શકે. તમારા કનેક્શનમાં કોઈ વાંધો નથી.',
   statusBlurb_down: 'GSRTC ની સિસ્ટમ જવાબ આપતી નથી. બસનું લોકેશન અને સમયપત્રક તેમની પાસેથી જ આવે '

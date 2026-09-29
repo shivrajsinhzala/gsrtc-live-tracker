@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.27',
+    version: '3.2.28',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Accurate service health detection: instant recovery recognition so that services returning to green are immediately reflected as operational, eliminating delayed degraded warnings.',
+        gu: 'સચોટ સેવા સ્થિતિ: API ફરી શરૂ થતાં જ તરત જ ગ્રીન સ્થિતિ દેખાય છે અને બિનજરૂરી ધીમી સેવાઓની ચેતવણી દૂર કરવામાં આવી છે.',
+      },
+      {
+        en: 'Monetization & ad placement: integrated optimized high-RPM AdSense units.',
+        gu: 'મોનેટાઇઝેશન અને જાહેરાતો: સુધારેલ હાઇ-આરપીએમ એડસેન્સ યુનિટ્સ ઉમેરવામાં આવ્યા.',
+      },
+    ],
+  },
+  {
+    version: '3.2.27',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Admin date window selector fix: responsive mobile bottom sheet with backdrop overlay, eliminating viewport overflow issues on phones and tablets.',

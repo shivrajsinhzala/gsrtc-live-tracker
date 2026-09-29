@@ -3635,6 +3635,8 @@ body.tour-open { overflow: hidden; }
   position: relative;
   width: 8px; height: 8px; border-radius: 50%; background: var(--live-dot); flex: none;
 }
+.status-dot.recovering { color: var(--live-dot-ink, #12704a); border-color: color-mix(in srgb, var(--live-dot) 40%, transparent); }
+.status-dot.recovering .sd-light { background: var(--live-dot); }
 .status-dot.degraded { color: var(--warn, #a8641c); border-color: color-mix(in srgb, var(--warn, #a8641c) 40%, transparent); }
 .status-dot.degraded .sd-light { background: var(--warn, #a8641c); }
 /* Live GPS is gated behind the operator's app; schedules and crew still work. Amber, not red —
@@ -3670,6 +3672,7 @@ body.tour-open { overflow: hidden; }
   font-variant-numeric: tabular-nums;
   background: color-mix(in srgb, var(--live-dot) 16%, transparent); color: var(--live-dot-ink, #12704a);
 }
+.svc-pct.recovering { background: color-mix(in srgb, var(--live-dot) 16%, transparent); color: var(--live-dot-ink, #12704a); }
 .svc-pct.degraded { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
 .svc-pct.down { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .svc-pct.unknown, .svc-pct.idle { background: var(--surface-2); color: var(--ink-3); }
@@ -4054,6 +4057,11 @@ body.tour-open { overflow: hidden; }
 }
 .note.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .note.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.note.ok, .note.recovering {
+  background: color-mix(in srgb, var(--live-dot) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--live-dot) 25%, transparent);
+}
+.note.ok svg, .note.recovering svg { color: var(--live-dot-ink, #12704a); }
 .note svg { flex: none; margin-top: 1px; }
 
 /* ---------------------------------------------------------- alert sheet */

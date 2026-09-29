@@ -22,7 +22,7 @@ let snapshot = null;
 let timer = null;
 
 const LABEL = {
-  ok: 'statusOk', degraded: 'statusDegraded', down: 'statusDown', unknown: 'statusUnknown',
+  ok: 'statusOk', recovering: 'statusRecovering', degraded: 'statusDegraded', down: 'statusDown', unknown: 'statusUnknown',
   limited: 'statusLimited',
 };
 
@@ -181,15 +181,17 @@ function open() {
       s.medianMs != null ? `${s.medianMs} ms` : '',
       (s.state === 'down' || s.state === 'degraded') && s.lastOkAt
         ? t('statusLastOk', { ago: since(s.lastOkAt) }) : '',
+      s.state === 'recovering' ? t('statusRecoveringNote') : '',
     ].filter(Boolean).join(' · ')
     : t('statusNotChecked'))}</div>`;
   }).join('');
 
+  const isHealthy = snapshot.overall === 'ok' || snapshot.overall === 'recovering';
   const body = document.createElement('div');
   body.className = 'flow sheet-pad';
   body.innerHTML = `
-    <div class="note${snapshot.overall === 'ok' ? '' : ' warn'}">
-      ${icon(snapshot.overall === 'ok' ? 'check' : 'alert', 'i i-sm')}
+    <div class="note${isHealthy ? (snapshot.overall === 'recovering' ? ' recovering' : ' ok') : ' warn'}">
+      ${icon(isHealthy ? 'check' : 'alert', 'i i-sm')}
       <div>${esc(t(`statusBlurb_${snapshot.overall}`))}</div>
     </div>
     <div class="svc-list">${rows}</div>
