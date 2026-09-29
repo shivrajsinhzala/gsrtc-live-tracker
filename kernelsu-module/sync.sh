@@ -193,6 +193,19 @@ fi
 # First minting attempt
 if ! mint_token 15; then
     log "Failed: Token was not minted within timeout. Play Integrity check may have failed or fingerprint blocked."
+
+    _fails=0; [ -f "$FAIL_COUNT_FILE" ] && _fails=$(cat "$FAIL_COUNT_FILE" 2>/dev/null)
+    _last=0;  [ -f "${MODDIR}/last_refresh" ] && _last=$(cat "${MODDIR}/last_refresh" 2>/dev/null)
+    case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
+    case "$_last"  in ''|*[!0-9]*) _last=0 ;; esac
+    _now=$(date +%s)
+    if [ "$_fails" -ge "${REFRESH_BACKOFF_AFTER:-3}" ] && [ $((_now - _last)) -lt "${REFRESH_MIN_GAP_SEC:-900}" ]; then
+        log "Backing off: ${_fails} failed cycles in a row. Next fingerprint refresh in $(( ${REFRESH_MIN_GAP_SEC:-900} - (_now - _last) ))s; a plain mint is retried every cycle."
+        record_fail "mint a token (Play Integrity check rejected)"
+        exit 2
+    fi
+    echo "$_now" > "${MODDIR}/last_refresh"
+
     check_device_integrity
 
     # Automatically fetch fresh fingerprint from Integrity Box

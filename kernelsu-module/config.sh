@@ -24,6 +24,15 @@ TOKEN_KEY="C+DTwooa4b+0iU3wv4CV3g=="
 # in time -- which is what broke the app.
 MINT_INTERVAL_SEC=180  # 3 minutes, fixed
 
+# Fingerprint-refresh backoff. Every failed cycle used to kill Google Play Services and re-roll
+# the spoofed fingerprint, every 3 minutes, for as long as minting kept failing (on 2026-09-29 it
+# cycled through ten different Pixel profiles in an hour while the real cause was a revoked
+# attestation keybox that no fingerprint can fix). After REFRESH_BACKOFF_AFTER failed cycles in a
+# row a refresh is attempted at most every REFRESH_MIN_GAP_SEC; a plain mint is still tried every
+# cycle, so recovery is noticed within one interval of a valid keybox being installed.
+REFRESH_BACKOFF_AFTER=3
+REFRESH_MIN_GAP_SEC=900
+
 # Partial wakelock tag. The daemon holds this so the CPU cannot fully suspend under Doze.
 WAKELOCK_TAG="st_token_bridge"
 

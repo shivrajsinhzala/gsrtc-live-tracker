@@ -17,6 +17,8 @@ echo "[$(date '+%Y-%m-%d %H:%M:%S')] KernelSU ST Tracker Bridge service initiali
 
 # Make helper scripts executable
 chmod 755 "${MODDIR}"/*.sh
+# The blanket chmod above would leave the bridge secret world-readable; tighten it again.
+[ -f "${MODDIR}/secrets.sh" ] && chmod 600 "${MODDIR}/secrets.sh"
 
 # Hold a partial wakelock immediately and exempt the GSRTC app from Doze so the very first
 # refresh window (before the daemon settles) is already protected.
