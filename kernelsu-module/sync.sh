@@ -113,6 +113,8 @@ mint_token() {
     # Ensure device idle / Doze is disabled and wake up display if asleep
     dumpsys deviceidle disable >/dev/null 2>&1
     input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+    wm dismiss-keyguard >/dev/null 2>&1
+    input keyevent 82 >/dev/null 2>&1
 
     # 2. Launch SplashActivity to trigger Play Integrity check
     log "Triggering SplashActivity to mint new token (timeout: ${timeout}s)..."
@@ -137,9 +139,43 @@ mint_token() {
     [ "$MINTED" -eq 1 ] && [ -n "$CIPHER" ]
 }
 
+LOCK_FILE="${DIR}/.sync.lock"
+# A full cycle is two mint attempts (15s + 18s), a possible fingerprint refresh, and the push, so
+# it can legitimately run well past a minute. Only a lock older than this is treated as wedged.
+LOCK_STALE_SEC=240
+if [ -f "$LOCK_FILE" ]; then
+    PID=$(cat "$LOCK_FILE" 2>/dev/null)
+    if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+        LOCK_AGE=$(( $(date +%s) - $(stat -c %Y "$LOCK_FILE" 2>/dev/null || date +%s) ))
+        if [ "$LOCK_AGE" -lt "$LOCK_STALE_SEC" ]; then
+            [ "$VERBOSE" -eq 1 ] && echo "Sync already running (PID $PID, ${LOCK_AGE}s old). Skipping."
+            exit 0
+        fi
+        # PIDs get recycled: only kill it if it really is a sync.sh, never some unrelated process.
+        if tr '\0' ' ' < "/proc/${PID}/cmdline" 2>/dev/null | grep -q 'sync\.sh'; then
+            log "Warning: Stale lock detected (PID $PID, ${LOCK_AGE}s old). Overriding."
+            kill -9 "$PID" 2>/dev/null
+        else
+            log "Lock PID $PID is not a sync.sh process (recycled PID); ignoring stale lock."
+        fi
+    fi
+fi
+echo "$$" > "$LOCK_FILE"
+trap 'rm -f "$LOCK_FILE"' EXIT INT TERM
+
 acquire_wakelock
 rotate_log
 log "=== Starting token refresh cycle ==="
+
+if [ ! -f "$PREFS_PATH" ]; then
+    log "GSRTC app preferences not found at $PREFS_PATH. Launching SplashActivity to initialize..."
+    dumpsys deviceidle disable >/dev/null 2>&1
+    input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+    wm dismiss-keyguard >/dev/null 2>&1
+    am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+    sleep 3
+    am force-stop "$APP_PKG" 2>/dev/null
+fi
 
 if [ ! -f "$PREFS_PATH" ]; then
     log "Error: GSRTC app preferences not found at $PREFS_PATH"

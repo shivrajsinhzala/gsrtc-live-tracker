@@ -5,7 +5,11 @@
 SERVER_URL="https://tracker.shivrajsinh.in"
 
 # Admin password for /api/internal/token
-ADMIN_PASSWORD="9925645826"
+# ADMIN_PASSWORD is deliberately NOT stored here (this file is committed). It lives in
+# secrets.sh next to this file, which is git-ignored; see secrets.sh.example.
+_SECRETS="$(dirname "${BASH_SOURCE:-$0}")/secrets.sh"
+[ -f "$_SECRETS" ] || _SECRETS="/data/adb/modules/st-token-bridge/secrets.sh"
+[ -f "$_SECRETS" ] && . "$_SECRETS"
 
 # Package name and preferences
 APP_PKG="com.infiniumsolutionzgsrtc.myapplication"

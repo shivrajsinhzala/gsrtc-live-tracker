@@ -33,6 +33,23 @@ plog() {
     fi
 }
 
+# Kick a token refresh, at most once a minute across every worker. Defined at top level on
+# purpose: run_job and poll_worker both run in background subshells, and a function defined
+# inside one of them is invisible to the other (the needsToken path once failed with
+# "trigger_sync: not found" for exactly that reason).
+trigger_sync() {
+    _reason="$1"
+    _now=$(date +%s)
+    _last=0
+    [ -f "${TMP}/last_sync_trigger" ] && _last=$(cat "${TMP}/last_sync_trigger" 2>/dev/null)
+    case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
+    if [ $((_now - _last)) -ge 60 ]; then
+        echo "$_now" > "${TMP}/last_sync_trigger"
+        plog "Triggering sync (${_reason})..."
+        sh "${DIR}/sync.sh" >/dev/null 2>&1 &
+    fi
+}
+
 # Run one job end to end: curl the upstream from this phone, then post the response back. Called in
 # the background per job so a whole batch runs concurrently — otherwise the tail of a batch blows
 # past the server's per-job timeout (live vehicle polls only get 9s). Uses per-id temp files so
@@ -57,7 +74,7 @@ run_job() {
     # If upstream returned 401 Unauthorized, notify/trigger token refresh proactively
     if [ "$_status" -eq 401 ]; then
         plog "job ${_jid}: auth failure (HTTP 401) from upstream! Triggering token refresh..."
-        sh "${DIR}/sync.sh" >/dev/null 2>&1 &
+        trigger_sync "job 401"
     fi
 
     # Assemble the result JSON as a file: {"id":..,"status":..,"bodyB64":"<base64 of response>"}.
@@ -102,8 +119,8 @@ poll_worker() {
 
         # If server indicated token refresh is needed (e.g. after auth error or expiry)
         if echo "$RESP" | grep -q '"needsToken":true'; then
-            plog "[w${_wid}] Server flagged needsToken=true. Triggering sync..."
-            sh "${DIR}/sync.sh" >/dev/null 2>&1 &
+            plog "[w${_wid}] Server flagged needsToken=true."
+            trigger_sync "needsToken"
         fi
 
         # Pull the base64 job blob out with a single grep (base64 has no quotes, so this is safe).

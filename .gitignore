@@ -18,3 +18,8 @@ twa/app/
 twa/.gradle/
 twa/build/
 twa/store_icon.png
+
+# token bridge secret (see kernelsu-module/secrets.sh.example)
+kernelsu-module/secrets.sh
+.env.bak
+.mcp.json
