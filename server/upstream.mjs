@@ -432,9 +432,18 @@ async function attempt(service, method, params) {
         });
       }
 
+      // "INVALID AUTHENTICATION." is ambiguous: for a vehicle lookup it means "bus not running", but a
+      // rejected token can produce the same sentence. While other calls are being 401'd it is the
+      // token, so it must count as a failure and must not end the rejection streak.
+      const authSentinel = /INVALID AUTHENTICATION/i.test(text.slice(0, 400));
+      if (res.ok && authSentinel && authBreaker.status().rejectedTokens > 0) {
+        authBreaker.recordRejected(token);
+        tokenProvider.markTokenRequested();
+        throw new UpstreamError(`${method}: attestation token rejected`, 401, text.slice(0, 160));
+      }
       // Only a real 2xx counts as the operator accepting the token: a 403 is the edge block, not
       // an answer about the token, and must not end a rejection streak.
-      if (res.ok) authBreaker.recordAccepted(token);
+      if (res.ok && !authSentinel) authBreaker.recordAccepted(token);
       if (res.status === 401) {
         authBreaker.recordRejected(token);
         tokenProvider.markTokenRequested();
@@ -633,10 +642,18 @@ export const gsrtc = {
         });
         const rows = formatTripAsVehicleStatus(vehicleNo, details, { tripId: activeTripId, start: activeStart });
         if (rows && rows.length) {
-          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+          // "Live bus positions" is healthy only when the operator really handed us a GPS fix. A
+          // scheduled trip with no coordinates yet is not a fault, so it is simply not counted.
+          if (rows[0].Status === 'Running') uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
           return rows;
         }
       } catch (err) {
+        // Not being able to get a position IS the failure this method reports, whatever we manage
+        // to show instead. Before this, only successes were recorded here, so during the 2026-09-29
+        // outage the panel kept its old green bars and then a substitute record made it worse.
+        if (err.status !== 404) {
+          uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
+        }
         if (err.status !== 404 && err.status !== 502) throw err;
       }
     }
@@ -645,7 +662,8 @@ export const gsrtc = {
     try {
       const dispatch = conductors.lookupDispatch(vehicleNo);
       if (dispatch) {
-        uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+        // Deliberately NOT recorded as a success: a dispatch record has no GPS position. Counting it
+        // made "Live bus positions" read 100% while the operator was rejecting every request.
         return [{
           VehicleNo: dispatch.plateFormatted || vehicleNo,
           Status: 'Running (Dispatch Tracked)',

@@ -83,3 +83,12 @@ The server changes are backward compatible with the module currently on the phon
 2. **Before** that, create `/data/adb/modules/st-token-bridge/secrets.sh` (see `secrets.sh.example`), or the new `config.sh` has no password. It must contain either the current dashboard password or, better, a new `BRIDGE_SECRET`.
 3. To rotate: set `BRIDGE_SECRET=<long random>` in the VM `.env` and restart; put the same value in the phone's `secrets.sh`; confirm the phone still polls (`/api/health` -> `phoneProxy.lastPollAgoSeconds`); then set `BRIDGE_SECRET_ONLY=1` so the old dashboard password stops working on the machine endpoints. The old value appears in git history and looks like a personal phone number, so change the dashboard password as well.
 4. Restart the module daemon (or reboot) and watch `bridge.log` for a normal 3-minute cycle.
+
+## 2026-09-29 (evening): "wrong location" and "live shown as working when everything is offline" (user report)
+
+Root cause, confirmed in code and reproduced live (status page showed `Live bus positions` 100% while every other method was at 0%):
+- `gsrtc.vehicleStatus` recorded a *success* for the dispatch fallback (a record with no GPS), and only ever recorded successes on the failure path, so the panel kept its old green bars.
+- `INVALID AUTHENTICATION.` (which means "bus not running" for a vehicle lookup) can also be what a rejected token looks like; it was counted as an answered/healthy reply and ended the rejection streak.
+- `/api/vehicle` returned old cached copies (up to ~5.5 min past TTL), the tracker's last snapshot, depot-derived guesses, dispatch records and last-known station coordinates all looking like a live fix, and the client stamped every arrival "now" (`Live, updated 12s ago`, which was the time of *our poll*).
+
+Fixed in 3.2.30: `/api/vehicle` now returns `meta: { asOf, source, stale }` (`server/position-meta.mjs`); the client stamps fixes with `asOf`, shows "No GPS signal" + real age when stale, and skips arrival alerts on stale data; the vehicle health metric counts only real GPS fixes and records failures; `INVALID AUTHENTICATION.` during a rejection streak is a failure. Not verifiable here: a per-bus comparison with the official app's position (the bus in the screenshots was idle by the time I looked).

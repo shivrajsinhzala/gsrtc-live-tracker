@@ -197,3 +197,27 @@ test('the bridge secret is accepted next to the dashboard password, wrong ones a
   assert.equal(admin.checkBridgeSecret(undefined), false);
   assert.equal(admin.checkPassword('bridge-secret-long-random'), false, 'the bridge secret never opens the dashboard');
 });
+
+/* ---------------------------------------------------------------- position trust */
+// A stale/fallback position must never be presentable as live.
+test('positionMeta: only a recently confirmed position is fresh', async () => {
+  const { positionMeta, POSITION_STALE_MS } = await import('../server/position-meta.mjs');
+  const now = 1_000_000;
+  assert.equal(positionMeta(now - 5_000, 'live', false, now).stale, false);
+  assert.equal(positionMeta(now - POSITION_STALE_MS - 1, 'live', false, now).stale, true, 'old is stale whatever served it');
+  assert.equal(positionMeta(now - 1_000, 'cache', true, now).stale, true, 'the server says it served past-TTL data');
+  const fb = positionMeta(null, 'fallback', false, now);
+  assert.equal(fb.asOf, null);
+  assert.equal(fb.stale, true, 'no confirmed fix at all (dispatch record, depot guess, station) is never live');
+});
+
+/* ---------------------------------------------------------------- live-positions health */
+test('a dispatch fallback does not count as a successful live position', async () => {
+  const uptime = await import('../server/uptime.mjs');
+  const before = uptime.snapshot().services.find((x) => x.id === 'GetVehicleCurrentStatus_V1')?.beats.length || 0;
+  const { gsrtc } = await import('../server/upstream.mjs');
+  // No trip id and no known plate: nothing to resolve, so this walks straight to the fallbacks.
+  await gsrtc.vehicleStatus('GJ-01-AA-0001', '2026-09-29').catch(() => {});
+  const after = uptime.snapshot().services.find((x) => x.id === 'GetVehicleCurrentStatus_V1')?.beats.length || 0;
+  assert.equal(after, before, 'the fallback path must not add a success');
+});

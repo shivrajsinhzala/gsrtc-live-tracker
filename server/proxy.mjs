@@ -52,6 +52,7 @@ import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
 import * as tokenProvider from './token-provider.mjs';
 import { authBreaker } from './auth-breaker.mjs';
+import { positionMeta } from './position-meta.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
@@ -135,7 +136,9 @@ const pending = new Map();
 async function cached(key, ttlMs, fn, { staleMs = 0 } = {}) {
   const entry = cache.peek(key);
 
-  if (entry?.fresh) return { data: entry.value, hit: true };
+  // `fetchedAt` is when the operator last actually answered for this key (expiry minus its TTL).
+  // Callers that show a position need it: a cached copy is not "now", however quickly it was served.
+  if (entry?.fresh) return { data: entry.value, hit: true, fetchedAt: entry.expires - ttlMs };
 
   if (entry && staleMs && Date.now() - entry.expires < staleMs) {
     if (!pending.has(key)) {
@@ -145,14 +148,14 @@ async function cached(key, ttlMs, fn, { staleMs = 0 } = {}) {
         .finally(() => pending.delete(key));
       pending.set(key, refresh);
     }
-    return { data: entry.value, hit: true, stale: true };
+    return { data: entry.value, hit: true, stale: true, fetchedAt: entry.expires - ttlMs };
   }
 
-  if (pending.has(key)) return { data: await pending.get(key), hit: true };
+  if (pending.has(key)) return { data: await pending.get(key), hit: true, fetchedAt: Date.now() };
   const promise = fn().then((data) => { cache.set(key, data, ttlMs); return data; })
     .finally(() => pending.delete(key));
   pending.set(key, promise);
-  return { data: await promise, hit: false };
+  return { data: await promise, hit: false, fetchedAt: Date.now() };
 }
 
 /* ------------------------------------------------------------------ rate limit */
@@ -728,7 +731,7 @@ const routes = {
       if (record.count > 360) {
         const tracked = tracker.get(plate);
         if (tracked?.row) {
-          return { body: { vehicle: tracked.row, track: await trackPayload(tracked) }, ttl: 30 };
+          return { body: { vehicle: tracked.row, track: await trackPayload(tracked), meta: positionMeta(tracked.updatedAt, 'tracker', true) }, ttl: 30 };
         }
         throw new BadRequest('Tracking paused due to continuous polling. Please refresh.', 429);
       }
@@ -743,18 +746,25 @@ const routes = {
 
     const tracked = today ? tracker.get(plate) : null;
     if (tracked?.row && Date.now() - tracked.updatedAt < TTL.vehicle) {
-      return { body: { vehicle: tracked.row, track: await trackPayload(tracked) }, ttl: 5 };
+      return { body: { vehicle: tracked.row, track: await trackPayload(tracked), meta: positionMeta(tracked.updatedAt, 'tracker') }, ttl: 5 };
     }
+
+    // What the client is told about how much to trust this position. It used to be silent: an old
+    // cached copy, the tracker's last snapshot, a depot-derived guess and a dispatch record with no
+    // GPS all came back looking exactly like a live fix, and the app stamped them "now".
+    let meta = positionMeta(null, 'fallback');
 
     let row = null;
     try {
       const cacheKey = `veh:${plate}:${date}${tripId ? `:${tripId}` : ''}`;
-      const { data } = await cached(cacheKey, TTL.vehicle,
+      const { data, fetchedAt, stale } = await cached(cacheKey, TTL.vehicle,
         () => gsrtc.vehicleStatus(plate, date, { tripId, start }), { staleMs: STALE.vehicle });
       row = Array.isArray(data) ? data[0] || null : null;
+      meta = positionMeta(fetchedAt, stale ? 'cache' : 'live', stale);
     } catch (err) {
       if (tracked?.row) {
         row = { ...tracked.row, isStale: true };
+        meta = positionMeta(tracked.updatedAt, 'tracker', true);
       } else {
         // Cold lookup fallback: check if we know this plate's home depot or past stations
         const depotCandidates = db.activePlateTrips.findDepotsForPlate(plate);
@@ -775,6 +785,7 @@ const routes = {
                 const retryData = await cached(`veh:${plate}:${date}:${resolved.tripId}`, TTL.vehicle,
                   () => gsrtc.vehicleStatus(plate, date, { tripId: resolved.tripId, start: resolved.start }));
                 row = Array.isArray(retryData.data) ? retryData.data[0] || null : null;
+                if (row) meta = positionMeta(retryData.fetchedAt, 'live');
               }
             } catch {}
           }
@@ -816,7 +827,7 @@ const routes = {
         }
       }
     }
-    return { body: { vehicle: row, track: tracked ? await trackPayload(tracked) : null }, ttl: 5 };
+    return { body: { vehicle: row, track: tracked ? await trackPayload(tracked) : null, meta }, ttl: 5 };
   },
 
   /**

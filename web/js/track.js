@@ -965,7 +965,7 @@ async function poll() {
       lastCrowdFetchedAt = Date.now();
       refreshCrowd(mine);
     }
-    const { vehicle, track } = await api.vehicle(mine, {
+    const { vehicle, track, meta } = await api.vehicle(mine, {
       focus: true,
       tripId: trip?.tripId,
       start: trip?.start,
@@ -975,7 +975,7 @@ async function poll() {
     consecutive404 = 0;
     lastTrack = track || null;
     if (track?.fixes?.length) adoptServerFixes(track.fixes, track.trail);
-    handleRow(vehicle, track);
+    handleRow(vehicle, track, meta);
     if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
   } catch (e) {
     if (e?.kind === 'abort' || e?.name === 'AbortError' || (e instanceof ApiError && e.kind === 'abort') || controller?.signal?.aborted) return;
@@ -1125,7 +1125,7 @@ function hasLiveRouteInfo(row) {
     || clean(row.ETA) || clean(row.LastBusStation) || clean(row.DepartureDateTime));
 }
 
-function handleRow(row, trackData = lastTrack) {
+function handleRow(row, trackData = lastTrack, meta = null) {
   if (!row) return render(null, null);
 
   clarity.event(clarity.SmartEvents.TRACK_BUS_LOADED);
@@ -1160,10 +1160,21 @@ function handleRow(row, trackData = lastTrack) {
       pos = fixes[fixes.length - 1];
     } else {
       const prev = fixes[fixes.length - 1];
-      if (!prev || haversineKm(prev, pos) > 0.002) { fixes.push({ ...pos, at: Date.now() }); renderFabs(); }
+      // When was this position actually confirmed? The server says so (`meta.asOf`). Stamping every
+      // arrival "now" made a 5-minute-old cached position, a depot-derived guess or a station's
+      // coordinates read as a live fix ("Live, updated 12s ago") while the operator was down and the
+      // official app showed the bus somewhere else. No `meta` means an older server: as before.
+      const fixAt = meta ? (meta.asOf || 0) : Date.now();
+      if (fixAt && (!prev || (haversineKm(prev, pos) > 0.002 && fixAt >= prev.at))) {
+        fixes.push({ ...pos, at: fixAt });
+        renderFabs();
+      }
       if (fixes.length > TRAIL_MAX) fixes.shift();
-      store.lastSeen.put(plate, { lat, lng, row });
-      alerts.check(plate, pos, typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0));
+      if (fixAt) store.lastSeen.put(plate, { lat, lng, row, at: fixAt });
+      // An arrival alert built on an old position would fire, or stay silent, at the wrong moment.
+      if (!(meta && meta.stale)) {
+        alerts.check(plate, pos, typeof row.Speed === 'number' ? row.Speed : (parseFloat(row.Speed) || 0));
+      }
     }
     // The map is the one part of this screen that can fail on its own — it depends on layout
     // and on a third-party library, neither of which the arriving data has any say over.

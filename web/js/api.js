@@ -326,7 +326,9 @@ export const api = {
     if (start) params.set('start', start);
     const query = params.toString();
     const body = await get(`/api/vehicle/${q(plate)}${query ? `?${query}` : ''}`, opts);
-    return { vehicle: body?.vehicle || null, track: body?.track || null };
+    // `meta` says how old the position really is and where it came from ({ asOf, source, stale });
+    // it is absent from an older server, which callers must treat as "as fresh as this response".
+    return { vehicle: body?.vehicle || null, track: body?.track || null, meta: body?.meta || null };
   },
 
   /** Every bus currently running between two stations, positioned — powers the route map. */

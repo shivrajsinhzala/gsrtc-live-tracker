@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.29',
+    version: '3.2.30',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Honest live status: when the operator cannot give a fresh GPS position, the app now says "No GPS signal" with how old the last position is, instead of showing "Live".',
+        gu: 'સાચી લાઇવ સ્થિતિ: જ્યારે ઓપરેટર તરફથી તાજું GPS સ્થાન ન મળે, ત્યારે એપ "લાઇવ" બતાવવાને બદલે છેલ્લું સ્થાન કેટલું જૂનું છે તે સાથે "GPS સિગ્નલ નથી" બતાવે છે.',
+      },
+      {
+        en: 'The service status page no longer reports live bus positions as working while the operator is down.',
+        gu: 'ઓપરેટર બંધ હોય ત્યારે સર્વિસ સ્ટેટસ પેજ હવે લાઇવ બસ પોઝિશન ચાલુ હોવાનું બતાવતું નથી.',
+      },
+    ],
+  },
+  {
+    version: '3.2.29',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Searching for Vadodara now finds the right bus station, and older saved or shared Vadodara routes work again.',

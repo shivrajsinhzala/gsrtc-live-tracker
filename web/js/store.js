@@ -217,7 +217,9 @@ export const lastSeen = {
   /** Returns all cached entries as { [plate]: { lat, lng, row, at } }. */
   all: () => state.lastSeen,
   put(plate, data) {
-    state.lastSeen[plate] = { ...data, at: Date.now() };
+    // Keep the caller's fix time: the offline card says "updated N ago" from this, and it must be
+    // the age of the position, not the moment it was written down.
+    state.lastSeen[plate] = { ...data, at: data.at || Date.now() };
     // keep the map small; only the last dozen buses matter offline
     const keys = Object.keys(state.lastSeen);
     if (keys.length > 12) {
