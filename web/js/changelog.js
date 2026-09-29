@@ -8,9 +8,31 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.28',
+    version: '3.2.29',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Searching for Vadodara now finds the right bus station, and older saved or shared Vadodara routes work again.',
+        gu: 'વડોદરા શોધતાં હવે સાચું બસ સ્ટેશન મળે છે, અને જૂના સાચવેલા કે શેર કરેલા વડોદરા રૂટ ફરી કામ કરે છે.',
+      },
+      {
+        en: 'Station boxes now keep the station you picked when you tap back into them.',
+        gu: 'સ્ટેશન બોક્સમાં ફરી ટેપ કરવા પર તમે પસંદ કરેલું સ્ટેશન હવે જળવાઈ રહે છે.',
+      },
+      {
+        en: 'Steadier live tracking during operator outages, and bus arrival history no longer counts the same stop twice.',
+        gu: 'ઓપરેટરની ખામી દરમિયાન લાઇવ ટ્રેકિંગ વધુ સ્થિર રહે છે, અને બસ આગમન ઇતિહાસમાં એક જ સ્ટોપ બે વાર ગણાતો નથી.',
+      },
+      {
+        en: 'Privacy: the mobile number used to view a ticket is no longer stored.',
+        gu: 'ગોપનીયતા: ટિકિટ જોવા માટે વપરાયેલ મોબાઇલ નંબર હવે સંગ્રહિત કરવામાં આવતો નથી.',
+      },
+    ],
+  },
+  {
+    version: '3.2.28',
+    date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
     items: [
       {
         en: 'Accurate service health detection: instant recovery recognition so that services returning to green are immediately reflected as operational, eliminating delayed degraded warnings.',

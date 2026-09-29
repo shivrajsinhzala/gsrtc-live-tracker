@@ -16,9 +16,18 @@ const UNFILLED_FALLBACK_MS = 12000;
 const CLIENT = 'ca-pub-7164999486301748';
 const DEFAULT_UNIT = '8460038937';
 
+/*
+ * What the numbers actually say (AdSense, 2026-09-01..29, whole account $28.84):
+ *  - Every manual unit earns roughly $0.10-$0.22 per 1,000 impressions. An earlier note here said
+ *    "$30+ RPM" for two of them, about a hundred times too high, and units were re-pointed on that basis.
+ *  - Auto Ads (anchor, vignette, in-page) produce 82% of revenue; manual units 18%.
+ *  - Viewability, not which unit id is used, is what separates units: bottom-of-screen ones are
+ *    21-43% viewable, top/in-content ones 67-82%.
+ * Measure again (AdSense report by AD_UNIT_NAME and by AD_FORMAT_NAME) before moving units.
+ */
 const AD_UNITS = {
-  'home-top': '5213571252',        // Home — top compact banner (high-paying in-content unit: $30+ RPM)
-  'routes-top': '2791501592',      // Routes — top compact banner (bannerad unit: $25+ RPM)
+  'home-top': '5213571252',        // Home — top compact banner (measured Sep 2026: RPM ~$0.22, 71% viewable)
+  'routes-top': '2791501592',      // Routes — top compact banner (bannerad: RPM ~$0.13, 82% viewable)
   'home-bottom': '6237686340',      // Home — below saved/recent sections
   'track-bottom': '4042767848',     // Track — under the live status card
   'routes-bottom': '1274326246',    // Routes — under timetable results

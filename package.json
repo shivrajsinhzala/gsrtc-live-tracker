@@ -1,6 +1,6 @@
 {
   "name": "gsrtc-live-tracker",
-  "version": "3.2.28",
+  "version": "3.2.29",
   "description": "Clean, live-first PWA for Gujarat State Road Transport Corporation (GSRTC) buses — built for daily commuters.",
   "type": "module",
   "private": true,
@@ -15,7 +15,7 @@
     "badge": "node scripts/build-badge.mjs",
     "build": "./node_modules/.bin/esbuild web/js/app.js --bundle --minify --format=esm --target=es2020 --outfile=web/bundle.js --sourcemap=external && mv web/bundle.js.map maps/bundle.js.map",
     "check": "npm run build && node --check server/proxy.mjs && node --check server/upstream.mjs && tsc --noEmit && node scripts/check-undefined.mjs && npm test && node scripts/qa.mjs",
-    "test": "node --test scripts/test-geometry.mjs scripts/test-conductors.mjs scripts/test-upstream-answers.mjs scripts/test-insight.mjs scripts/test-track-eta.mjs scripts/test-push.mjs scripts/test-reports.mjs scripts/test-pnr-lookups.mjs scripts/test-stat-detail.mjs scripts/test-banner.mjs scripts/test-admin-page.mjs scripts/test-admin-deep.mjs scripts/test-references.mjs scripts/test-i18n.mjs scripts/test-imports.mjs scripts/test-bus-marker.mjs scripts/test-nearest-hub.mjs scripts/test-timetable-fallback.mjs scripts/test-corridor-merge.mjs scripts/test-corridor-prewarmer.mjs scripts/test-spoofing.mjs scripts/test-watch.mjs scripts/test-sponsors.mjs scripts/test-eta-model.mjs scripts/test-eta-server.mjs scripts/test-nmea-and-midnight.mjs scripts/test-blocklist.mjs scripts/test-hardening-fixes.mjs test/universal-search.test.mjs",
+    "test": "node --test scripts/test-geometry.mjs scripts/test-conductors.mjs scripts/test-upstream-answers.mjs scripts/test-insight.mjs scripts/test-track-eta.mjs scripts/test-push.mjs scripts/test-reports.mjs scripts/test-pnr-lookups.mjs scripts/test-stat-detail.mjs scripts/test-banner.mjs scripts/test-admin-page.mjs scripts/test-admin-deep.mjs scripts/test-references.mjs scripts/test-i18n.mjs scripts/test-imports.mjs scripts/test-bus-marker.mjs scripts/test-nearest-hub.mjs scripts/test-timetable-fallback.mjs scripts/test-corridor-merge.mjs scripts/test-corridor-prewarmer.mjs scripts/test-spoofing.mjs scripts/test-watch.mjs scripts/test-sponsors.mjs scripts/test-eta-model.mjs scripts/test-eta-server.mjs scripts/test-nmea-and-midnight.mjs scripts/test-blocklist.mjs scripts/test-hardening-fixes.mjs scripts/test-uptime.mjs scripts/test-audit-fixes.mjs test/universal-search.test.mjs",
     "smoke": "node scripts/smoke.mjs",
     "loadtest": "node scripts/loadtest.mjs",
     "deploy": "bash scripts/redeploy.sh",

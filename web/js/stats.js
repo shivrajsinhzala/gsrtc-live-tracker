@@ -126,6 +126,10 @@ export function reportError(err, context = '') {
   try {
     const message = err?.message || String(err || '');
     if (!message) return;
+    // A cancelled request is the app working as designed (a newer search superseded it, the
+    // screen changed, a timeout fired), not a crash. It surfaced as "signal is aborted without
+    // reason" from unhandled rejections and buried the real errors in the crash table.
+    if (err?.name === 'AbortError' || /signal is aborted|The operation was aborted|user aborted a request/i.test(message)) return;
     const stack = err?.stack || context || '';
     // Ignore cross-origin un-actionable synthetic script errors from external scripts / extensions
     if (message === 'Script error.' && (!stack || stack === 'line:0:0')) return;

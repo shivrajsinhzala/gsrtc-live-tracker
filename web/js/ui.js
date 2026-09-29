@@ -657,8 +657,10 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
     onPick(row, input);
   };
 
-  input.addEventListener('input', () => {
-    input.dataset.val = '';
+  // Fetches and shows suggestions for whatever is in the box. It never touches `dataset.val`: a
+  // list can be re-opened (on focus) for text the rider already resolved to a station, and
+  // wiping the resolved id there made a valid route look like "nothing picked".
+  const refresh = () => {
     clearTimeout(timer);
     const query = input.value.trim();
     if (query.length < minLen) return close();
@@ -669,6 +671,20 @@ export function autocomplete(input, pop, { fetcher, render, onPick, minLen = 2, 
         if (mine === seq) open(list || []);
       } catch { if (mine === seq) close(); }
     }, delay);
+  };
+
+  // Only a real edit invalidates a previously picked value.
+  input.addEventListener('input', () => {
+    input.dataset.val = '';
+    refresh();
+  });
+
+  // Re-open suggestions when the rider comes back to a filled but unresolved field. A field that
+  // already holds a picked station (`dataset.val`) is left alone, so tapping it does not pop a
+  // list over a finished choice.
+  input.addEventListener('focus', () => {
+    if (input.dataset.val) return;
+    if (input.value.trim().length >= minLen && !rows.length) refresh();
   });
 
   input.addEventListener('keydown', (e) => {

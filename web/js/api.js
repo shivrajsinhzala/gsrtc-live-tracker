@@ -1,6 +1,7 @@
 /* Client side of the API. Every call goes through the app's own proxy — the browser never
    holds upstream credentials. Adds timeouts, one retry on transient failure, and request
    de-duplication so a fast-typing user does not open twenty sockets. */
+import { buses, recents, lastSeen } from './store.js';
 
 const SAME_ORIGIN = `${location.protocol}//${location.host}`;
 // When the page is opened straight off the filesystem or a different dev port, fall back to the proxy.
@@ -115,6 +116,197 @@ async function post(path, payload, { timeout = 12000 } = {}) {
     clearTimeout(timer);
   }
 }
+const KNOWN_BUSES_KEY = 'st.known_buses.v2';
+const PLATES_CACHE_KEY = 'st.plates_cache.v2';
+const PLATES_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const STARTER_BUSES = [
+  { plate: 'GJ-18-ZT-1028', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-ZT-1936', depot: 'Wankaner', division: 'Rajkot' },
+  { plate: 'GJ-27-TG-1936', depot: 'Bhuj(Volvo)', division: 'Bhuj' },
+  { plate: 'GJ-18-ZT-3598', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-ZT-4048', depot: 'Rapar', division: 'Bhuj' },
+  { plate: 'GJ-18-ZT-1019', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-27-TF-7864', depot: 'Bhuj(Volvo)', division: 'Bhuj' },
+  { plate: 'GJ-18-ZT-2685', depot: 'Naliya', division: 'Bhuj' },
+  { plate: 'GJ-18-Z-9931', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-Z-9705', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-ZT-2464', depot: 'Tankara', division: 'Rajkot' },
+  { plate: 'GJ-18-ZT-1430', depot: 'Jamnagar', division: 'Jamnagar' },
+  { plate: 'GJ-18-ZT-1585', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-ZT-0276', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-Z-7670', depot: 'Rajkot', division: 'Rajkot' },
+  { plate: 'GJ-18-Z-7837', depot: 'Morbi', division: 'Rajkot' },
+  { plate: 'GJ-18-ZT-1255', depot: 'Ahmedabad', division: 'Ahmedabad' },
+  { plate: 'GJ-18-ZT-2996', depot: 'Rajkot', division: 'Rajkot' },
+];
+
+function readKnownBuses() {
+  try {
+    const raw = localStorage.getItem(KNOWN_BUSES_KEY);
+    if (!raw) return [...STARTER_BUSES];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? parsed : [...STARTER_BUSES];
+  } catch {
+    return [...STARTER_BUSES];
+  }
+}
+
+let knownBuses = readKnownBuses();
+
+function saveKnownBuses(newBuses) {
+  if (!Array.isArray(newBuses) || !newBuses.length) return;
+  const map = new Map();
+  for (const b of knownBuses) {
+    if (b?.plate) map.set(b.plate, b);
+  }
+  for (const b of newBuses) {
+    if (!b?.plate) continue;
+    const existing = map.get(b.plate) || {};
+    map.set(b.plate, {
+      plate: b.plate,
+      depot: b.depot || existing.depot || '',
+      division: b.division || existing.division || '',
+    });
+  }
+  knownBuses = Array.from(map.values()).slice(-600);
+  try {
+    localStorage.setItem(KNOWN_BUSES_KEY, JSON.stringify(knownBuses));
+  } catch { /* ignored */ }
+}
+
+function readQueryCache() {
+  try {
+    const raw = localStorage.getItem(PLATES_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    const valid = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && v.exp > now && Array.isArray(v.data)) valid[k] = v;
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+}
+
+const plateQueryCache = readQueryCache();
+
+function cacheQueryResults(key, data) {
+  if (!key || !Array.isArray(data)) return;
+  plateQueryCache[key] = { data, exp: Date.now() + PLATES_CACHE_TTL };
+  try {
+    const keys = Object.keys(plateQueryCache);
+    if (keys.length > 100) {
+      delete plateQueryCache[keys[0]];
+    }
+    localStorage.setItem(PLATES_CACHE_KEY, JSON.stringify(plateQueryCache));
+  } catch { /* ignored */ }
+}
+
+function parsePlateParts(raw) {
+  if (!raw) return null;
+  const clean = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!clean) return null;
+  const numMatch = clean.match(/(\d{1,4})$/);
+  const num = numMatch ? numMatch[1] : '';
+  const beforeNum = num ? clean.slice(0, -num.length) : clean;
+  let rto = '';
+  let series = '';
+  const rtoMatch = beforeNum.match(/^(?:GJ)?(\d{1,2})(.*)$/);
+  if (rtoMatch) {
+    rto = rtoMatch[1].padStart(2, '0');
+    series = rtoMatch[2];
+  } else {
+    series = beforeNum.replace(/^GJ/, '');
+  }
+  return { clean, rto, series, num };
+}
+
+function scorePlateMatch(candidatePlate, rawQuery) {
+  if (!candidatePlate || !rawQuery) return 0;
+  const cClean = candidatePlate.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const qClean = rawQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (cClean === qClean) return 1000;
+  if (cClean.includes(qClean)) return 500;
+
+  const q = parsePlateParts(rawQuery);
+  const c = parsePlateParts(candidatePlate);
+  if (!q || !c) return 0;
+
+  let score = 0;
+  if (q.num && c.num) {
+    if (c.num === q.num) score += 400;
+    else if (c.num.endsWith(q.num)) score += 150;
+    else return 0;
+  }
+  if (q.rto) {
+    if (c.rto === q.rto) score += 300;
+    else return 0;
+  }
+  if (q.series) {
+    if (c.series === q.series) score += 200;
+    else if (c.series.startsWith(q.series)) score += 150;
+    else if (c.series.includes(q.series)) score += 80;
+    else score -= 50;
+  } else if (!q.series && q.rto && q.num) {
+    score += 100;
+  }
+  return Math.max(0, score);
+}
+
+function matchLocalPlates(rawQuery) {
+  if (!rawQuery || rawQuery.trim().length < 2) return [];
+  const qClean = rawQuery.trim().toLowerCase();
+
+  const candidates = new Map();
+  for (const b of knownBuses) {
+    if (b?.plate) candidates.set(b.plate, { plate: b.plate, depot: b.depot || '', division: b.division || '' });
+  }
+
+  try {
+    for (const b of buses.list?.() || []) {
+      if (b?.plate) {
+        const cur = candidates.get(b.plate) || {};
+        candidates.set(b.plate, { plate: b.plate, depot: b.depot || cur.depot || '', division: b.division || cur.division || '' });
+      }
+    }
+  } catch {}
+
+  try {
+    for (const r of recents.plates?.() || []) {
+      if (r?.plate && !candidates.has(r.plate)) {
+        candidates.set(r.plate, { plate: r.plate, depot: '', division: '' });
+      }
+    }
+  } catch {}
+
+  try {
+    for (const plate of Object.keys(lastSeen.all?.() || {})) {
+      if (plate && !candidates.has(plate)) {
+        candidates.set(plate, { plate, depot: '', division: '' });
+      }
+    }
+  } catch {}
+
+  const scored = [];
+  for (const item of candidates.values()) {
+    let score = scorePlateMatch(item.plate, rawQuery);
+    if (!score) {
+      if (item.depot?.toLowerCase().includes(qClean) || item.division?.toLowerCase().includes(qClean)) {
+        score = 100;
+      }
+    }
+    if (score > 0) {
+      scored.push({ ...item, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.plate.localeCompare(b.plate));
+  return scored.slice(0, 15).map(({ plate, depot, division }) => ({ plate, depot, division }));
+}
+
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 export const api = {
@@ -299,8 +491,34 @@ export const api = {
   etaSegments: (route) =>
     get(`/api/eta/segments?route=${q(route)}`, { timeout: 8000 }),
 
-  /** Plate autocomplete over the cached fleet master. */
-  plates: async (query, opts) => arr(await get(`/api/plates?q=${q(query)}`, opts)),
+  /** Plate autocomplete over the cached fleet master with 7-day client cache and instant offline fallback. */
+  plates: async (query, opts) => {
+    const rawQ = (query || '').trim();
+    if (rawQ.length < 2) return [];
+
+    const normQ = rawQ.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const local = matchLocalPlates(rawQ);
+    const cachedEntry = plateQueryCache[normQ]?.data || (normQ !== rawQ ? plateQueryCache[rawQ.toLowerCase()]?.data : null);
+
+    // If completely offline, return instant local matches without delay
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return cachedEntry && cachedEntry.length ? cachedEntry : local;
+    }
+
+    try {
+      const netRows = arr(await get(`/api/plates?q=${q(rawQ)}`, { timeout: 4500, ...(opts || {}) }));
+      if (netRows.length > 0) {
+        saveKnownBuses(netRows);
+        cacheQueryResults(normQ, netRows);
+        return netRows;
+      }
+      return local;
+    } catch {
+      // On network timeout, low connection or server error, fall back to cached results or local match
+      if (cachedEntry && cachedEntry.length) return cachedEntry;
+      return local;
+    }
+  },
 
   /** Station autocomplete (English + Gujarati names). */
   stations: async (query, opts) => arr(await get(`/api/stations/${q(query)}`, opts)),
