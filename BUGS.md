@@ -74,3 +74,12 @@ Properties visible: `sc-domain:gsrtc.shivrajsinh.in` (landing), `sc-domain:shivr
 - **Unit performance:** `first` $1.79 (34.5%, landing pages only, CTR 0.34%, **viewability 29%**), `bannerad` $1.33 (25.6%, viewability 82%, but only 600 impressions in the last 7 days vs 9.9k for the month: something stopped serving it around 22 Sep, cause unknown), `ST Home In-Content` $0.87 (best RPM $0.22, CTR 1.0%, 71% viewable), `ST Track Bottom` $0.66 (38% viewable), `ST Routes Bottom` $0.31, `ST Home Bottom` $0.15 (21% viewable), `ST Nearby Bottom` $0.07, `ST Services Bottom` $0.01 (87 impressions), `second` $0.00 (35 impressions), `try` unused.
 - **Findings:** (1) `web/js/ads.js` comments call the in-content unit "$30+ RPM" and `bannerad` "$25+ RPM"; measured RPMs are $0.22 and $0.13, about 100x lower, so the "map to high-performing units" decision (commit 9bc9c96) rested on a wrong number. (2) Bottom-of-screen units are 21-43% viewable, the in-content ones 67-82%: viewability, not unit choice, is the lever. (3) Two units (`Services Bottom`, `second`) are effectively dead placements. (4) The whole account is ~$30/month, so ad layout changes should be weighed against UX cost.
 
+
+## Phone (token bridge) - NOT deployed, ADB device not visible on 2026-09-29
+
+The server changes are backward compatible with the module currently on the phone. These repo changes only take effect once the module files are copied over:
+
+1. Copy `kernelsu-module/{config.sh,proxy.sh,sync.sh}` to `/data/adb/modules/st-token-bridge/` (they fix the `trigger_sync` scope bug and the sync lock).
+2. **Before** that, create `/data/adb/modules/st-token-bridge/secrets.sh` (see `secrets.sh.example`), or the new `config.sh` has no password. It must contain either the current dashboard password or, better, a new `BRIDGE_SECRET`.
+3. To rotate: set `BRIDGE_SECRET=<long random>` in the VM `.env` and restart; put the same value in the phone's `secrets.sh`; confirm the phone still polls (`/api/health` -> `phoneProxy.lastPollAgoSeconds`); then set `BRIDGE_SECRET_ONLY=1` so the old dashboard password stops working on the machine endpoints. The old value appears in git history and looks like a personal phone number, so change the dashboard password as well.
+4. Restart the module daemon (or reboot) and watch `bridge.log` for a normal 3-minute cycle.
