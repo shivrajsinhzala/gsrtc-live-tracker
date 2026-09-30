@@ -52,7 +52,7 @@ import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
 import * as tokenProvider from './token-provider.mjs';
 import { authBreaker } from './auth-breaker.mjs';
-import { positionMeta } from './position-meta.mjs';
+import { positionMeta, reconcilePositionMeta } from './position-meta.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
@@ -731,7 +731,7 @@ const routes = {
       if (record.count > 360) {
         const tracked = tracker.get(plate);
         if (tracked?.row) {
-          return { body: { vehicle: tracked.row, track: await trackPayload(tracked), meta: positionMeta(tracked.updatedAt, 'tracker', true) }, ttl: 30 };
+          return { body: { vehicle: tracked.row, track: await trackPayload(tracked), meta: reconcilePositionMeta(positionMeta(tracked.updatedAt, 'tracker', true), tracked.row) }, ttl: 30 };
         }
         throw new BadRequest('Tracking paused due to continuous polling. Please refresh.', 429);
       }
@@ -746,7 +746,14 @@ const routes = {
 
     const tracked = today ? tracker.get(plate) : null;
     if (tracked?.row && Date.now() - tracked.updatedAt < TTL.vehicle) {
-      return { body: { vehicle: tracked.row, track: await trackPayload(tracked), meta: positionMeta(tracked.updatedAt, 'tracker') }, ttl: 5 };
+      return {
+        body: {
+          vehicle: tracked.row,
+          track: await trackPayload(tracked),
+          meta: reconcilePositionMeta(positionMeta(tracked.updatedAt, 'tracker'), tracked.row),
+        },
+        ttl: 5,
+      };
     }
 
     // What the client is told about how much to trust this position. It used to be silent: an old
@@ -764,7 +771,7 @@ const routes = {
     } catch (err) {
       if (tracked?.row) {
         row = { ...tracked.row, isStale: true };
-        meta = positionMeta(tracked.updatedAt, 'tracker', true);
+        meta = reconcilePositionMeta(positionMeta(tracked.updatedAt, 'tracker', true), row);
       } else {
         // Cold lookup fallback: check if we know this plate's home depot or past stations
         const depotCandidates = db.activePlateTrips.findDepotsForPlate(plate);
@@ -827,6 +834,10 @@ const routes = {
         }
       }
     }
+    // The row is the ground truth on whether this is a real GPS fix, whatever path produced it
+    // (gsrtc.vehicleStatus's own dispatch/depot fallbacks return successfully, not as an error, so
+    // the fetch above can look "live" even when the row it handed back has no coordinates at all).
+    meta = reconcilePositionMeta(meta, row);
     return { body: { vehicle: row, track: tracked ? await trackPayload(tracked) : null, meta }, ttl: 5 };
   },
 

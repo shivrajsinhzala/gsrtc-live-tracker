@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
+    version: '3.2.31',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
+    badge: 'latest',
+    items: [
+      {
+        en: 'Fixed a case where a bus tracked only by dispatch (no GPS yet) could still be labelled "Live" instead of showing its real, older position.',
+        gu: 'ફક્ત ડિસ્પેચ દ્વારા ટ્રેક થતી બસ (હજુ GPS નથી) ને પણ "લાઇવ" તરીકે બતાવાતી ભૂલ સુધારી; હવે તેની ખરેખરી, જૂની સ્થિતિ બતાવાય છે.',
+      },
+    ],
+  },
+  {
     version: '3.2.30',
     date: { en: 'September 2026', gu: 'સપ્ટેમ્બર 2026' },
-    badge: 'latest',
     items: [
       {
         en: 'Honest live status: when the operator cannot give a fresh GPS position, the app now says "No GPS signal" with how old the last position is, instead of showing "Live".',

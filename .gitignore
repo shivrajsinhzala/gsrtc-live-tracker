@@ -23,3 +23,5 @@ twa/store_icon.png
 kernelsu-module/secrets.sh
 .env.bak
 .mcp.json
+backup-*/
+

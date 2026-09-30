@@ -226,3 +226,35 @@ test('a dispatch fallback does not count as a successful live position', async (
   const after = uptime.snapshot().services.find((x) => x.id === 'GetVehicleCurrentStatus_V1')?.beats.length || 0;
   assert.equal(after, before, 'the fallback path must not add a success');
 });
+
+/* ---------------------------------------------------------------- position reconciliation */
+// Found 2026-10-01 against live traffic: gsrtc.vehicleStatus's dispatch/depot fallbacks return
+// successfully (not a throw), so a fresh, successful fetch still produced a row with no real GPS
+// fix, and it was stamped meta.source:'live', stale:false anyway.
+test('reconcilePositionMeta downgrades a fresh fetch that has no real GPS fix', async () => {
+  const { positionMeta, reconcilePositionMeta } = await import('../server/position-meta.mjs');
+  const freshLive = positionMeta(Date.now(), 'live', false);
+
+  const dispatchRow = { VehicleNo: 'GJ-18-ZT-2820', Status: 'Running (Dispatch Tracked)', isDispatchFallback: true, gpsPaused: true };
+  const r1 = reconcilePositionMeta(freshLive, dispatchRow);
+  assert.equal(r1.stale, true);
+  assert.equal(r1.source, 'fallback');
+
+  const scheduledRow = { VehicleNo: 'GJ-01-AA-0001', Status: 'Scheduled', Latitude: '', Longitude: '' };
+  assert.equal(reconcilePositionMeta(freshLive, scheduledRow).stale, true);
+
+  // A real GPS fix (the common case) must be left alone.
+  const runningRow = { VehicleNo: 'GJ-01-AA-0002', Status: 'Running', Latitude: '22.3', Longitude: '70.8' };
+  const r3 = reconcilePositionMeta(freshLive, runningRow);
+  assert.equal(r3.stale, false);
+  assert.equal(r3.source, 'live');
+
+  // gpsPaused with a real (stale/idle) position still downgrades, but keeps its own source rather
+  // than being forced to 'fallback' — it does have coordinates, just not a live one.
+  const idleWithFix = { VehicleNo: 'GJ-01-AA-0003', gpsPaused: true, Latitude: '22.3', Longitude: '70.8' };
+  const r4 = reconcilePositionMeta(freshLive, idleWithFix);
+  assert.equal(r4.stale, true);
+  assert.equal(r4.source, 'live');
+
+  assert.equal(reconcilePositionMeta(freshLive, null), freshLive, 'no row: meta is untouched');
+});

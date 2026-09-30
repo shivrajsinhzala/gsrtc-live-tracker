@@ -17,3 +17,26 @@ export function positionMeta(asOf, source, stale = false, now = Date.now()) {
   const at = Number(asOf) || null;
   return { asOf: at, source, stale: Boolean(stale) || !at || (now - at) > POSITION_STALE_MS };
 }
+
+/**
+ * Corrects `meta` against the row it actually describes.
+ *
+ * `positionMeta` above only knows how the *fetch* went (fresh cache hit, tracker snapshot, …). It
+ * cannot see that `gsrtc.vehicleStatus()` itself has a no-GPS fallback (a dispatch record, or a
+ * depot/idle guess) that returns successfully rather than throwing — so a fetch that was genuinely
+ * fresh still produced a row with no real fix. Found 2026-10-01 against live traffic once the bridge
+ * was healthy again: two "Running (Dispatch Tracked)" buses, no coordinates at all, both still
+ * stamped `meta: { source: 'live', stale: false }`.
+ *
+ * The row's own fields are the ground truth the client already reads (`gpsPaused`,
+ * `isDispatchFallback`) — this just makes the server's `meta` agree with it, whatever path produced
+ * the row.
+ */
+export function reconcilePositionMeta(meta, row) {
+  if (!row) return meta;
+  const lat = parseFloat(row.Latitude);
+  const lng = parseFloat(row.Longitude);
+  const hasFix = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+  if (hasFix && !row.gpsPaused && !row.isDispatchFallback && !row.isOutage) return meta;
+  return { ...meta, source: hasFix ? meta.source : 'fallback', stale: true };
+}
