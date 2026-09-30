@@ -17,6 +17,21 @@
 DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${DIR}/config.sh"
 
+# A second daemon.sh running alongside the first doubles the Play Integrity mint rate (two
+# force-stop/relaunch/poll cycles a minute instead of one) without anyone noticing, since both
+# push valid tokens and the server sees nothing wrong. Found 2026-10-01 after a manual
+# pause/resume left two running; mirrors the lock sync.sh already uses.
+LOCK_FILE="${DIR}/.daemon.lock"
+if [ -f "$LOCK_FILE" ]; then
+    PID=$(cat "$LOCK_FILE" 2>/dev/null)
+    if [ -n "$PID" ] && [ "$PID" != "$$" ] && kill -0 "$PID" 2>/dev/null; then
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] Daemon: another instance (PID $PID) is already running. Exiting." >> "$LOG_FILE"
+        exit 0
+    fi
+fi
+echo "$$" > "$LOCK_FILE"
+trap 'rm -f "$LOCK_FILE"' EXIT INT TERM
+
 acquire_wakelock
 protect_self
 
