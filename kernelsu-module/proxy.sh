@@ -78,7 +78,10 @@ run_job() {
         # Verify TrackServer is alive; launch TrackMyBusActivity if needed
         if ! /system/bin/curl -s -m 1 http://127.0.0.1:8790/health >/dev/null 2>&1; then
             plog "job ${_jid}: TrackServer down, reviving TrackMyBusActivity..."
+            sed -i 's/^spoofApps=.*/spoofApps=1/' /data/adb/modules/playintegrityfix/custom.pif.prop 2>/dev/null
             dumpsys deviceidle disable >/dev/null 2>&1
+            am force-stop "${APP_PKG}" 2>/dev/null
+            sleep 1
             am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
             sleep 2
         fi

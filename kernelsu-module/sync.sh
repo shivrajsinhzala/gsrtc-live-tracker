@@ -93,6 +93,7 @@ refresh_integrity_fingerprint() {
     sleep 3
 
     if [ -f "${ib_dir}/custom.pif.prop" ]; then
+        sed -i 's/^spoofApps=.*/spoofApps=1/' "${ib_dir}/custom.pif.prop" 2>/dev/null
         local new_model=$(grep '^MODEL=' "${ib_dir}/custom.pif.prop" 2>/dev/null | cut -d= -f2)
         local new_fp=$(grep '^FINGERPRINT=' "${ib_dir}/custom.pif.prop" 2>/dev/null | cut -d= -f2)
         log "Applied new fingerprint from Integrity Box: ${new_model} (${new_fp})"
@@ -241,6 +242,7 @@ if echo "$RESP" | grep -q '"ok":true'; then
     echo "$RESP" > "$STATUS_FILE"
     record_ok
     # Ensure TrackServer on port 8790 is alive
+    sed -i 's/^spoofApps=.*/spoofApps=1/' /data/adb/modules/playintegrityfix/custom.pif.prop 2>/dev/null
     if ! /system/bin/curl -s -m 1 http://127.0.0.1:8790/health >/dev/null 2>&1; then
         dumpsys deviceidle disable >/dev/null 2>&1
         am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1

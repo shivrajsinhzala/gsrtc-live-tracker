@@ -70,7 +70,7 @@ async function load() {
   if (!ctx) return;
   const { trip } = ctx;
   const body = $('#sheet-body');
-  if (!trip?.tripId) {
+  if (!trip?.tripId && !ctx?.plate && !trip?.route) {
     body.innerHTML = `<div class="pad-3">${emptyState({
       glyph: 'route', title: t('tripNotLive'), body: t('tripNotLiveB') })}</div>`;
     return;
@@ -78,12 +78,18 @@ async function load() {
   try {
     // Fetch what we have learned about this route alongside the live trip; it is cheap, local,
     // and simply absent on a route nobody has tracked yet.
-    if (trip.route && !Object.keys(reputation).length) {
+    if (trip?.route && !Object.keys(reputation).length) {
       api.routeReputation(trip.route, trip.start)
         .then((r) => { reputation = r?.stops || {}; })
         .catch(() => { reputation = {}; });
     }
-    const stops = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start, plate: ctx.plate, route: trip.route });
+    const stops = await api.trip({
+      tripId: trip?.tripId || '',
+      status: trip?.status ?? 1,
+      start: trip?.start || '',
+      plate: ctx.plate,
+      route: trip?.route || ''
+    });
     if (!ctx) return;
     if (!stops.length) {
       body.innerHTML = `<div class="pad-3">${emptyState({
@@ -97,7 +103,13 @@ async function load() {
     // Road geometry arrives after the first paint: the map is useful immediately with straight
     // lines, and simply gets more accurate a moment later.
     if (!roadLine) {
-      api.geometry({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start })
+      api.geometry({
+        tripId: trip?.tripId || '',
+        status: trip?.status ?? 1,
+        start: trip?.start || '',
+        plate: ctx.plate,
+        route: trip?.route || ''
+      })
         .then((line) => {
           if (!ctx || !line) return;
           roadLine = line;

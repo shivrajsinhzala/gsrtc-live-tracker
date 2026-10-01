@@ -24,4 +24,5 @@ kernelsu-module/secrets.sh
 .env.bak
 .mcp.json
 backup-*/
+.codex/
 

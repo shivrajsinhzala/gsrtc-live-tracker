@@ -976,7 +976,9 @@ async function poll() {
     lastTrack = track || null;
     if (track?.fixes?.length) adoptServerFixes(track.fixes, track.trail);
     handleRow(vehicle, track, meta);
-    if (trip?.tripId && Date.now() - tripFetchedAt > TRIP_REFRESH_MS) refreshTrip(mine);
+    if (Date.now() - tripFetchedAt > TRIP_REFRESH_MS && (trip?.tripId || vehicle?.RouteName || hasLiveRouteInfo(vehicle))) {
+      refreshTrip(mine);
+    }
   } catch (e) {
     if (e?.kind === 'abort' || e?.name === 'AbortError' || (e instanceof ApiError && e.kind === 'abort') || controller?.signal?.aborted) return;
     if (mine !== plate || !screenActive) return;
@@ -1019,7 +1021,10 @@ async function refreshCrowd(forPlate) {
 async function refreshTrip(forPlate) {
   tripFetchedAt = Date.now();
   try {
-    const rows = await api.trip({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start, plate, route: trip.route });
+    const tId = trip?.tripId || '';
+    const rName = trip?.route || clean(lastRow?.RouteName) || '';
+    const tStart = trip?.start || clean(lastRow?.DepartureDateTime) || '';
+    const rows = await api.trip({ tripId: tId, status: trip?.status ?? 1, start: tStart, plate: forPlate, route: rName });
     if (forPlate !== plate || !rows.length) return;
     stops = insight.normaliseStops(rows);
     render(lastRow, fixes[fixes.length - 1] || null);
@@ -1031,18 +1036,18 @@ async function refreshTrip(forPlate) {
     // trip is enough; the same object is looked up per stop as the target changes.
     // Learned stop-to-stop travel times for this route, so the ETA can prefer what buses have
     // actually done over a straight-line estimate. One fetch per route; absent slice -> geometry.
-    if (trip.route && etaModelRoute !== trip.route) {
-      etaModelRoute = trip.route;
-      api.etaSegments(trip.route)
+    if (rName && etaModelRoute !== rName) {
+      etaModelRoute = rName;
+      api.etaSegments(rName)
         .then((slice) => {
-          if (forPlate !== plate || etaModelRoute !== trip.route) return;
+          if (forPlate !== plate || etaModelRoute !== rName) return;
           etaModel = slice && slice.segments && Object.keys(slice.segments).length ? slice : null;
           if (etaModel) render(lastRow, fixes[fixes.length - 1] || null);
         })
         .catch(() => { etaModel = null; });
     }
-    if (trip.route && !Object.keys(repStops).length) {
-      api.routeReputation(trip.route, trip.start)
+    if (rName && !Object.keys(repStops).length) {
+      api.routeReputation(rName, tStart)
         .then((r) => {
           if (forPlate !== plate) return;
           repStops = r?.stops || {};
@@ -1051,8 +1056,8 @@ async function refreshTrip(forPlate) {
         .catch(() => {});
     }
   } catch {
-    // A trip that has finished stops answering; the position alone still works.
-    stops = [];
+    // Preserve existing stops if we already have them
+    if (!stops.length) stops = [];
   }
 }
 
@@ -1102,9 +1107,13 @@ async function fetchConductorInfo(forPlate) {
 }
 
 async function loadRoad(forPlate) {
-  if (roadIndex || !trip?.tripId) return;
+  if (roadIndex) return;
+  const tId = trip?.tripId || '';
+  const rName = trip?.route || clean(lastRow?.RouteName) || '';
+  const tStart = trip?.start || clean(lastRow?.DepartureDateTime) || '';
+  if (!tId && !rName && !forPlate) return;
   try {
-    const line = await api.geometry({ tripId: trip.tripId, status: trip.status ?? 1, start: trip.start });
+    const line = await api.geometry({ tripId: tId, status: trip?.status ?? 1, start: tStart, plate: forPlate, route: rName });
     if (forPlate !== plate || !line) return;
     roadIndex = insight.buildRoadIndex(line);
     render(lastRow, fixes[fixes.length - 1] || null);
@@ -1196,6 +1205,7 @@ function handleRow(row, trackData = lastTrack, meta = null) {
   // automatically resolve route corridor stations from RouteName/NextLocation/LastBusStation
   // so the dotted route path, origin, and destination appear on the map.
   if (!stops.length && hasLiveRouteInfo(row)) {
+    refreshTrip(plate);
     resolveCorridorStops(row, plate);
   }
 

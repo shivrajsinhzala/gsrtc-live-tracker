@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.31',
+    version: '3.2.32',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Restored the full stop-by-stop route timeline, intermediate stops, and highway road geometry when tracking buses by plate number.',
+        gu: 'પ્લેટ નંબર દ્વારા બસ ટ્રેક કરતી વખતે સંપૂર્ણ સ્ટોપ-બાય-સ્ટોપ રૂટ સમયરેખા, મધ્યવર્તી સ્ટોપ્સ અને હાઇવે રોડ ભૂમિતિ પુનઃસ્થાપિત કરી.',
+      },
+    ],
+  },
+  {
+    version: '3.2.31',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     items: [
       {
         en: 'Fixed a case where a bus tracked only by dispatch (no GPS yet) could still be labelled "Live" instead of showing its real, older position.',

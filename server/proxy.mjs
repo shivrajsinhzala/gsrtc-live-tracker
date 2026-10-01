@@ -57,6 +57,7 @@ import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
 import { registerBuses, registerPlateTrip, resolveTripForPlate } from './plate-registry.mjs';
+import { resolveStopsForTrip, resolveGeometryForTrip } from './trip-resolver.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
 
 const gzip = promisify(zlib.gzip);
@@ -903,22 +904,36 @@ const routes = {
    * client falls back to straight lines.
    */
   'GET /api/geometry': async (_segments, query) => {
-    const tripId = idParam(query.get('tripId'), 'tripId');
+    const rawTripId = String(query.get('tripId') || '').trim();
+    const tripId = /^\d{1,12}$/.test(rawTripId) ? rawTripId : '';
+    const tripCode = String(query.get('tripCode') || (!tripId && rawTripId ? rawTripId : '')).trim();
     const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
     const start = String(query.get('start') || '').slice(0, 40);
+    const plate = query.get('plate') ? plateParam(query.get('plate')) : '';
+    const route = String(query.get('route') || '').trim().slice(0, 120);
 
-    let data = [];
+    const cacheKey = `geom:${tripCode || tripId || plate || route}:${status}:${start}`;
+    let line = null;
     try {
-      const res = await cached(`trip:${tripId}:${status}:${start}`, TTL.trip,
-        () => gsrtc.tripDetails({ tripId, status, start }));
-      data = Array.isArray(res.data) ? res.data : [];
+      const res = await cached(cacheKey, 86400, async () => {
+        const geom = await resolveGeometryForTrip({ tripId, tripCode, plate, route, start, status });
+        if (geom?.line) return geom.line;
+
+        if (tripId) {
+          try {
+            const legacyRes = await gsrtc.tripDetails({ tripId, status, start });
+            const data = Array.isArray(legacyRes?.data) ? legacyRes.data : [];
+            const points = data.map((r) => [parseFloat(r.LocationLat), parseFloat(r.LocationLong)]);
+            return await geometry.forStops(points);
+          } catch {}
+        }
+        return null;
+      });
+      line = res.data || null;
     } catch {
-      data = [];
+      line = null;
     }
 
-    const points = data
-      .map((row) => [parseFloat(row.LocationLat), parseFloat(row.LocationLong)]);
-    const line = await geometry.forStops(points);
     // Road shape does not change; let the browser keep it for a day.
     return { body: { line }, ttl: line ? 86400 : 60 };
   },
@@ -1710,16 +1725,30 @@ const routes = {
   },
 
   'GET /api/trip': async (_segments, query) => {
-    const tripId = idParam(query.get('tripId'), 'tripId');
+    const rawTripId = String(query.get('tripId') || '').trim();
+    const tripId = /^\d{1,12}$/.test(rawTripId) ? rawTripId : '';
+    const tripCode = String(query.get('tripCode') || (!tripId && rawTripId ? rawTripId : '')).trim();
     const status = String(intParam(query.get('status'), { min: 0, max: 9, fallback: 1 }));
     const start = String(query.get('start') || '').slice(0, 40);
     const plate = query.get('plate') ? plateParam(query.get('plate')) : '';
     const route = String(query.get('route') || '').trim().slice(0, 120);
-    const key = `trip:${tripId}:${status}:${start}`;
+    const key = `trip:${tripCode || tripId || plate || route}:${status}:${start}`;
     let data = [];
     try {
-      const res = await cached(key, TTL.trip, () => gsrtc.tripDetails({ tripId, status, start }),
-        { staleMs: STALE.trip });
+      const res = await cached(key, TTL.trip, async () => {
+        const stops = await resolveStopsForTrip({ tripId, tripCode, plate, route, start, status });
+        if (stops && stops.length) return stops;
+
+        if (tripId) {
+          try {
+            const legacy = await gsrtc.tripDetails({ tripId, status, start });
+            return Array.isArray(legacy.data) ? legacy.data : [];
+          } catch {
+            return [];
+          }
+        }
+        return [];
+      }, { staleMs: STALE.trip });
       data = Array.isArray(res.data) ? res.data : [];
     } catch {
       data = [];

@@ -361,9 +361,11 @@ export const api = {
     get(`/api/reputation?route=${q(route)}&stop=${q(stop)}&start=${q(start || '')}`, { timeout: 8000 }),
 
   /** The road line through a trip's stops; `null` when unavailable — draw straight lines then. */
-  geometry: async ({ tripId, status = 1, start }, opts) => {
-    const body = await get(`/api/geometry?tripId=${q(tripId)}&status=${q(status)}`
-      + `&start=${q(start || '')}`, { timeout: 25000, ...opts });
+  geometry: async ({ tripId, status = 1, start, plate, route }, opts) => {
+    const body = await get(`/api/geometry?tripId=${q(tripId || '')}&status=${q(status)}`
+      + `&start=${q(start || '')}`
+      + (plate ? `&plate=${q(plate)}` : '')
+      + (route ? `&route=${q(route)}` : ''), { timeout: 25000, ...opts });
     return body?.line || null;
   },
 
