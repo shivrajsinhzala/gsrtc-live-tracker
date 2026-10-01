@@ -4511,7 +4511,6 @@ export function maintain({
     const cutBus = new Date(Date.now() - busKeepDays * 86400000).toISOString().slice(0, 10);
     const cutEvt = new Date(Date.now() - eventKeepDays * 86400000).toISOString().slice(0, 10);
 
-    const cutSearch = new Date(Date.now() - searchKeepDays * 86400000).toISOString().slice(0, 10);
     const cutErr = new Date(Date.now() - errorKeepDays * 86400000).toISOString().slice(0, 10);
     const cutPnr = new Date(Date.now() - pnrKeepDays * 86400000).toISOString().slice(0, 10);
 
@@ -4525,7 +4524,12 @@ export function maintain({
     } else {
       deleted.user_locations = 0;
     }
-    deleted.timetable_searches = stmt('DELETE FROM timetable_searches WHERE day < ?').run(cutSearch).changes;
+    // By `at`, not `day`: `at` has an index and `day` does not, and `day` sits after the ~30 KB
+    // `results_json` in each row, so filtering on it meant reading every overflow page of an 850 MB
+    // table (66 s on this disk). That ran on the main thread, so the whole server — every rider's
+    // request — froze for a minute, one minute after each start and every six hours after.
+    deleted.timetable_searches = stmt('DELETE FROM timetable_searches WHERE at < ?')
+      .run(Date.now() - searchKeepDays * 86400000).changes;
     deleted.missed_searches = stmt('DELETE FROM missed_searches WHERE day < ?').run(cutErr).changes;
     deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;
     deleted.pnr_lookups = stmt('DELETE FROM pnr_lookups WHERE day < ?').run(cutPnr).changes;

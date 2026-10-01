@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.33',
+    version: '3.2.34',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Fixed random freezes where every screen would hang for up to a minute: the app now stays responsive while it tidies old data in the background.',
+        gu: 'રેન્ડમ ફ્રીઝ સુધાર્યા જેમાં દરેક સ્ક્રીન એક મિનિટ સુધી અટકી જતી: એપ હવે પાછળ જૂનો ડેટા સાફ કરતી વખતે પણ ઝડપી રહે છે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.33',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     items: [
       {
         en: 'Much faster bus lookups: a bus that is slow to answer no longer holds the screen for half a minute, and the best known position is shown while the fresh one loads.',

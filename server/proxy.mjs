@@ -56,6 +56,7 @@ import { positionMeta, reconcilePositionMeta } from './position-meta.mjs';
 import * as phoneProxy from './phone-proxy.mjs';
 import * as etaModel from './eta-model.mjs';
 import * as corridorPrewarmer from './corridor-prewarmer.mjs';
+import * as loopLag from './loop-lag.mjs';
 import { registerBuses, registerPlateTrip, resolveTripForPlate } from './plate-registry.mjs';
 import { resolveStopsForTrip, resolveGeometryForTrip } from './trip-resolver.mjs';
 import { adminLogin, adminPage } from './admin-page.mjs';
@@ -637,6 +638,9 @@ const healthBody = () => ({
   // rejectedTokens > 0 for minutes while the phone keeps pushing = fingerprint block, not the bridge.
   tokenRejection: authBreaker.status(),
   prewarmer: corridorPrewarmer.getStatus(),
+  // Time the single thread was held by synchronous work. Anything over a second here is a freeze
+  // every rider felt, whatever else the endpoint reports.
+  eventLoop: loopLag.stats(),
 });
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -3916,6 +3920,7 @@ setInterval(housekeeping, 6 * 3600 * 1000).unref();
 if (probe.config?.enabled) probe.start();
 // Only worth running when there is somewhere for an alert to go; start() is a no-op otherwise.
 watch.start();
+loopLag.start((ms) => log('warn', 'event loop stalled', { ms }));
 if (harvest.config?.enabled) harvest.start(db);
 if (geocode.config?.enabled) geocode.start(db);
 if (conductors.stats().enabled) conductors.start();
