@@ -17,7 +17,7 @@
  * is used.
  */
 
-import { gsrtc, ymd } from './upstream.mjs';
+import { gsrtc, ymd, PRIORITY } from './upstream.mjs';
 import * as uptime from './uptime.mjs';
 import * as soap from './gsrtc-soap.mjs';
 
@@ -43,7 +43,8 @@ const CHECKS = [
   ['GetVehicleCurrentStatus_V1', async () => {
     const trip = liveTrip || await findLiveTrip();
     if (!trip || !trip.plate) return null;
-    return gsrtc.vehicleStatus(trip.plate, ymd(), { tripId: trip.tripId, start: trip.start });
+    // Background priority: a health check must never take the allowance a rider is waiting on.
+    return gsrtc.vehicleStatus(trip.plate, ymd(), { tripId: trip.tripId, start: trip.start, priority: PRIORITY.background });
   }],
   // A real two-station search, kept to one small page. Rajkot to Morbi is the busiest pair in
   // the app's own numbers, so this is a query the operator serves constantly anyway.

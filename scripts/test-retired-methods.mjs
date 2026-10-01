@@ -52,3 +52,24 @@ test('a plate in cooldown is flagged until the pause ends', () => {
   coolInApp('GJ-00-TEST-0001');
   assert.equal(inAppCooling('GJ-00-TEST-0001'), true);
 });
+
+test('in-app lookups are rationed per minute and riders keep headroom over background work', () => {
+  const { takeLookup, lookupStamps } = _internals;
+  lookupStamps.length = 0;
+  // Default allowance is 4 a minute: background may use 2 of them, alerts 3, riders all 4.
+  assert.equal(takeLookup(2), true);
+  assert.equal(takeLookup(2), true);
+  assert.equal(takeLookup(2), false, 'background is capped below the full allowance');
+  assert.equal(takeLookup(1), true, 'an alert still has room');
+  assert.equal(takeLookup(1), false);
+  assert.equal(takeLookup(0), true, 'a rider can use the last slot');
+  assert.equal(takeLookup(0), false, 'the allowance is spent');
+  lookupStamps.length = 0;
+});
+
+test('a bus the app just said is not running is not asked about again straight away', () => {
+  const { markNotRunning, knownNotRunning } = _internals;
+  assert.equal(knownNotRunning('GJ-00-X-0001'), false);
+  markNotRunning('GJ-00-X-0001');
+  assert.equal(knownNotRunning('GJ-00-X-0001'), true);
+});

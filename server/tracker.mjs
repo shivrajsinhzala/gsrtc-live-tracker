@@ -19,7 +19,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { gsrtc, ymd } from './upstream.mjs';
+import { gsrtc, ymd, PRIORITY } from './upstream.mjs';
 import { speedFrom, movementFrom, freshness, calculateBearing, haversineKm, isBackwardGlitch } from '../web/js/insight.js';
 import * as push from './push.mjs';
 import * as db from './db.mjs';
@@ -297,6 +297,8 @@ function tick() {
     lastAlertSync = now;
     const plates = push.platesToWatch();
     if (plates.length) watch(plates);
+    const alertSet = new Set(plates);
+    for (const [plate, entry] of entries) entry.alert = alertSet.has(plate);
     for (const plate of plates) {
       const entry = entries.get(plate);
       if (entry) entry.lastInterest = now;   // keep it out of the eviction sweep
@@ -311,9 +313,12 @@ function tick() {
   if (!entries.size) return stop();
   if (now < backoffUntil) return;
 
+  // Who gets the next poll when there are more due than the upstream allowance covers: a rider
+  // waiting for a promised alert, then a bus someone has open, then buses only on a map.
+  const rank = (e) => (e.alert ? 0 : (e.focused ? 1 : 2));
   const due = [...entries.values()]
     .filter((entry) => now - entry.lastPolled >= intervalFor(entry))
-    .sort((a, b) => a.lastPolled - b.lastPolled)
+    .sort((a, b) => rank(a) - rank(b) || a.lastPolled - b.lastPolled)
     .slice(0, Math.max(0, config.concurrency - inFlight));
 
   for (const entry of due) poll(entry);
@@ -362,10 +367,15 @@ export function normalizeGpsCoordinate(lat, lng) {
 }
 
 async function poll(entry) {
+  const previousPoll = entry.lastPolled;
   entry.lastPolled = Date.now();
   inFlight += 1;
   try {
-    const rows = await gsrtc.vehicleStatus(entry.plate, ymd(), { tripId: entry.tripId, start: entry.start });
+    const rows = await gsrtc.vehicleStatus(entry.plate, ymd(), {
+      tripId: entry.tripId,
+      start: entry.start,
+      priority: entry.alert ? PRIORITY.alert : (entry.focused ? PRIORITY.alert : PRIORITY.background),
+    });
     counters.polls += 1;
     consecutiveErrors = 0;
     entry.failures = 0;
@@ -422,6 +432,12 @@ async function poll(entry) {
     // including the ones that were moving — for up to five minutes.
     if (e?.status === 404) {
       entry.failures += 1;
+      return;
+    }
+    // Held back to protect the upstream allowance: nothing was asked, so nothing failed. The plate
+    // keeps its place in the queue and is tried again on a later tick.
+    if (e?.detail === 'budget') {
+      entry.lastPolled = previousPoll;
       return;
     }
     counters.errors += 1;

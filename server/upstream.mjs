@@ -669,12 +669,54 @@ const IN_APP_COOLDOWN_MS = Number(env.IN_APP_COOLDOWN_MS || 45000);
 const inAppCooldown = new Map();   // plate -> pause-until (epoch ms)
 
 /**
+ * The in-app lookup mints a Google Play Integrity token for every position it fetches, and Google
+ * throttles that API per app instance (error -8, TOO_MANY_REQUESTS): measured on the phone, about
+ * five lookups a minute succeed and every further one comes back HTTP 500 until the window moves on.
+ * The server used to ignore that — the tracker polled dozens of buses, the Nearby radar asked for
+ * up to 75 at once — so nearly every lookup failed and no bus ever had a live position.
+ *
+ * The answer is to treat the allowance as the scarce thing it is: count lookups in a rolling
+ * minute, let riders look first, and let background work have only what riders are leaving over.
+ * A denied lookup costs nothing (no phone job, no wait) and is reported as 429/"budget", which
+ * callers treat as "not now", never as the bus's or the operator's fault.
+ */
+export const PRIORITY = { rider: 0, alert: 1, background: 2 };
+const BUDGET_PER_MIN = Number(env.IN_APP_BUDGET_PER_MIN || 4);
+const BUDGET_WINDOW_MS = 60000;
+const lookupStamps = [];
+let lastThrottleAt = 0;
+
+function takeLookup(priority = PRIORITY.rider) {
+  const now = Date.now();
+  while (lookupStamps.length && lookupStamps[0] <= now - BUDGET_WINDOW_MS) lookupStamps.shift();
+  // Each lower tier gets one fewer slot, so riders always have headroom background work cannot use.
+  const cap = Math.max(1, BUDGET_PER_MIN - priority);
+  if (lookupStamps.length >= cap) return false;
+  // After Google refused one, ease off: briefly for a rider, longer for everything else.
+  if (now - lastThrottleAt < (priority === PRIORITY.rider ? 3000 : 12000)) return false;
+  lookupStamps.push(now);
+  return true;
+}
+
+/** Buses the app has just said are not running; asking again straight away spends the allowance for nothing. */
+const NOT_RUNNING_MS = Number(env.IN_APP_NOT_RUNNING_MS || 120000);
+const notRunningUntil = new Map();
+const knownNotRunning = (plate) => (notRunningUntil.get(plate) || 0) > Date.now();
+function markNotRunning(plate) {
+  notRunningUntil.set(plate, Date.now() + NOT_RUNNING_MS);
+  if (notRunningUntil.size > 4000) {
+    const now = Date.now();
+    for (const [k, until] of notRunningUntil) if (until <= now) notRunningUntil.delete(k);
+  }
+}
+
+/**
  * What the in-app lookup actually answered, by kind. "The bus has no live position" has four very
  * different causes — no GPS yet, the app says it is not running, the phone never answered, or the
  * plate was skipped for cooling off — and only one of them is the bus's fault. Counting them is how
  * a degraded phone shows up as numbers instead of as riders reporting "everything is idle".
  */
-const inAppCounts = { gps: 0, noGps: 0, notRunning: 0, noAnswer: 0, cooled: 0, other: 0, httpStatus: {} };
+const inAppCounts = { gps: 0, noGps: 0, notRunning: 0, noAnswer: 0, cooled: 0, rationed: 0, skippedNotRunning: 0, other: 0, httpStatus: {} };
 export const inAppStats = () => ({ ...inAppCounts, httpStatus: { ...inAppCounts.httpStatus } });
 
 const inAppCooling = (plate) => (inAppCooldown.get(plate) || 0) > Date.now();
@@ -687,18 +729,25 @@ function coolInApp(plate) {
 }
 
 export const gsrtc = {
-  vehicleStatus: async (vehicleNo, date, { tripId, start } = {}) => {
+  vehicleStatus: async (vehicleNo, date, { tripId, start, priority = PRIORITY.rider } = {}) => {
     const startedAt = Date.now();
     const cleanPlate = String(vehicleNo || '').trim().toUpperCase();
     const queryDate = date || ymd();
     // Set when the in-app lookup got no answer at all (as opposed to answering "not running"), so
     // the end of this function can say "no answer" rather than claiming the bus is not running.
     let noAnswer = false;
+    // Set when the lookup was held back to protect the allowance, as opposed to being tried.
+    let rationed = false;
 
     // 1. Live vehicle tracking via official in-app provider (api/m/x7)
-    if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && inAppCooling(cleanPlate)) {
+    if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && knownNotRunning(cleanPlate)) {
+      inAppCounts.skippedNotRunning += 1;
+    } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && inAppCooling(cleanPlate)) {
       inAppCounts.cooled += 1;
       noAnswer = true;
+    } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && !takeLookup(priority)) {
+      inAppCounts.rationed += 1;
+      rationed = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
       try {
         const res = await sendUpstream({
@@ -746,9 +795,14 @@ export const gsrtc = {
         } else if (res.status === 404) {
           // Bus is not running / no active trip today
           inAppCounts.notRunning += 1;
+          markNotRunning(cleanPlate);
           uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
         } else if (res.status === 0 || res.status >= 500) {
           inAppCounts.noAnswer += 1;
+          lastThrottleAt = Date.now();
+          // Not getting a position IS the failure this status reports, whatever is shown instead.
+          uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt,
+            `in-app lookup failed (HTTP ${res.status})`);
           // The phone's in-app server did not answer (curl status 0) or errored: not the same
           // thing as "this bus is not running", and not worth asking again straight away.
           noAnswer = true;
@@ -812,6 +866,7 @@ export const gsrtc = {
       }
     } catch {}
 
+    if (rationed) throw new UpstreamError(`vehicleStatus: lookup for ${cleanPlate} held back`, 429, 'budget');
     if (noAnswer) throw new UpstreamError(`vehicleStatus: no answer for ${cleanPlate}`, 504, 'operator timed out');
     throw new UpstreamError(`vehicleStatus: bus ${cleanPlate} is not running`, 404, 'bus is not running', true);
   },
@@ -866,4 +921,5 @@ export const gsrtc = {
 export const _internals = {
   stamp, istParts, unwrap, randomDeviceId, randomUserAgent, getDeviceId,
   retiredError, isRetired, retiredUntil, inAppCooling, coolInApp,
+  takeLookup, lookupStamps, knownNotRunning, markNotRunning,
 };

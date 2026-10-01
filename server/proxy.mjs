@@ -33,7 +33,7 @@ import { promisify } from 'node:util';
 dns.setDefaultResultOrder('ipv4first');
 if (typeof net.setDefaultAutoSelectFamily === 'function') net.setDefaultAutoSelectFamily(false);
 
-import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall, inAppStats } from './upstream.mjs';
+import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall, inAppStats, PRIORITY } from './upstream.mjs';
 import {
   pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints,
   SoapError,
@@ -583,7 +583,7 @@ async function fleet(date) {
 
 /* ------------------------------------------------------------------ API routes */
 const TTL = {
-  vehicle: 10000,       // live position — short, but enough to absorb a burst of clients
+  vehicle: 20000,       // live position — the client refreshes every ~20s, and each upstream lookup is rationed
   trip: 30000,
   timetable: 30 * 60 * 1000, // 30 minutes — timetables don't change every minute
   stations: 24 * 3600 * 1000,
@@ -804,7 +804,7 @@ const routes = {
         // Skipped when the lookup itself got no answer in time: a depot board is another full
         // upstream round trip (it measures ten seconds and more), and stacking it behind a slow
         // answer is how one bus took half a minute to respond.
-        const depotCandidates = err.status === 504 ? [] : db.activePlateTrips.findDepotsForPlate(plate);
+        const depotCandidates = (err.status === 504 || err.status === 429) ? [] : db.activePlateTrips.findDepotsForPlate(plate);
         for (const depotName of depotCandidates.slice(0, 3)) {
           if (row) break;
           const stns = db.stations.search(depotName, 5);
@@ -1100,6 +1100,7 @@ const routes = {
         await cached(key, TTL.vehicle, () => gsrtc.vehicleStatus(row.BusNo, date, {
           tripId: row.TripId,
           start: row.ArrivalTimeAtBoarding,
+          priority: PRIORITY.background,
         }));
       })),
       new Promise((r) => setTimeout(r, fetchBudgetMs)),
@@ -1398,6 +1399,8 @@ const routes = {
 
     try {
       const candidatePlates = new Set();
+      // Plates a depot board says are on the road right now; the only ones worth a live lookup.
+      const runningPlates = new Set();
 
       // 1. Gather active running plates from nearby depots
       try {
@@ -1415,7 +1418,9 @@ const routes = {
                 for (const b of depotBuses) {
                   const plate = b.BusNo;
                   if (plate && plate !== '0' && plate !== 'N/A') {
-                    candidatePlates.add(plate.toUpperCase().replace(/\s+/g, '').replace(/-{2,}/g, '-'));
+                    const norm = plate.toUpperCase().replace(/\s+/g, '').replace(/-{2,}/g, '-');
+                    candidatePlates.add(norm);
+                    if (/run|progress|depart|track/i.test(String(b.BusRunningStatus || ''))) runningPlates.add(norm);
                   }
                 }
               }
@@ -1458,10 +1463,26 @@ const routes = {
       const results = [];
       const now = Date.now();
 
+      // Every live lookup spends a Google Play Integrity token and only a handful a minute are
+      // allowed, so this screen first uses positions the server already holds (buses riders or alerts
+      // are tracking) and spends at most a few lookups on depot-confirmed running buses. It used to
+      // ask for all 75 candidates, which used the whole allowance for everyone on every request.
+      let lookupsLeft = 3;
+      const liveItemFor = async (plate) => {
+        const t = tracker.get(plate);
+        if (t?.row && Number.isFinite(t.lat) && Date.now() - t.updatedAt < 10 * 60 * 1000) {
+          return { ...t.row, Latitude: String(t.lat), Longitude: String(t.lng) };
+        }
+        if (!runningPlates.has(plate) || lookupsLeft <= 0) return null;
+        lookupsLeft -= 1;
+        const { data } = await cached(`vehicle:${plate}`, 20_000,
+          () => gsrtc.vehicleStatus(plate, ymd(), { priority: PRIORITY.background }));
+        return Array.isArray(data) ? data[0] : data;
+      };
+
       const fetchBus = async (plate) => {
         try {
-          const { data } = await cached(`vehicle:${plate}`, 20_000, () => gsrtc.vehicleStatus(plate));
-          const item = Array.isArray(data) ? data[0] : data;
+          const item = await liveItemFor(plate);
           if (!item) return null;
           const norm = tracker.normalizeGpsCoordinate(item.Latitude, item.Longitude);
           if (!norm) return null;

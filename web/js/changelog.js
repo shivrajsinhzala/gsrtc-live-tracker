@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.34',
+    version: '3.2.35',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Live bus positions are now shared fairly: the buses you are actively watching are refreshed first, and idle buses no longer use up the limited number of live lookups available each minute.',
+        gu: 'લાઇવ બસ સ્થિતિ હવે વધુ યોગ્ય રીતે વહેંચાય છે: તમે જે બસ જોઈ રહ્યા છો તે પહેલા અપડેટ થાય છે, અને ચાલુ ન હોય તેવી બસો દર મિનિટે મળતા મર્યાદિત લાઇવ લુકઅપ વાપરી જતી નથી.',
+      },
+      {
+        en: 'The Nearby screen now answers quickly using the positions we already have, instead of waiting on dozens of lookups.',
+        gu: 'નજીકની સ્ક્રીન હવે અમારી પાસે પહેલેથી રહેલી સ્થિતિનો ઉપયોગ કરીને ઝડપથી જવાબ આપે છે, ડઝનેક લુકઅપની રાહ જોવાને બદલે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.34',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     items: [
       {
         en: 'Fixed random freezes where every screen would hang for up to a minute: the app now stays responsive while it tidies old data in the background.',
