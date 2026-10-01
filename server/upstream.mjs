@@ -695,6 +695,7 @@ function takeLookup(priority = PRIORITY.rider) {
   // After Google refused one, ease off: briefly for a rider, longer for everything else.
   if (now - lastThrottleAt < (priority === PRIORITY.rider ? 3000 : 12000)) return false;
   lookupStamps.push(now);
+  tierCounts.sent[priority] += 1;
   return true;
 }
 
@@ -717,7 +718,16 @@ function markNotRunning(plate) {
  * a degraded phone shows up as numbers instead of as riders reporting "everything is idle".
  */
 const inAppCounts = { gps: 0, noGps: 0, notRunning: 0, noAnswer: 0, cooled: 0, rationed: 0, skippedNotRunning: 0, other: 0, httpStatus: {} };
-export const inAppStats = () => ({ ...inAppCounts, httpStatus: { ...inAppCounts.httpStatus } });
+// Per tier (0 rider, 1 alert/focused, 2 background): lookups actually sent, and turned away.
+const tierCounts = { sent: [0, 0, 0], rationed: [0, 0, 0] };
+export const inAppStats = () => ({
+  ...inAppCounts,
+  httpStatus: { ...inAppCounts.httpStatus },
+  sentByTier: [...tierCounts.sent],
+  rationedByTier: [...tierCounts.rationed],
+  windowUsed: lookupStamps.filter((t) => t > Date.now() - BUDGET_WINDOW_MS).length,
+  budgetPerMin: BUDGET_PER_MIN,
+});
 
 const inAppCooling = (plate) => (inAppCooldown.get(plate) || 0) > Date.now();
 function coolInApp(plate) {
@@ -746,6 +756,12 @@ export const gsrtc = {
       inAppCounts.cooled += 1;
       noAnswer = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && !takeLookup(priority)) {
+      // Only a rider is worth the fallbacks below (dispatch record, last known status). Background
+      // work wants a live fix or nothing, so it is turned away at once without touching the database.
+      tierCounts.rationed[priority] += 1;
+      if (priority !== PRIORITY.rider) {
+        throw new UpstreamError(`vehicleStatus: lookup for ${cleanPlate} held back`, 429, 'budget');
+      }
       inAppCounts.rationed += 1;
       rationed = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
