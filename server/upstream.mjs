@@ -668,6 +668,15 @@ const IN_APP_TIMEOUT_MS = Number(env.IN_APP_TIMEOUT_MS || 12000);
 const IN_APP_COOLDOWN_MS = Number(env.IN_APP_COOLDOWN_MS || 45000);
 const inAppCooldown = new Map();   // plate -> pause-until (epoch ms)
 
+/**
+ * What the in-app lookup actually answered, by kind. "The bus has no live position" has four very
+ * different causes — no GPS yet, the app says it is not running, the phone never answered, or the
+ * plate was skipped for cooling off — and only one of them is the bus's fault. Counting them is how
+ * a degraded phone shows up as numbers instead of as riders reporting "everything is idle".
+ */
+const inAppCounts = { gps: 0, noGps: 0, notRunning: 0, noAnswer: 0, cooled: 0, other: 0, httpStatus: {} };
+export const inAppStats = () => ({ ...inAppCounts, httpStatus: { ...inAppCounts.httpStatus } });
+
 const inAppCooling = (plate) => (inAppCooldown.get(plate) || 0) > Date.now();
 function coolInApp(plate) {
   inAppCooldown.set(plate, Date.now() + IN_APP_COOLDOWN_MS);
@@ -688,6 +697,7 @@ export const gsrtc = {
 
     // 1. Live vehicle tracking via official in-app provider (api/m/x7)
     if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && inAppCooling(cleanPlate)) {
+      inAppCounts.cooled += 1;
       noAnswer = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
       try {
@@ -699,6 +709,7 @@ export const gsrtc = {
         });
 
         const text = await res.text();
+        inAppCounts.httpStatus[res.status] = (inAppCounts.httpStatus[res.status] || 0) + 1;
         if (res.status === 200 && text) {
           try {
             const raw = JSON.parse(text);
@@ -724,15 +735,20 @@ export const gsrtc = {
               }];
 
               if (hasGps) {
+                inAppCounts.gps += 1;
                 uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+              } else {
+                inAppCounts.noGps += 1;
               }
               return rows;
             }
           } catch {}
         } else if (res.status === 404) {
           // Bus is not running / no active trip today
+          inAppCounts.notRunning += 1;
           uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
         } else if (res.status === 0 || res.status >= 500) {
+          inAppCounts.noAnswer += 1;
           // The phone's in-app server did not answer (curl status 0) or errored: not the same
           // thing as "this bus is not running", and not worth asking again straight away.
           noAnswer = true;
@@ -742,7 +758,7 @@ export const gsrtc = {
         if (err.status !== 404) {
           uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
         }
-        if (err.name === 'TimeoutError') { noAnswer = true; coolInApp(cleanPlate); }
+        if (err.name === 'TimeoutError') { inAppCounts.noAnswer += 1; noAnswer = true; coolInApp(cleanPlate); }
       }
     }
 

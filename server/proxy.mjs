@@ -33,7 +33,7 @@ import { promisify } from 'node:util';
 dns.setDefaultResultOrder('ipv4first');
 if (typeof net.setDefaultAutoSelectFamily === 'function') net.setDefaultAutoSelectFamily(false);
 
-import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall } from './upstream.mjs';
+import { gsrtc, ymd, UpstreamError, config as upstreamConfig, call as upstreamCall, inAppStats } from './upstream.mjs';
 import {
   pnrDetails, vehicleByPnr, ticketHistory, tripVehicles, pnrPickupPoints,
   SoapError,
@@ -641,6 +641,8 @@ const healthBody = () => ({
   // Time the single thread was held by synchronous work. Anything over a second here is a freeze
   // every rider felt, whatever else the endpoint reports.
   eventLoop: loopLag.stats(),
+  // How the in-app position lookups have been answering; see upstream.mjs.
+  inApp: inAppStats(),
 });
 
 function haversineKm(lat1, lon1, lat2, lon2) {
