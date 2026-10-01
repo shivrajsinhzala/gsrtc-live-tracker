@@ -56,6 +56,12 @@ npm run deploy                  # Ship origin/main to the live VM
 - Play Integrity failures ("Security check failed" in the GSRTC app, `Failed: Token was not minted` in `bridge.log`): first suspect the spoofed fingerprint, then the **attestation keybox** (`/data/adb/tricky_store/keybox.xml`). On 2026-09-29 Google blocked the fingerprint (fixed by the module's refresh), and later revoked the keybox; no fingerprint can fix that, a valid keybox has to be loaded (Integrity Box → KeyboxLoader). The daemon backs off fingerprint refreshes to once per 15 min after 3 failed cycles (`REFRESH_*` in `config.sh`).
 - Logs on the VM are rotated by `pm2-logrotate` (50 MB x 5, compressed).
 
+### Live-position capacity & performance traps (learned 2026-10-01)
+- **Live GPS costs one Google Play Integrity mint per lookup** (phone TrackServer, `/api/m/x7`), and Google throttles that to ~5/min (error -8, shows as HTTP 500 `{"error":"null"}` from the phone). `upstream.mjs` rations lookups (`IN_APP_BUDGET_PER_MIN`, default 4; rider > alert > background tiers; "not running" buses remembered 2 min; half the budget pre-spent at boot). `/api/health` → `inApp` shows sent/rationed per tier. Never add a caller that fans out `vehicleStatus` across many plates.
+- `GetBusTrackerDetails_V1` is retired by the operator (404). `call()` latches it for 30 min; do not probe or depend on it. "Route and stops" status measures `GetServiceDetailsByTripCode` (SOAP).
+- **The server is single-threaded and SQLite is synchronous.** A `WHERE day < ?` on `timetable_searches` scanned 850 MB and froze every request for 66 s (boot+60s, then every 6h). Filter big tables on indexed columns (`at`, `id`); `day` sits behind ~30 KB `results_json`. `/api/health` → `eventLoop` and the `event loop stalled` log line report freezes.
+- `PROBE_ENABLED=1` must be set in the VM `.env`, otherwise status rows stay grey until a rider exercises them.
+
 ### Critical Deployment Gotchas
 1. **IST Timezone for Auth Token**: Upstream API tokens are validated against Indian Standard Time (`Asia/Kolkata`). A UTC host fails with HTTP 401 if system time is used naively. The code formats timestamps with `Intl` in `Asia/Kolkata` timezone.
 2. **Nginx Default Server**: The Nginx server block must be marked `default_server` and packaged defaults removed.
