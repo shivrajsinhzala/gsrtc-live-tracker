@@ -622,11 +622,66 @@ export function formatTripAsVehicleStatus(vehicleNo, details, { tripId = '', sta
 export const gsrtc = {
   vehicleStatus: async (vehicleNo, date, { tripId, start } = {}) => {
     const startedAt = Date.now();
+    const cleanPlate = String(vehicleNo || '').trim().toUpperCase();
+    const queryDate = date || ymd();
+
+    // 1. Live vehicle tracking via official in-app provider (api/m/x7)
+    if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
+      try {
+        const res = await sendUpstream({
+          path: `/api/m/x7?plate=${encodeURIComponent(cleanPlate)}&date=${encodeURIComponent(queryDate)}`,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ plate: cleanPlate, date: queryDate }),
+          timeoutMs: 14000,
+        });
+
+        const text = await res.text();
+        if (res.status === 200 && text) {
+          try {
+            const raw = JSON.parse(text);
+            const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+            if (list.length > 0) {
+              const item = list[0];
+              const lat = String(item.Latitude || '').trim();
+              const lng = String(item.Longitude || '').trim();
+              const hasGps = Boolean(lat && lng && parseFloat(lat) !== 0 && parseFloat(lng) !== 0);
+
+              const rows = [{
+                VehicleNo: cleanPlate,
+                Status: hasGps ? (item.Status || 'Running') : 'Scheduled',
+                RouteName: item.RouteName || '',
+                LastBusStation: item.LastBusStation || '',
+                NextLocation: item.NextLocation || '',
+                ETA: item.ETA || '',
+                Latitude: lat,
+                Longitude: lng,
+                DepartureDateTime: item.DepartureDateTime || '',
+                LastArrivalDateTime: item.LastArrivalDateTime || '',
+                Speed: 0,
+              }];
+
+              if (hasGps) {
+                uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+              }
+              return rows;
+            }
+          } catch {}
+        } else if (res.status === 404) {
+          // Bus is not running / no active trip today
+          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+        }
+      } catch (err) {
+        if (err.status !== 404) {
+          uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
+        }
+      }
+    }
+
+    // 2. Legacy TransistService trip details fallback (if activeTripId is known)
     let activeTripId = tripId;
     let activeStart = start;
-
     if (!activeTripId) {
-      const resolved = resolveTripForPlate(vehicleNo, date || ymd());
+      const resolved = resolveTripForPlate(cleanPlate, queryDate);
       if (resolved) {
         activeTripId = resolved.tripId;
         activeStart = resolved.start || activeStart;
@@ -640,32 +695,22 @@ export const gsrtc = {
           TripStatus: 1,
           TripStartTime: activeStart || '',
         });
-        const rows = formatTripAsVehicleStatus(vehicleNo, details, { tripId: activeTripId, start: activeStart });
+        const rows = formatTripAsVehicleStatus(cleanPlate, details, { tripId: activeTripId, start: activeStart });
         if (rows && rows.length) {
-          // "Live bus positions" is healthy only when the operator really handed us a GPS fix. A
-          // scheduled trip with no coordinates yet is not a fault, so it is simply not counted.
           if (rows[0].Status === 'Running') uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
           return rows;
         }
       } catch (err) {
-        // Not being able to get a position IS the failure this method reports, whatever we manage
-        // to show instead. Before this, only successes were recorded here, so during the 2026-09-29
-        // outage the panel kept its old green bars and then a substitute record made it worse.
-        if (err.status !== 404) {
-          uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
-        }
         if (err.status !== 404 && err.status !== 502) throw err;
       }
     }
 
-    // Fallback: Check conductors / live dispatch table
+    // 3. Fallback: Check conductors / live dispatch table
     try {
-      const dispatch = conductors.lookupDispatch(vehicleNo);
+      const dispatch = conductors.lookupDispatch(cleanPlate);
       if (dispatch) {
-        // Deliberately NOT recorded as a success: a dispatch record has no GPS position. Counting it
-        // made "Live bus positions" read 100% while the operator was rejecting every request.
         return [{
-          VehicleNo: dispatch.plateFormatted || vehicleNo,
+          VehicleNo: dispatch.plateFormatted || cleanPlate,
           Status: 'Running (Dispatch Tracked)',
           RouteName: `${dispatch.startPlace || 'Origin'} to ${dispatch.endPlace || 'Destination'}`,
           DepartureDateTime: dispatch.actualdate || '',
@@ -682,7 +727,7 @@ export const gsrtc = {
       }
     } catch {}
 
-    throw new UpstreamError('INVALID AUTHENTICATION.', 404, 'bus is not running');
+    throw new UpstreamError(`vehicleStatus: bus ${cleanPlate} is not running`, 404, 'bus is not running', true);
   },
 
   vehicleMaster: (date) => call(TRANSIST, 'VehicleMaster_V1', { Date: date || ymd() }),

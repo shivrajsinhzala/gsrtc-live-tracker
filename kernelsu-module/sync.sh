@@ -133,8 +133,11 @@ mint_token() {
         fi
     done
 
-    # Kill official app to save RAM & battery
+    # Restart into TrackMyBusActivity so TrackServer on port 8790 stays active for live tracking
     am force-stop "$APP_PKG" 2>/dev/null
+    sleep 1
+    dumpsys deviceidle disable >/dev/null 2>&1
+    am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
 
     [ "$MINTED" -eq 1 ] && [ -n "$CIPHER" ]
 }
@@ -237,6 +240,11 @@ if echo "$RESP" | grep -q '"ok":true'; then
     date +%s > "$LAST_SYNC_FILE"
     echo "$RESP" > "$STATUS_FILE"
     record_ok
+    # Ensure TrackServer on port 8790 is alive
+    if ! /system/bin/curl -s -m 1 http://127.0.0.1:8790/health >/dev/null 2>&1; then
+        dumpsys deviceidle disable >/dev/null 2>&1
+        am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
+    fi
     exit 0
 else
     log "Error from server: $RESP"
