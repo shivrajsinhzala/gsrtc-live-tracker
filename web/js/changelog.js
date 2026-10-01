@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.32',
+    version: '3.2.33',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Much faster bus lookups: a bus that is slow to answer no longer holds the screen for half a minute, and the best known position is shown while the fresh one loads.',
+        gu: 'બસ શોધ ઘણી ઝડપી: જે બસ જવાબ આપવામાં ધીમી હોય તે હવે અડધી મિનિટ સ્ક્રીન રોકી રાખતી નથી, અને તાજી સ્થિતિ લોડ થાય ત્યાં સુધી જાણીતી શ્રેષ્ઠ સ્થિતિ બતાવાય છે.',
+      },
+      {
+        en: 'The service status page now checks the route-and-stops service that the app actually uses, so it no longer shows a false red light.',
+        gu: 'સર્વિસ સ્ટેટસ પેજ હવે એપ ખરેખર વાપરે છે તે રૂટ-અને-સ્ટોપ્સ સેવા તપાસે છે, તેથી ખોટી લાલ લાઇટ બતાવતું નથી.',
+      },
+    ],
+  },
+  {
+    version: '3.2.32',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     items: [
       {
         en: 'Restored the full stop-by-stop route timeline, intermediate stops, and highway road geometry when tracking buses by plate number.',

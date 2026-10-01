@@ -329,6 +329,28 @@ function rawRequest(targetUrl, { method = 'POST', headers = {}, body = '', timeo
   });
 }
 
+/**
+ * Methods the operator has switched off, found out by the operator answering HTTP 404.
+ *
+ * GetBusTrackerDetails_V1 is the live example: it 404s every time, yet three callers kept asking
+ * it — each one a round trip through the phone, retried once, and each failure counted against the
+ * "Route and stops" status. Nothing was wrong with the operator's service as a whole; one method
+ * was simply gone. Once a 404 is seen the method is not asked again for a while, and a single
+ * request after the pause tells us if it came back.
+ */
+const RETIRABLE = new Set(['GetBusTrackerDetails_V1']);
+const RETIRED_RECHECK_MS = Number(env.UPSTREAM_RETIRED_RECHECK_MS || 30 * 60000);
+const retiredUntil = new Map();
+
+const isRetired = (method) => RETIRABLE.has(method) && (retiredUntil.get(method) || 0) > Date.now();
+
+/** An UpstreamError for a 404 from a retirable method (and starts the pause), else null. */
+function retiredError(method, status) {
+  if (status !== 404 || !RETIRABLE.has(method)) return null;
+  retiredUntil.set(method, Date.now() + RETIRED_RECHECK_MS);
+  return new UpstreamError(`${method}: retired by the operator (HTTP 404)`, 404, 'retired', true);
+}
+
 const targetHostname = () => {
   try { return new URL(config.host).host; } catch { return new URL(DEFAULT_HOST).host; }
 };
@@ -355,8 +377,17 @@ async function sendUpstream({ path, headers, body, timeoutMs }) {
     try {
       const r = await phoneProxy.enqueue({ host: targetHostname(), path, headers, body }, timeoutMs);
       return { status: r.status, ok: r.status >= 200 && r.status < 300, headers: {}, text: async () => r.body };
-    } catch {
-      // Phone timed out or went away mid-flight — fall back to relay/direct rather than fail hard.
+    } catch (e) {
+      // A phone that did not answer in time is a timeout, and it ends here. Falling through to the
+      // direct path meant a second request from the datacenter address the operator blocks, and the
+      // 403 that came back was then retried by call() — so one slow bus cost two full budgets of
+      // phone waiting plus two blocked calls. Live positions took 7s at the median and 49s worst.
+      if (e?.timedOut) {
+        const err = new Error('request timed out');
+        err.name = 'TimeoutError';
+        throw err;
+      }
+      // Anything else (queue full, phone vanished) still degrades to the relay/direct path.
     }
   }
 
@@ -452,6 +483,8 @@ async function attempt(service, method, params) {
       }
 
       if (!res.ok) {
+        const gone = retiredError(method, res.status);
+        if (gone) throw gone;
         const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
         throw new UpstreamError(`${method}: operator returned HTTP ${res.status}`, 502, snippet);
       }
@@ -528,6 +561,8 @@ async function attempt(service, method, params) {
     }
 
     if (!res.ok) {
+      const gone = retiredError(method, res.status);
+      if (gone) throw gone;
       const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
       throw new UpstreamError(`${method}: operator returned HTTP ${res.status}`, 502, snippet);
     }
@@ -553,6 +588,9 @@ async function attempt(service, method, params) {
 export async function call(service, method, params = {}) {
   let lastError;
   const startedAt = Date.now();
+  // Known to be switched off: answer 404 at once, with no request and nothing recorded against the
+  // operator's uptime — a retired method is not an outage.
+  if (isRetired(method)) throw new UpstreamError(`${method}: retired by the operator (HTTP 404)`, 404, 'retired', true);
   for (let i = 0; i <= config.retries; i += 1) {
     try {
       const result = await attempt(service, method, params);
@@ -568,10 +606,11 @@ export async function call(service, method, params = {}) {
 
       // A timeout is never retried. Retrying one means waiting the whole budget twice. Neither is
       // a circuit-open refusal: the same token would be refused again straight away.
-      if (timedOut || lastError.detail === 'circuit-open') break;
+      if (timedOut || lastError.detail === 'circuit-open' || lastError.detail === 'retired') break;
       if (i < config.retries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
     }
   }
+  if (lastError?.detail === 'retired') throw lastError;
   // Only after the retries are spent: a call that succeeded on the second attempt did work.
   uptime.record(method, Boolean(lastError?.answered), Date.now() - startedAt,
     lastError?.detail || lastError?.message, { dataError: Boolean(lastError?.answered) });
@@ -619,20 +658,44 @@ export function formatTripAsVehicleStatus(vehicleNo, details, { tripId = '', sta
   }];
 }
 
+/**
+ * Plates whose in-app lookup just timed out. The phone drives the real GSRTC app for each one, so a
+ * bus the app cannot find ties it up for the whole timeout — and every rider polling that bus, plus
+ * the background tracker, queued behind it for another full wait. A short pause per plate means the
+ * second asker is told "still no answer" immediately instead of waiting out the same budget.
+ */
+const IN_APP_TIMEOUT_MS = Number(env.IN_APP_TIMEOUT_MS || 12000);
+const IN_APP_COOLDOWN_MS = Number(env.IN_APP_COOLDOWN_MS || 45000);
+const inAppCooldown = new Map();   // plate -> pause-until (epoch ms)
+
+const inAppCooling = (plate) => (inAppCooldown.get(plate) || 0) > Date.now();
+function coolInApp(plate) {
+  inAppCooldown.set(plate, Date.now() + IN_APP_COOLDOWN_MS);
+  if (inAppCooldown.size > 2000) {
+    const now = Date.now();
+    for (const [k, until] of inAppCooldown) if (until <= now) inAppCooldown.delete(k);
+  }
+}
+
 export const gsrtc = {
   vehicleStatus: async (vehicleNo, date, { tripId, start } = {}) => {
     const startedAt = Date.now();
     const cleanPlate = String(vehicleNo || '').trim().toUpperCase();
     const queryDate = date || ymd();
+    // Set when the in-app lookup got no answer at all (as opposed to answering "not running"), so
+    // the end of this function can say "no answer" rather than claiming the bus is not running.
+    let noAnswer = false;
 
     // 1. Live vehicle tracking via official in-app provider (api/m/x7)
-    if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
+    if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && inAppCooling(cleanPlate)) {
+      noAnswer = true;
+    } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
       try {
         const res = await sendUpstream({
           path: `/api/m/x7?plate=${encodeURIComponent(cleanPlate)}&date=${encodeURIComponent(queryDate)}`,
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ plate: cleanPlate, date: queryDate }),
-          timeoutMs: 14000,
+          timeoutMs: IN_APP_TIMEOUT_MS,
         });
 
         const text = await res.text();
@@ -669,11 +732,17 @@ export const gsrtc = {
         } else if (res.status === 404) {
           // Bus is not running / no active trip today
           uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+        } else if (res.status === 0 || res.status >= 500) {
+          // The phone's in-app server did not answer (curl status 0) or errored: not the same
+          // thing as "this bus is not running", and not worth asking again straight away.
+          noAnswer = true;
+          coolInApp(cleanPlate);
         }
       } catch (err) {
         if (err.status !== 404) {
           uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
         }
+        if (err.name === 'TimeoutError') { noAnswer = true; coolInApp(cleanPlate); }
       }
     }
 
@@ -727,6 +796,7 @@ export const gsrtc = {
       }
     } catch {}
 
+    if (noAnswer) throw new UpstreamError(`vehicleStatus: no answer for ${cleanPlate}`, 504, 'operator timed out');
     throw new UpstreamError(`vehicleStatus: bus ${cleanPlate} is not running`, 404, 'bus is not running', true);
   },
 
@@ -777,4 +847,7 @@ export const gsrtc = {
  * distinction is the difference between an empty screen and a false outage banner, and it is
  * made by a regex — so it is worth being able to test directly rather than through the network.
  */
-export const _internals = { stamp, istParts, unwrap, randomDeviceId, randomUserAgent, getDeviceId };
+export const _internals = {
+  stamp, istParts, unwrap, randomDeviceId, randomUserAgent, getDeviceId,
+  retiredError, isRetired, retiredUntil, inAppCooling, coolInApp,
+};

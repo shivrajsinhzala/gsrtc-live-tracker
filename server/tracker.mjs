@@ -417,6 +417,13 @@ async function poll(entry) {
     push.evaluate(entry.plate, { lat, lng }, { nextStop: row.NextLocation || '', speed })
       .catch(() => {});
   } catch (e) {
+    // "This bus is not running" is the operator answering, not the operator struggling. Counting it
+    // toward the global back-off meant five idle plates in a row paused polling of every bus —
+    // including the ones that were moving — for up to five minutes.
+    if (e?.status === 404) {
+      entry.failures += 1;
+      return;
+    }
     counters.errors += 1;
     entry.failures += 1;
     consecutiveErrors += 1;

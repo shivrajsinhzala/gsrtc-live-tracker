@@ -54,10 +54,19 @@ test('snapshot overall switches to recovering or ok when services are turning gr
   // Simulate recovering services
   record('GetVehicleCurrentStatus_V1', true, 500);
   record('Page_GetSourceDestinationWiseBusList_V1', true, 400);
-  record('GetBusTrackerDetails_V1', true, 600);
+  record('GetServiceDetailsByTripCode', true, 600);
   record('GetStationList_V1', true, 300);
 
   const snap = snapshot();
   assert.ok(['recovering', 'ok'].includes(snap.overall), `Expected overall recovering or ok, got ${snap.overall}`);
 });
 
+
+test('route and stops is measured by the schedule lookup, not the retired tracker call', () => {
+  const snap = snapshot();
+  const route = snap.services.find((s) => s.name === 'Route and stops');
+  assert.ok(route, 'the headline list must still contain Route and stops');
+  assert.equal(route.id, 'GetServiceDetailsByTripCode');
+  assert.ok(!snap.services.some((s) => s.id === 'GetBusTrackerDetails_V1'),
+    'a call the operator switched off must not hold a headline row red forever');
+});

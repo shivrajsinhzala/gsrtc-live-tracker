@@ -3,6 +3,7 @@
  */
 
 import * as db from './db.mjs';
+import * as uptime from './uptime.mjs';
 
 export const config = {
   endpoint: 'https://gsrtc.in/GSRTCWSAnd/reservationservice',
@@ -403,9 +404,19 @@ export async function trackmyBusCredentials() {
  * @param {string} tripCode
  * @returns {Promise<Array<{placeName, pickPointName, pickupPointTime, className, depotName, serviceID}>>}
  */
-export function serviceDetailsByTripCode(tripCode) {
+export async function serviceDetailsByTripCode(tripCode) {
   const body = `      <arg0>${tripCode}</arg0>`;
-  return call('GetServiceDetailsByTripCode', body);
+  const startedAt = Date.now();
+  try {
+    const stops = await call('GetServiceDetailsByTripCode', body);
+    // An empty list is the operator saying it has no schedule for that code — an answer, not an
+    // outage — so it still counts as the service being up.
+    uptime.record('GetServiceDetailsByTripCode', true, Date.now() - startedAt);
+    return stops;
+  } catch (e) {
+    uptime.record('GetServiceDetailsByTripCode', false, Date.now() - startedAt, e.message);
+    throw e;
+  }
 }
 
 

@@ -141,12 +141,12 @@ test('boot repairs are recorded once in state', () => {
 /* ---------------------------------------------------------------- uptime snapshot */
 test('one good probe in an outage does not turn the status dot green', async () => {
   const uptime = await import('../server/uptime.mjs');
-  for (const m of ['GetVehicleCurrentStatus_V1', 'GetBusTrackerDetails_V1', 'Page_GetSourceDestinationWiseBusList_V1', 'GetStationList_V1']) {
+  for (const m of ['GetVehicleCurrentStatus_V1', 'GetServiceDetailsByTripCode', 'Page_GetSourceDestinationWiseBusList_V1', 'GetStationList_V1']) {
     for (let i = 0; i < 8; i += 1) uptime.record(m, false, 100, 'HTTP 401');
     uptime.record(m, true, 100);
   }
   assert.ok(['degraded', 'down'].includes(uptime.snapshot().overall), 'a single success is a blip, not a recovery');
-  for (const m of ['GetVehicleCurrentStatus_V1', 'GetBusTrackerDetails_V1', 'Page_GetSourceDestinationWiseBusList_V1', 'GetStationList_V1']) {
+  for (const m of ['GetVehicleCurrentStatus_V1', 'GetServiceDetailsByTripCode', 'Page_GetSourceDestinationWiseBusList_V1', 'GetStationList_V1']) {
     uptime.record(m, true, 100);
   }
   assert.ok(['recovering', 'ok'].includes(uptime.snapshot().overall), 'two consecutive successes is a recovery');

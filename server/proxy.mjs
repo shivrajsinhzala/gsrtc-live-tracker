@@ -159,6 +159,24 @@ async function cached(key, ttlMs, fn, { staleMs = 0 } = {}) {
   return { data: await promise, hit: false, fetchedAt: Date.now() };
 }
 
+/**
+ * Resolves with `promise`, or rejects with a 504 once `ms` have passed. The work is not cancelled:
+ * `cached()` keeps it in flight and banks the answer, so the rider's next poll finds it ready. This
+ * only stops one slow upstream call from holding a rider's screen for the whole upstream budget.
+ */
+function withDeadline(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error('still waiting on the operator');
+      err.status = 504;
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+const VEHICLE_DEADLINE_MS = Number(process.env.VEHICLE_DEADLINE_MS || 6000);
+
 /* ------------------------------------------------------------------ rate limit */
 const buckets = new Map();
 setInterval(() => {
@@ -765,8 +783,10 @@ const routes = {
     let row = null;
     try {
       const cacheKey = `veh:${plate}:${date}${tripId ? `:${tripId}` : ''}`;
-      const { data, fetchedAt, stale } = await cached(cacheKey, TTL.vehicle,
-        () => gsrtc.vehicleStatus(plate, date, { tripId, start }), { staleMs: STALE.vehicle });
+      const { data, fetchedAt, stale } = await withDeadline(
+        cached(cacheKey, TTL.vehicle,
+          () => gsrtc.vehicleStatus(plate, date, { tripId, start }), { staleMs: STALE.vehicle }),
+        VEHICLE_DEADLINE_MS);
       row = Array.isArray(data) ? data[0] || null : null;
       meta = positionMeta(fetchedAt, stale ? 'cache' : 'live', stale);
     } catch (err) {
@@ -775,7 +795,10 @@ const routes = {
         meta = reconcilePositionMeta(positionMeta(tracked.updatedAt, 'tracker', true), row);
       } else {
         // Cold lookup fallback: check if we know this plate's home depot or past stations
-        const depotCandidates = db.activePlateTrips.findDepotsForPlate(plate);
+        // Skipped when the lookup itself got no answer in time: a depot board is another full
+        // upstream round trip (it measures ten seconds and more), and stacking it behind a slow
+        // answer is how one bus took half a minute to respond.
+        const depotCandidates = err.status === 504 ? [] : db.activePlateTrips.findDepotsForPlate(plate);
         for (const depotName of depotCandidates.slice(0, 3)) {
           if (row) break;
           const stns = db.stations.search(depotName, 5);

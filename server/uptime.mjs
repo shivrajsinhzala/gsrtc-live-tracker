@@ -24,7 +24,11 @@ const LABELS = {
   Page_GetSourceDestinationWiseBusList_V1: 'Timetables',
   GetBusServiceTypeList: 'Service types',
   GetNearByDepotList_V1: 'Nearby stations',
-  GetBusTrackerDetails_V1: 'Route and stops',
+  // Route-and-stops used to be GetBusTrackerDetails_V1, which the operator switched off (it answers
+  // HTTP 404). The stop list now comes from the reservation service's schedule lookup, so that is
+  // the call this label measures.
+  GetServiceDetailsByTripCode: 'Route and stops',
+  GetBusTrackerDetails_V1: 'Route and stops (retired call)',
   Page_GetDepotWiseBusList: 'Depot departures',
 };
 
@@ -32,7 +36,7 @@ const LABELS = {
 const HEADLINE = [
   'GetVehicleCurrentStatus_V1',
   'Page_GetSourceDestinationWiseBusList_V1',
-  'GetBusTrackerDetails_V1',
+  'GetServiceDetailsByTripCode',
   'GetStationList_V1',
   'GetNearByDepotList_V1',
   'Page_GetDepotWiseBusList',
@@ -183,7 +187,7 @@ export function snapshot() {
   const active = list.filter((x) => x.samples > 0);
   const lastTwoGreen = (x) => x.beats.length >= 2 && x.beats.slice(-2).every((b) => b === 1);
   const allRecentGreen = active.length > 0 && active.every(lastTwoGreen);
-  const coreMethods = ['GetVehicleCurrentStatus_V1', 'GetBusTrackerDetails_V1', 'Page_GetSourceDestinationWiseBusList_V1'];
+  const coreMethods = ['GetVehicleCurrentStatus_V1', 'GetServiceDetailsByTripCode', 'Page_GetSourceDestinationWiseBusList_V1'];
   const coreServices = active.filter((x) => coreMethods.includes(x.id));
   const coreGreen = coreServices.length > 0
     && coreServices.every((x) => lastTwoGreen(x) || x.state === 'ok' || x.state === 'recovering');

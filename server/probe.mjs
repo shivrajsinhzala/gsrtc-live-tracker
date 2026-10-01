@@ -19,6 +19,7 @@
 
 import { gsrtc, ymd } from './upstream.mjs';
 import * as uptime from './uptime.mjs';
+import * as soap from './gsrtc-soap.mjs';
 
 const env = process.env;
 
@@ -48,12 +49,13 @@ const CHECKS = [
   // the app's own numbers, so this is a query the operator serves constantly anyway.
   ['Page_GetSourceDestinationWiseBusList_V1',
     () => gsrtc.timetable({ from: '470', to: '462', date: ymd(), pageSize: '1' })],
-  // Route-and-stops, using whichever service is running right now. Without this the panel
-  // showed it as never checked, which is the one row a rider is most likely to care about.
-  ['GetBusTrackerDetails_V1', async () => {
-    const trip = liveTrip || await findLiveTrip();
-    if (!trip) return null;   // nothing running at this hour is not a fault
-    return gsrtc.tripDetails({ tripId: trip.tripId, status: '1', start: trip.start });
+  // Route-and-stops. The operator switched off GetBusTrackerDetails_V1 (HTTP 404, every time), so
+  // the stop list now comes from the reservation service's schedule lookup — which is what this
+  // checks, using the same call the app makes. Recording happens inside the SOAP client.
+  ['GetServiceDetailsByTripCode', async () => {
+    const code = await probeTripCode();
+    if (!code) return null;   // no schedule to ask about is not a fault
+    return soap.serviceDetailsByTripCode(code);
   }],
   // Live departures from Morbi depot (462)
   ['Page_GetDepotWiseBusList', () => gsrtc.depotBuses({ depotId: '462', date: ymd() })],
@@ -115,6 +117,24 @@ async function findLiveTrip() {
   return null;
 }
 
+
+/**
+ * A trip code to ask the schedule lookup about. Trip codes are recurring schedule identifiers (the
+ * same code is valid day after day), so one is picked from the operator's live list and kept for
+ * half an hour rather than downloading that ~6,400-entry list every cycle.
+ */
+let probeCode = '';
+let probeCodeAt = 0;
+
+async function probeTripCode() {
+  if (probeCode && Date.now() - probeCodeAt < 30 * 60000) return probeCode;
+  const list = await soap.liveTripCodesList();
+  const rows = Array.isArray(list) ? list : [];
+  const pick = rows[Math.floor(Math.random() * rows.length)];
+  const code = String(pick?.TripCode || pick?.tripCode || (typeof pick === 'string' ? pick : '')).trim();
+  if (code) { probeCode = code; probeCodeAt = Date.now(); }
+  return probeCode;
+}
 
 /**
  * Runs a cycle now, without making the caller wait.

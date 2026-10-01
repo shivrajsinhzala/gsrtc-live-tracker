@@ -33,6 +33,17 @@ const pending = new Map(); // id -> { job, resolve, reject, timer, dispatchedAt 
 const waiters = new Set(); // live long-poll wakeups waiting for the next enqueue
 let lastPollAt = 0;
 const stats = { enqueued: 0, dispatched: 0, completed: 0, timedOut: 0 };
+// Round-trip time of recent jobs, enqueue to answer. Without it "the phone path is slow" is a guess:
+// the server's own request logs time the long-poll, not the work, so a 6s poll looks like a 6s job.
+const LATENCY_WINDOW = 200;
+const latencies = [];
+const recordLatency = (ms) => { latencies.push(ms); if (latencies.length > LATENCY_WINDOW) latencies.shift(); };
+function latencySummary() {
+  if (!latencies.length) return { samples: 0, p50Ms: null, p90Ms: null };
+  const sorted = [...latencies].sort((a, b) => a - b);
+  const at = (q) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]);
+  return { samples: sorted.length, p50Ms: at(0.5), p90Ms: at(0.9) };
+}
 
 export function isEnabled() { return override !== null ? override : process.env.PROXY_VIA_PHONE === '1'; }
 export function setEnabled(v) { override = Boolean(v); }
@@ -46,6 +57,7 @@ export function getStatus() {
     pending: pending.size,
     idleWaiters: waiters.size,
     ...stats,
+    latency: latencySummary(),
   };
 }
 
@@ -63,9 +75,14 @@ export function enqueue({ host, path, headers, body }, timeoutMs = 9000) {
   return new Promise((resolve, reject) => {
     const id = `j${Date.now().toString(36)}${(seq++).toString(36)}`;
     const timer = setTimeout(() => {
-      if (pending.delete(id)) { stats.timedOut++; reject(new Error('phone proxy timeout')); }
+      if (pending.delete(id)) {
+        stats.timedOut++;
+        const err = new Error('phone proxy timeout');
+        err.timedOut = true;
+        reject(err);
+      }
     }, timeoutMs);
-    pending.set(id, { job: { id, host, path, headers, body }, resolve, reject, timer, dispatchedAt: 0 });
+    pending.set(id, { job: { id, host, path, headers, body }, resolve, reject, timer, dispatchedAt: 0, enqueuedAt: Date.now() });
     stats.enqueued++;
     // Wake one waiting poll so the phone picks the job up immediately instead of after its
     // long-poll times out (which would be well past this job's own timeout).
@@ -126,6 +143,7 @@ export function complete(id, status, body) {
   clearTimeout(p.timer);
   pending.delete(id);
   stats.completed++;
+  recordLatency(Date.now() - p.enqueuedAt);
   p.resolve({ status: Number(status) || 0, body: String(body || '') });
   return true;
 }
