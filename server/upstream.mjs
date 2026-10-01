@@ -685,6 +685,12 @@ const BUDGET_PER_MIN = Number(env.IN_APP_BUDGET_PER_MIN || 4);
 const BUDGET_WINDOW_MS = 60000;
 const lookupStamps = [];
 let lastThrottleAt = 0;
+// A restart forgets what was spent, but Google's minute does not: the process that just exited may
+// have used most of it. Start with half spent, so a deploy does not begin with a burst of refusals.
+{
+  const boot = Date.now();
+  for (let i = 0; i < Math.floor(BUDGET_PER_MIN / 2); i += 1) lookupStamps.push(boot);
+}
 
 function takeLookup(priority = PRIORITY.rider) {
   const now = Date.now();

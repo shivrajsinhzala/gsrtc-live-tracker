@@ -1468,10 +1468,26 @@ const routes = {
       // are tracking) and spends at most a few lookups on depot-confirmed running buses. It used to
       // ask for all 75 candidates, which used the whole allowance for everyone on every request.
       let lookupsLeft = 3;
+      // Positions already banked for this area (any bus a rider or alert has tracked in the last ten
+      // minutes), keyed by plate. They carry their real age, and are never re-stamped as "now".
+      const dLat = radiusKm / 111;
+      const dLng = radiusKm / (111 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+      const banked = new Map(db.busPositions.latestNear({
+        south: lat - dLat, north: lat + dLat, west: lng - dLng, east: lng + dLng,
+      }).map((r) => [r.plate, r]));
+      for (const plate of banked.keys()) candidatePlates.add(plate);
+
       const liveItemFor = async (plate) => {
         const t = tracker.get(plate);
         if (t?.row && Number.isFinite(t.lat) && Date.now() - t.updatedAt < 10 * 60 * 1000) {
-          return { ...t.row, Latitude: String(t.lat), Longitude: String(t.lng) };
+          return { ...t.row, Latitude: String(t.lat), Longitude: String(t.lng), _fixAt: t.updatedAt };
+        }
+        const b = banked.get(plate);
+        if (b) {
+          return {
+            VehicleNo: plate, Latitude: String(b.lat), Longitude: String(b.lng),
+            Speed: b.speed, NextLocation: b.next_stop, _fixAt: b.at,
+          };
         }
         if (!runningPlates.has(plate) || lookupsLeft <= 0) return null;
         lookupsLeft -= 1;
@@ -1510,16 +1526,19 @@ const routes = {
               speedKmh = Math.round(Number(item.Speed));
             }
 
-            // Record fix for continuous speed tracking
-            db.busPositions.record({
-              plate,
-              lat: bLat,
-              lng: bLng,
-              speed: speedKmh,
-              heading: 0,
-              nextStop: item.NextLocation || '',
-              at: now,
-            });
+            // Record fix for continuous speed tracking — only a fix just fetched. One read back from
+            // our own store is not a new observation, and stamping it "now" made old positions look live.
+            if (!item._fixAt) {
+              db.busPositions.record({
+                plate,
+                lat: bLat,
+                lng: bLng,
+                speed: speedKmh,
+                heading: 0,
+                nextStop: item.NextLocation || '',
+                at: now,
+              });
+            }
 
             const isMoving = speedKmh > 0 || isOnTrip || hasRoute;
 
@@ -1536,7 +1555,8 @@ const routes = {
               nextStation: upstreamText(item.NextLocation),
               eta: upstreamText(item.ETA),
               status: upstreamText(item.Status) || (isOnTrip ? 'OnTrip' : 'Running'),
-              updatedAt: upstreamText(item.CurrentDate) || upstreamText(item.ScheduleDate),
+              updatedAt: item._fixAt ? new Date(item._fixAt).toISOString()
+                : (upstreamText(item.CurrentDate) || upstreamText(item.ScheduleDate)),
             };
           }
         } catch {

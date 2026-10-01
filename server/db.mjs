@@ -2981,6 +2981,26 @@ export const busPositions = {
       return [];
     }
   },
+  /**
+   * The newest fix per plate inside a box, no older than `sinceMs`.
+   *
+   * Reads only the tail of the table (by primary key) rather than filtering the whole thing: positions
+   * arrive a few dozen a minute, so a few thousand rows is hours of them, and a table scan here would
+   * run on the request thread.
+   */
+  latestNear({ south, north, west, east, sinceMs = 10 * 60 * 1000, tail = 6000 } = {}) {
+    try {
+      const rows = stmt(`
+        SELECT plate, lat, lng, speed, heading, next_stop, at FROM bus_positions
+        WHERE id > (SELECT COALESCE(MAX(id), 0) - ? FROM bus_positions)
+          AND at >= ? AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+        ORDER BY at DESC`).all(tail, Date.now() - sinceMs, south, north, west, east);
+      const seen = new Set();
+      return rows.filter((r) => (seen.has(r.plate) ? false : (seen.add(r.plate), true)));
+    } catch {
+      return [];
+    }
+  },
   recent(limit = 100) {
     try {
       return stmt('SELECT * FROM bus_positions ORDER BY id DESC LIMIT ?').all(limit);
