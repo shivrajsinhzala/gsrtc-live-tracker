@@ -1459,7 +1459,7 @@ const routes = {
       }
 
       // 3. Check statuses in parallel & calculate real speed
-      const plates = Array.from(candidatePlates).slice(0, 75);
+      let plates = Array.from(candidatePlates).slice(0, 75);
       const results = [];
       const now = Date.now();
 
@@ -1475,7 +1475,8 @@ const routes = {
       const banked = new Map(db.busPositions.latestNear({
         south: lat - dLat, north: lat + dLat, west: lng - dLng, east: lng + dLng,
       }).map((r) => [r.plate, r]));
-      for (const plate of banked.keys()) candidatePlates.add(plate);
+      // Known positions go first so the 75-plate cap can never push them out.
+      plates = [...banked.keys(), ...plates.filter((pl) => !banked.has(pl))].slice(0, 75);
 
       const liveItemFor = async (plate) => {
         const t = tracker.get(plate);
