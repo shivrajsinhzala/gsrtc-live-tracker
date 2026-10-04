@@ -63,47 +63,18 @@ run_job() {
     echo "$_cfg_b64"  | base64 -d > "$_cfg"  2>/dev/null
     echo "$_body_b64" | base64 -d > "$_body" 2>/dev/null
 
-    if grep -qE "/api/m/x7|/track" "$_cfg"; then
-        # Vehicle tracking query via in-app TrackServer on port 8790
-        _url=$(grep '^url = ' "$_cfg" 2>/dev/null | cut -d'"' -f2)
-        _plate=$(echo "$_url" | grep -oE 'plate=[^& "]+' | cut -d= -f2)
-        _date=$(echo "$_url" | grep -oE 'date=[^& "]+' | cut -d= -f2)
-        if [ -z "$_plate" ]; then
-            _plate=$(grep -oE '"(plate|VehicleNo)":"[^"]+"' "$_body" 2>/dev/null | head -n 1 | cut -d'"' -f4)
-        fi
-        if [ -z "$_date" ]; then
-            _date=$(grep -oE '"(date|ScheduleDate)":"[^"]+"' "$_body" 2>/dev/null | head -n 1 | cut -d'"' -f4)
-        fi
+    # Stream the upstream response straight to a file and read the status via -w. Everything after
+    # goes through files, never shell variables or inline -d args: VehicleMaster is ~900KB (~1.2MB
+    # base64), which would blow past the command-line ARG_MAX if posted inline — that silently broke
+    # every large response (fleet/plate-search, timetables) while small ones worked.
+    _status=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -o "$_resp" -w '%{http_code}' \
+        -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
+    case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
 
-        # Verify TrackServer is alive; launch TrackMyBusActivity if needed
-        if ! /system/bin/curl -s -m 1 http://127.0.0.1:8790/health >/dev/null 2>&1; then
-            plog "job ${_jid}: TrackServer down, reviving TrackMyBusActivity..."
-            sed -i 's/^spoofApps=.*/spoofApps=1/' /data/adb/modules/playintegrityfix/custom.pif.prop 2>/dev/null
-            dumpsys deviceidle disable >/dev/null 2>&1
-            am force-stop "${APP_PKG}" 2>/dev/null
-            sleep 1
-            am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
-            sleep 2
-        fi
-
-        _status=$(/system/bin/curl -k -s -m 15 -o "$_resp" -w '%{http_code}' \
-            "http://127.0.0.1:8790/track?plate=${_plate}&date=${_date}" 2>/dev/null)
-        case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
-        plog "job ${_jid} (track ${_plate}): in-app=${_status}"
-    else
-        # Stream the upstream response straight to a file and read the status via -w. Everything after
-        # goes through files, never shell variables or inline -d args: VehicleMaster is ~900KB (~1.2MB
-        # base64), which would blow past the command-line ARG_MAX if posted inline — that silently broke
-        # every large response (fleet/plate-search, timetables) while small ones worked.
-        _status=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -o "$_resp" -w '%{http_code}' \
-            -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
-        case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
-
-        # If upstream returned 401 Unauthorized, notify/trigger token refresh proactively
-        if [ "$_status" -eq 401 ]; then
-            plog "job ${_jid}: auth failure (HTTP 401) from upstream! Triggering token refresh..."
-            trigger_sync "job 401"
-        fi
+    # If upstream returned 401 Unauthorized, notify/trigger token refresh proactively
+    if [ "$_status" -eq 401 ]; then
+        plog "job ${_jid}: auth failure (HTTP 401) from upstream! Triggering token refresh..."
+        trigger_sync "job 401"
     fi
 
     # Assemble the result JSON as a file: {"id":..,"status":..,"bodyB64":"<base64 of response>"}.

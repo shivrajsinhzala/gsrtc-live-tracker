@@ -1130,6 +1130,7 @@ async function loadRoad(forPlate) {
  * map showing a straight line to a stop that had nothing to do with what was on screen.
  */
 function hasLiveRouteInfo(row) {
+  if (!row) return false;
   return Boolean(clean(row.Status) || clean(row.RouteName) || clean(row.NextLocation)
     || clean(row.ETA) || clean(row.LastBusStation) || clean(row.DepartureDateTime));
 }

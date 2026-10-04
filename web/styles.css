@@ -722,7 +722,7 @@ button[data-act="me"].flying svg {
   }
 }
 
-.wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) calc(120px + env(safe-area-inset-bottom, 16px)); }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding: var(--space-3) var(--gut) calc(140px + env(safe-area-inset-bottom, 24px)); }
 
 /**
  * Vertical rhythm.
@@ -5340,6 +5340,15 @@ body.battery-saver .ac-item:active {
   .ad-horizontal-wrap.ad-filled {
     margin: var(--space-2) auto 24px auto !important;
   }
+}
+
+/* Bottom screen ad units: ensure generous separation from fixed floating tabbar */
+.home-ad-wrap,
+.track-ad-wrap,
+.routes-ad-wrap,
+.nearby-ad-wrap,
+.services-ad-wrap {
+  margin-bottom: calc(var(--space-4) + 28px) !important;
 }
 
 #home-priority:empty {

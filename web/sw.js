@@ -5,7 +5,7 @@
  * copy of the last tracked bus) when the network is gone.
  */
 
-const VERSION = 'v3.2.35';
+const VERSION = 'v3.2.36';
 const SHELL = `st-shell-${VERSION}`;
 const TILES_CACHE = 'st-tiles-v2';
 // No storage cap — let the browser/OS manage quota. Users can clear via Settings > Map Cache.

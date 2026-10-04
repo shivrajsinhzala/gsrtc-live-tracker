@@ -25,4 +25,5 @@ kernelsu-module/secrets.sh
 .mcp.json
 backup-*/
 .codex/
+.wrangler/
 

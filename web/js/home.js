@@ -719,7 +719,7 @@ function setHomeMode(mode) {
 
   if (mode === 'plate') {
     const input = $('#home-plate');
-    if (input && !input.value) input.placeholder = t('universalSearchHintCompact') || 'Plate, PNR, or route';
+    if (input && !input.value) input.placeholder = t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028';
   }
 
   // The old row disappears immediately rather than fading out — with the three rows stacked in

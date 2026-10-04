@@ -89,8 +89,16 @@ export function paintOfflineBar() {
 
 let placeholderRotator = null;
 
-function getSearchExamples() {
+function getSearchExamples(mode = 'plate') {
   const prefix = t('searchExamplePrefix') || '';
+  if (mode === 'plate') {
+    return [
+      prefix + (t('searchExample1') || 'GJ-18-ZT-1028'),
+      prefix + (t('searchExample5') || 'GJ-18-ZT-2258'),
+      prefix + 'GJ-18-Z-9479',
+      prefix + 'GJ-01-CZ-1234',
+    ];
+  }
   return [
     prefix + t('searchExample1'),
     prefix + t('searchExample2'),
@@ -99,6 +107,14 @@ function getSearchExamples() {
     prefix + t('searchExample5'),
     prefix + t('searchExample6'),
   ].filter(Boolean);
+}
+
+function inputSearchMode(el) {
+  if (!el) return 'plate';
+  if (el.dataset.mode) return el.dataset.mode;
+  const screen = el.closest('.screen');
+  const segOn = screen?.querySelector('.seg button.on');
+  return segOn?.dataset.mode || 'plate';
 }
 
 function initPlaceholderRotator() {
@@ -131,7 +147,9 @@ function initPlaceholderRotator() {
       return;
     }
 
-    const examples = getSearchExamples();
+    // Determine current mode from the first active input
+    const mode = inputSearchMode(inputs[0]);
+    const examples = getSearchExamples(mode);
     if (!examples.length) return;
     if (exampleIdx >= examples.length) exampleIdx = 0;
     const current = examples[exampleIdx];
@@ -154,7 +172,9 @@ function initPlaceholderRotator() {
       const text = current.slice(0, charIdx);
       for (const el of inputs) {
         if (document.activeElement !== el && !el.value) {
-          el.placeholder = text || t('universalSearchHintCompact');
+          const m = inputSearchMode(el);
+          const defaultHint = m === 'plate' ? (t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028') : t('universalSearchHintCompact');
+          el.placeholder = text || defaultHint;
         }
       }
       delay = 25;
@@ -187,13 +207,17 @@ function initPlaceholderRotator() {
     if (!el._rotatorWired) {
       el._rotatorWired = true;
       el.addEventListener('focus', () => {
-        if (!el.value) el.placeholder = t('universalSearchHintCompact');
+        if (!el.value) {
+          const m = inputSearchMode(el);
+          el.placeholder = m === 'plate' ? (t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028') : t('universalSearchHintCompact');
+        }
       });
       el.addEventListener('blur', () => {
         if (!el.value) {
-          const examples = getSearchExamples();
-          const curr = examples[exampleIdx] || t('universalSearchHintCompact');
-          el.placeholder = curr.slice(0, charIdx) || t('universalSearchHintCompact');
+          const m = inputSearchMode(el);
+          const examples = getSearchExamples(m);
+          const curr = examples[exampleIdx] || (m === 'plate' ? (t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028') : t('universalSearchHintCompact'));
+          el.placeholder = curr.slice(0, charIdx) || curr;
         }
       });
     }
@@ -222,24 +246,16 @@ function initPlaceholderRotator() {
 
 /**
  * The universal search hint, at whatever length actually fits the field.
- *
- * The full hint names all three things the field accepts and gives an example of each, which
- * is the whole point of it — but it needs about 312px and the field has about 194px on a 375px
- * phone, so it rendered as "GJ-18-ZT-1028, PNR, or". Measured rather than guessed from a
- * breakpoint: Gujarati sets at a different width from English, and the field's width depends
- * on the Track button beside it.
  */
 function setUniversalPlaceholder(el) {
   if (!el) return;
-  const full = t('universalSearchHint');
-  const compact = t('universalSearchHintCompact');
+  const isPlate = inputSearchMode(el) === 'plate';
+  const full = isPlate ? (t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028') : t('universalSearchHint');
+  const compact = isPlate ? (t('platePlaceholderEg') || 'e.g. GJ-18-ZT-1028') : t('universalSearchHintCompact');
   try {
     const cs = getComputedStyle(el);
     const avail = el.clientWidth
       - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
-    // paintStaticText runs on the first line of boot, before the first layout, so the width is
-    // 0 on that pass. Fall back to the short hint — an unmeasurable field is the case where
-    // truncation is most likely — and re-measure once layout and fonts have settled.
     if (!(avail > 0)) { el.placeholder = compact; }
     else {
       setUniversalPlaceholder._c = setUniversalPlaceholder._c

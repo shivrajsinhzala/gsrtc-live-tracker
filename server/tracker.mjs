@@ -313,11 +313,11 @@ function tick() {
   if (!entries.size) return stop();
   if (now < backoffUntil) return;
 
-  // Who gets the next poll when there are more due than the upstream allowance covers: a rider
-  // waiting for a promised alert, then a bus someone has open, then buses only on a map.
+  // Who gets the next poll: a rider waiting for an alert, or a bus someone has open.
+  // Idle buses on a route map are not polled continuously to conserve upstream quota.
   const rank = (e) => (e.alert ? 0 : (e.focused ? 1 : 2));
   const due = [...entries.values()]
-    .filter((entry) => now - entry.lastPolled >= intervalFor(entry))
+    .filter((entry) => (entry.alert || entry.focused) && now - entry.lastPolled >= intervalFor(entry))
     .sort((a, b) => rank(a) - rank(b) || a.lastPolled - b.lastPolled)
     .slice(0, Math.max(0, config.concurrency - inFlight));
 

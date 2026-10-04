@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.35',
+    version: '3.2.36',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Enhanced official live tracking bridge reliability with automatic Google Play Integrity session exchange and instant upstream routing.',
+        gu: 'ઓટોમેટિક ગૂગલ પ્લે ઇન્ટેગ્રિટી સેશન એક્સચેન્જ અને ત્વરિત અપસ્ટ્રીમ રાઉટીંગ સાથે સત્તાવાર લાઈવ ટ્રેકિંગ બ્રિજની વિશ્વસનીયતામાં મોટો સુધારો.',
+      },
+      {
+        en: 'Refined search input hints and improved layout spacing above the bottom navigation bar.',
+        gu: 'શોધ ઇનપુટ સંકેતો સુધાર્યા અને નીચેના નેવિગેશન બાર ઉપર યોગ્ય જગ્યા ગોઠવી.',
+      },
+    ],
+  },
+  {
+    version: '3.2.35',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     items: [
       {
         en: 'Live bus positions are now shared fairly: the buses you are actively watching are refreshed first, and idle buses no longer use up the limited number of live lookups available each minute.',

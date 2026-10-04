@@ -102,12 +102,15 @@ refresh_integrity_fingerprint() {
     fi
 }
 
-# Attempt single token minting cycle via SplashActivity
+# Attempt single token minting cycle via SplashActivity and exchange.dex
 mint_token() {
     local timeout="${1:-15}"
+    local play_key="K79vOpygqEhdYCjTtcK68UxlXozBFODyoGqGuO7DjOM="
+    local dex_file="${DIR}/exchange.dex"
 
-    # 1. Clear previous token to force Play Integrity generation
+    # 1. Clear previous tokens to force fresh Play Integrity generation
     sed -i "/${TOKEN_KEY}/d" "$PREFS_PATH" 2>/dev/null
+    sed -i "/${play_key}/d" "$PREFS_PATH" 2>/dev/null
     am force-stop "$APP_PKG" 2>/dev/null
     sleep 1
 
@@ -121,26 +124,37 @@ mint_token() {
     log "Triggering SplashActivity to mint new token (timeout: ${timeout}s)..."
     am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
 
-    # 3. Wait for token to be written
+    # 3. Intercept Play Integrity token before Volley sends unauthenticated request
     MINTED=0
-    CIPHER=""
-    for i in $(seq 1 "$timeout"); do
-        sleep 1
-        CIPHER=$(grep "name=\"${TOKEN_KEY}\"" "$PREFS_PATH" 2>/dev/null | sed "s/.*<string[^>]*>//;s/<\/string>.*//" | tr -d "\r\n ")
-        if [ -n "$CIPHER" ] && [ "${#CIPHER}" -gt 100 ]; then
+    for i in $(seq 1 $((timeout * 20))); do
+        if grep -q "name=\"${play_key}\"" "$PREFS_PATH" 2>/dev/null; then
+            local pid=$(pidof "$APP_PKG")
+            [ -n "$pid" ] && kill -9 $pid 2>/dev/null
             MINTED=1
-            log "Token minted in ~${i}s (length: ${#CIPHER})"
+            log "Play Integrity token captured in ~${i}x50ms"
             break
         fi
+        usleep 50000
     done
 
-    # Restart into TrackMyBusActivity so TrackServer on port 8790 stays active for live tracking
-    am force-stop "$APP_PKG" 2>/dev/null
-    sleep 1
-    dumpsys deviceidle disable >/dev/null 2>&1
-    am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
+    if [ "$MINTED" -ne 1 ]; then
+        log "Failed: Token was not minted within timeout."
+        return 1
+    fi
 
-    [ "$MINTED" -eq 1 ] && [ -n "$CIPHER" ]
+    # 4. Exchange Play Integrity token for official GSRTC JWT session token via exchange.dex
+    local android_id=$(settings get secure android_id 2>/dev/null || echo "b5f73259295a8484")
+    log "Exchanging Play Integrity token with X-Android-Id: ${android_id}..."
+    local raw_jwt=$(CLASSPATH="${dex_file}" app_process / GsrtcSessionExchange "$android_id" "$PREFS_PATH" 2>/dev/null)
+
+    CIPHER=$(grep "name=\"${TOKEN_KEY}\"" "$PREFS_PATH" 2>/dev/null | sed "s/.*<string[^>]*>//;s/<\/string>.*//" | tr -d "\r\n ")
+    if [ -n "$CIPHER" ] && [ "${#CIPHER}" -gt 100 ]; then
+        log "Token exchange SUCCESS! Encrypted JWT saved to preferences (length: ${#CIPHER})"
+        return 0
+    else
+        log "Token exchange failed: exchange.dex returned: ${raw_jwt}"
+        return 1
+    fi
 }
 
 LOCK_FILE="${DIR}/.sync.lock"
@@ -241,12 +255,7 @@ if echo "$RESP" | grep -q '"ok":true'; then
     date +%s > "$LAST_SYNC_FILE"
     echo "$RESP" > "$STATUS_FILE"
     record_ok
-    # Ensure TrackServer on port 8790 is alive
     sed -i 's/^spoofApps=.*/spoofApps=1/' /data/adb/modules/playintegrityfix/custom.pif.prop 2>/dev/null
-    if ! /system/bin/curl -s -m 1 http://127.0.0.1:8790/health >/dev/null 2>&1; then
-        dumpsys deviceidle disable >/dev/null 2>&1
-        am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
-    fi
     exit 0
 else
     log "Error from server: $RESP"
