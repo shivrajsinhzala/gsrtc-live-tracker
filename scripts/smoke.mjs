@@ -37,8 +37,7 @@ const ok200 = (res) => (res.ok ? null : `HTTP ${res.status}`);
 const isArray = (res, body) => ok200(res) || (Array.isArray(body) ? null : 'expected an array');
 const nonEmpty = (res, body) => isArray(res, body) || (body.length ? null : 'empty result');
 
-const today = new Date();
-const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
 await check('shell', '/', (res, body) =>
   ok200(res) || (String(body).includes('<title>ST Tracker') ? null : 'not the app shell'));
