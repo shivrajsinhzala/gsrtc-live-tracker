@@ -278,8 +278,12 @@ function stop() {
 }
 
 function intervalFor(entry) {
+  let base = entry.focused ? config.intervalMs : config.idleIntervalMs;
+  // A bus the operator shows parked does not need a fresh Play Integrity mint every cycle. Live
+  // GPS costs one mint per lookup and Google throttles that to ~5/min, so stretching stopped
+  // buses frees that scarce budget for the ones actually moving — where a rider can tell.
+  if (movementFrom(entry.fixes).state === 'stopped') base *= 2;
   // A bus that keeps failing gets progressively less attention rather than none.
-  const base = entry.focused ? config.intervalMs : config.idleIntervalMs;
   const scaled = base * Math.min(8, 2 ** entry.failures);
   // Add subtle jitter (±10%, up to ±3s) so requests don't hit upstream with a robotic pulse
   const jitter = Math.floor((Math.random() * 0.2 - 0.1) * scaled);

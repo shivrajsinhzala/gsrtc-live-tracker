@@ -102,6 +102,16 @@ refresh_integrity_fingerprint() {
     fi
 }
 
+# Live GPS is served by the app's in-process TrackServer on 127.0.0.1:8790 (proxy.sh routes
+# /api/m/x7 jobs there). mint_token kills the app, so bring TrackMyBusActivity back afterwards.
+start_track_server() {
+    /system/bin/curl -s -m 1 http://127.0.0.1:8790/health >/dev/null 2>&1 && return 0
+    am force-stop "$APP_PKG" 2>/dev/null
+    sleep 1
+    dumpsys deviceidle disable >/dev/null 2>&1
+    am start -n "${APP_PKG}/.activites.TrackMyBusActivity" >/dev/null 2>&1
+}
+
 # Attempt single token minting cycle via SplashActivity and exchange.dex
 mint_token() {
     local timeout="${1:-15}"
@@ -139,6 +149,7 @@ mint_token() {
 
     if [ "$MINTED" -ne 1 ]; then
         log "Failed: Token was not minted within timeout."
+        start_track_server
         return 1
     fi
 
@@ -150,9 +161,11 @@ mint_token() {
     CIPHER=$(grep "name=\"${TOKEN_KEY}\"" "$PREFS_PATH" 2>/dev/null | sed "s/.*<string[^>]*>//;s/<\/string>.*//" | tr -d "\r\n ")
     if [ -n "$CIPHER" ] && [ "${#CIPHER}" -gt 100 ]; then
         log "Token exchange SUCCESS! Encrypted JWT saved to preferences (length: ${#CIPHER})"
+        start_track_server
         return 0
     else
         log "Token exchange failed: exchange.dex returned: ${raw_jwt}"
+        start_track_server
         return 1
     fi
 }
@@ -256,6 +269,7 @@ if echo "$RESP" | grep -q '"ok":true'; then
     echo "$RESP" > "$STATUS_FILE"
     record_ok
     sed -i 's/^spoofApps=.*/spoofApps=1/' /data/adb/modules/playintegrityfix/custom.pif.prop 2>/dev/null
+    start_track_server
     exit 0
 else
     log "Error from server: $RESP"

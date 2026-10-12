@@ -583,6 +583,43 @@ export function calculateBearing(from, to) {
 }
 
 /**
+ * Dead-reckoning projection. Walks `fromPos` forward along the compass bearing `headingDeg` by
+ * the distance a bus at `speedKmh` covers in `elapsedMs`, never past `maxKm`. Pure — no DOM, no
+ * clock — so it is covered by `npm test`. Returns a fresh {lat,lng}, or `fromPos` unchanged when
+ * the inputs don't justify moving the dot (no heading, speed below the usable floor, or no time).
+ *
+ * This is what lets one real fix every 35-60s read as a bus in continuous motion: the client
+ * projects the marker between server fixes instead of leaving it frozen, so a scarce live GPS
+ * budget stretches across far more rider-seconds. It is deliberately conservative — a straight
+ * reach-forward, clamped so it can never overshoot the stop ahead — because a guess that runs
+ * past the bus is worse than a dot that waits for the next real fix.
+ */
+export function projectAlong(fromPos, headingDeg, speedKmh, elapsedMs, maxKm = Infinity) {
+  const lat = fromPos?.lat ?? fromPos?.latitude;
+  const lng = fromPos?.lng ?? fromPos?.lon ?? fromPos?.longitude;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fromPos;
+  if (!Number.isFinite(headingDeg)) return fromPos;
+  if (!Number.isFinite(speedKmh) || speedKmh < MIN_USABLE_KMH) return fromPos;
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return fromPos;
+
+  let km = (speedKmh * elapsedMs) / 3600000;
+  if (Number.isFinite(maxKm)) km = Math.min(km, Math.max(0, maxKm));
+  if (!(km > 0)) return fromPos;
+
+  const R = 6371; // km
+  const d = km / R; // angular distance travelled
+  const brng = (headingDeg * Math.PI) / 180;
+  const lat1 = (lat * Math.PI) / 180;
+  const lng1 = (lng * Math.PI) / 180;
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng));
+  const lng2 = lng1 + Math.atan2(
+    Math.sin(brng) * Math.sin(d) * Math.cos(lat1),
+    Math.cos(d) - Math.sin(lat1) * Math.sin(lat2),
+  );
+  return { lat: (lat2 * 180) / Math.PI, lng: ((((lng2 * 180) / Math.PI) + 540) % 360) - 180 };
+}
+
+/**
  * Detects stale, out-of-order, or backward telemetry packets from upstream API replicas.
  * A scheduled bus travels monotonically forward along its trip; it does not jump backwards
  * hundreds of metres to points it already traversed minutes ago.
