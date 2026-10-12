@@ -72,6 +72,12 @@ let controller = null;
 let wakeLock = null;
 let lastHeading = null;
 let lastTrack = null;
+// Dead-reckoning: between real fixes, nudge the marker forward so one fix every 35-60s reads as
+// a moving bus. `projAnchor` is the last real fix the projection walks out from — it is reset on
+// every genuine fix and NEVER pushed into `fixes`, so movement, speed and the trail stay sourced
+// from real GPS only.
+let projTimer = null;
+let projAnchor = null;        // { lat, lng, at, heading, speedKmh }
 
 /*
  * English place name -> Gujarati, accumulated from every station and stop list the app has
@@ -704,6 +710,7 @@ function changeBus() {
 function resetBusTracking() {
   stopPolling();
   fixes = [];
+  projAnchor = null;
   renderFabs();   // a new bus has no position yet, so nothing to recentre on
   trailLine?.remove(); trailLine = null;
   roadTrail = null;
@@ -926,6 +933,7 @@ function stopPolling() {
   timer = null;
   controller?.abort();
   controller = null;
+  stopProjection();
 }
 
 /** Automatic pacing: the interval follows what the bus is doing, not a fixed clock. */
@@ -1199,6 +1207,27 @@ function handleRow(row, trackData = lastTrack, meta = null) {
       drawBus(pos, row, trackData);
     } catch (e) {
       stats.reportError(e, 'track:drawBus');
+    }
+    // Re-anchor dead reckoning on this real fix. drawBus has just resolved `lastHeading`; pair it
+    // with the best speed we have and let the projection walk the dot forward until the next poll.
+    const projSpeed = (typeof trackData?.speedKmh === 'number' ? trackData.speedKmh : null)
+      ?? insight.speedFrom(fixes).kmh
+      ?? (typeof row?.Speed === 'number' ? row.Speed : (parseFloat(row?.Speed) || null));
+    const projMoving = trackData?.movement === 'moving'
+      || insight.movementFrom(fixes).state === 'moving'
+      || (Number.isFinite(projSpeed) && projSpeed >= 5);
+    if (projMoving && Number.isFinite(lastHeading) && Number.isFinite(projSpeed) && projSpeed >= 5) {
+      projAnchor = {
+        lat: pos.lat,
+        lng: pos.lng,
+        at: fixes[fixes.length - 1]?.at || Date.now(),
+        heading: lastHeading,
+        speedKmh: projSpeed,
+      };
+      startProjection();
+    } else {
+      projAnchor = null;
+      stopProjection();
     }
   }
 
@@ -1914,6 +1943,44 @@ function busLabel(row, isMoving = false) {
   }
   const next = clean(row?.NextLocation);
   return next ? `${plate} → ${shorten(next, 16)}` : plate;
+}
+
+function stopProjection() {
+  if (projTimer) { clearInterval(projTimer); projTimer = null; }
+}
+
+/** Kilometres the projection may reach before the stop ahead, so the dot can never overshoot it. */
+function projMaxKm() {
+  const ahead = (targetIndex >= 0 ? stops[targetIndex] : null)
+    || (stops.length > 1 ? stops[stops.length - 1] : null);
+  if (ahead?.lat != null && ahead?.lng != null && projAnchor) {
+    const km = haversineKm(projAnchor, { lat: ahead.lat, lng: ahead.lng });
+    if (Number.isFinite(km) && km > 0) return km;
+  }
+  return 3; // no stop reference: a conservative straight-line cap so projection can't run wild
+}
+
+/**
+ * Walk the marker forward from the last real fix by dead reckoning, once a second, until the next
+ * real fix resets the anchor or the fix gets too old to trust. Only the marker moves — nothing
+ * here touches `fixes`, so the honest movement/speed/trail are untouched. A stopped bus, a missing
+ * heading, or reduced-motion all mean we leave the dot where the operator last put it.
+ */
+function startProjection() {
+  stopProjection();
+  if (!marker || !projAnchor) return;
+  if (!Number.isFinite(projAnchor.heading) || !(projAnchor.speedKmh >= 5)) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  projTimer = setInterval(() => {
+    if (!marker || document.hidden || !screenActive || isPausedForInactivity) return;
+    const elapsed = Date.now() - projAnchor.at;
+    // A reach-forward this old is a guess, not a position: stop and wait for a real fix.
+    if (elapsed > 90000) { stopProjection(); return; }
+    const next = insight.projectAlong(projAnchor, projAnchor.heading, projAnchor.speedKmh, elapsed, projMaxKm());
+    if (next && (next.lat !== projAnchor.lat || next.lng !== projAnchor.lng)) {
+      glideTo(marker, L.latLng(next.lat, next.lng), 1000);
+    }
+  }, 1000);
 }
 
 // `row` is passed in rather than read from `lastRow`: handleRow draws before it calls render,

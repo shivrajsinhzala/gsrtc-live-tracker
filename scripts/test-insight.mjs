@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import {
   speedFrom, movementFrom, parseStopTime, parseDurationMinutes, calcDestinationTime, normaliseStops,
   locateOnRoute, delayMinutes, etaToStop, nextStopIndex, freshness, pollInterval,
-  calculateBearing, isBackwardGlitch, physicalEta,
+  calculateBearing, isBackwardGlitch, physicalEta, projectAlong,
 } from '../web/js/insight.js';
 
 /* A straight west-bound line, roughly Ahmedabad -> Rajkot, one degree of longitude apart. */
@@ -452,3 +452,31 @@ test('physicalEta calculates realistic road travel time and distance between coo
   assert.ok(eta.minutes >= 30 && eta.minutes <= 55, `expected ~35-50 min, got ${eta.minutes}`);
 });
 
+
+test('projectAlong walks a point forward by distance = speed x time', () => {
+  const from = { lat: 23.03, lng: 72.58 };
+  // 60 km/h due east (90deg) for 60s = 1.0 km downrange.
+  const to = projectAlong(from, 90, 60, 60000);
+  const moved = haversineKm(from, to);
+  assert.ok(Math.abs(moved - 1.0) < 0.02, `expected ~1.0km, got ${moved}`);
+  // Due east means latitude barely changes and longitude increases.
+  assert.ok(Math.abs(to.lat - from.lat) < 0.001, 'latitude should hold heading east');
+  assert.ok(to.lng > from.lng, 'eastward projection increases longitude');
+});
+
+test('projectAlong never overshoots the cap', () => {
+  const from = { lat: 23.03, lng: 72.58 };
+  // Would travel 10km uncapped; cap at 0.5km.
+  const to = projectAlong(from, 90, 60, 600000, 0.5);
+  const moved = haversineKm(from, to);
+  assert.ok(moved <= 0.5 + 0.01, `expected <=0.5km, got ${moved}`);
+});
+
+test('projectAlong refuses to move on bad or sub-threshold input', () => {
+  const from = { lat: 23.03, lng: 72.58 };
+  assert.equal(projectAlong(from, null, 60, 60000), from, 'no heading -> unchanged');
+  assert.equal(projectAlong(from, 90, 3, 60000), from, 'speed below usable floor -> unchanged');
+  assert.equal(projectAlong(from, 90, 60, 0), from, 'no elapsed time -> unchanged');
+  const bad = { lat: NaN, lng: 1 };
+  assert.equal(projectAlong(bad, 90, 60, 60000), bad, 'bad origin -> returned as-is');
+});

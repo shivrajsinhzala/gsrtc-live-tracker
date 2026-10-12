@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.36',
+    version: '3.2.37',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Live buses now glide smoothly between updates instead of jumping: the map keeps a moving bus rolling along its route between refreshes, so tracking feels continuous.',
+        gu: 'લાઇવ બસ હવે અપડેટ વચ્ચે કૂદવાને બદલે સરળતાથી આગળ વધે છે: નકશો બે રિફ્રેશ વચ્ચે ચાલતી બસને તેના રૂટ પર આગળ ખસેડતો રહે છે, જેથી ટ્રેકિંગ સળંગ લાગે.',
+      },
+      {
+        en: 'Parked buses are refreshed less often so more of the limited live lookups each minute go to buses that are actually moving.',
+        gu: 'ઊભી રહેલી બસો ઓછી વાર અપડેટ થાય છે જેથી દર મિનિટે મળતા મર્યાદિત લાઇવ લુકઅપમાંથી વધુ ખરેખર ચાલતી બસોને મળે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.36',
+    date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
     items: [
       {
         en: 'Enhanced official live tracking bridge reliability with automatic Google Play Integrity session exchange and instant upstream routing.',
