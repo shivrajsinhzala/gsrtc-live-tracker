@@ -71,10 +71,10 @@ run_job() {
         -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
     case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
 
-    # If upstream returned 401 Unauthorized, notify/trigger token refresh proactively
+    # Upstream 401: Proactive token refresh is handled independently by daemon.sh every 3m.
+    # We do NOT trigger sync here to avoid 401 cascade loops when endpoints require special signing.
     if [ "$_status" -eq 401 ]; then
-        plog "job ${_jid}: auth failure (HTTP 401) from upstream! Triggering token refresh..."
-        trigger_sync "job 401"
+        plog "job ${_jid}: auth failure (HTTP 401) from upstream."
     fi
 
     # Assemble the result JSON as a file: {"id":..,"status":..,"bodyB64":"<base64 of response>"}.

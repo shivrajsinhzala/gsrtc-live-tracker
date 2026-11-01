@@ -20,6 +20,7 @@
 import { gsrtc, ymd, PRIORITY } from './upstream.mjs';
 import * as uptime from './uptime.mjs';
 import * as soap from './gsrtc-soap.mjs';
+import { registerBuses } from './plate-registry.mjs';
 
 const env = process.env;
 
@@ -104,6 +105,7 @@ async function findLiveTrip() {
       rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '40' });
     } catch { continue; }
     if (!Array.isArray(rows) || !rows.length) continue;
+    registerBuses(rows);
 
     // Prefer a trip the upstream already marks as Running. Fall back to any Scheduled trip
     // so the probe fires even during off-peak hours when no bus has reported in yet.

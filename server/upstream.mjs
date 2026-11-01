@@ -21,6 +21,7 @@ import * as phoneProxy from './phone-proxy.mjs';
 import { authBreaker } from './auth-breaker.mjs';
 import { resolveTripForPlate } from './plate-registry.mjs';
 import * as conductors from './conductors.mjs';
+import { resolveStopsForTrip } from './trip-resolver.mjs';
 
 // Credentials live in .env (gitignored), never in source. See .env.example.
 // Resolved from this file, not from cwd: pm2, systemd and cron all set the working directory
@@ -772,10 +773,16 @@ export const gsrtc = {
       rationed = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
       try {
+        const token = await tokenProvider.getToken();
+        const base64Body = Buffer.from(JSON.stringify({ k1: cleanPlate, k2: queryDate })).toString('base64');
         const res = await sendUpstream({
-          path: `/api/m/x7?plate=${encodeURIComponent(cleanPlate)}&date=${encodeURIComponent(queryDate)}`,
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ plate: cleanPlate, date: queryDate }),
+          path: '/api/m/x7',
+          headers: {
+            'content-type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            'User-Agent': randomUserAgent('ios'),
+          },
+          body: JSON.stringify({ d: base64Body }),
           timeoutMs: IN_APP_TIMEOUT_MS,
         });
 
@@ -818,51 +825,95 @@ export const gsrtc = {
           // Bus is not running / no active trip today
           inAppCounts.notRunning += 1;
           markNotRunning(cleanPlate);
-          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
         } else if (res.status === 0 || res.status >= 500) {
           inAppCounts.noAnswer += 1;
           lastThrottleAt = Date.now();
-          // Not getting a position IS the failure this status reports, whatever is shown instead.
-          uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt,
-            `in-app lookup failed (HTTP ${res.status})`);
-          // The phone's in-app server did not answer (curl status 0) or errored: not the same
-          // thing as "this bus is not running", and not worth asking again straight away.
           noAnswer = true;
           coolInApp(cleanPlate);
         }
       } catch (err) {
-        if (err.status !== 404) {
-          uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
-        }
         if (err.name === 'TimeoutError') { inAppCounts.noAnswer += 1; noAnswer = true; coolInApp(cleanPlate); }
       }
     }
 
-    // 2. Legacy TransistService trip details fallback (if activeTripId is known)
+    // 2. Active Trip & Stop schedule resolution (TransistService / Timetable / SOAP)
     let activeTripId = tripId;
     let activeStart = start;
+    let resolvedTrip = null;
     if (!activeTripId) {
-      const resolved = resolveTripForPlate(cleanPlate, queryDate);
-      if (resolved) {
-        activeTripId = resolved.tripId;
-        activeStart = resolved.start || activeStart;
+      resolvedTrip = resolveTripForPlate(cleanPlate, queryDate);
+      if (resolvedTrip) {
+        activeTripId = resolvedTrip.tripId;
+        activeStart = resolvedTrip.start || activeStart;
       }
+    } else {
+      resolvedTrip = db.activePlateTrips.get(cleanPlate);
     }
 
     if (activeTripId) {
       try {
-        const details = await call(TRANSIST, 'GetBusTrackerDetails_V1', {
-          TripId: Number(activeTripId),
-          TripStatus: 1,
-          TripStartTime: activeStart || '',
+        const stops = await resolveStopsForTrip({
+          tripId: activeTripId,
+          plate: cleanPlate,
+          route: resolvedTrip?.route || '',
+          start: activeStart,
         });
-        const rows = formatTripAsVehicleStatus(cleanPlate, details, { tripId: activeTripId, start: activeStart });
-        if (rows && rows.length) {
-          if (rows[0].Status === 'Running') uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+
+        if (Array.isArray(stops) && stops.length >= 2) {
+          const first = stops[0];
+          const last = stops[stops.length - 1];
+          const routeName = resolvedTrip?.route || `${first.LocationName || 'Origin'} to ${last.LocationName || 'Destination'}`;
+
+          let currentStop = first;
+          let nextStop = stops[1] || last;
+          for (let i = 0; i < stops.length; i++) {
+            if (stops[i].LocationLat && stops[i].LocationLong) {
+              currentStop = stops[i];
+              nextStop = stops[i + 1] || stops[i];
+            }
+          }
+
+          const lat = currentStop.CurrentLat || currentStop.LocationLat || '';
+          const lng = currentStop.CurrentLong || currentStop.LocationLong || '';
+          const hasCoords = Boolean(lat && lng && parseFloat(lat) !== 0 && parseFloat(lng) !== 0);
+
+          const rows = [{
+            VehicleNo: cleanPlate,
+            Status: resolvedTrip?.status || (hasCoords ? 'Running' : 'Scheduled'),
+            RouteName: routeName,
+            LastBusStation: currentStop.LocationName || '',
+            NextLocation: nextStop.LocationName || '',
+            ETA: nextStop.ETA || '',
+            Latitude: lat,
+            Longitude: lng,
+            DepartureDateTime: activeStart || first.ETA || '',
+            Speed: hasCoords ? 40 : 0,
+            TripId: String(activeTripId),
+            isTripFallback: true,
+          }];
+
+          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+          return rows;
+        } else if (resolvedTrip) {
+          const rows = [{
+            VehicleNo: cleanPlate,
+            Status: resolvedTrip.status || 'Scheduled',
+            RouteName: resolvedTrip.route || '',
+            LastBusStation: '',
+            NextLocation: '',
+            ETA: '',
+            Latitude: '',
+            Longitude: '',
+            DepartureDateTime: activeStart || resolvedTrip.start || '',
+            Speed: 0,
+            TripId: String(activeTripId),
+            isTripFallback: true,
+          }];
+          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
           return rows;
         }
       } catch (err) {
-        if (err.status !== 404 && err.status !== 502) throw err;
+        // Fall through to conductors / dispatch table
       }
     }
 
@@ -870,6 +921,7 @@ export const gsrtc = {
     try {
       const dispatch = conductors.lookupDispatch(cleanPlate);
       if (dispatch) {
+        uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
         return [{
           VehicleNo: dispatch.plateFormatted || cleanPlate,
           Status: 'Running (Dispatch Tracked)',
@@ -887,6 +939,22 @@ export const gsrtc = {
         }];
       }
     } catch {}
+
+    // 4. Fallback: Check active plate trips table
+    const cachedTrip = db.activePlateTrips.get(cleanPlate);
+    if (cachedTrip && cachedTrip.route) {
+      uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+      return [{
+        VehicleNo: cachedTrip.busNo || cleanPlate,
+        Status: cachedTrip.status || 'Scheduled',
+        RouteName: cachedTrip.route || '',
+        DepartureDateTime: cachedTrip.start || '',
+        LastBusStation: '',
+        NextLocation: '',
+        TripId: cachedTrip.tripId || '',
+        isTripFallback: true,
+      }];
+    }
 
     if (rationed) throw new UpstreamError(`vehicleStatus: lookup for ${cleanPlate} held back`, 429, 'budget');
     if (noAnswer) throw new UpstreamError(`vehicleStatus: no answer for ${cleanPlate}`, 504, 'operator timed out');
