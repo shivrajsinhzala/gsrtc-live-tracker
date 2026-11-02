@@ -199,6 +199,14 @@ export function snapshot() {
     if (greenCount / active.length >= 0.5) overall = 'recovering';
   }
 
+  // If live bus positions and route details are answering, the core tracking system is NOT down.
+  // Demote 'down' to 'degraded' ("Some services are slow") rather than falsely declaring a total outage.
+  const trackingOk = list.find((x) => x.id === 'GetVehicleCurrentStatus_V1')?.state === 'ok';
+  const routesOk = list.find((x) => x.id === 'GetServiceDetailsByTripCode')?.state === 'ok';
+  if (overall === 'down' && trackingOk && routesOk) {
+    overall = 'degraded';
+  }
+
   return {
     overall,
     checkedAt: Date.now(),
