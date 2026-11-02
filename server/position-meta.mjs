@@ -37,6 +37,6 @@ export function reconcilePositionMeta(meta, row) {
   const lat = parseFloat(row.Latitude);
   const lng = parseFloat(row.Longitude);
   const hasFix = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
-  if (hasFix && !row.gpsPaused && !row.isDispatchFallback && !row.isOutage) return meta;
+  if (hasFix && !row.gpsPaused && !row.isDispatchFallback && !row.isTripFallback && !row.isOutage) return meta;
   return { ...meta, source: hasFix ? meta.source : 'fallback', stale: true };
 }

@@ -2537,7 +2537,7 @@ function render(row, pos) {
   // the empty map and let the route + conductor card lead, rather than parking dead map space
   // above the only information we can actually show. The map layer stays initialised underneath
   // for the rare row that still carries a position; it is only hidden.
-  const noLivePosition = !!(row && (row.gpsPaused || row.isDispatchFallback) && !pos);
+  const noLivePosition = !!(row && (row.gpsPaused || row.isDispatchFallback || row.isTripFallback) && !pos);
   document.getElementById('s-track')?.classList.toggle('no-live', noLivePosition);
 
   if (!row) {
@@ -2610,7 +2610,7 @@ function render(row, pos) {
   const html = head(fresh, row)
     + routeCapsule(row, eta)
     + destinationPill(row)
-    + (row.gpsPaused || row.isDispatchFallback
+    + (row.gpsPaused || row.isDispatchFallback || row.isTripFallback
       ? `<div class="pad-3">${note('info', t('gpsPausedTitle'), t('gpsPausedDesc'))}</div>`
       : (fresh === 'none' ? `<div class="pad-3">${note('alert', t('gpsStaleT'), t('gpsStaleB'))}</div>` : ''))
     + (metricList.length ? `<div class="metrics">${metricList.map((m) => `
@@ -2661,7 +2661,7 @@ function render(row, pos) {
             <span class="v">${esc(v)}</span>
           </div>`).join('')}</div>`
       : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
-    + (conductorOpen ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
+    + ((conductorOpen || row.gpsPaused || row.isDispatchFallback || row.isTripFallback) ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
     + crowdBlock();
 
   // Two guards, because this runs on every live poll rather than only when a rider does

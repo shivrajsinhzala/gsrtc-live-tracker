@@ -256,5 +256,11 @@ test('reconcilePositionMeta downgrades a fresh fetch that has no real GPS fix', 
   assert.equal(r4.stale, true);
   assert.equal(r4.source, 'live');
 
+  // isTripFallback without live GPS must be marked as fallback and stale
+  const tripFallbackRow = { VehicleNo: 'GJ-01-AA-0004', isTripFallback: true, gpsPaused: true, Latitude: '', Longitude: '' };
+  const r5 = reconcilePositionMeta(freshLive, tripFallbackRow);
+  assert.equal(r5.stale, true);
+  assert.equal(r5.source, 'fallback');
+
   assert.equal(reconcilePositionMeta(freshLive, null), freshLive, 'no row: meta is untouched');
 });

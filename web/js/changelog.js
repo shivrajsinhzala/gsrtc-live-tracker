@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.39',
+    version: '3.2.40',
     date: { en: 'November 2026', gu: 'નવેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Honest live tracking: eliminated inaccurate estimated GPS dots when satellite transponders are silent, clearly showing confirmed timetable route progress.',
+        gu: 'સચોટ અને પ્રમાણિક ટ્રેકિંગ: સેટેલાઇટ જીપીએસ સિગ્નલ ન હોય ત્યારે અંદાજિત ખોટા લોકેશન ડોટ્સ દૂર કર્યા અને કન્ફર્મ થયેલ સમયપત્રક પ્રગતિ સ્પષ્ટ દર્શાવી.',
+      },
+      {
+        en: 'Instant Conductor Contact: direct one-tap calling and copying for active bus crew phone numbers when GPS is offline.',
+        gu: 'ત્વરિત કંડક્ટર સંપર્ક: જીપીએસ ઑફલાઇન હોય ત્યારે સક્રિય બસ ક્રૂ સાથે એક ટૅપથી સીધો કૉલ અને નંબર કૉપિ કરવાની સુવિધા.',
+      },
+    ],
+  },
+  {
+    version: '3.2.39',
+    date: { en: 'November 2026', gu: 'નવેમ્બર 2026' },
     items: [
       {
         en: 'Instant map tile loading with non-blocking streaming renders and high-performance multi-level tile caching.',

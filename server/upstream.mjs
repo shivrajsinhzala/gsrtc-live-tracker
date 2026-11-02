@@ -902,16 +902,18 @@ export const gsrtc = {
 
               const rows = [{
                 VehicleNo: cleanPlate,
-                Status: hasGps ? (item.Status || 'Running') : 'Scheduled',
+                Status: hasGps ? (item.Status || 'Running') : 'Scheduled (Timetable Tracked)',
                 RouteName: item.RouteName || '',
                 LastBusStation: item.LastBusStation || '',
                 NextLocation: item.NextLocation || '',
                 ETA: item.ETA || '',
-                Latitude: lat,
-                Longitude: lng,
+                Latitude: hasGps ? lat : '',
+                Longitude: hasGps ? lng : '',
                 DepartureDateTime: item.DepartureDateTime || '',
                 LastArrivalDateTime: item.LastArrivalDateTime || '',
-                Speed: 0,
+                Speed: hasGps ? (parseFloat(item.Speed) || 0) : 0,
+                gpsPaused: !hasGps,
+                isDispatchFallback: !hasGps,
               }];
 
               if (hasGps) {
@@ -967,31 +969,38 @@ export const gsrtc = {
           const routeName = resolvedTrip?.route || `${first.LocationName || 'Origin'} to ${last.LocationName || 'Destination'}`;
           const est = estimateTripPosition(stops, activeStart || resolvedTrip?.start, queryDate);
 
-          const lat = est?.lat || first.LocationLat || '';
-          const lng = est?.lng || first.LocationLong || '';
-          const hasCoords = Boolean(lat && lng && parseFloat(lat) !== 0 && parseFloat(lng) !== 0);
+          let dispatch = null;
+          try { dispatch = conductors.lookupDispatch(cleanPlate); } catch {}
 
           const rows = [{
             VehicleNo: cleanPlate,
-            Status: est?.status === 'Running' ? 'Running' : (resolvedTrip?.status || est?.status || (hasCoords ? 'Running' : 'Scheduled')),
+            Status: est?.status === 'Running' ? 'Running (Timetable Tracked)' : (resolvedTrip?.status || est?.status || 'Scheduled (Timetable Tracked)'),
             RouteName: routeName,
             LastBusStation: est?.lastStop || first.LocationName || '',
             NextLocation: est?.nextStop || stops[1]?.LocationName || last.LocationName || '',
             ETA: est?.eta || stops[1]?.ETA || '',
-            Latitude: String(lat),
-            Longitude: String(lng),
+            Latitude: '',
+            Longitude: '',
             DepartureDateTime: activeStart || resolvedTrip?.start || first.ETA || '',
-            Speed: hasCoords ? (est?.speed || 40) : 0,
+            Speed: 0,
             TripId: String(activeTripId),
             isTripFallback: true,
+            isDispatchFallback: true,
+            gpsPaused: true,
+            DepotName: dispatch?.depot || '',
+            DivisionName: dispatch?.division || '',
+            ServiceType: dispatch?.serviceClass || '',
+            ConductorMobile: dispatch?.conductorMobile || '',
+            TripCode: dispatch?.tripCode || '',
           }];
 
-          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
           return rows;
         } else if (resolvedTrip) {
+          let dispatch = null;
+          try { dispatch = conductors.lookupDispatch(cleanPlate); } catch {}
           const rows = [{
             VehicleNo: cleanPlate,
-            Status: resolvedTrip.status || 'Scheduled',
+            Status: resolvedTrip.status || 'Scheduled (Timetable Tracked)',
             RouteName: resolvedTrip.route || '',
             LastBusStation: '',
             NextLocation: '',
@@ -1002,8 +1011,14 @@ export const gsrtc = {
             Speed: 0,
             TripId: String(activeTripId),
             isTripFallback: true,
+            isDispatchFallback: true,
+            gpsPaused: true,
+            DepotName: dispatch?.depot || '',
+            DivisionName: dispatch?.division || '',
+            ServiceType: dispatch?.serviceClass || '',
+            ConductorMobile: dispatch?.conductorMobile || '',
+            TripCode: dispatch?.tripCode || '',
           }];
-          uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
           return rows;
         }
       } catch (err) {
@@ -1015,7 +1030,6 @@ export const gsrtc = {
     try {
       const dispatch = conductors.lookupDispatch(cleanPlate);
       if (dispatch) {
-        uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
         return [{
           VehicleNo: dispatch.plateFormatted || cleanPlate,
           Status: 'Running (Dispatch Tracked)',
@@ -1037,16 +1051,24 @@ export const gsrtc = {
     // 4. Fallback: Check active plate trips table
     const cachedTrip = db.activePlateTrips.get(cleanPlate);
     if (cachedTrip && cachedTrip.route) {
-      uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
+      let dispatch = null;
+      try { dispatch = conductors.lookupDispatch(cleanPlate); } catch {}
       return [{
         VehicleNo: cachedTrip.busNo || cleanPlate,
-        Status: cachedTrip.status || 'Scheduled',
+        Status: cachedTrip.status || 'Scheduled (Timetable Tracked)',
         RouteName: cachedTrip.route || '',
         DepartureDateTime: cachedTrip.start || '',
         LastBusStation: '',
         NextLocation: '',
         TripId: cachedTrip.tripId || '',
         isTripFallback: true,
+        isDispatchFallback: true,
+        gpsPaused: true,
+        DepotName: dispatch?.depot || '',
+        DivisionName: dispatch?.division || '',
+        ServiceType: dispatch?.serviceClass || '',
+        ConductorMobile: dispatch?.conductorMobile || '',
+        TripCode: dispatch?.tripCode || '',
       }];
     }
 
