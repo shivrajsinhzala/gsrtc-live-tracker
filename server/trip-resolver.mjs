@@ -116,8 +116,8 @@ export async function resolveStopsForTrip({ tripId = '', tripCode = '', plate = 
   const normPlate = cleanPlate(plate);
   let targetTripCode = String(tripCode || '').trim();
 
-  // 1. If tripId itself looks like a trip code (contains letters or length > 6), use it
-  if (!targetTripCode && tripId && (/[A-Z]/i.test(tripId) || tripId.length > 8)) {
+  // 1. If tripId itself looks like a trip code (contains letters and length >= 6), use it
+  if (!targetTripCode && tripId && /[A-Za-z]/.test(tripId) && tripId.length >= 6) {
     targetTripCode = String(tripId).trim();
   }
 
@@ -170,7 +170,8 @@ export async function resolveStopsForTrip({ tripId = '', tripCode = '', plate = 
     try {
       const soapStops = await soap.serviceDetailsByTripCode(targetTripCode);
       if (Array.isArray(soapStops) && soapStops.length > 0) {
-        return buildStopRowsFromSoap(soapStops, busFix);
+        const rows = buildStopRowsFromSoap(soapStops, busFix);
+        if (rows && rows.length >= 2) return rows;
       }
     } catch {}
   }

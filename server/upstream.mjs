@@ -745,6 +745,108 @@ function coolInApp(plate) {
   }
 }
 
+function parseTimeToMinutes(timeStr) {
+  if (!timeStr) return null;
+  const m = String(timeStr).match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i);
+  if (!m) return null;
+  let hours = parseInt(m[1], 10);
+  const mins = parseInt(m[2], 10);
+  const meridiem = m[3] ? m[3].toUpperCase() : null;
+  if (meridiem === 'PM' && hours < 12) hours += 12;
+  if (meridiem === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + mins;
+}
+
+function estimateTripPosition(stops, activeStart, queryDate) {
+  if (!Array.isArray(stops) || stops.length < 2) return null;
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+
+  const startMins = parseTimeToMinutes(activeStart || first.ETA || first.ArrivedTime);
+  let endMins = parseTimeToMinutes(last.ETA || last.ArrivedTime);
+
+  if (startMins != null && endMins == null) {
+    const totalDistKm = parseFloat(last.Distance) || 80;
+    const durationMins = Math.max(30, Math.round((totalDistKm / 45) * 60));
+    endMins = (startMins + durationMins) % 1440;
+  }
+
+  const nowUtc = Date.now();
+  const istOffsetMs = 5.5 * 3600 * 1000;
+  const nowIst = new Date(nowUtc + istOffsetMs);
+  const currentMins = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
+  const isToday = !queryDate || queryDate === ymd();
+
+  if (startMins != null && endMins != null && isToday) {
+    const durationMins = endMins >= startMins ? (endMins - startMins) : (endMins + 1440 - startMins);
+    const elapsedMins = currentMins >= startMins ? (currentMins - startMins) : (currentMins + 1440 - startMins);
+
+    if (elapsedMins >= 0 && elapsedMins <= durationMins + 15) {
+      const progress = Math.min(0.98, Math.max(0.02, elapsedMins / Math.max(durationMins, 1)));
+      let s1 = first, s2 = last;
+      let segmentProgress = progress;
+
+      const totalDistance = parseFloat(last.Distance) || 0;
+      if (totalDistance > 0 && stops.length > 2) {
+        const targetDist = progress * totalDistance;
+        for (let i = 0; i < stops.length - 1; i++) {
+          const d1 = parseFloat(stops[i].Distance) || 0;
+          const d2 = parseFloat(stops[i + 1].Distance) || totalDistance;
+          if (targetDist >= d1 && targetDist <= d2) {
+            s1 = stops[i];
+            s2 = stops[i + 1];
+            segmentProgress = d2 > d1 ? (targetDist - d1) / (d2 - d1) : 0.5;
+            break;
+          }
+        }
+      }
+
+      const lat1 = parseFloat(s1.LocationLat) || parseFloat(first.LocationLat);
+      const lng1 = parseFloat(s1.LocationLong) || parseFloat(first.LocationLong);
+      const lat2 = parseFloat(s2.LocationLat) || parseFloat(last.LocationLat);
+      const lng2 = parseFloat(s2.LocationLong) || parseFloat(last.LocationLong);
+
+      const lat = (lat1 + segmentProgress * (lat2 - lat1)).toFixed(5);
+      const lng = (lng1 + segmentProgress * (lng2 - lng1)).toFixed(5);
+
+      const nextEtaMins = (startMins + Math.round(progress * durationMins)) % 1440;
+      const nextH = Math.floor(nextEtaMins / 60);
+      const nextM = nextEtaMins % 60;
+      const etaStr = `${nextH % 12 || 12}:${String(nextM).padStart(2, '0')} ${nextH >= 12 ? 'PM' : 'AM'}`;
+
+      return {
+        status: 'Running',
+        lastStop: s1.LocationName || first.LocationName,
+        nextStop: s2.LocationName || last.LocationName,
+        eta: s2.ETA || etaStr,
+        lat,
+        lng,
+        speed: 45,
+      };
+    } else if (elapsedMins > durationMins + 15 && elapsedMins < durationMins + 180) {
+      return {
+        status: 'Completed',
+        lastStop: last.LocationName,
+        nextStop: '',
+        eta: '',
+        lat: last.LocationLat,
+        lng: last.LocationLong,
+        speed: 0,
+      };
+    }
+  }
+
+  return {
+    status: 'Scheduled',
+    lastStop: first.LocationName,
+    nextStop: stops[1]?.LocationName || last.LocationName,
+    eta: stops[1]?.ETA || '',
+    lat: first.LocationLat,
+    lng: first.LocationLong,
+    speed: 0,
+  };
+}
+
 export const gsrtc = {
   vehicleStatus: async (vehicleNo, date, { tripId, start, priority = PRIORITY.rider } = {}) => {
     const startedAt = Date.now();
@@ -863,31 +965,23 @@ export const gsrtc = {
           const first = stops[0];
           const last = stops[stops.length - 1];
           const routeName = resolvedTrip?.route || `${first.LocationName || 'Origin'} to ${last.LocationName || 'Destination'}`;
+          const est = estimateTripPosition(stops, activeStart || resolvedTrip?.start, queryDate);
 
-          let currentStop = first;
-          let nextStop = stops[1] || last;
-          for (let i = 0; i < stops.length; i++) {
-            if (stops[i].LocationLat && stops[i].LocationLong) {
-              currentStop = stops[i];
-              nextStop = stops[i + 1] || stops[i];
-            }
-          }
-
-          const lat = currentStop.CurrentLat || currentStop.LocationLat || '';
-          const lng = currentStop.CurrentLong || currentStop.LocationLong || '';
+          const lat = est?.lat || first.LocationLat || '';
+          const lng = est?.lng || first.LocationLong || '';
           const hasCoords = Boolean(lat && lng && parseFloat(lat) !== 0 && parseFloat(lng) !== 0);
 
           const rows = [{
             VehicleNo: cleanPlate,
-            Status: resolvedTrip?.status || (hasCoords ? 'Running' : 'Scheduled'),
+            Status: est?.status === 'Running' ? 'Running' : (resolvedTrip?.status || est?.status || (hasCoords ? 'Running' : 'Scheduled')),
             RouteName: routeName,
-            LastBusStation: currentStop.LocationName || '',
-            NextLocation: nextStop.LocationName || '',
-            ETA: nextStop.ETA || '',
-            Latitude: lat,
-            Longitude: lng,
-            DepartureDateTime: activeStart || first.ETA || '',
-            Speed: hasCoords ? 40 : 0,
+            LastBusStation: est?.lastStop || first.LocationName || '',
+            NextLocation: est?.nextStop || stops[1]?.LocationName || last.LocationName || '',
+            ETA: est?.eta || stops[1]?.ETA || '',
+            Latitude: String(lat),
+            Longitude: String(lng),
+            DepartureDateTime: activeStart || resolvedTrip?.start || first.ETA || '',
+            Speed: hasCoords ? (est?.speed || 40) : 0,
             TripId: String(activeTripId),
             isTripFallback: true,
           }];

@@ -100,12 +100,19 @@ function unwrap(xml, method) {
     throw new SoapError(detail, status, detail);
   }
 
+  // Self-closing empty response (e.g. <ns2:GetServiceDetailsByTripCodeResponse .../>)
+  const emptyResRegex = new RegExp(`<[a-zA-Z0-9_:-]*${method}Response[^>]*\\/>`, 'i');
+  if (emptyResRegex.test(xml)) {
+    return [];
+  }
+
   let content = xml;
   const resRegex = new RegExp(`<([a-zA-Z0-9_:-]*${method}Response)[^>]*>([\\s\\S]*?)<\\/\\1>`, 'i');
   const resMatch = xml.match(resRegex);
 
   if (resMatch) {
     content = resMatch[2];
+    if (!content.trim()) return [];
   }
 
   let parsed = parseXml(content);
@@ -408,7 +415,9 @@ export async function serviceDetailsByTripCode(tripCode) {
   const body = `      <arg0>${tripCode}</arg0>`;
   const startedAt = Date.now();
   try {
-    const stops = await call('GetServiceDetailsByTripCode', body);
+    const rawStops = await call('GetServiceDetailsByTripCode', body);
+    const stops = (Array.isArray(rawStops) ? rawStops : (rawStops ? [rawStops] : []))
+      .filter((s) => s && typeof s === 'object' && (s.PlaceName || s.PickPointName || s.PlaceID));
     // An empty list is the operator saying it has no schedule for that code — an answer, not an
     // outage — so it still counts as the service being up.
     uptime.record('GetServiceDetailsByTripCode', true, Date.now() - startedAt);
