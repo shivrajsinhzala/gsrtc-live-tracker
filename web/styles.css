@@ -168,6 +168,12 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 
+html {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
 body {
   font-family: var(--font);
   font-size: calc(15px * var(--step));
@@ -182,7 +188,9 @@ body {
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
   overscroll-behavior-y: none;
+  touch-action: manipulation;
 }
 
 :root[data-font="default"] {
@@ -213,17 +221,25 @@ button {
   user-select: none;
 }
 
-/* App-wide text selection lockdown:
-   Native apps prevent accidental double-click / drag text selection across headers,
-   cards, labels, buttons, notes, or timetables.
-   ONLY inputs, number plates, and PNR booking numbers remain selectable for copying. */
+/* App-wide text selection & iOS magnifying glass loupe lockdown:
+   Native apps prevent accidental selection across headers, cards, labels, buttons, notes, or timetables.
+   ONLY editable form inputs remain selectable. Plates and cards are protected from touch loupes. */
+*, *::before, *::after {
+  -webkit-touch-callout: none !important;
+}
+
 html,
 body,
 #app,
 .view,
+.screen,
 .sheet,
 .card,
-.panel {
+.panel,
+.wrap,
+.topbar,
+.app-header,
+.tabbar {
   -webkit-user-select: none !important;
   -moz-user-select: none !important;
   -ms-user-select: none !important;
@@ -269,18 +285,7 @@ summary,
 .privacy-content,
 .tkt-row,
 .kv,
-.timetable-table {
-  -webkit-user-select: none !important;
-  -moz-user-select: none !important;
-  -ms-user-select: none !important;
-  user-select: none !important;
-  -webkit-touch-callout: none !important;
-}
-
-/* Whitelist ONLY copyable identifiers (number plates, PNRs) and form inputs */
-input,
-textarea,
-[contenteditable="true"],
+.timetable-table,
 .plate,
 .plate-group,
 .plate-sm,
@@ -289,11 +294,18 @@ textarea,
 .tile-plate,
 .status-head .plate,
 .pnr-val,
-.pnr-number,
-.selectable,
-[data-selectable],
-.user-select-text,
-.copyable {
+.pnr-number {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+/* Whitelist ONLY editable inputs and textareas */
+input,
+textarea,
+[contenteditable="true"] {
   -webkit-user-select: text !important;
   -moz-user-select: text !important;
   -ms-user-select: text !important;
@@ -1380,13 +1392,26 @@ select.input {
 .map {
   height: 44vh; min-height: 280px; border-radius: var(--r-lg); overflow: hidden;
   border: 1px solid var(--line); box-shadow: var(--shadow-2); background: var(--surface-2);
+  touch-action: none !important;
+  overscroll-behavior: none !important;
+  overscroll-behavior-y: none !important;
+  -webkit-overscroll-behavior: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
 }
 .map.tall { height: 52vh; }
 /* A map embedded inside a flowing list, rather than as the page's main surface. */
 .map.map-inline { height: 285px; min-height: 250px; }
 /* A map that sits flush against the top of a sheet. */
 .map.map-flush { height: 240px; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; border-bottom: 1px solid var(--line); }
-.map-wrap { position: relative; }
+.map-wrap {
+  position: relative;
+  touch-action: none !important;
+  overscroll-behavior: none !important;
+  overscroll-behavior-y: none !important;
+  -webkit-overscroll-behavior: none !important;
+}
 .map-fabs {
   /* Local to .map-wrap: only ever compared against the map beside it, whose own Leaflet
      panes are sealed inside its stacking context. Not part of the global scale above. */
@@ -1439,7 +1464,27 @@ select.input {
 .map-maps-btn:hover { background: var(--surface-2); }
 .map-maps-btn:active { background: var(--surface-3); transform: scale(.97); }
 
-.leaflet-container { font-family: inherit; font-size: 12px; background: var(--surface-2); }
+.leaflet-container,
+.leaflet-pane,
+.leaflet-tile-pane,
+.leaflet-tile-container,
+.leaflet-marker-pane,
+.leaflet-overlay-pane,
+.leaflet-container.leaflet-touch-zoom,
+.leaflet-container.leaflet-touch-drag,
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {
+  font-family: inherit;
+  font-size: 12px;
+  background: var(--surface-2);
+  touch-action: none !important;
+  -ms-touch-action: none !important;
+  overscroll-behavior: none !important;
+  overscroll-behavior-y: none !important;
+  -webkit-overscroll-behavior: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
 .leaflet-container[data-map-style="detailed"] { background: #edeae4; }
 .leaflet-container[data-map-theme="dark"][data-map-style="detailed"],
 .leaflet-container[data-map-theme="dark"][data-map-style="standard"] { background: #141e2e; }

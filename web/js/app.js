@@ -501,11 +501,43 @@ function initBatteryMonitoring() {
   }
 }
 
+/**
+ * iOS Safari & Mobile Viewport Lockdown:
+ * - Prevents Safari page-level pinch-to-zoom (maps handle their own gestures).
+ * - Suppresses accidental double-tap zoom on UI elements.
+ */
+function initGestureLockdown() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  // 1. Prevent Safari viewport pinch-to-zoom on document (Leaflet handles its own gestures)
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+    document.addEventListener(ev, (e) => {
+      if (!e.target?.closest?.('.leaflet-container, .map')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  });
+
+  // 2. Prevent accidental double-tap zoom on iOS Safari outside of inputs
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTouchEnd <= 300) {
+      const tag = e.target?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !e.target?.closest?.('.leaflet-container, .map')) {
+        e.preventDefault();
+      }
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
+}
+
 function boot() {
   if (ban.isBanned()) {
     ban.enforceBan();
     return;
   }
+  initGestureLockdown();
   // First, before any DOM painting that a stale shell could throw on. Whatever else goes wrong
   // on this load, the worker still installs, re-caches the shell and reloads when safe — so a
   // mismatched build is one bad load rather than a permanently dead app.

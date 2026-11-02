@@ -8,9 +8,27 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
+    version: '3.2.39',
+    date: { en: 'November 2026', gu: 'નવેમ્બર 2026' },
+    badge: 'latest',
+    items: [
+      {
+        en: 'Instant map tile loading with non-blocking streaming renders and high-performance multi-level tile caching.',
+        gu: 'નોન-બ્લોકીંગ સ્ટ્રીમિંગ અને હાઇ-પર્ફોર્મન્સ મલ્ટી-લેવલ ટાઇલ કેશિંગ સાથે ત્વરિત નકશા ટાઇલ લોડિંગ.',
+      },
+      {
+        en: 'Silky smooth map panning with scroll containment: dragging inside the map no longer pulls down or bounces the screen.',
+        gu: 'સ્ક્રોલ નિયંત્રણ સાથે સ્મૂધ નકશા પેનિંગ: નકશામાં ખેંચવાથી હવે સ્ક્રીન નીચે ખેંચાતી કે કૂદતી નથી.',
+      },
+      {
+        en: 'iOS viewport zoom and magnifying glass lockdown: prevented accidental page zooming and text loupe popups during drags.',
+        gu: 'iOS વ્યુપોર્ટ ઝૂમ અને મેગ્નિફાઇંગ ગ્લાસ લોકડાઉન: સ્વાઇપ દરમિયાન આકસ્મિક પેજ ઝૂમિંગ અને ટેક્સ્ટ લૂપ પોપઅપ અટકાવ્યા.',
+      },
+    ],
+  },
+  {
     version: '3.2.36',
     date: { en: 'October 2026', gu: 'ઓક્ટોબર 2026' },
-    badge: 'latest',
     items: [
       {
         en: 'Enhanced official live tracking bridge reliability with automatic Google Play Integrity session exchange and instant upstream routing.',

@@ -230,9 +230,8 @@ export function preloadDestination(map, target, zoom) {
 export function prewarmZoomLevels(map) {
   try {
     if (!isLive(map)) return;
-    const isMobile = (typeof window !== 'undefined' && (window.innerWidth < 768 || 'ontouchstart' in window));
     const isBatterySaver = typeof document !== 'undefined' && document.body.classList.contains('battery-saver');
-    if (isMobile || isBatterySaver) return;
+    if (isBatterySaver) return;
 
     const center = map.getCenter?.();
     const z = map.getZoom?.();
@@ -266,7 +265,6 @@ function paint(map) {
   map._stTileUrl = targetUrl;
   map._stStyleId = current;
 
-  const isMobile = (typeof window !== 'undefined' && (window.innerWidth < 768 || 'ontouchstart' in window));
   const isBatterySaver = typeof document !== 'undefined' && document.body.classList.contains('battery-saver');
 
   const tileOptions = {
@@ -275,10 +273,10 @@ function paint(map) {
     subdomains: style.subdomains || 'abc',
     className: 'st-tile-layer',
     crossOrigin: true,
-    updateWhenIdle: isMobile || isBatterySaver,      // On mobile or battery saver, wait until touch drag settles
-    updateWhenZooming: !(isMobile || isBatterySaver),// Skip intermediate tile renderings during pinch zoom
-    updateInterval: (isMobile || isBatterySaver) ? 120 : 60, // Throttled updates to prevent GPU thrash
-    keepBuffer: (isMobile || isBatterySaver) ? 2 : 4,        // 2 tiles saves ~75% tile bitmap RAM on mobile
+    updateWhenIdle: false,      // Load tiles smoothly during drag without waiting for touch interaction to settle
+    updateWhenZooming: true,    // Render available tiles across zoom transitions for instant visual feedback
+    updateInterval: isBatterySaver ? 80 : 30, // Responsive tile requests
+    keepBuffer: isBatterySaver ? 4 : 8,        // Keep cached buffer tiles around viewport so panning never flashes blank
   };
 
   const newTiles = L.tileLayer(targetUrl, tileOptions).addTo(map);
@@ -435,6 +433,13 @@ export function createMap(elId, { zoom = 7, centre = GUJARAT_CENTRE } = {}) {
 
     setupTrackpadZoom(map, mapEl);
     setupDoubleTapDragZoom(map, mapEl);
+
+    // Contain map touch dragging so moving inside the map never chains to page scrolling or pull-down overscroll
+    mapEl.addEventListener('touchmove', (e) => {
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    }, { passive: false });
   }
 
   let prewarmTimer = null;

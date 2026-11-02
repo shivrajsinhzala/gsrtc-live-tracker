@@ -64,14 +64,12 @@
     e.preventDefault();
   }, { capture: true });
 
-  // 4. Strict text selection boundary — only plates, PNRs, and inputs are selectable
+  // 4. Strict text selection boundary — only editable form inputs are selectable
   document.addEventListener('selectstart', (e) => {
     const target = e.target;
     if (!target) return;
-    const allowed = target.closest && target.closest(
-      'input, textarea, [contenteditable="true"], .plate, .plate-group, .plate-sm, .plate-val, .bus-plate, .tile-plate, .pnr-val, .pnr-number, .selectable, [data-selectable], .copyable, .user-select-text'
-    );
-    if (!allowed) {
+    const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+    if (!isInput) {
       e.preventDefault();
     }
   }, { capture: true });
