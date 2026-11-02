@@ -20,6 +20,7 @@
 import { gsrtc, ymd, PRIORITY } from './upstream.mjs';
 import * as uptime from './uptime.mjs';
 import * as soap from './gsrtc-soap.mjs';
+import * as db from './db.mjs';
 import { registerBuses } from './plate-registry.mjs';
 
 const env = process.env;
@@ -103,7 +104,14 @@ async function findLiveTrip() {
     let rows;
     try {
       rows = await gsrtc.timetable({ from, to, date: ymd(), pageSize: '40' });
-    } catch { continue; }
+    } catch {
+      const stored = db.timetableSearches.findLatest(from, to);
+      if (stored?.rows?.length) rows = stored.rows;
+    }
+    if (!Array.isArray(rows) || !rows.length) {
+      const stored = db.timetableSearches.findLatest(from, to);
+      if (stored?.rows?.length) rows = stored.rows;
+    }
     if (!Array.isArray(rows) || !rows.length) continue;
     registerBuses(rows);
 
@@ -111,8 +119,8 @@ async function findLiveTrip() {
     // so the probe fires even during off-peak hours when no bus has reported in yet.
     const running_ = rows.find((r) => /run/i.test(String(r.BusRunningStatus || '')));
     const candidate = running_ || rows[0];
-    if (candidate?.TripId) {
-      liveTrip = { tripId: candidate.TripId, start: candidate.ArrivalTimeAtBoarding, plate: candidate.BusNo || '' };
+    if (candidate?.TripId || candidate?.BusNo) {
+      liveTrip = { tripId: candidate.TripId || '', start: candidate.ArrivalTimeAtBoarding || '', plate: candidate.BusNo || '' };
       return liveTrip;
     }
   }
