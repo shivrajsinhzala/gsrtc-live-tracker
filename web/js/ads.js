@@ -14,7 +14,7 @@ import { t } from './i18n.js';
 const UNFILLED_FALLBACK_MS = 12000;
 
 const CLIENT = 'ca-pub-7164999486301748';
-const DEFAULT_UNIT = '8460038937';
+const DEFAULT_UNIT = '4042767848';
 
 /*
  * What the numbers actually say (AdSense, 2026-09-01..29, whole account $28.84):
@@ -104,8 +104,8 @@ function fillPosition(wrap) {
   const height = wrap.dataset.adHeight;
   const isHorizontal = wrap.dataset.adFormat === 'horizontal' || Boolean(height);
 
+  const px = parseInt(height, 10) || 100;
   if (isHorizontal) {
-    const px = parseInt(height, 10) || 90;
     ins.style.cssText = `display:block;width:100%;height:${px}px;max-height:${px}px`;
     ins.setAttribute('data-ad-client', CLIENT);
     ins.setAttribute('data-ad-slot', slot);
@@ -122,17 +122,32 @@ function fillPosition(wrap) {
   }
 
   wrap.appendChild(ins);
-
-  // Push directly to AdSense. Since only the visible screen mounts <ins> elements,
-  // document order resolves naturally and cleanly to the newly appended unit.
-  try {
-    (window.adsbygoogle = window.adsbygoogle || []).push({});
-  } catch {
-    collapse(wrap);
-    return;
-  }
-
   watchOutcome(ins, wrap);
+
+  // Document-order synchronization + non-zero width guard: Auto Ads may insert <ins>
+  // elements ahead of ours; wait until this slot is next in document order and laid out
+  // so `adsbygoogle.push({})` binds this exact unit instead of an Auto Ads slot.
+  const SIZE_ATTEMPTS = 360;
+  const pushInOrder = (attemptsLeft) => {
+    if (!ins.isConnected || wrap.classList.contains('ad-unfilled')) return;
+    const all = [...document.querySelectorAll('ins.adsbygoogle')];
+    const next = all.find((n) => !n.getAttribute('data-adsbygoogle-status'));
+    if (next !== ins) {
+      if (attemptsLeft > 0) requestAnimationFrame(() => pushInOrder(attemptsLeft - 1));
+      return;
+    }
+    if (ins.getBoundingClientRect().width <= 0) {
+      if (attemptsLeft > 0) requestAnimationFrame(() => pushInOrder(attemptsLeft - 1));
+      return;
+    }
+    try {
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    } catch {
+      collapse(wrap);
+    }
+  };
+
+  requestAnimationFrame(() => requestAnimationFrame(() => pushInOrder(SIZE_ATTEMPTS)));
 }
 
 const isFoundersEdition = () => typeof document !== 'undefined'
@@ -177,7 +192,7 @@ function getLazyObserver() {
       }
     });
   }, {
-    rootMargin: '250px 0px',
+    rootMargin: '700px 0px',
   });
   return lazyObserver;
 }

@@ -158,6 +158,22 @@ function render() {
     <span class="row-tail">${icon('external')}</span>
   </a>
 </div>
+
+<h2 class="sec-title">${esc(t('sisterTools'))}</h2>
+<div class="list">
+  <a class="list-row" href="https://gsrtc.shivrajsinh.in/" target="_blank" rel="noopener">
+    <span class="row-glyph">${icon('compass')}</span>
+    <span class="lbl">${esc(t('gsrtcGuidesTitle'))}
+      <span class="hint">${esc(t('gsrtcGuidesHint'))}</span></span>
+    <span class="row-tail">${icon('external')}</span>
+  </a>
+  <a class="list-row" href="https://bijli.shivrajsinh.in/calculator/ugvcl-electricity-bill-calculator" target="_blank" rel="noopener">
+    <span class="row-glyph">${icon('zap')}</span>
+    <span class="lbl">${esc(t('bijliMeterTitle'))}
+      <span class="hint">${esc(t('bijliMeterHint'))}</span></span>
+    <span class="row-tail">${icon('external')}</span>
+  </a>
+</div>
 `;
 }
 

@@ -590,6 +590,13 @@ const en = {
   refundDeskSubtitle: 'Central Office eTicket & Refund Helpdesk',
   callAction: 'Call',
 
+  // Useful Gujarat Utilities (cross-links)
+  sisterTools: 'More Useful Gujarat Utilities',
+  gsrtcGuidesTitle: 'GSRTC Timetables, Pass & Fare Guides',
+  gsrtcGuidesHint: 'Depot helplines, student e-pass rules & route guides',
+  bijliMeterTitle: 'Gujarat Bijli Bill Calculator (UGVCL / PGVCL / DGVCL)',
+  bijliMeterHint: 'GERC slab electricity bill, torrent power & solar subsidy',
+
   // Semantics & error recovery
   unrecognizedPlate: 'Bus not found in GSRTC fleet',
   unrecognizedPlateB: 'Please check the registration number (e.g. GJ-18-Z-1234). Non-GSRTC buses cannot be tracked.',
@@ -1168,6 +1175,13 @@ const gu = {
   tollFreeSubtitle: 'GSRTC 24x7 ગ્રાહક સહાય',
   refundDeskSubtitle: 'સેન્ટ્રલ ઓફિસ ઇ-ટિકિટ અને રિફંડ હેલ્પડેસ્ક',
   callAction: 'કૉલ કરો',
+
+  // Useful Gujarat Utilities (cross-links)
+  sisterTools: 'વધુ ઉપયોગી ગુજરાત સાધનો',
+  gsrtcGuidesTitle: 'GSRTC સમયપત્રક, પાસ અને ભાડા માર્ગદર્શિકા',
+  gsrtcGuidesHint: 'ડેપો હેલ્પલાઇન, વિદ્યાર્થી ઈ-પાસ અને રૂટ માર્ગદર્શિકા',
+  bijliMeterTitle: 'ગુજરાત વીજળી બિલ કેલ્ક્યુલેટર (UGVCL / PGVCL / DGVCL)',
+  bijliMeterHint: 'GERC સ્લેબ મુજબ વીજળી બિલ અને સોલર સબસિડી ગણતરી',
 
   // Semantics & error recovery
   unrecognizedPlate: 'જીએસઆરટીસી કાફલામાં આ બસ મળી નથી',

@@ -5354,16 +5354,17 @@ body.battery-saver .ac-item:active {
 
 /*
  * Compact horizontal banner ad unit (top of Home & Routes screens).
- * Enforcing a bounded height stops AdSense on mobile from choosing 300x250 or tall rectangles.
+ * Bounded at 100px so 320x50, 320x90, and high-fill 320x100 Large Mobile Banners all qualify
+ * while preventing tall 300x250 rectangles above the search box.
  */
 .ad-horizontal-wrap {
-  --ad-reserve: 90px;
-  max-height: 90px;
+  --ad-reserve: 100px;
+  max-height: 100px;
   margin: var(--space-2) auto;
 }
 .ad-horizontal-wrap:not(.ad-filled):not(.ad-unfilled):not([hidden]) {
-  min-height: 90px;
-  max-height: 90px;
+  min-height: 100px;
+  max-height: 100px;
   margin: var(--space-2) auto;
 }
 .ad-horizontal-wrap.ad-filled {
@@ -5372,12 +5373,12 @@ body.battery-saver .ac-item:active {
   margin: var(--space-2) auto var(--space-3) auto !important;
 }
 .ad-horizontal-wrap ins.adsbygoogle[data-st-slot="1"] {
-  height: 90px !important;
-  max-height: 90px !important;
+  height: 100px !important;
+  max-height: 100px !important;
   min-height: 50px !important;
 }
 .ad-horizontal-wrap ins.adsbygoogle[data-st-slot="1"] iframe {
-  max-height: 90px !important;
+  max-height: 100px !important;
 }
 
 @media (min-width: 700px) {

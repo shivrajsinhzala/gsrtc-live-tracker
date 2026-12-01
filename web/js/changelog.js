@@ -8,9 +8,23 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
+    version: '3.2.41',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
+    badge: 'latest',
+    items: [
+      {
+        en: 'Added quick access to Gujarat bus guides and electricity bill calculator tools under Services.',
+        gu: 'સેવાઓ ટેબમાં ગુજરાત બસ માર્ગદર્શિકા અને વીજળી બિલ કેલ્ક્યુલેટર સાધનોની ઝડપી લિંક ઉમેરી.',
+      },
+      {
+        en: 'Smoother mobile layout transitions and improved timetable & route screen responsiveness.',
+        gu: 'વધુ સ્મૂધ મોબાઇલ લેઆઉટ અને સમયપત્રક તેમજ રૂટ સ્ક્રીનની બહેતર ઝડપ.',
+      },
+    ],
+  },
+  {
     version: '3.2.40',
     date: { en: 'November 2026', gu: 'નવેમ્બર 2026' },
-    badge: 'latest',
     items: [
       {
         en: 'Honest live tracking: eliminated inaccurate estimated GPS dots when satellite transponders are silent, clearly showing confirmed timetable route progress.',
