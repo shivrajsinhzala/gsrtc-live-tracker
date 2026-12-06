@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.43',
+    version: '3.2.44',
     date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Enhanced crew privacy: conductor phone numbers are no longer shown directly on bus screens and now require explicit verification before reveal.',
+        gu: 'કંડક્ટર ગોપનીયતા સુધારી: બસ સ્ક્રીન પર ફોન નંબર સીધો દેખાતો બંધ કર્યો છે અને નંબર જોવા માટે ચકાસણી જરૂરી બનાવી છે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.43',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     items: [
       {
         en: 'Improved service status accuracy so unavailable live GPS lookups are clearly reflected while timetables and crew contacts keep working.',

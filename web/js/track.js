@@ -147,9 +147,6 @@ let lastAlertedIconState = null;   // the alert button's previous `alerted` valu
 let lastRenderHtml = '';
 let renderedPlate = '';
 let lastChipsHtml = '';
-let conductorData = null;   // { conductorMobile, depot, division, serviceClass, startPlace, endPlace, tripCode }
-let conductorFetchedFor = ''; // 'plate:origin:destination' already asked for, so it asks once per trip
-let conductorOpen = false;   // conductor contact details revealed on-demand
 let watchingSince = 0;       // when this plate started being watched, for the alert nudge
 let lastPollAt = 0;          // watchdog: how long since a poll was last attempted, not just succeeded
 let screenActive = false;    // on the Track screen right now — distinct from `timer`, which a broken schedule() chain can leave null while still "active"
@@ -717,7 +714,6 @@ function resetBusTracking() {
   lastHeading = null;
   lastTrack = null;
   repStops = {};
-  conductorData = null; conductorFetchedFor = ''; conductorOpen = false;
   watchingSince = 0;
   nudgeCounted = false;
   occupancyOpen = false;
@@ -848,7 +844,6 @@ export async function start(nextPlate, context = null) {
     $('#inactivity-pause-banner')?.remove();
     if (!watchingSince) watchingSince = Date.now();
     poll();
-    fetchConductorInfo(next);
     maybeNudgeSave(next);
   } finally {
     setTimeout(() => {
@@ -1030,7 +1025,6 @@ async function refreshTrip(forPlate) {
     render(lastRow, fixes[fixes.length - 1] || null);
     drawRoute();
     loadRoad(forPlate);
-    fetchConductorInfo(forPlate);
     // What this route has actually done at each stop, on this same scheduled service — cheap,
     // local, and simply absent on a route nobody has tracked enough times yet. One fetch per
     // trip is enough; the same object is looked up per stop as the target changes.
@@ -1085,27 +1079,6 @@ function adoptServerFixes(serverFixes, trail = null) {
  * fifty kilometres off course. That is why the straight-line tolerance had to be eight
  * kilometres, and why it can now be one and a half.
  */
-/**
- * Conductor contact details for a bus, from our live statewide crew index or on-demand corridor search.
- * Fetched once per plate/trip context.
- */
-async function fetchConductorInfo(forPlate) {
-  if (!forPlate) return;
-  const origin = stops[0]?.name || '';
-  const dest = stops[stops.length - 1]?.name || '';
-  const key = `${forPlate}:${origin}:${dest}`;
-  if (key === conductorFetchedFor && conductorData) return;
-  conductorFetchedFor = key;
-  try {
-    const data = await api.conductor({ plate: forPlate, from: origin, to: dest });
-    if (forPlate !== plate) return;
-    if (data?.conductorMobile && data.conductorMobile !== conductorData?.conductorMobile) {
-      conductorData = data;
-      render(lastRow, fixes[fixes.length - 1] || null);
-    }
-  } catch { /* no conductor is not a failure worth showing */ }
-}
-
 async function loadRoad(forPlate) {
   if (roadIndex) return;
   const tId = trip?.tripId || '';
@@ -1149,7 +1122,6 @@ function handleRow(row, trackData = lastTrack, meta = null) {
     trip = null; stops = []; roadIndex = null; targetIndex = -1; repStops = {};
     etaModel = null; etaModelRoute = null;
     corridorResolvingFor = '';
-    conductorData = null; conductorFetchedFor = '';
     detourRoadIndex = null;
     detourUpcomingStop = null;
     detourResolving = false;
@@ -2595,16 +2567,6 @@ function render(row, pos) {
     ...(upstreamEta ? [[t('etaScheduled'), upstreamEta]] : []),
   ];
 
-  if (row.ConductorMobile && (!conductorData || !conductorData.conductorMobile)) {
-    conductorData = {
-      conductorMobile: row.ConductorMobile,
-      depot: row.DepotName || null,
-      division: row.DivisionName || null,
-      serviceClass: row.ServiceType || null,
-      source: 'live_dispatch',
-    };
-  }
-
   const metricList = metrics(row);
 
   const html = head(fresh, row)
@@ -2661,7 +2623,6 @@ function render(row, pos) {
             <span class="v">${esc(v)}</span>
           </div>`).join('')}</div>`
       : (fresh === 'none' ? '' : `<div class="pad-3 pad-tight">${note('info', '', t('positionOnly'))}</div>`))
-    + ((conductorOpen || row.gpsPaused || row.isDispatchFallback || row.isTripFallback) ? `<div class="pad-tight conductor-card-wrap" style="padding-left:var(--space-3);padding-right:var(--space-3)">${conductorCard()}</div>` : '')
     + crowdBlock();
 
   // Two guards, because this runs on every live poll rather than only when a rider does
@@ -2745,19 +2706,6 @@ function render(row, pos) {
         if (oldActions.outerHTML !== newActions.outerHTML) oldActions.replaceWith(newActions);
       }
 
-      // Reconcile conductor card
-      const oldConductor = el.querySelector('.conductor-card-wrap');
-      const newConductor = tpl.querySelector('.conductor-card-wrap');
-      if (oldConductor && newConductor) {
-        if (oldConductor.innerHTML !== newConductor.innerHTML) oldConductor.replaceWith(newConductor);
-      } else if (!oldConductor && newConductor) {
-        const act = el.querySelector('.actions');
-        if (act) act.after(newConductor);
-        else el.prepend(newConductor);
-      } else if (oldConductor && !newConductor) {
-        oldConductor.remove();
-      }
-
       const oldCrowd = el.querySelector('.crowd');
       const newCrowd = tpl.querySelector('.crowd');
       if (oldCrowd && newCrowd) {
@@ -2834,50 +2782,6 @@ function animateAlertIcon(alerted) {
   lastAlertedIconState = alerted;
 }
 
-function conductorCard() {
-  if (!conductorData?.conductorMobile) return '';
-  const phone = clean(conductorData.conductorMobile);
-  if (!phone) return '';
-  const depot = clean(conductorData.depot);
-  const cls = clean(conductorData.serviceClass);
-  const startPlace = clean(conductorData.startPlace);
-  const endPlace = clean(conductorData.endPlace);
-  let routeSnippet = '';
-  if (startPlace && endPlace) {
-    routeSnippet = `${startPlace} → ${endPlace}`;
-  }
-  const subParts = [depot ? `${depot} Depot` : '', cls, routeSnippet].filter(Boolean);
-  const subText = subParts.length ? subParts.join(' · ') : t('directContact');
-
-  return `
-    <div class="conductor-row">
-      <span class="row-glyph" aria-hidden="true">
-        ${icon('phone', 'i i-sm')}
-      </span>
-      <div class="row-body">
-        <div class="row-k">
-          <span>${esc(t('busConductor'))}</span>
-        </div>
-        <div class="row-v">${esc(subText)}</div>
-      </div>
-      <div class="conductor-row-actions">
-        <a href="tel:${esc(phone)}" class="btn sm conductor-call-btn" aria-label="${esc(t('callConductor'))}: ${esc(phone)}">
-          ${icon('phone', 'i i-xs')}
-          <span class="num">${esc(phone)}</span>
-        </a>
-        <button class="btn sm ghost icon-only conductor-copy-inline-btn" data-act="copy-conductor-phone" data-phone="${esc(phone)}" title="${esc(t('copyPhone'))}" aria-label="${esc(t('copyPhone'))}">
-          ${icon('copy', 'i i-xs')}
-        </button>
-      </div>
-    </div>
-  `;
-}
-
-/**
- * Crowd reports. The operator's feed cannot tell you the bus is full, and it cannot tell you
- * the bus never turned up — a dead GPS looks exactly like a bus that is merely late. Riders
- * standing at the stop know both.
- */
 const SEATS_FREE_MAX = 40;
 const STANDING_MAX = 30;
 
@@ -3135,9 +3039,6 @@ function askReplacement() {
 
 async function sendReport(kind, extra = {}) {
   if (kind === 'replaced' && !extra.replacement) return askReplacement();
-  if (kind === 'departed' && conductorData?.conductorMobile) {
-    conductorOpen = true;
-  }
   const headcountGiven = extra.headcount !== undefined;
   // The slider reports a number; the server still wants a kind it recognises, and derives the
   // authoritative rung from the count itself so the two can never drift apart.
@@ -3679,21 +3580,8 @@ function onStatusClick(e) {
     case 'open-conductor':
     case 'toggle-conductor':
       clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
-      conductorFinder.open(plate, conductorData);
+      conductorFinder.open(plate);
       break;
-    case 'copy-conductor-phone': {
-      const p = btn.dataset.phone || conductorData?.conductorMobile;
-      if (p) {
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(p).then(() => {
-            toast(t('phoneCopied'), 'check');
-          }).catch(() => {});
-        } else {
-          toast(p, 'phone');
-        }
-      }
-      break;
-    }
     case 'refresh-track': {
       const now = Date.now();
       const elapsed = now - lastManualRefreshAt;
@@ -3862,9 +3750,8 @@ function openMoreActionsSheet() {
     const act = btn.dataset.more;
     closeSheet();
     if (act === 'conductor') {
-      conductorOpen = true;
       clarity.event(clarity.SmartEvents.TRACK_CONDUCTOR_TOGGLE);
-      render(lastRow, fixes[fixes.length - 1] || null);
+      conductorFinder.open(plate);
       return;
     }
     if (act === 'whatsapp') return shareWhatsApp();

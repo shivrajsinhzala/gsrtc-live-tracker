@@ -13,10 +13,11 @@ const DEFAULT_TIMEOUT = 12000;
 const inflight = new Map();
 
 export class ApiError extends Error {
-  constructor(kind, message, status = 0) {
+  constructor(kind, message, status = 0, body = null) {
     super(message);
     this.kind = kind;          // 'network' | 'upstream' | 'http' | 'abort'
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -101,13 +102,14 @@ async function post(path, payload, { timeout = 12000 } = {}) {
       signal: ctl.signal,
     });
     const text = await res.text();
-    const body = text ? JSON.parse(text) : null;
+    let body;
+    try { body = text ? JSON.parse(text) : null; } catch { body = null; }
     if (res.status === 403 && body?.blocked) {
       if (typeof window !== 'undefined' && typeof /** @type {any} */ (window).__handleBlockedAccess === 'function') {
         /** @type {any} */ (window).__handleBlockedAccess(body.reason || '');
       }
     }
-    if (!res.ok) throw new ApiError('http', body?.error || `HTTP ${res.status}`, res.status);
+    if (!res.ok) throw new ApiError('http', body?.error || `HTTP ${res.status}`, res.status, body);
     return body;
   } catch (e) {
     if (e instanceof ApiError) throw e;
@@ -586,12 +588,20 @@ export const api = {
     arr(await get(`/api/pickup-points?pnr=${q(pnr || '')}&trip=${q(trip || '')}&vehicle=${q(vehicle || '')}&status=${q(status || '')}`,
       { timeout: 15000, ...opts })),
 
-  /** Conductor contact and trip details for a tracked bus, when available in the live index. */
+  /** Conductor availability & masked metadata (phone number is never sent without verification). */
   conductor: async ({ plate, from = '', to = '' }, opts) => {
     const body = await get(`/api/conductor?plate=${q(plate)}&from=${q(from)}&to=${q(to)}`,
       { timeout: 10000, ...opts });
-    return body?.conductorMobile ? body : null;
+    return body?.available ? body : null;
   },
+
+  /** Step 1: Request a timed verification challenge to unlock a conductor contact. */
+  conductorChallenge: ({ plate, from = '', to = '' }) =>
+    post('/api/conductor/challenge', { plate, from, to }),
+
+  /** Step 2: Submit solved verification + PoW to reveal the conductor mobile number once. */
+  conductorReveal: ({ plate, from = '', to = '', token, answer, powNonce }) =>
+    post('/api/conductor/reveal', { plate, from, to, token, answer, powNonce }),
 
   /** Rider feedback: a rating, a message, or both. Anonymous by construction. */
   feedback: (payload) => post('/api/feedback', payload),

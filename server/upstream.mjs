@@ -1059,7 +1059,7 @@ export const gsrtc = {
             DepotName: dispatch?.depot || '',
             DivisionName: dispatch?.division || '',
             ServiceType: dispatch?.serviceClass || '',
-            ConductorMobile: dispatch?.conductorMobile || '',
+            hasConductor: Boolean(dispatch?.conductorMobile),
             TripCode: dispatch?.tripCode || '',
           }];
 
@@ -1085,7 +1085,7 @@ export const gsrtc = {
             DepotName: dispatch?.depot || '',
             DivisionName: dispatch?.division || '',
             ServiceType: dispatch?.serviceClass || '',
-            ConductorMobile: dispatch?.conductorMobile || '',
+            hasConductor: Boolean(dispatch?.conductorMobile),
             TripCode: dispatch?.tripCode || '',
           }];
           return rows;
@@ -1109,7 +1109,7 @@ export const gsrtc = {
           DepotName: dispatch.depot || '',
           DivisionName: dispatch.division || '',
           ServiceType: dispatch.serviceClass || '',
-          ConductorMobile: dispatch.conductorMobile || '',
+          hasConductor: Boolean(dispatch.conductorMobile),
           TripCode: dispatch.tripCode || '',
           isDispatchFallback: true,
           gpsPaused: true,
@@ -1136,7 +1136,7 @@ export const gsrtc = {
         DepotName: dispatch?.depot || '',
         DivisionName: dispatch?.division || '',
         ServiceType: dispatch?.serviceClass || '',
-        ConductorMobile: dispatch?.conductorMobile || '',
+        hasConductor: Boolean(dispatch?.conductorMobile),
         TripCode: dispatch?.tripCode || '',
       }];
     }

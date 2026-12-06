@@ -50,6 +50,7 @@ import * as harvest from './harvest.mjs';
 import * as geocode from './geocode.mjs';
 import * as gazetteer from './gazetteer.mjs';
 import * as conductors from './conductors.mjs';
+import * as conductorGate from './conductor-gate.mjs';
 import * as tokenProvider from './token-provider.mjs';
 import { authBreaker } from './auth-breaker.mjs';
 import { positionMeta, reconcilePositionMeta } from './position-meta.mjs';
@@ -275,7 +276,11 @@ function readJson(req, limit = MAX_BODY_BYTES) {
 
 /* ------------------------------------------------------------------ validation */
 class BadRequest extends Error {
-  constructor(message, status = 400) { super(message); this.status = status; }
+  constructor(message, status = 400, extra = null) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
 }
 
 class PayloadTooLarge extends BadRequest {
@@ -838,7 +843,7 @@ const routes = {
               DepotName: dispatch.depot || '',
               DivisionName: dispatch.division || '',
               ServiceType: dispatch.serviceClass || '',
-              ConductorMobile: dispatch.conductorMobile || '',
+              hasConductor: Boolean(dispatch.conductorMobile),
               TripCode: dispatch.tripCode || '',
               isDispatchFallback: true,
               gpsPaused: true,
@@ -1845,9 +1850,11 @@ const routes = {
     const from = String(query.get('from') || '').trim().slice(0, 120);
     const to = String(query.get('to') || '').trim().slice(0, 120);
     const match = await conductors.getConductor({ plate, from, to });
+    const available = Boolean(match?.conductorMobile);
     return {
       body: {
-        conductorMobile: match?.conductorMobile || null,
+        available,
+        maskedMobile: available ? conductorGate.maskPhone(match.conductorMobile) : null,
         depot: match?.depot || null,
         division: match?.division || null,
         serviceClass: match?.serviceClass || null,
@@ -2364,6 +2371,71 @@ const postRoutes = {
     try { text = Buffer.from(String(body?.bodyB64 || ''), 'base64').toString('utf8'); } catch { text = ''; }
     const ok = phoneProxy.complete(id, body?.status, text);
     return { body: { ok } };
+  },
+
+  'POST /api/conductor/challenge': async (_segments, _query, body, req) => {
+    const plate = plateParam(body?.plate);
+    const from = String(body?.from || '').trim().slice(0, 120);
+    const to = String(body?.to || '').trim().slice(0, 120);
+    const match = await conductors.getConductor({ plate, from, to });
+    if (!match?.conductorMobile) {
+      return { body: { available: false } };
+    }
+    const issued = conductorGate.issueChallenge({ plate, ipKey: clientIp(req) });
+    if (!issued.ok) {
+      throw new BadRequest(issued.message, issued.status, {
+        code: issued.code,
+        retryAfterSec: issued.retryAfterSec || null,
+      });
+    }
+    return {
+      body: {
+        available: true,
+        maskedMobile: conductorGate.maskPhone(match.conductorMobile),
+        challenge: issued.challenge,
+        depot: match.depot || null,
+        division: match.division || null,
+        serviceClass: match.serviceClass || null,
+        startPlace: match.startPlace || null,
+        endPlace: match.endPlace || null,
+        tripCode: match.tripCode || null,
+      },
+    };
+  },
+
+  'POST /api/conductor/reveal': async (_segments, _query, body, req) => {
+    const plate = plateParam(body?.plate);
+    const from = String(body?.from || '').trim().slice(0, 120);
+    const to = String(body?.to || '').trim().slice(0, 120);
+    const check = conductorGate.verifyReveal({
+      token: body?.token,
+      plate,
+      ipKey: clientIp(req),
+      answer: body?.answer,
+      powNonce: body?.powNonce,
+    });
+    if (!check.ok) {
+      throw new BadRequest(check.message, check.status, {
+        code: check.code,
+        retryAfterSec: check.retryAfterSec || null,
+      });
+    }
+    const match = await conductors.getConductor({ plate, from, to });
+    if (!match?.conductorMobile) {
+      throw new BadRequest('Conductor number is no longer available for this bus.', 404, { code: 'not_found' });
+    }
+    try { db.metrics.bump('conductor', 'reveal'); } catch {}
+    return {
+      body: {
+        conductorMobile: match.conductorMobile,
+        depot: match.depot || null,
+        division: match.division || null,
+        serviceClass: match.serviceClass || null,
+        startPlace: match.startPlace || null,
+        endPlace: match.endPlace || null,
+        tripCode: match.tripCode || null,
+      },
+    };
   },
 };
 
@@ -3899,7 +3971,9 @@ const server = http.createServer(async (req, res) => {
     });
   } catch (e) {
     if (e instanceof URIError) return send(req, res, 400, { error: 'malformed encoding' });
-    if (e instanceof BadRequest) return send(req, res, e.status || 400, { error: e.message });
+    if (e instanceof BadRequest) {
+      return send(req, res, e.status || 400, { error: e.message, ...(e.extra || {}) });
+    }
     if (e instanceof UpstreamError || e instanceof SoapError) {
       log('warn', 'upstream failure', { id: requestId, path: url.pathname, detail: e.detail, message: e.message });
       const clientMessage = (e.message || '').replace(/^[A-Za-z0-9_]+:\s*/, '');
