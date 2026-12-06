@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateOf, calcUptimePct, record, snapshot } from '../server/uptime.mjs';
+import { stateOf, calcUptimePct, record, snapshot, limitedOverall } from '../server/uptime.mjs';
 
 test('empty or invalid sample returns unknown', () => {
   assert.equal(stateOf(null), 'unknown');
@@ -69,4 +69,26 @@ test('route and stops is measured by the schedule lookup, not the retired tracke
   assert.equal(route.id, 'GetServiceDetailsByTripCode');
   assert.ok(!snap.services.some((s) => s.id === 'GetBusTrackerDetails_V1'),
     'a call the operator switched off must not hold a headline row red forever');
+});
+
+test('limitedOverall reports limited when live tracking is down while schedules work, even if conductors harvester is off', () => {
+  const partialOutage = {
+    overall: 'down',
+    services: [
+      { id: 'GetVehicleCurrentStatus_V1', state: 'down' },
+      { id: 'Page_GetSourceDestinationWiseBusList_V1', state: 'ok' },
+      { id: 'GetServiceDetailsByTripCode', state: 'ok' },
+    ],
+  };
+  assert.equal(limitedOverall({ ...partialOutage }, { conductorsEnabled: false, dispatchedCount: 0 }).overall, 'limited');
+
+  const fullOutage = {
+    overall: 'down',
+    services: [
+      { id: 'GetVehicleCurrentStatus_V1', state: 'down' },
+      { id: 'Page_GetSourceDestinationWiseBusList_V1', state: 'down' },
+      { id: 'GetServiceDetailsByTripCode', state: 'down' },
+    ],
+  };
+  assert.equal(limitedOverall({ ...fullOutage }, { conductorsEnabled: false, dispatchedCount: 0 }).overall, 'down');
 });

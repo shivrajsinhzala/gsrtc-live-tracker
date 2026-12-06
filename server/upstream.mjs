@@ -667,7 +667,9 @@ export function formatTripAsVehicleStatus(vehicleNo, details, { tripId = '', sta
  */
 const IN_APP_TIMEOUT_MS = Number(env.IN_APP_TIMEOUT_MS || 12000);
 const IN_APP_COOLDOWN_MS = Number(env.IN_APP_COOLDOWN_MS || 45000);
+const IN_APP_AUTH_COOLDOWN_MS = Number(env.IN_APP_AUTH_COOLDOWN_MS || 60000);
 const inAppCooldown = new Map();   // plate -> pause-until (epoch ms)
+let inAppAuthCooldownUntil = 0;
 
 /**
  * The in-app lookup mints a Google Play Integrity token for every position it fetches, and Google
@@ -734,7 +736,13 @@ export const inAppStats = () => ({
   rationedByTier: [...tierCounts.rationed],
   windowUsed: lookupStamps.filter((t) => t > Date.now() - BUDGET_WINDOW_MS).length,
   budgetPerMin: BUDGET_PER_MIN,
+  authCooldownRemainingMs: Math.max(0, inAppAuthCooldownUntil - Date.now()),
 });
+
+const inAppAuthCooling = () => inAppAuthCooldownUntil > Date.now();
+function coolInAppAuth() {
+  inAppAuthCooldownUntil = Date.now() + IN_APP_AUTH_COOLDOWN_MS;
+}
 
 const inAppCooling = (plate) => (inAppCooldown.get(plate) || 0) > Date.now();
 function coolInApp(plate) {
@@ -861,6 +869,9 @@ export const gsrtc = {
     // 1. Live vehicle tracking via official in-app provider (api/m/x7)
     if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && knownNotRunning(cleanPlate)) {
       inAppCounts.skippedNotRunning += 1;
+    } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && inAppAuthCooling()) {
+      inAppCounts.cooled += 1;
+      noAnswer = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && inAppCooling(cleanPlate)) {
       inAppCounts.cooled += 1;
       noAnswer = true;
@@ -874,6 +885,7 @@ export const gsrtc = {
       inAppCounts.rationed += 1;
       rationed = true;
     } else if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive()) {
+      let inAppStatus = 0;
       try {
         const token = await tokenProvider.getToken();
         const base64Body = Buffer.from(JSON.stringify({ k1: cleanPlate, k2: queryDate })).toString('base64');
@@ -889,18 +901,38 @@ export const gsrtc = {
         });
 
         const text = await res.text();
+        inAppStatus = res.status;
+        const durationMs = Date.now() - startedAt;
         inAppCounts.httpStatus[res.status] = (inAppCounts.httpStatus[res.status] || 0) + 1;
+        db.gsrtcCalls.record('inApp/x7', res.status);
+
+        if (res.status !== 200 && res.status !== 404) {
+          db.apiLogs.record({
+            type: 'upstream_inapp',
+            method: 'POST',
+            endpoint: 'api/m/x7',
+            status: res.status,
+            durationMs,
+            reqBody: JSON.stringify({ plate: cleanPlate, date: queryDate }),
+            resBody: text.slice(0, 1200),
+          });
+        }
+
         if (res.status === 200 && text) {
+          let parsedOk = false;
+          let rows = null;
+          let hasGps = false;
           try {
             const raw = JSON.parse(text);
+            parsedOk = true;
             const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
             if (list.length > 0) {
               const item = list[0];
               const lat = String(item.Latitude || '').trim();
               const lng = String(item.Longitude || '').trim();
-              const hasGps = Boolean(lat && lng && parseFloat(lat) !== 0 && parseFloat(lng) !== 0);
+              hasGps = Boolean(lat && lng && parseFloat(lat) !== 0 && parseFloat(lng) !== 0);
 
-              const rows = [{
+              rows = [{
                 VehicleNo: cleanPlate,
                 Status: hasGps ? (item.Status || 'Running') : 'Scheduled (Timetable Tracked)',
                 RouteName: item.RouteName || '',
@@ -915,28 +947,65 @@ export const gsrtc = {
                 gpsPaused: !hasGps,
                 isDispatchFallback: !hasGps,
               }];
-
-              if (hasGps) {
-                inAppCounts.gps += 1;
-                uptime.record('GetVehicleCurrentStatus_V1', true, Date.now() - startedAt);
-              } else {
-                inAppCounts.noGps += 1;
-              }
-              return rows;
             }
-          } catch {}
+          } catch {
+            inAppCounts.other += 1;
+            db.apiLogs.record({
+              type: 'upstream_inapp',
+              method: 'POST',
+              endpoint: 'api/m/x7',
+              status: 502,
+              durationMs,
+              reqBody: JSON.stringify({ plate: cleanPlate, date: queryDate }),
+              resBody: text.slice(0, 1200),
+            });
+            uptime.record('GetVehicleCurrentStatus_V1', false, durationMs, 'in-app lookup returned invalid JSON');
+          }
+          if (parsedOk && rows) {
+            inAppAuthCooldownUntil = 0;
+            if (hasGps) {
+              inAppCounts.gps += 1;
+              uptime.record('GetVehicleCurrentStatus_V1', true, durationMs);
+            } else {
+              inAppCounts.noGps += 1;
+            }
+            return rows;
+          }
         } else if (res.status === 404) {
           // Bus is not running / no active trip today
           inAppCounts.notRunning += 1;
           markNotRunning(cleanPlate);
-        } else if (res.status === 0 || res.status >= 500) {
+        } else if (res.status === 401 || res.status === 403) {
+          inAppCounts.noAnswer += 1;
+          noAnswer = true;
+          coolInApp(cleanPlate);
+          coolInAppAuth();
+          uptime.record('GetVehicleCurrentStatus_V1', false, durationMs, `in-app lookup rejected (HTTP ${res.status})`);
+        } else if (res.status === 0 || res.status >= 500 || !res.ok) {
           inAppCounts.noAnswer += 1;
           lastThrottleAt = Date.now();
           noAnswer = true;
           coolInApp(cleanPlate);
+          uptime.record('GetVehicleCurrentStatus_V1', false, durationMs, `in-app lookup failed (HTTP ${res.status})`);
         }
       } catch (err) {
-        if (err.name === 'TimeoutError') { inAppCounts.noAnswer += 1; noAnswer = true; coolInApp(cleanPlate); }
+        if (!inAppStatus) {
+          const failStatus = err.name === 'TimeoutError' ? 504 : 502;
+          db.gsrtcCalls.record('inApp/x7', failStatus);
+          db.apiLogs.record({
+            type: 'upstream_inapp',
+            method: 'POST',
+            endpoint: 'api/m/x7',
+            status: failStatus,
+            durationMs: Date.now() - startedAt,
+            reqBody: JSON.stringify({ plate: cleanPlate, date: queryDate }),
+            resBody: err.message,
+          });
+        }
+        inAppCounts.noAnswer += 1;
+        noAnswer = true;
+        coolInApp(cleanPlate);
+        uptime.record('GetVehicleCurrentStatus_V1', false, Date.now() - startedAt, err.message);
       }
     }
 
@@ -1127,5 +1196,6 @@ export const gsrtc = {
 export const _internals = {
   stamp, istParts, unwrap, randomDeviceId, randomUserAgent, getDeviceId,
   retiredError, isRetired, retiredUntil, inAppCooling, coolInApp,
+  inAppAuthCooling, coolInAppAuth, resetInAppAuthCooldown: () => { inAppAuthCooldownUntil = 0; },
   takeLookup, lookupStamps, knownNotRunning, markNotRunning,
 };

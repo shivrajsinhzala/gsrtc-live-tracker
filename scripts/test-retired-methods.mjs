@@ -1,9 +1,26 @@
 // A method the operator answers HTTP 404 must stop being requested, and must not count as an outage.
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import * as phoneProxy from '../server/phone-proxy.mjs';
-import { call, _internals } from '../server/upstream.mjs';
-import * as uptime from '../server/uptime.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const DB_FILE = path.join(os.tmpdir(), `st-retired-test-${Date.now()}.db`);
+process.env.DB_FILE = DB_FILE;
+const testJwtPayload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64');
+process.env.GSRTC_INTEGRITY_TOKEN = `eyJhbGciOiJub25lIn0.${testJwtPayload}.test`;
+
+const db = await import('../server/db.mjs');
+db.open();
+const phoneProxy = await import('../server/phone-proxy.mjs');
+const { call, gsrtc, inAppStats, _internals } = await import('../server/upstream.mjs');
+const uptime = await import('../server/uptime.mjs');
+
+after(() => {
+  try { db.close(); } catch {}
+  for (const f of [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`]) fs.rmSync(f, { force: true });
+});
 
 test('a phone proxy timeout is flagged so callers can tell it from a refusal', async () => {
   const p = phoneProxy.enqueue({ host: 'x', path: '/p', headers: {}, body: '' }, 20);
@@ -72,4 +89,58 @@ test('a bus the app just said is not running is not asked about again straight a
   assert.equal(knownNotRunning('GJ-00-X-0001'), false);
   markNotRunning('GJ-00-X-0001');
   assert.equal(knownNotRunning('GJ-00-X-0001'), true);
+});
+
+test('in-app 401 records failure in uptime, logs to api_logs, and triggers shared auth cooldown', async () => {
+  const { lookupStamps, resetInAppAuthCooldown, inAppAuthCooling } = _internals;
+  resetInAppAuthCooldown();
+  lookupStamps.length = 0;
+  phoneProxy.setEnabled(true);
+  await phoneProxy.poll({ max: 1, waitMs: 1 }); // mark phone alive
+
+  const svcBefore = uptime.snapshot().services.find((s) => s.id === 'GetVehicleCurrentStatus_V1');
+  const samplesBefore = svcBefore?.samples || 0;
+  const enqueuedBefore = phoneProxy.getStatus().enqueued;
+
+  const responder = (async () => {
+    const [job] = await phoneProxy.poll({ max: 1, waitMs: 1000 });
+    assert.ok(job && job.path === '/api/m/x7');
+    phoneProxy.complete(job.id, 401, JSON.stringify({ error: 'Unauthorized' }));
+  })();
+
+  try {
+    await assert.rejects(
+      gsrtc.vehicleStatus('GJ-01-XX-4010', '2026-12-06'),
+      (e) => e.status === 504,
+    );
+    await responder;
+
+    assert.equal(inAppAuthCooling(), true, '401 must activate shared /api/m/x7 cooldown');
+    const svcAfter = uptime.snapshot().services.find((s) => s.id === 'GetVehicleCurrentStatus_V1');
+    assert.equal(svcAfter.samples, samplesBefore + 1, '401 must record a failure sample for Live bus positions');
+    assert.equal(svcAfter.beats.at(-1), 0, 'latest heartbeat must be 0 (failure)');
+    assert.equal(inAppStats().httpStatus['401'] >= 1, true);
+
+    const enqueuedAfterFirst = phoneProxy.getStatus().enqueued;
+    assert.equal(enqueuedAfterFirst, enqueuedBefore + 1);
+
+    // Different plate while auth cooldown is active must not hit phoneProxy again.
+    await assert.rejects(
+      gsrtc.vehicleStatus('GJ-02-XX-9999', '2026-12-06'),
+      (e) => e.status === 504,
+    );
+    assert.equal(phoneProxy.getStatus().enqueued, enqueuedAfterFirst, 'cooldown skips pointless /api/m/x7 calls');
+
+    db.apiLogs.flush();
+    const raw = new DatabaseSync(DB_FILE, { readOnly: true });
+    const row = raw.prepare("SELECT status, endpoint, res_body FROM api_logs WHERE type = 'upstream_inapp' ORDER BY id DESC LIMIT 1").get();
+    raw.close();
+    assert.equal(row?.status, 401);
+    assert.equal(row?.endpoint, 'api/m/x7');
+    assert.match(row?.res_body || '', /Unauthorized/);
+  } finally {
+    resetInAppAuthCooldown();
+    phoneProxy.setEnabled(false);
+    lookupStamps.length = 0;
+  }
 });

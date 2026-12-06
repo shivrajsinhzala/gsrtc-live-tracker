@@ -432,10 +432,7 @@ function limitedOverall(snap) {
   // though schedules and crew are answering. The persisted dispatch table survives the restart,
   // so read whichever is larger to keep the status honest the moment the process comes back.
   const dispatched = Math.max(c.cachedConductors || 0, db.liveDispatches.count());
-  if (snap.overall === 'down' && c.enabled && dispatched > 200) {
-    snap.overall = 'limited';
-  }
-  return snap;
+  return uptime.limitedOverall(snap, { conductorsEnabled: c.enabled, dispatchedCount: dispatched });
 }
 
 function keyParam(value, name) {

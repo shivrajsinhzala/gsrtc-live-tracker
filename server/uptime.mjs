@@ -214,6 +214,25 @@ export function snapshot() {
   };
 }
 
+/**
+ * Downgrade a whole-system "down" to "limited" when live GPS tracking is blocked/unavailable
+ * while scheduled timetables, route details, or harvested dispatches still answer.
+ */
+export function limitedOverall(snap, { conductorsEnabled = false, dispatchedCount = 0 } = {}) {
+  if (!snap || snap.overall !== 'down') return snap;
+  const byId = new Map((snap.services || []).map((s) => [s.id, s]));
+  const trackingDown = byId.get('GetVehicleCurrentStatus_V1')?.state === 'down';
+  const schedulesWorking = ['Page_GetSourceDestinationWiseBusList_V1', 'GetServiceDetailsByTripCode']
+    .every((id) => {
+      const st = byId.get(id)?.state;
+      return st === 'ok' || st === 'recovering';
+    });
+  if ((trackingDown && schedulesWorking) || (conductorsEnabled && dispatchedCount > 200)) {
+    snap.overall = 'limited';
+  }
+  return snap;
+}
+
 /** Everything, including methods not in the headline list — for the owner dashboard. */
 export function all() {
   return [...services.entries()].map(([method, s]) => ({

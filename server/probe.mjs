@@ -17,7 +17,8 @@
  * is used.
  */
 
-import { gsrtc, ymd, PRIORITY } from './upstream.mjs';
+import { gsrtc, ymd, PRIORITY, _internals as upstreamInternals } from './upstream.mjs';
+import * as phoneProxy from './phone-proxy.mjs';
 import * as uptime from './uptime.mjs';
 import * as soap from './gsrtc-soap.mjs';
 import * as db from './db.mjs';
@@ -43,6 +44,10 @@ const CHECKS = [
   ['GetBusServiceTypeList', () => gsrtc.serviceTypes()],
   ['GetNearByDepotList_V1', () => gsrtc.nearbyStations(22.3039, 70.8022)],
   ['GetVehicleCurrentStatus_V1', async () => {
+    if (phoneProxy.isEnabled() && phoneProxy.isPhoneAlive() && upstreamInternals.inAppAuthCooling()) {
+      uptime.record('GetVehicleCurrentStatus_V1', false, 0, 'in-app lookup in auth cooldown');
+      return null;
+    }
     const trip = liveTrip || await findLiveTrip();
     if (!trip || !trip.plate) return null;
     // Background priority: a health check must never take the allowance a rider is waiting on.

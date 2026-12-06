@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.42',
+    version: '3.2.43',
     date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Improved service status accuracy so unavailable live GPS lookups are clearly reflected while timetables and crew contacts keep working.',
+        gu: 'સર્વિસ સ્ટેટસ વધુ સચોટ બનાવ્યું: લાઈવ GPS ઉપલબ્ધ ન હોય ત્યારે સમયપત્રક અને કંડક્ટર સંપર્ક સાથે સ્પષ્ટ માહિતી દેખાશે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.42',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     items: [
       {
         en: 'Eliminated periodic server database pauses by making background maintenance asynchronous and non-blocking.',
