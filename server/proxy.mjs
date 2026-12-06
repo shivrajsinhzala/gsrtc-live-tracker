@@ -3236,7 +3236,7 @@ async function handleAdmin(req, res, url) {
     // privacy policy promises riders, not maintain()'s own shorter default. Calling it bare
     // here meant one press of "Run retention sweep now" quietly deleted thirty days more than
     // the panel above the button says it keeps.
-    const result = db.maintain(RETENTION);
+    const result = await db.maintainAsync(RETENTION);
     return send(req, res, 200, result, { 'cache-control': 'no-store' });
   }
 
@@ -3941,21 +3941,25 @@ try {
  */
 const RETENTION = { eventKeepDays: 90, apiKeepDays: 2, busKeepDays: 3 };
 
-function housekeeping() {
+let housekeepingRunning = false;
+async function housekeeping() {
+  if (housekeepingRunning) return;
+  housekeepingRunning = true;
   try {
     db.reports.sweep();
     db.alerts.sweep();
     db.metrics.sweep(180);
-    // db.maintain() covers events/sessions, api_logs, bus_positions, user_locations,
-    // timetable_searches, missed_searches, client_errors and pnr_lookups in one pass — it used
-    // to only run when an operator manually hit /admin/maintain, so everything outside the three
-    // tables above (in particular pnr_lookups, which had no retention anywhere) grew forever.
+    // db.maintainAsync() covers events/sessions, api_logs, bus_positions, user_locations,
+    // timetable_searches, missed_searches, client_errors and pnr_lookups in chunked batches
+    // so live rider traffic stays responsive during the sweep.
     // eventKeepDays is pinned to 90 explicitly — that number is the privacy policy's promise to
     // riders, not maintain()'s own shorter default, and must not silently drift under it.
-    const result = db.maintain(RETENTION);
+    const result = await db.maintainAsync(RETENTION);
     log('info', 'housekeeping done', { ...db.stats(), deleted: result.deleted });
   } catch (e) {
     log('warn', 'housekeeping failed', { message: e.message });
+  } finally {
+    housekeepingRunning = false;
   }
 }
 setTimeout(housekeeping, 60000).unref();

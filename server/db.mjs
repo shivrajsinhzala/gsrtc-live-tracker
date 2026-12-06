@@ -3039,20 +3039,28 @@ export const timetableSearches = {
       if (resultsJson && resultsJson !== '[]') {
         try {
           const list = JSON.parse(resultsJson);
-          if (Array.isArray(list)) {
-            for (const b of list) {
-              if (b?.BusNo && b?.TripId) {
-                activePlateTrips.upsert({
-                  plate: b.BusNo,
-                  tripId: b.TripId,
-                  start: b.ArrivalTimeAtBoarding || b.ArrivalTime || '',
-                  route: b.RouteName || '',
-                  status: b.BusRunningStatus || '',
-                  busNo: b.BusNo,
-                  date: String(date || ''),
-                  at,
-                });
+          if (Array.isArray(list) && list.length > 0) {
+            const d = open();
+            d.exec('SAVEPOINT tt_upserts');
+            try {
+              for (const b of list) {
+                if (b?.BusNo && b?.TripId) {
+                  activePlateTrips.upsert({
+                    plate: b.BusNo,
+                    tripId: b.TripId,
+                    start: b.ArrivalTimeAtBoarding || b.ArrivalTime || '',
+                    route: b.RouteName || '',
+                    status: b.BusRunningStatus || '',
+                    busNo: b.BusNo,
+                    date: String(date || ''),
+                    at,
+                  });
+                }
               }
+              d.exec('RELEASE tt_upserts');
+            } catch (e) {
+              try { d.exec('ROLLBACK TO tt_upserts; RELEASE tt_upserts'); } catch {}
+              throw e;
             }
           }
         } catch {}
@@ -4501,82 +4509,111 @@ export function executeSql(rawSql, maxRows = 200) {
   }
 }
 
+function retentionPlan(opts = {}) {
+  const {
+    apiKeepDays = 2,
+    busKeepDays = 3,
+    eventKeepDays = 60,
+    locationKeepDays = 0,
+    searchKeepDays = 60,
+    errorKeepDays = 90,
+    pnrKeepDays = 60,
+    feedbackKeepDays = 365,
+  } = opts;
+  const now = Date.now();
+  const dayCut = (days) => new Date(now - days * 86400000).toISOString().slice(0, 10);
+  const msCut = (days) => now - days * 86400000;
+  return {
+    feedbackKeepDays,
+    feedbackCut: msCut(feedbackKeepDays),
+    specs: [
+      { key: 'api_logs', table: 'api_logs', where: 'day < ?', arg: dayCut(apiKeepDays), rowid: false },
+      { key: 'bus_positions', table: 'bus_positions', where: 'day < ?', arg: dayCut(busKeepDays), rowid: false },
+      { key: 'events', table: 'events', where: 'day < ?', arg: dayCut(eventKeepDays), rowid: false },
+      { key: 'sessions', table: 'sessions', where: 'day < ?', arg: dayCut(eventKeepDays), rowid: true },
+      ...(locationKeepDays > 0
+        ? [{ key: 'user_locations', table: 'user_locations', where: 'at < ?', arg: msCut(locationKeepDays), rowid: false }]
+        : []),
+      { key: 'timetable_searches', table: 'timetable_searches', where: 'at < ?', arg: msCut(searchKeepDays), rowid: false },
+      // missed_searches, client_errors and pnr_lookups index `at`, not leading `day`.
+      { key: 'missed_searches', table: 'missed_searches', where: 'at < ?', arg: msCut(errorKeepDays), rowid: false },
+      { key: 'client_errors', table: 'client_errors', where: 'at < ?', arg: msCut(errorKeepDays), rowid: false },
+      { key: 'pnr_lookups', table: 'pnr_lookups', where: 'at < ?', arg: msCut(pnrKeepDays), rowid: false },
+    ],
+  };
+}
+
+function purgeOldFeedbackScreenshots(cutFeedback) {
+  try {
+    const oldScreenshots = stmt('SELECT screenshot FROM feedback WHERE created_at < ? AND screenshot != ""').all(cutFeedback);
+    for (const row of oldScreenshots) {
+      if (row.screenshot && !row.screenshot.includes('..') && !row.screenshot.includes('/') && !row.screenshot.includes('\\')) {
+        const fpath = path.join(PROJECT_ROOT, '.data', 'feedback-screenshots', row.screenshot);
+        fs.unlink(fpath, () => {});
+      }
+    }
+  } catch {}
+}
+
 /**
  * Automated rolling retention cleanup: sweeps expired telemetry records to prevent
  * SQLite database files from expanding to gigabytes, then runs a WAL checkpoint.
  */
-export function maintain({
-  apiKeepDays = 2,
-  busKeepDays = 3,
-  eventKeepDays = 60,
-  // 0 means keep for ever. Location is the one record this app deliberately does not age out:
-  // it is kept to see which routes and stations matter over a longer span than 90 days shows,
-  // which is the reason web/privacy.html gives riders for the exception. The 60 here was never
-  // a decision — it was this parameter's default, unwired, quietly contradicting the page.
-  locationKeepDays = 0,
-  searchKeepDays = 60,
-  // Crash history is how a fix gets confirmed, and 30 days made that a short window to reason
-  // over. 90 keeps it inside the retention the privacy page promises for everything but location.
-  errorKeepDays = 90,
-  pnrKeepDays = 60,
-  // Feedback is the only free text here and the only record a person chose to write, so it
-  // outlives the telemetry around it — it is read and acted on over months, not days.
-  feedbackKeepDays = 365,
-} = {}) {
+export function maintain(opts = {}) {
   open();
   flushLogs();
-  const deleted = {};
+  const deleted = { user_locations: 0, feedback: 0 };
   try {
-    const cutApi = new Date(Date.now() - apiKeepDays * 86400000).toISOString().slice(0, 10);
-    const cutBus = new Date(Date.now() - busKeepDays * 86400000).toISOString().slice(0, 10);
-    const cutEvt = new Date(Date.now() - eventKeepDays * 86400000).toISOString().slice(0, 10);
-
-    const cutErr = new Date(Date.now() - errorKeepDays * 86400000).toISOString().slice(0, 10);
-    const cutPnr = new Date(Date.now() - pnrKeepDays * 86400000).toISOString().slice(0, 10);
-
-    deleted.api_logs = stmt('DELETE FROM api_logs WHERE day < ?').run(cutApi).changes;
-    deleted.bus_positions = stmt('DELETE FROM bus_positions WHERE day < ?').run(cutBus).changes;
-    deleted.events = stmt('DELETE FROM events WHERE day < ?').run(cutEvt).changes;
-    deleted.sessions = stmt('DELETE FROM sessions WHERE day < ?').run(cutEvt).changes;
-    if (locationKeepDays > 0) {
-      const cutLoc = new Date(Date.now() - locationKeepDays * 86400000).toISOString().slice(0, 10);
-      deleted.user_locations = stmt('DELETE FROM user_locations WHERE day < ?').run(cutLoc).changes;
-    } else {
-      deleted.user_locations = 0;
+    const plan = retentionPlan(opts);
+    for (const s of plan.specs) {
+      deleted[s.key] = stmt(`DELETE FROM ${s.table} WHERE ${s.where}`).run(s.arg).changes;
     }
-    // By `at`, not `day`: `at` has an index and `day` does not, and `day` sits after the ~30 KB
-    // `results_json` in each row, so filtering on it meant reading every overflow page of an 850 MB
-    // table (66 s on this disk). That ran on the main thread, so the whole server — every rider's
-    // request — froze for a minute, one minute after each start and every six hours after.
-    deleted.timetable_searches = stmt('DELETE FROM timetable_searches WHERE at < ?')
-      .run(Date.now() - searchKeepDays * 86400000).changes;
-    deleted.missed_searches = stmt('DELETE FROM missed_searches WHERE day < ?').run(cutErr).changes;
-    deleted.client_errors = stmt('DELETE FROM client_errors WHERE day < ?').run(cutErr).changes;
-    deleted.pnr_lookups = stmt('DELETE FROM pnr_lookups WHERE day < ?').run(cutPnr).changes;
     deleted.active_plate_trips = activePlateTrips.prune(24 * 60 * 60 * 1000);
-    if (feedbackKeepDays > 0) {
-      const cutFeedback = Date.now() - feedbackKeepDays * 86400000;
-      try {
-        const oldScreenshots = stmt('SELECT screenshot FROM feedback WHERE created_at < ? AND screenshot != ""').all(cutFeedback);
-        for (const row of oldScreenshots) {
-          if (row.screenshot && !row.screenshot.includes('..') && !row.screenshot.includes('/') && !row.screenshot.includes('\\')) {
-            const fpath = path.join(PROJECT_ROOT, '.data', 'feedback-screenshots', row.screenshot);
-            fs.unlink(fpath, () => {});
-          }
-        }
-      } catch {}
-      deleted.feedback = stmt('DELETE FROM feedback WHERE created_at < ?').run(cutFeedback).changes;
-    } else {
-      deleted.feedback = 0;
+    if (plan.feedbackKeepDays > 0) {
+      purgeOldFeedbackScreenshots(plan.feedbackCut);
+      deleted.feedback = stmt('DELETE FROM feedback WHERE created_at < ?').run(plan.feedbackCut).changes;
     }
-
-    try {
-      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    } catch {}
-
+    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
     _cachedDbInfo = null;
-    const info = databaseInfo({ force: true });
-    return { ok: true, deleted, info };
+    return { ok: true, deleted, info: databaseInfo({ force: true }) };
+  } catch (err) {
+    _cachedDbInfo = null;
+    return { ok: false, error: err.message, deleted, info: databaseInfo({ force: true }) };
+  }
+}
+
+/**
+ * Non-blocking retention sweep used by live housekeeping/admin triggers: deletes in small
+ * indexed batches and yields between slices so the single Node event loop never freezes.
+ */
+export async function maintainAsync(opts = {}) {
+  open();
+  flushLogs();
+  const BATCH = Number(opts.batchSize) || 500;
+  const yieldLoop = () => new Promise((r) => setTimeout(r, 15));
+  const deleted = { user_locations: 0, feedback: 0 };
+  try {
+    const plan = retentionPlan(opts);
+    for (const s of plan.specs) {
+      const pk = s.rowid ? 'rowid' : 'id';
+      const delStmt = stmt(`DELETE FROM ${s.table} WHERE ${pk} IN (SELECT ${pk} FROM ${s.table} WHERE ${s.where} LIMIT ?)`);
+      let total = 0;
+      for (;;) {
+        const n = delStmt.run(s.arg, BATCH).changes;
+        total += n;
+        if (n < BATCH) break;
+        await yieldLoop();
+      }
+      deleted[s.key] = total;
+    }
+    deleted.active_plate_trips = activePlateTrips.prune(24 * 60 * 60 * 1000);
+    if (plan.feedbackKeepDays > 0) {
+      purgeOldFeedbackScreenshots(plan.feedbackCut);
+      deleted.feedback = stmt('DELETE FROM feedback WHERE created_at < ?').run(plan.feedbackCut).changes;
+    }
+    try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch {}
+    _cachedDbInfo = null;
+    return { ok: true, deleted, info: databaseInfo({ force: true }) };
   } catch (err) {
     _cachedDbInfo = null;
     return { ok: false, error: err.message, deleted, info: databaseInfo({ force: true }) };

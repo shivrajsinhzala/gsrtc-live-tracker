@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.41',
+    version: '3.2.42',
     date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Eliminated periodic server database pauses by making background maintenance asynchronous and non-blocking.',
+        gu: 'બેકગ્રાઉન્ડ ડેટાબેઝ જાળવણીને વધુ ઝડપી અને નોન-બ્લોકિંગ બનાવીને સમયાંતરે આવતો સર્વર વિલંબ દૂર કર્યો.',
+      },
+    ],
+  },
+  {
+    version: '3.2.41',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     items: [
       {
         en: 'Added quick access to Gujarat bus guides and electricity bill calculator tools under Services.',

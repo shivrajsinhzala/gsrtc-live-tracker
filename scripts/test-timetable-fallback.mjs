@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_DB = path.join(ROOT, '.data', 'test-tt-fallback.db');
 
+process.env.DB_FILE = TEST_DB;
 process.env.DB_PATH = TEST_DB;
 
 const db = await import('../server/db.mjs');
@@ -40,4 +41,32 @@ test('timetableSearches.findLatest retrieves most recent results_json', () => {
   assert.equal(latest.date, '2026-09-11');
   assert.equal(latest.rows.length, 2);
   assert.equal(latest.rows[0].ArrivalTime, '7:10 AM');
+});
+
+test('timetableSearches.record batch-upserts active plates inside savepoint and maintainAsync sweeps in chunks', async () => {
+  const uniq = `batch-${Date.now()}`;
+  const busRows = Array.from({ length: 12 }, (_, i) => ({
+    BusNo: `GJ-03-BT-${String(1000 + i)}`,
+    TripId: `trip-${uniq}-${i}`,
+    ArrivalTime: '8:00 AM',
+    RouteName: 'Rajkot to Ahmedabad',
+    BusRunningStatus: 'Scheduled',
+  }));
+
+  db.timetableSearches.record({
+    fromId: `from-${uniq}`,
+    toId: `to-${uniq}`,
+    date: '2026-12-06',
+    totalBuses: busRows.length,
+    resultsJson: JSON.stringify(busRows),
+  });
+
+  const resolved = db.activePlateTrips.get('GJ03BT1005');
+  assert.ok(resolved, 'batch savepoint should persist active_plate_trips rows');
+  assert.equal(resolved.tripId, `trip-${uniq}-5`);
+
+  const res = await db.maintainAsync({ batchSize: 100 });
+  assert.equal(res.ok, true);
+  assert.equal(typeof res.deleted.api_logs, 'number');
+  assert.equal(typeof res.deleted.pnr_lookups, 'number');
 });
