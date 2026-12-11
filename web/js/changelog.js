@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.44',
+    version: '3.2.45',
     date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Behind the scenes: ads now load only on the live app, never on test copies, so the app you use is the only one that counts.',
+        gu: 'અંદરનો સુધારો: જાહેરાતો હવે ફક્ત લાઇવ એપ પર જ લોડ થાય છે, ટેસ્ટ કોપી પર નહીં.',
+      },
+    ],
+  },
+  {
+    version: '3.2.44',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     items: [
       {
         en: 'Enhanced crew privacy: conductor phone numbers are no longer shown directly on bus screens and now require explicit verification before reveal.',

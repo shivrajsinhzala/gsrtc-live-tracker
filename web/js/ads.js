@@ -14,6 +14,22 @@ import { t } from './i18n.js';
 const UNFILLED_FALLBACK_MS = 12000;
 
 const CLIENT = 'ca-pub-7164999486301748';
+
+/*
+ * The AdSense library loads only on the production host. Before this it was a static tag in
+ * index.html, so localhost, dev-tracker, preview hosts and the VM's IP all sent ad requests
+ * (AdSense reported page views from 127.0.0.1): wasted impressions and an invalid-traffic risk.
+ * It lives here rather than inline in index.html because the CSP has no 'unsafe-inline'.
+ */
+const AD_HOSTS = new Set(['tracker.shivrajsinh.in']);
+if (typeof document !== 'undefined' && AD_HOSTS.has(location.hostname)
+    && !document.querySelector('script[src*="adsbygoogle.js"]')) {
+  const s = document.createElement('script');
+  s.async = true;
+  s.crossOrigin = 'anonymous';
+  s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${CLIENT}`;
+  document.head.appendChild(s);
+}
 const DEFAULT_UNIT = '4042767848';
 
 /*
