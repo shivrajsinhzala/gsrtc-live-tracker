@@ -18,7 +18,10 @@ export function init() {
   ready = true;
 
   window.dataLayer = window.dataLayer || [];
-  const gtag = (...args) => window.dataLayer.push(args);
+  // Must push the `arguments` object, not an array: gtag.js silently ignores arrays, so an
+  // arrow function with rest args here sent nothing to GA4 from Aug to Dec 2026.
+  // eslint-disable-next-line prefer-rest-params
+  const gtag = function gtag() { window.dataLayer.push(arguments); };
   window.gtag = gtag;
   gtag('js', new Date());
   // send_page_view: false — the manual trackScreen() calls below are the real pageviews here.

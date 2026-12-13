@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.45',
+    version: '3.2.46',
     date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Bug fix: anonymous usage statistics now record correctly, so we can see which screens riders use most and improve them.',
+        gu: 'બગ સુધારો: અનામી વપરાશના આંકડા હવે બરાબર નોંધાય છે, જેથી કઈ સ્ક્રીન સૌથી વધુ વપરાય છે તે જોઈને સુધારી શકીએ.',
+      },
+    ],
+  },
+  {
+    version: '3.2.45',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     items: [
       {
         en: 'Behind the scenes: ads now load only on the live app, never on test copies, so the app you use is the only one that counts.',
