@@ -4349,7 +4349,7 @@ let _cachedDbInfo = null;
 let _cachedDbInfoAt = 0;
 const DB_INFO_CACHE_TTL_MS = 1800000; // 30 minutes
 
-export function databaseInfo({ force = false } = {}) {
+export function databaseInfo({ force = false, countTables = true } = {}) {
   open();
   let fileSizeKb = 0;
   let dbStat = { size: 0 };
@@ -4372,6 +4372,24 @@ export function databaseInfo({ force = false } = {}) {
       totalRows: _cachedDbInfo.totalRows,
       counts: _cachedDbInfo.counts,
       tables: _cachedDbInfo.tables,
+    };
+  }
+
+  // A retention sweep refreshes the file sizes but must never pay for a full-table COUNT on the
+  // hot path: on a multi-GB database that scan blocks the single event loop for many seconds,
+  // backing up every queued request until the heap spikes and the process is OOM-killed.
+  // countTables:false returns fresh sizes with the last known row counts, which the dashboard
+  // itself refreshes the next time it is opened.
+  if (!countTables) {
+    return {
+      file: FILE,
+      sizeKb: fileSizeKb,
+      dbSizeBytes: dbStat.size,
+      dbSizeMb: (dbStat.size / (1024 * 1024)).toFixed(1),
+      walSizeMb: (walStat.size / (1024 * 1024)).toFixed(1),
+      totalRows: _cachedDbInfo?.totalRows ?? null,
+      counts: _cachedDbInfo?.counts ?? {},
+      tables: _cachedDbInfo?.tables ?? [],
     };
   }
 
@@ -4612,11 +4630,14 @@ export async function maintainAsync(opts = {}) {
       deleted.feedback = stmt('DELETE FROM feedback WHERE created_at < ?').run(plan.feedbackCut).changes;
     }
     try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch {}
-    _cachedDbInfo = null;
-    return { ok: true, deleted, info: databaseInfo({ force: true }) };
+    // The scheduled sweep passes skipInfoCount so it never triggers a full-table COUNT scan on
+    // the single event loop; the manual "Run retention sweep now" button leaves it off and still
+    // gets live counts back. See databaseInfo(countTables:false).
+    if (!opts.skipInfoCount) _cachedDbInfo = null;
+    return { ok: true, deleted, info: databaseInfo({ countTables: !opts.skipInfoCount }) };
   } catch (err) {
-    _cachedDbInfo = null;
-    return { ok: false, error: err.message, deleted, info: databaseInfo({ force: true }) };
+    if (!opts.skipInfoCount) _cachedDbInfo = null;
+    return { ok: false, error: err.message, deleted, info: databaseInfo({ countTables: !opts.skipInfoCount }) };
   }
 }
 

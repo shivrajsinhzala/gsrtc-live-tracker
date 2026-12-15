@@ -4025,7 +4025,7 @@ async function housekeeping() {
     // so live rider traffic stays responsive during the sweep.
     // eventKeepDays is pinned to 90 explicitly — that number is the privacy policy's promise to
     // riders, not maintain()'s own shorter default, and must not silently drift under it.
-    const result = await db.maintainAsync(RETENTION);
+    const result = await db.maintainAsync({ ...RETENTION, skipInfoCount: true });
     log('info', 'housekeeping done', { ...db.stats(), deleted: result.deleted });
   } catch (e) {
     log('warn', 'housekeeping failed', { message: e.message });
