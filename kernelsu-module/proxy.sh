@@ -67,7 +67,7 @@ run_job() {
     # goes through files, never shell variables or inline -d args: VehicleMaster is ~900KB (~1.2MB
     # base64), which would blow past the command-line ARG_MAX if posted inline — that silently broke
     # every large response (fleet/plate-search, timetables) while small ones worked.
-    _status=$(/system/bin/curl -k -s -m "$PROXY_JOB_TIMEOUT" -o "$_resp" -w '%{http_code}' \
+    _status=$(/system/bin/curl -4 -k -s --connect-timeout 6 -m "$PROXY_JOB_TIMEOUT" -o "$_resp" -w '%{http_code}' \
         -K "$_cfg" --data-binary @"$_body" 2>/dev/null)
     case "$_status" in ''|*[!0-9]*) _status=0 ;; esac
 
@@ -84,7 +84,7 @@ run_job() {
         printf '"}'
     } > "$_res"
 
-    _pr=$(/system/bin/curl -k -s -m 30 -w '|%{http_code}' \
+    _pr=$(/system/bin/curl -4 -k -s --connect-timeout 4 -m 30 -w '|%{http_code}' \
         -X POST "${SERVER_URL}/api/internal/proxy/result" \
         -H "content-type: application/json" \
         -H "x-admin-password: ${ADMIN_PASSWORD}" \
@@ -103,7 +103,7 @@ poll_worker() {
     _jobs_file="${TMP}/jobs_w${_wid}.txt"
     while true; do
         acquire_wakelock
-        RESP=$(/system/bin/curl -k -s -m "$PROXY_POLL_TIMEOUT" \
+        RESP=$(/system/bin/curl -4 -k -s --connect-timeout 4 -m "$PROXY_POLL_TIMEOUT" \
             -X POST "${SERVER_URL}/api/internal/proxy/poll" \
             -H "content-type: application/json" \
             -H "x-admin-password: ${ADMIN_PASSWORD}" \
