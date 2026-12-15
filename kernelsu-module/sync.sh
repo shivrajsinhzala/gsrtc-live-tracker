@@ -102,6 +102,44 @@ refresh_integrity_fingerprint() {
     fi
 }
 
+# Headless VirtualDisplay lifecycle so SplashActivity runs off-screen and never steals Display 0
+VD_PID=""
+VD_ID=""
+VD_OUT="${DIR}/.vdisplay.out"
+
+stop_vdisplay() {
+    if [ -n "$VD_PID" ]; then
+        kill "$VD_PID" 2>/dev/null
+        wait "$VD_PID" 2>/dev/null
+        VD_PID=""
+    fi
+    VD_ID=""
+    rm -f "$VD_OUT" 2>/dev/null
+}
+
+start_vdisplay() {
+    local hold_sec="${1:-25}"
+    local vd_dex="${DIR}/vdisplay.dex"
+    stop_vdisplay
+    [ -f "$vd_dex" ] || return 1
+
+    CLASSPATH="$vd_dex" app_process / VirtualDisplayHost "$hold_sec" > "$VD_OUT" 2>&1 &
+    VD_PID=$!
+
+    local i
+    for i in $(seq 1 30); do
+        VD_ID=$(grep '^DISPLAY_ID=' "$VD_OUT" 2>/dev/null | head -n 1 | cut -d= -f2 | tr -d '\r\n ')
+        if [ -n "$VD_ID" ]; then
+            return 0
+        fi
+        kill -0 "$VD_PID" 2>/dev/null || break
+        usleep 100000
+    done
+
+    stop_vdisplay
+    return 1
+}
+
 # Attempt single token minting cycle via SplashActivity and exchange.dex
 mint_token() {
     local timeout="${1:-15}"
@@ -114,15 +152,22 @@ mint_token() {
     am force-stop "$APP_PKG" 2>/dev/null
     sleep 1
 
-    # Ensure device idle / Doze is disabled and wake up display if asleep
+    # Ensure device idle / Doze is disabled without touching the physical display
     dumpsys deviceidle disable >/dev/null 2>&1
-    input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
-    wm dismiss-keyguard >/dev/null 2>&1
-    input keyevent 82 >/dev/null 2>&1
 
-    # 2. Launch SplashActivity to trigger Play Integrity check
-    log "Triggering SplashActivity to mint new token (timeout: ${timeout}s)..."
-    am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+    # 2. Launch SplashActivity on a headless off-screen VirtualDisplay so the user's
+    #    screen, lock state, and foreground app on Display 0 are never interrupted.
+    if start_vdisplay $((timeout + 8)); then
+        log "Triggering SplashActivity on headless VirtualDisplay ${VD_ID} (timeout: ${timeout}s)..."
+        # 0x10810000 = NEW_TASK | EXCLUDE_FROM_RECENTS | NO_ANIMATION
+        am start --display "$VD_ID" -f 0x10810000 -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+    else
+        log "Warning: VirtualDisplay unavailable; falling back to Display 0 (timeout: ${timeout}s)..."
+        input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+        wm dismiss-keyguard >/dev/null 2>&1
+        input keyevent 82 >/dev/null 2>&1
+        am start -f 0x10810000 -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+    fi
 
     # 3. Intercept Play Integrity token before Volley sends unauthenticated request
     MINTED=0
@@ -137,7 +182,10 @@ mint_token() {
         usleep 50000
     done
 
+    stop_vdisplay
+
     if [ "$MINTED" -ne 1 ]; then
+        am force-stop "$APP_PKG" 2>/dev/null
         log "Failed: Token was not minted within timeout."
         return 1
     fi
@@ -179,20 +227,25 @@ if [ -f "$LOCK_FILE" ]; then
     fi
 fi
 echo "$$" > "$LOCK_FILE"
-trap 'rm -f "$LOCK_FILE"' EXIT INT TERM
+trap 'stop_vdisplay; rm -f "$LOCK_FILE"' EXIT INT TERM
 
 acquire_wakelock
 rotate_log
 log "=== Starting token refresh cycle ==="
 
 if [ ! -f "$PREFS_PATH" ]; then
-    log "GSRTC app preferences not found at $PREFS_PATH. Launching SplashActivity to initialize..."
+    log "GSRTC app preferences not found at $PREFS_PATH. Initializing in background..."
     dumpsys deviceidle disable >/dev/null 2>&1
-    input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
-    wm dismiss-keyguard >/dev/null 2>&1
-    am start -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
-    sleep 3
-    am force-stop "$APP_PKG" 2>/dev/null
+    if start_vdisplay 10; then
+        am start --display "$VD_ID" -f 0x10810000 -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+        sleep 3
+        am force-stop "$APP_PKG" 2>/dev/null
+        stop_vdisplay
+    else
+        am start -f 0x10810000 -n "${APP_PKG}/.activites.SplashActivity" >/dev/null 2>&1
+        sleep 3
+        am force-stop "$APP_PKG" 2>/dev/null
+    fi
 fi
 
 if [ ! -f "$PREFS_PATH" ]; then

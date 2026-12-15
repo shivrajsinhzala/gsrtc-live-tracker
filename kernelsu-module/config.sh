@@ -101,7 +101,6 @@ whitelist_app() {
     cmd appops set "${APP_PKG}" WAKE_LOCK allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" AUTO_START allow >/dev/null 2>&1
     cmd appops set "${APP_PKG}" 10021 allow >/dev/null 2>&1
-    svc power stayon true >/dev/null 2>&1
 }
 
 # Minutes of token life the server still reports, or empty on failure.
