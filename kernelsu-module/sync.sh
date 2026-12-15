@@ -65,40 +65,15 @@ check_device_integrity() {
     fi
 }
 
-# Fetch fresh fingerprint from Integrity Box and restart Google Play services
+# Restart Google Play Services / Play Store without running Integrity Box action.sh
+# (action.sh calls download_keybox which can overwrite a working user-loaded keybox.xml
+# with a revoked public keybox).
 refresh_integrity_fingerprint() {
-    log "=== Triggering Integrity Box Fingerprint Refresh ==="
-    local ib_dir="/data/adb/modules/playintegrityfix"
-    local refreshed=0
-
-    # 1. Execute action.sh if present (runs osm0sis.sh, tricky_store updates, patch sync)
-    if [ -f "${ib_dir}/action.sh" ]; then
-        log "Running Integrity Box action.sh..."
-        sh "${ib_dir}/action.sh" >/dev/null 2>&1
-        [ $? -eq 0 ] && refreshed=1
-    fi
-
-    # 2. Fallback to osm0sis.sh directly to pull a fresh Pixel Canary/Beta fingerprint
-    if [ "$refreshed" -eq 0 ] && [ -f "${ib_dir}/osm0sis.sh" ]; then
-        log "Running Integrity Box osm0sis.sh directly..."
-        sh "${ib_dir}/osm0sis.sh" >/dev/null 2>&1
-        [ $? -eq 0 ] && refreshed=1
-    fi
-
-    # 3. Always force-kill Google services to reload new injected fingerprint properties
-    log "Restarting Google Play Services and Play Store..."
-    pkill -9 -f com.google.android.gms.unstable 2>/dev/null
-    pkill -9 -f com.google.android.gms 2>/dev/null
-    pkill -9 -f com.android.vending 2>/dev/null
+    log "=== Restarting Google Play Services to refresh Play Integrity state ==="
+    killall com.google.android.gms.unstable com.google.android.gms com.android.vending 2>/dev/null
     sleep 3
-
-    if [ -f "${ib_dir}/custom.pif.prop" ]; then
-        sed -i 's/^spoofApps=.*/spoofApps=1/' "${ib_dir}/custom.pif.prop" 2>/dev/null
-        local new_model=$(grep '^MODEL=' "${ib_dir}/custom.pif.prop" 2>/dev/null | cut -d= -f2)
-        local new_fp=$(grep '^FINGERPRINT=' "${ib_dir}/custom.pif.prop" 2>/dev/null | cut -d= -f2)
-        log "Applied new fingerprint from Integrity Box: ${new_model} (${new_fp})"
-    else
-        log "Warning: custom.pif.prop not found after refresh attempt."
+    if [ -f "/data/adb/modules/playintegrityfix/custom.pif.prop" ]; then
+        sed -i 's/^spoofApps=.*/spoofApps=1/' "/data/adb/modules/playintegrityfix/custom.pif.prop" 2>/dev/null
     fi
 }
 
@@ -140,6 +115,8 @@ start_vdisplay() {
     return 1
 }
 
+WAS_ASLEEP=0
+
 # Attempt single token minting cycle via SplashActivity and exchange.dex
 mint_token() {
     local timeout="${1:-15}"
@@ -152,8 +129,15 @@ mint_token() {
     am force-stop "$APP_PKG" 2>/dev/null
     sleep 1
 
-    # Ensure device idle / Doze is disabled without touching the physical display
+    # Ensure device idle / Doze is disabled. If the phone is currently asleep/dozing, Android
+    # pauses activity launches even on a VirtualDisplay, so briefly wake (without unlocking
+    # Display 0) and put it back to sleep on script exit after exchange + server push finish.
     dumpsys deviceidle disable >/dev/null 2>&1
+    if ! dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; then
+        WAS_ASLEEP=1
+        input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+        usleep 200000
+    fi
 
     # 2. Launch SplashActivity on a headless off-screen VirtualDisplay so the user's
     #    screen, lock state, and foreground app on Display 0 are never interrupted.
@@ -227,7 +211,7 @@ if [ -f "$LOCK_FILE" ]; then
     fi
 fi
 echo "$$" > "$LOCK_FILE"
-trap 'stop_vdisplay; rm -f "$LOCK_FILE"' EXIT INT TERM
+trap 'stop_vdisplay; [ "$WAS_ASLEEP" -eq 1 ] && input keyevent KEYCODE_SLEEP >/dev/null 2>&1; rm -f "$LOCK_FILE"' EXIT INT TERM
 
 acquire_wakelock
 rotate_log
@@ -297,7 +281,7 @@ fi
 
 # 4. Push to server
 log "Pushing encrypted token to ${SERVER_URL}..."
-RESP=$(/system/bin/curl -k -s -m 15 -X POST "${SERVER_URL}/api/internal/token" \
+RESP=$(/system/bin/curl -4 -k -s --connect-timeout 4 -m 20 -X POST "${SERVER_URL}/api/internal/token" \
     -H "content-type: application/json" \
     -H "x-admin-password: ${ADMIN_PASSWORD}" \
     -d "{\"encryptedToken\":\"$CIPHER\"}")

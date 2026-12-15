@@ -20,6 +20,8 @@ public class VirtualDisplayHost {
     private static final int FLAG_OWN_CONTENT_ONLY = 1 << 3;
     private static final int FLAG_SUPPORTS_TOUCH = 1 << 6;
     private static final int FLAG_TRUSTED = 1 << 10;
+    private static final int FLAG_OWN_DISPLAY_GROUP = 1 << 11;
+    private static final int FLAG_ALWAYS_UNLOCKED = 1 << 12;
     private static final int FLAG_STEAL_TOP_FOCUS_DISABLED = 1 << 16;
 
     public static void main(String[] args) {
@@ -41,8 +43,7 @@ public class VirtualDisplayHost {
             int width = 720;
             int height = 1280;
             int density = 320;
-            int flags = FLAG_PUBLIC | FLAG_OWN_CONTENT_ONLY | FLAG_SUPPORTS_TOUCH
-                    | FLAG_TRUSTED | FLAG_STEAL_TOP_FOCUS_DISABLED;
+            int baseFlags = FLAG_PUBLIC | FLAG_OWN_CONTENT_ONLY | FLAG_SUPPORTS_TOUCH | FLAG_TRUSTED;
 
             ImageReader reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
             Surface surface = reader.getSurface();
@@ -50,10 +51,13 @@ public class VirtualDisplayHost {
             DisplayManager dm = (DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
             VirtualDisplay vd = null;
 
-            // Try with STEAL_TOP_FOCUS_DISABLED first (Android 14+), then fall back cleanly.
+            // Prefer OWN_DISPLAY_GROUP | ALWAYS_UNLOCKED | STEAL_TOP_FOCUS_DISABLED so the
+            // virtual display stays active even when Display 0 is asleep/locked and never steals focus.
             int[] flagCandidates = new int[] {
-                flags,
-                FLAG_PUBLIC | FLAG_OWN_CONTENT_ONLY | FLAG_SUPPORTS_TOUCH | FLAG_TRUSTED,
+                baseFlags | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED | FLAG_STEAL_TOP_FOCUS_DISABLED,
+                baseFlags | FLAG_ALWAYS_UNLOCKED | FLAG_STEAL_TOP_FOCUS_DISABLED,
+                baseFlags | FLAG_STEAL_TOP_FOCUS_DISABLED,
+                baseFlags,
                 FLAG_PUBLIC | FLAG_OWN_CONTENT_ONLY
             };
             for (int candidate : flagCandidates) {
