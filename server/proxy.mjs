@@ -4074,9 +4074,9 @@ server.listen(PORT, BIND, () => {
     rateLimitRpm: RATE_LIMIT_RPM,
     version: PKG.version,
   });
-  setImmediate(() => {
-    try { db.databaseInfo(); } catch {}
-  });
+  // Do not pre-warm db.databaseInfo() at boot: counting every table (including multi-million-row
+  // events) synchronously on the single Node thread freezes the server ~30 s on every restart.
+  // Admin endpoints compute and cache databaseInfo() on demand when opened.
 });
 
 /* ------------------------------------------------------------------ lifecycle */
