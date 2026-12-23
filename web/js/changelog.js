@@ -8,9 +8,19 @@ import { $, esc, openSheet } from './ui.js';
 
 export const RELEASES = [
   {
-    version: '3.2.46',
+    version: '3.2.47',
     date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     badge: 'latest',
+    items: [
+      {
+        en: 'Behind the scenes: search engines now get the correct web address for the app.',
+        gu: 'આંતરિક સુધારો: સર્ચ એન્જિનને હવે એપનું સાચું વેબ સરનામું મળે છે.',
+      },
+    ],
+  },
+  {
+    version: '3.2.46',
+    date: { en: 'December 2026', gu: 'ડિસેમ્બર 2026' },
     items: [
       {
         en: 'Bug fix: anonymous usage statistics now record correctly, so we can see which screens riders use most and improve them.',
